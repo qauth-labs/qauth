@@ -45,7 +45,12 @@ fastify.withTypeProvider<ZodTypeProvider>().post(
       body: loginSchema,
       response: { 200: loginResponseSchema },
     },
-    config: { rateLimit: { max: env.LOGIN_RATE_LIMIT, timeWindow: env.LOGIN_RATE_WINDOW * 1000 } },
+    config: {
+      rateLimit: {
+        max: env.LOGIN_RATE_LIMIT,
+        timeWindow: env.LOGIN_RATE_WINDOW * 1000,
+      },
+    },
   },
   async (request, reply) => {
     /* ... */

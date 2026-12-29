@@ -169,8 +169,8 @@ export default async function (fastify: FastifyInstance) {
         requestRealm(request).id,
         developerId
       );
-      const clients = (await withClientPolicies(fastify, rows)).map(({ client, policy }) =>
-        toClientResponse(client, policy)
+      const clients = (await withClientPolicies(fastify, rows)).map(
+        ({ client, policy }) => toClientResponse(client, policy)
       );
 
       return reply.send({ clients });
@@ -249,7 +249,12 @@ export default async function (fastify: FastifyInstance) {
       const developerId = requireDeveloperId(request);
       const { id } = request.params as { id: string };
 
-      const client = await resolveOwnedClient(fastify, request, developerId, id);
+      const client = await resolveOwnedClient(
+        fastify,
+        request,
+        developerId,
+        id
+      );
       const policy = await resolveClientPolicy(fastify, client);
 
       return reply.send(toClientResponse(client, policy));
@@ -282,10 +287,18 @@ export default async function (fastify: FastifyInstance) {
 
       // Read and written under the row's lock, as the developer API does: the
       // change is checked against the client as it is when it is written.
-      const { client: updated, fields } = await fastify.db.transaction(async (tx) => {
-        const existing = await resolveOwnedClient(fastify, request, developerId, id, tx);
-        return applyClientChange(fastify, existing, body, tx);
-      });
+      const { client: updated, fields } = await fastify.db.transaction(
+        async (tx) => {
+          const existing = await resolveOwnedClient(
+            fastify,
+            request,
+            developerId,
+            id,
+            tx
+          );
+          return applyClientChange(fastify, existing, body, tx);
+        }
+      );
       await recordClientUpdated(fastify, request, developerId, updated, fields);
 
       const policy = await resolveClientPolicy(fastify, updated);

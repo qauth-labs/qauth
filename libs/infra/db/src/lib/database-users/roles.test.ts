@@ -3,7 +3,12 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { DATABASE_ROLES, DATABASE_USER_ENV, databaseUsersFromEnv, usersByRole } from './roles';
+import {
+  DATABASE_ROLES,
+  DATABASE_USER_ENV,
+  databaseUsersFromEnv,
+  usersByRole,
+} from './roles';
 
 /** The `DB_USER_*` variables (issue #498). */
 
@@ -17,7 +22,13 @@ const ALL = {
 
 describe('databaseUsersFromEnv', () => {
   it('names one variable per service role', () => {
-    expect(DATABASE_ROLES).toEqual(['web', 'api', 'admin', 'signer', 'delivery']);
+    expect(DATABASE_ROLES).toEqual([
+      'web',
+      'api',
+      'admin',
+      'signer',
+      'delivery',
+    ]);
     expect(Object.values(DATABASE_USER_ENV)).toEqual(Object.keys(ALL));
   });
 
@@ -25,19 +36,27 @@ describe('databaseUsersFromEnv', () => {
     // infra-db may not import the server's configuration, so the list is read
     // as text: a role added there must get a database user here.
     const source = readFileSync(
-      path.resolve(__dirname, '../../../../../server/config/src/lib/schemas/service-roles.ts'),
+      path.resolve(
+        __dirname,
+        '../../../../../server/config/src/lib/schemas/service-roles.ts'
+      ),
       'utf8'
     );
-    const declared = /export const SERVICE_ROLE_NAMES = \[([^\]]*)\] as const;/.exec(source);
+    const declared =
+      /export const SERVICE_ROLE_NAMES = \[([^\]]*)\] as const;/.exec(source);
     expect(declared).not.toBeNull();
-    const names = [...(declared?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map((match) => match[1]);
+    const names = [...(declared?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map(
+      (match) => match[1]
+    );
     expect(names).toEqual([...DATABASE_ROLES]);
   });
 
   it('reads a single deployment, with none set or all blank, as nothing to grant', () => {
     expect(databaseUsersFromEnv({})).toEqual({ configured: false });
     expect(
-      databaseUsersFromEnv(Object.fromEntries(Object.keys(ALL).map((name) => [name, ' '])))
+      databaseUsersFromEnv(
+        Object.fromEntries(Object.keys(ALL).map((name) => [name, ' ']))
+      )
     ).toEqual({ configured: false });
   });
 
@@ -63,7 +82,9 @@ describe('databaseUsersFromEnv', () => {
     const read = databaseUsersFromEnv(partial);
     expect(read.configured).toBe('invalid');
     expect(read).toMatchObject({
-      problems: [expect.stringMatching(/^DB_USER_ADMIN, DB_USER_DELIVERY are not set/)],
+      problems: [
+        expect.stringMatching(/^DB_USER_ADMIN, DB_USER_DELIVERY are not set/),
+      ],
     });
   });
 
@@ -73,7 +94,11 @@ describe('databaseUsersFromEnv', () => {
   ])('refuses %s, naming the variable', (_label, value) => {
     expect(databaseUsersFromEnv({ ...ALL, DB_USER_WEB: value })).toEqual({
       configured: 'invalid',
-      problems: [expect.stringMatching(/^DB_USER_WEB is not a usable Postgres role name/)],
+      problems: [
+        expect.stringMatching(
+          /^DB_USER_WEB is not a usable Postgres role name/
+        ),
+      ],
     });
   });
 });

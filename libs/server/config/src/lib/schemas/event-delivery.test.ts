@@ -34,7 +34,10 @@ describe('eventDeliveryEnvSchema (#460)', () => {
     ['a fraction', { EVENT_DELIVERY_RETRY_INITIAL_DELAY: '1.5' }],
     ['a wait over 7 days', { EVENT_DELIVERY_RETRY_MAX_DELAY: '604801' }],
     ['a word', { EVENT_DELIVERY_RETRY_MAX_DELAY: 'six hours' }],
-    ['a webhook that is never disabled', { WEBHOOK_DISABLE_AFTER_FAILURES: '0' }],
+    [
+      'a webhook that is never disabled',
+      { WEBHOOK_DISABLE_AFTER_FAILURES: '0' },
+    ],
     ['over 10000 failed events', { WEBHOOK_DISABLE_AFTER_FAILURES: '10001' }],
   ])('refuses %s', (_label, input) => {
     expect(eventDeliveryEnvSchema.safeParse(input).success).toBe(false);

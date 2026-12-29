@@ -1,8 +1,15 @@
 import { stepNamed } from '@qauth-labs/shared-interaction-contract';
 import { describe, expect, it } from 'vitest';
 
-import { createFipaMapper, FIPA_SERVES_ALL, FIPA_STEP_MAPPERS } from './fipa-mapper';
-import { createInteractionMapper, INTERACTION_STEP_MAPPERS } from './interaction-mapper';
+import {
+  createFipaMapper,
+  FIPA_SERVES_ALL,
+  FIPA_STEP_MAPPERS,
+} from './fipa-mapper';
+import {
+  createInteractionMapper,
+  INTERACTION_STEP_MAPPERS,
+} from './interaction-mapper';
 import { StepMappingError, type StepMappingErrorCode } from './mapping-error';
 import { checkParams, type StepOffer } from './offer';
 import { FIPA_STEP_NAMES, STEP_GRAMMAR, STEP_NAMES } from './steps';
@@ -16,7 +23,9 @@ import { FIPA_STEP_NAMES, STEP_GRAMMAR, STEP_NAMES } from './steps';
 const ROUND = {
   issuer: 'https://auth.example.com',
   newAuthSession: () => 'YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE',
-  interactionTypesSupported: FIPA_STEP_NAMES.map((name) => STEP_GRAMMAR[name].urn),
+  interactionTypesSupported: FIPA_STEP_NAMES.map(
+    (name) => STEP_GRAMMAR[name].urn
+  ),
 };
 
 const interaction = createInteractionMapper();
@@ -38,8 +47,15 @@ function refusedOnBoth(offer: unknown, code: StepMappingErrorCode) {
   }
 }
 
-const captcha = { step: 'captcha', params: stepNamed('captcha').example.step.params };
-const newPassword = { purpose: 'reset', min_length: 15, max_length: 256 } as const;
+const captcha = {
+  step: 'captcha',
+  params: stepNamed('captcha').example.step.params,
+};
+const newPassword = {
+  purpose: 'reset',
+  min_length: 15,
+  max_length: 256,
+} as const;
 
 describe('a bot challenge', () => {
   // ADR-017 Decision 4: the challenge comes next and the pending step
@@ -54,7 +70,8 @@ describe('a bot challenge', () => {
       'bot_challenge_not_alone'
     );
     expect(
-      interaction.stepView({ current: captcha, alternatives: [] } as StepOffer).alternatives
+      interaction.stepView({ current: captcha, alternatives: [] } as StepOffer)
+        .alternatives
     ).toEqual([]);
   });
 });
@@ -73,18 +90,28 @@ describe('new_password', () => {
       })
     ).not.toThrow();
     expect(() =>
-      ok({ current: { step: 'new_password', params: newPassword }, alternatives: [] })
+      ok({
+        current: { step: 'new_password', params: newPassword },
+        alternatives: [],
+      })
     ).not.toThrow();
     refusedOnBoth(
       {
-        current: { step: 'new_password', params: newPassword, error: 'password_rejected' },
+        current: {
+          step: 'new_password',
+          params: newPassword,
+          error: 'password_rejected',
+        },
         alternatives: [],
       },
       'invalid_error'
     );
     refusedOnBoth(
       {
-        current: { step: 'new_password', params: { ...newPassword, reasons: ['too_short'] } },
+        current: {
+          step: 'new_password',
+          params: { ...newPassword, reasons: ['too_short'] },
+        },
         alternatives: [],
       },
       'invalid_error'
@@ -93,7 +120,10 @@ describe('new_password', () => {
       {
         current: { step: 'password', params: {} },
         alternatives: [
-          { step: 'new_password', params: { ...newPassword, reasons: ['too_short'] } },
+          {
+            step: 'new_password',
+            params: { ...newPassword, reasons: ['too_short'] },
+          },
         ],
       },
       'invalid_error'
@@ -132,19 +162,26 @@ describe('email_code', () => {
       ['recovery', 8],
     ] as const) {
       const view = interaction.stepView(code(purpose, length) as StepOffer);
-      expect(view.params[STEP_GRAMMAR.email_code.urn]).toMatchObject({ purpose, length });
+      expect(view.params[STEP_GRAMMAR.email_code.urn]).toMatchObject({
+        purpose,
+        length,
+      });
     }
-    expect(fipa.challenge(code('confirm_sign_in', 6) as StepOffer, ROUND).body).toMatchObject({
+    expect(
+      fipa.challenge(code('confirm_sign_in', 6) as StepOffer, ROUND).body
+    ).toMatchObject({
       error: 'insufficient_authorization',
     });
     refusedOnBoth(code('recovery', 6), 'invalid_params');
-    expect(() => fipa.challenge(code('confirm_sign_in', 8) as StepOffer, ROUND)).toThrow(
-      StepMappingError
-    );
+    expect(() =>
+      fipa.challenge(code('confirm_sign_in', 8) as StepOffer, ROUND)
+    ).toThrow(StepMappingError);
   });
 
   it('lives at most 10 minutes', () => {
-    expect(() => interaction.stepView(code('recovery', 8, 1) as StepOffer)).not.toThrow();
+    expect(() =>
+      interaction.stepView(code('recovery', 8, 1) as StepOffer)
+    ).not.toThrow();
     refusedOnBoth(code('recovery', 8, 601), 'invalid_params');
     refusedOnBoth(code('recovery', 8, 86400), 'invalid_params');
     refusedOnBoth(
@@ -162,7 +199,9 @@ describe('what a per-step mapper returns', () => {
     expect(() =>
       checkParams('password', { note: 'Signing in from a new device?' }, 'test')
     ).toThrow(StepMappingError);
-    expect(() => checkParams('totp', { digits: 8 }, 'test')).toThrow(StepMappingError);
+    expect(() => checkParams('totp', { digits: 8 }, 'test')).toThrow(
+      StepMappingError
+    );
     expect(checkParams('totp', { digits: 6 }, 'test')).toEqual({ digits: 6 });
   });
 
@@ -170,7 +209,8 @@ describe('what a per-step mapper returns', () => {
     expect(Object.isFrozen(INTERACTION_STEP_MAPPERS)).toBe(true);
     expect(Object.isFrozen(FIPA_STEP_MAPPERS)).toBe(true);
     expect(() => {
-      (INTERACTION_STEP_MAPPERS as Record<string, unknown>)['password'] = () => ({ note: 'x' });
+      (INTERACTION_STEP_MAPPERS as Record<string, unknown>)['password'] =
+        () => ({ note: 'x' });
     }).toThrow(TypeError);
   });
 });
@@ -185,15 +225,22 @@ describe('the grammar’s own values', () => {
       expect(Object.isFrozen(step.amr), name).toBe(true);
       expect(Object.isFrozen(step.transports), name).toBe(true);
     }
-    expect(() => (STEP_GRAMMAR.password.amr as unknown as string[]).push('mfa')).toThrow(TypeError);
+    expect(() =>
+      (STEP_GRAMMAR.password.amr as unknown as string[]).push('mfa')
+    ).toThrow(TypeError);
   });
 
   it('give each mapper a frozen copy of what it serves', () => {
     const narrow = createInteractionMapper({ serves: ['password'] });
     expect(narrow.serves).toEqual(['password']);
-    expect(() => (narrow.serves as string[]).push('identifier')).toThrow(TypeError);
+    expect(() => (narrow.serves as string[]).push('identifier')).toThrow(
+      TypeError
+    );
     expect(() =>
-      narrow.stepView({ current: { step: 'identifier', params: {} }, alternatives: [] })
+      narrow.stepView({
+        current: { step: 'identifier', params: {} },
+        alternatives: [],
+      })
     ).toThrow(StepMappingError);
     const f1 = createFipaMapper({ serves: ['password', 'identifier'] });
     expect(f1.serves).toEqual(['identifier', 'password']);
@@ -210,13 +257,23 @@ describe('profile', () => {
       current: { step: 'profile', ...current },
       alternatives: [],
     });
-    const refused = { params: { ...params, rejected }, error: 'profile_rejected' };
-    expect(interaction.stepView(offer({ params }) as unknown as StepOffer).error).toBeUndefined();
-    expect(interaction.stepView(offer(refused) as unknown as StepOffer)).toMatchObject({
+    const refused = {
+      params: { ...params, rejected },
+      error: 'profile_rejected',
+    };
+    expect(
+      interaction.stepView(offer({ params }) as unknown as StepOffer).error
+    ).toBeUndefined();
+    expect(
+      interaction.stepView(offer(refused) as unknown as StepOffer)
+    ).toMatchObject({
       error: 'profile_rejected',
       params: { [STEP_GRAMMAR.profile.urn]: { rejected } },
     });
-    refusedOnBoth(offer({ params, error: 'profile_rejected' }), 'invalid_error');
+    refusedOnBoth(
+      offer({ params, error: 'profile_rejected' }),
+      'invalid_error'
+    );
     refusedOnBoth(offer({ params: { ...params, rejected } }), 'invalid_error');
     refusedOnBoth(
       offer({ params: { ...params, rejected: [] }, error: 'profile_rejected' }),

@@ -13,7 +13,9 @@ import { filled, holdsOneOf } from './values';
  */
 
 /** A URI QAuth can hold, or why there is none. */
-export type UriOutcome = { readonly uri: string } | { readonly problem: string };
+export type UriOutcome =
+  | { readonly uri: string }
+  | { readonly problem: string };
 
 /** A property Keycloak replaces when it reads a URL, such as `${authBaseUrl}`. */
 const PLACEHOLDER = '${';
@@ -60,18 +62,22 @@ export function resolvedUri(
   return { uri: resolved };
 }
 
-const REDIRECT_PROBLEMS: Readonly<Record<RedirectUriRule, string>> = Object.freeze({
-  line_break: 'It holds a tab or a line break, which no redirect URI may.',
-  characters: 'It holds a space or a character outside ASCII, which no redirect URI may.',
-  unparseable: 'It is not an absolute URI.',
-  fragment: 'It has a fragment (`#`), which no redirect URI may.',
-  target: 'QAuth cannot show people where it goes: its host or its scheme is not valid.',
-  http_not_loopback: 'QAuth takes `http` for this computer only, such as `localhost`. Use `https`.',
-  scheme:
-    'QAuth takes an app’s own scheme when it has a dot, such as `com.example.app`, or when the deployment lists it in `REDIRECT_URI_CUSTOM_SCHEMES`. List it there, then add the URI to the client.',
-  response_parameter:
-    'Its query holds a parameter of the authorization response, such as `code` or `state`.',
-});
+const REDIRECT_PROBLEMS: Readonly<Record<RedirectUriRule, string>> =
+  Object.freeze({
+    line_break: 'It holds a tab or a line break, which no redirect URI may.',
+    characters:
+      'It holds a space or a character outside ASCII, which no redirect URI may.',
+    unparseable: 'It is not an absolute URI.',
+    fragment: 'It has a fragment (`#`), which no redirect URI may.',
+    target:
+      'QAuth cannot show people where it goes: its host or its scheme is not valid.',
+    http_not_loopback:
+      'QAuth takes `http` for this computer only, such as `localhost`. Use `https`.',
+    scheme:
+      'QAuth takes an app’s own scheme when it has a dot, such as `com.example.app`, or when the deployment lists it in `REDIRECT_URI_CUSTOM_SCHEMES`. List it there, then add the URI to the client.',
+    response_parameter:
+      'Its query holds a parameter of the authorization response, such as `code` or `state`.',
+  });
 
 /** `uri` as a client of QAuth may register it, or why not. */
 export function registrableUri(
@@ -89,5 +95,7 @@ export function registrableUri(
   const resolved = resolvedUri(uri, rootUrl, secrets);
   if ('problem' in resolved) return resolved;
   const problem = redirectUriProblem(resolved.uri, [], options);
-  return problem === undefined ? resolved : { problem: REDIRECT_PROBLEMS[problem.rule] };
+  return problem === undefined
+    ? resolved
+    : { problem: REDIRECT_PROBLEMS[problem.rule] };
 }

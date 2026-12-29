@@ -55,7 +55,9 @@ export function StartPage({
         traceId={traceId}
         brand={brand}
         step={interaction.step}
-        detail={t('ceremony.error.unknown-step.detail', { step: stepShortName(interaction.step) })}
+        detail={t('ceremony.error.unknown-step.detail', {
+          step: stepShortName(interaction.step),
+        })}
       />
     );
   }
@@ -65,7 +67,14 @@ export function StartPage({
       step={interaction.step}
       {...(interaction.step === RECOVERY_CODES_STEP
         ? {}
-        : { language: { interactionId, csrf: interaction.csrf, current: locale, locales } })}
+        : {
+            language: {
+              interactionId,
+              csrf: interaction.csrf,
+              current: locale,
+              locales,
+            },
+          })}
     >
       <StepNotice interaction={interaction} />
       <UpstreamLinkNote interaction={interaction} />

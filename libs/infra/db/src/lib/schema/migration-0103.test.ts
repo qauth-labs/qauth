@@ -49,7 +49,9 @@ describe('migration 0103 (the upstream provider of a sign-in)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0102', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0102_client_secrets');
   });
@@ -71,7 +73,9 @@ describe('migration 0103 (the upstream provider of a sign-in)', () => {
       `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_upstream_valid" CHECK ("authorization_codes"."upstream" IS NULL OR ("authorization_codes"."auth_time" IS NOT NULL AND "authorization_codes"."upstream" ~ '^[a-z][a-z0-9_]{0,62}$')) NOT VALID;`,
       `ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_upstream_valid" CHECK ("refresh_tokens"."upstream" IS NULL OR ("refresh_tokens"."auth_time" IS NOT NULL AND "refresh_tokens"."upstream" ~ '^[a-z][a-z0-9_]{0,62}$')) NOT VALID;`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
   });
 
   it('is what the schema declares', () => {
@@ -81,7 +85,9 @@ describe('migration 0103 (the upstream provider of a sign-in)', () => {
       [refreshTokens, 'refresh_tokens_upstream_valid'],
     ] as const) {
       const config = getTableConfig(table);
-      const column = config.columns.find((candidate) => candidate.name === 'upstream');
+      const column = config.columns.find(
+        (candidate) => candidate.name === 'upstream'
+      );
       expect(column?.notNull).toBe(false);
       expect(column?.hasDefault).toBe(false);
       expect(config.checks.map((candidate) => candidate.name)).toContain(check);

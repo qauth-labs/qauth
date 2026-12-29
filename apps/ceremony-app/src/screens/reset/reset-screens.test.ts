@@ -36,22 +36,35 @@ function read(step: string, extra: Record<string, unknown> = {}) {
 function codeRead(extra: Record<string, unknown> = {}) {
   return read('email_code', {
     params: {
-      [urn('email_code')]: { purpose: 'recovery', length: 8, expires_in: 600, resend_after: 60 },
+      [urn('email_code')]: {
+        purpose: 'recovery',
+        length: 8,
+        expires_in: 600,
+        resend_after: 60,
+      },
     },
     ...extra,
   });
 }
 
 /** The new-password step's read with `params`. */
-function newPasswordRead(params: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+function newPasswordRead(
+  params: Record<string, unknown>,
+  extra: Record<string, unknown> = {}
+) {
   return read('new_password', {
-    params: { [urn('new_password')]: { min_length: 15, max_length: 64, ...params } },
+    params: {
+      [urn('new_password')]: { min_length: 15, max_length: 64, ...params },
+    },
     ...extra,
   });
 }
 
 /** A factor step's read: the reset's, with a recovery code beside it. */
-function factorRead(step: 'webauthn_get' | 'totp', extra: Record<string, unknown> = {}) {
+function factorRead(
+  step: 'webauthn_get' | 'totp',
+  extra: Record<string, unknown> = {}
+) {
   return read(step, {
     alternatives: [urn('recovery_code')],
     params:
@@ -84,14 +97,15 @@ function formsAnswering(html: string, step: string): string[] {
 
 /** The step each `<form>` of `html` answers, in the page's order. */
 function answeredSteps(html: string): string[] {
-  return [...html.matchAll(/name="type" value="urn:qauth:ia:([a-z_]+):v1-rc\.0"/g)].map(
-    ([, step]) => step as string
-  );
+  return [
+    ...html.matchAll(/name="type" value="urn:qauth:ia:([a-z_]+):v1-rc\.0"/g),
+  ].map(([, step]) => step as string);
 }
 
 /** The one element of `html` that `pattern` matches. */
 function only(html: string, pattern: RegExp): string {
-  const found = html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
+  const found =
+    html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
   expect(found).toHaveLength(1);
   return found[0] as string;
 }
@@ -145,7 +159,9 @@ describe("the reset's code", () => {
   it("says the code went out on a forced update's, whose account the sign-in proved", async () => {
     const html = await page(codeRead({ alternatives: [urn('identifier')] }));
     expect(title(html)).toBe('Sign in');
-    expect(html).toContain('Enter the code we sent to your email address to set a new password.');
+    expect(html).toContain(
+      'Enter the code we sent to your email address to set a new password.'
+    );
     expect(html).not.toContain('If an account uses');
     expect(formsAnswering(html, 'identifier')).toHaveLength(1);
   });
@@ -181,8 +197,12 @@ describe("the reset's factor page", () => {
     expect(html).not.toContain('protected by more than its password');
     // The passkey's own control (#652), in the page's passkey slot, hidden until its script runs.
     expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code']);
-    expect(html).toMatch(/<div data-slot="passkey">.*?data-passkey-control="" hidden=""/s);
-    expect(html).toContain('This browser cannot use passkeys here, or JavaScript is off.');
+    expect(html).toMatch(
+      /<div data-slot="passkey">.*?data-passkey-control="" hidden=""/s
+    );
+    expect(html).toContain(
+      'This browser cannot use passkeys here, or JavaScript is off.'
+    );
     expect(html).not.toContain('email');
     expect(scripts(html)).toEqual([
       '/ui/assets/sign-in-S1gN1nHa.js',
@@ -192,23 +212,38 @@ describe("the reset's factor page", () => {
 
   it('asks an account with both for its TOTP first, with the passkey under "Try another way"', async () => {
     // The engine asks for the second factor first, with the passkey beside it (#651).
-    const both = factorRead('totp', { alternatives: [urn('webauthn_get'), urn('recovery_code')] });
+    const both = factorRead('totp', {
+      alternatives: [urn('webauthn_get'), urn('recovery_code')],
+    });
     const passkey = factorRead('webauthn_get').params;
-    const html = await page({ ...both, params: { ...both.params, ...passkey } });
+    const html = await page({
+      ...both,
+      params: { ...both.params, ...passkey },
+    });
     expect(html).toContain('>Enter the code from your authenticator app</h1>');
-    expect(answeredSteps(html)).toEqual(['totp', 'webauthn_get', 'recovery_code']);
+    expect(answeredSteps(html)).toEqual([
+      'totp',
+      'webauthn_get',
+      'recovery_code',
+    ]);
     // Drawn hidden: without JavaScript the list holds the recovery code alone.
-    expect(html).toMatch(/<li data-method="webauthn_get" data-passkey-control="" hidden=""/);
+    expect(html).toMatch(
+      /<li data-method="webauthn_get" data-passkey-control="" hidden=""/
+    );
   });
 
   it('asks for the passkey alone where no way the page can draw is beside it, with a cancel', async () => {
     // A passkey-only account with no unused recovery code: the passkey's own page (#652).
     for (const alternatives of [[], [urn('email_code')]]) {
-      const app = createTestApp(() => json(200, factorRead('webauthn_get', { alternatives })));
+      const app = createTestApp(() =>
+        json(200, factorRead('webauthn_get', { alternatives }))
+      );
       const html = await (await app.fetch(START_PAGE)).text();
       expect(html).toContain('>Use your passkey</h1>');
       expect(answeredSteps(html)).toEqual(['webauthn_get']);
-      expect(html).toContain(`action="/interaction/v1-rc.0/${INTERACTION_ID}/cancel"`);
+      expect(html).toContain(
+        `action="/interaction/v1-rc.0/${INTERACTION_ID}/cancel"`
+      );
       expect(html).toContain('>Cancel sign-in</button>');
       expect(app.logged).toEqual([]);
     }
@@ -218,14 +253,23 @@ describe("the reset's factor page", () => {
     const totp = await page(
       factorRead('totp', { error: 'invalid_credentials', trace_id: 'trace-9' })
     );
-    const alert = only(totp, /<div role="alert"[^>]*id="factor-error"[^>]*>.*?<\/div>/s);
-    expect(alert).toContain('That code is not right. Check your authenticator app and try again.');
+    const alert = only(
+      totp,
+      /<div role="alert"[^>]*id="factor-error"[^>]*>.*?<\/div>/s
+    );
+    expect(alert).toContain(
+      'That code is not right. Check your authenticator app and try again.'
+    );
     expect(alert).toContain('trace-9');
     expect(only(totp, /<input[^>]*name="otp"[^>]*>/)).toContain(
       'aria-describedby="totp-hint factor-error"'
     );
-    const passkey = await page(factorRead('webauthn_get', { error: 'invalid_credentials' }));
-    expect(passkey).toContain('That passkey did not work. Try again, or try another way.');
+    const passkey = await page(
+      factorRead('webauthn_get', { error: 'invalid_credentials' })
+    );
+    expect(passkey).toContain(
+      'That passkey did not work. Try again, or try another way.'
+    );
   });
 });
 
@@ -245,14 +289,19 @@ describe('the forced password update', () => {
     const lead = async (cause?: string) =>
       page(
         newPasswordRead(
-          { purpose: 'update_required', ...(cause === undefined ? {} : { cause }) },
+          {
+            purpose: 'update_required',
+            ...(cause === undefined ? {} : { cause }),
+          },
           { alternatives: [urn('identifier')] }
         )
       );
     expect(await lead('breached')).toContain(
       'The password you signed in with appeared in a data breach, so others may know it.'
     );
-    expect(await lead('admin')).toContain('An administrator asked you to change your password.');
+    expect(await lead('admin')).toContain(
+      'An administrator asked you to change your password.'
+    );
     expect(await lead('user_report')).toContain(
       'You reported a sign-in that was not you, so your password must change.'
     );
@@ -273,7 +322,9 @@ describe('the forced password update', () => {
     expect(title(html)).toBe('Sign in');
     expect(html).toContain('>Update your password</h1>');
     expect(answeredSteps(html)).toEqual(['identifier', 'new_password']);
-    expect(formsAnswering(html, 'identifier')[0]).toContain('Not you? Sign out');
+    expect(formsAnswering(html, 'identifier')[0]).toContain(
+      'Not you? Sign out'
+    );
     expect(html).not.toMatch(/<a [^>]*href="[^"]*interaction/);
   });
 });

@@ -3,7 +3,9 @@
   // The Clipboard API, on a secure context only: without it the button stays hidden.
   const clipboard = navigator.clipboard;
   if (!clipboard) return;
-  for (const button of document.querySelectorAll('button[data-copy-trace-id]')) {
+  for (const button of document.querySelectorAll(
+    'button[data-copy-trace-id]'
+  )) {
     const line = button.parentElement;
     const code = line.querySelector('[data-trace-id]');
     const status = line.querySelector('[data-copy-status]');

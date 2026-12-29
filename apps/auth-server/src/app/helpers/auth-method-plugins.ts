@@ -20,7 +20,11 @@ import {
   withoutConfigMembers,
 } from '@qauth-labs/fastify-plugin-federation';
 import { AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX } from '@qauth-labs/fastify-plugin-signer';
-import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
+import type {
+  FastifyBaseLogger,
+  FastifyInstance,
+  FastifyRequest,
+} from 'fastify';
 
 import { censorLoggedQueryParameters } from '../../config/logger';
 import { realmIssuer } from './realm-url';
@@ -86,7 +90,9 @@ import { requestRealm } from './request-realm';
  * The realm's provider rows run it (#639, #714). A preset plugin built on it
  * (#951, #671) is a plugin like any other, with its own id, type and config.
  */
-export const FIRST_PARTY_AUTH_METHOD_PLUGINS: readonly string[] = Object.freeze([]);
+export const FIRST_PARTY_AUTH_METHOD_PLUGINS: readonly string[] = Object.freeze(
+  []
+);
 
 /**
  * The signer caller a plugin's context signs as, and a plugin secret
@@ -120,7 +126,10 @@ export const AUTH_METHOD_PLUGIN_SEAL_CALLER = 'local';
  * What names a plugin's secrets and its state in a realm: its AuthMethod
  * `id`, the npm package it was loaded from and its `type` (#949).
  */
-export type AuthMethodPluginIdentity = Pick<InstalledAuthMethodPlugin, 'id' | 'package' | 'type'>;
+export type AuthMethodPluginIdentity = Pick<
+  InstalledAuthMethodPlugin,
+  'id' | 'package' | 'type'
+>;
 
 /**
  * The `context` a plugin secret is encrypted under, beside its realm:
@@ -166,7 +175,12 @@ export function authMethodPluginSecretCipher(
   fastify: Pick<FastifyInstance, 'signer'>
 ): AuthMethodPluginSecretCipher {
   return Object.freeze({
-    seal: (realmId: string, plugin: AuthMethodPluginIdentity, path: string, plaintext: string) =>
+    seal: (
+      realmId: string,
+      plugin: AuthMethodPluginIdentity,
+      path: string,
+      plaintext: string
+    ) =>
       fastify.signer.encrypt(AUTH_METHOD_PLUGIN_SEAL_CALLER, {
         realmId,
         plaintext: Buffer.from(plaintext, 'utf8'),
@@ -178,11 +192,14 @@ export function authMethodPluginSecretCipher(
       path: string,
       ciphertext: string
     ) {
-      const plaintext = await fastify.signer.decrypt(AUTH_METHOD_PLUGIN_SIGNER_CALLER, {
-        realmId,
-        ciphertext,
-        context: authMethodPluginSecretContext(plugin, path),
-      });
+      const plaintext = await fastify.signer.decrypt(
+        AUTH_METHOD_PLUGIN_SIGNER_CALLER,
+        {
+          realmId,
+          ciphertext,
+          context: authMethodPluginSecretContext(plugin, path),
+        }
+      );
       return plaintext.toString('utf8');
     },
   });
@@ -316,7 +333,9 @@ export async function loadDeploymentAuthMethodPlugins(
     packages: settings.packages,
     pluginApiEnabled: settings.pluginApiEnabled,
     firstParty: testSupport?.firstParty ?? FIRST_PARTY_AUTH_METHOD_PLUGINS,
-    ...(testSupport?.readManifest === undefined ? {} : { readManifest: testSupport.readManifest }),
+    ...(testSupport?.readManifest === undefined
+      ? {}
+      : { readManifest: testSupport.readManifest }),
   });
   for (const plugin of skipped) {
     log.warn(
@@ -335,7 +354,9 @@ export async function loadDeploymentAuthMethodPlugins(
           buildUpstreamOidcPreset: createUpstreamOidcPresetMethod,
         })
       : [];
-  censorLoggedQueryParameters(installed.flatMap((plugin) => plugin.responseMembers));
+  censorLoggedQueryParameters(
+    installed.flatMap((plugin) => plugin.responseMembers)
+  );
   for (const plugin of described) {
     log.info(
       {
@@ -384,7 +405,8 @@ export const AUTH_METHOD_PLUGIN_STATE_MISMATCHES = Object.freeze([
 ] as const);
 
 /** One of {@link AUTH_METHOD_PLUGIN_STATE_MISMATCHES}. */
-export type AuthMethodPluginStateMismatch = (typeof AUTH_METHOD_PLUGIN_STATE_MISMATCHES)[number];
+export type AuthMethodPluginStateMismatch =
+  (typeof AUTH_METHOD_PLUGIN_STATE_MISMATCHES)[number];
 
 /** The package and type a realm's stored state was written for, or `null` when it names none. */
 export function authMethodPluginStateBinding(
@@ -424,7 +446,9 @@ export async function authMethodPluginEnabledIn(
   realmId: string,
   plugin: AuthMethodPluginIdentity
 ): Promise<boolean> {
-  return (await enabledAuthMethodPluginState(fastify, realmId, plugin)) !== undefined;
+  return (
+    (await enabledAuthMethodPluginState(fastify, realmId, plugin)) !== undefined
+  );
 }
 
 /** The realm's state of the plugin while it has it on ({@link authMethodPluginEnabledIn}). */
@@ -433,8 +457,12 @@ export async function enabledAuthMethodPluginState(
   realmId: string,
   plugin: AuthMethodPluginIdentity
 ): Promise<RealmAuthMethodPlugin | undefined> {
-  const row = await fastify.repositories.realmAuthMethodPlugins.find(realmId, plugin.id);
-  return row?.enabled === true && authMethodPluginStateMismatch(plugin, row) === null
+  const row = await fastify.repositories.realmAuthMethodPlugins.find(
+    realmId,
+    plugin.id
+  );
+  return row?.enabled === true &&
+    authMethodPluginStateMismatch(plugin, row) === null
     ? row
     : undefined;
 }
@@ -448,20 +476,29 @@ export async function enabledAuthMethodPluginState(
  */
 export async function authMethodPluginConfig(
   fastify: Pick<FastifyInstance, 'signer'>,
-  plugin: AuthMethodPluginIdentity & Pick<InstalledAuthMethodPlugin, 'secretPaths'>,
+  plugin: AuthMethodPluginIdentity &
+    Pick<InstalledAuthMethodPlugin, 'secretPaths'>,
   row: Pick<RealmAuthMethodPlugin, 'realmId' | 'config' | 'secrets'>
-): Promise<{ config: Record<string, unknown>; secrets: ReadonlyMap<string, string> }> {
+): Promise<{
+  config: Record<string, unknown>;
+  secrets: ReadonlyMap<string, string>;
+}> {
   const cipher = authMethodPluginSecretCipher(fastify);
   const secrets = new Map<string, string>();
   for (const path of plugin.secretPaths) {
-    const ciphertext = Object.hasOwn(row.secrets, path) ? row.secrets[path] : undefined;
+    const ciphertext = Object.hasOwn(row.secrets, path)
+      ? row.secrets[path]
+      : undefined;
     if (ciphertext === undefined) continue;
     secrets.set(path, await cipher.open(row.realmId, plugin, path, ciphertext));
   }
   // A member the plugin marks secret comes only from the secret store, never
   // from the plain config an earlier version of the plugin may have kept.
   return {
-    config: withConfigMembers(withoutConfigMembers(row.config, plugin.secretPaths), secrets),
+    config: withConfigMembers(
+      withoutConfigMembers(row.config, plugin.secretPaths),
+      secrets
+    ),
     secrets,
   };
 }
@@ -497,7 +534,10 @@ export async function authMethodPluginContext(
   const row =
     plugin === undefined
       ? undefined
-      : await fastify.repositories.realmAuthMethodPlugins.find(realm.id, plugin.id);
+      : await fastify.repositories.realmAuthMethodPlugins.find(
+          realm.id,
+          plugin.id
+        );
   if (
     plugin === undefined ||
     row?.enabled !== true ||
@@ -507,7 +547,11 @@ export async function authMethodPluginContext(
       `The AuthMethod ${method.type} is not an enabled plugin of the realm`
     );
   }
-  const { config, secrets } = await authMethodPluginConfig(fastify, plugin, row);
+  const { config, secrets } = await authMethodPluginConfig(
+    fastify,
+    plugin,
+    row
+  );
   const context = createAuthMethodContext(plugin.method, {
     config,
     secrets,
@@ -537,7 +581,10 @@ function requireStoredAssertionClient(
   row: RealmAuthMethodPlugin,
   config: unknown
 ): void {
-  const named = declaredUpstreamAssertionClient(plugin.clientAssertions ?? [], config);
+  const named = declaredUpstreamAssertionClient(
+    plugin.clientAssertions ?? [],
+    config
+  );
   if (
     named === undefined ||
     (named.clientId === row.assertionClientId &&

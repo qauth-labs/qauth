@@ -17,12 +17,20 @@ interface SignatureInput {
   body: string;
 }
 
-const vectors = loadVectors<SignatureInput, { signature: string }>('webhooks/signature');
+const vectors = loadVectors<SignatureInput, { signature: string }>(
+  'webhooks/signature'
+);
 
-const keyOf = (secret: string) => Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+const keyOf = (secret: string) =>
+  Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
 
-function sign({ secret, id, timestamp, body }: SignatureInput): { signature: string } {
-  const mac = createHmac('sha256', keyOf(secret)).update(`${id}.${timestamp}.${body}`, 'utf8');
+function sign({ secret, id, timestamp, body }: SignatureInput): {
+  signature: string;
+} {
+  const mac = createHmac('sha256', keyOf(secret)).update(
+    `${id}.${timestamp}.${body}`,
+    'utf8'
+  );
   return { signature: `v1,${mac.digest('base64')}` };
 }
 

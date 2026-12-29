@@ -25,7 +25,9 @@ type AccessTokenExpected =
   | { valid: true; claims: Record<string, unknown> }
   | { valid: false; reason: 'typ' | 'iss' | 'aud' | 'exp' | 'signature' };
 
-const vectors = loadVectors<AccessTokenInput, AccessTokenExpected>('jwt/access-token');
+const vectors = loadVectors<AccessTokenInput, AccessTokenExpected>(
+  'jwt/access-token'
+);
 
 /** Which RFC 9068 §4 check a verification error stands for. */
 function reasonOf(error: unknown): string {
@@ -43,9 +45,11 @@ async function outcome(
 ): Promise<AccessTokenExpected | { valid: false; reason: string }> {
   const { kid } = decodeProtectedHeader(input.token);
   const jwk = selectJwksKey(input.jwks.keys, { kid, alg: 'EdDSA' });
-  if (jwk === undefined) return { valid: false, reason: 'no key for the token kid' };
+  if (jwk === undefined)
+    return { valid: false, reason: 'no key for the token kid' };
   const key = await importJWK(jwk, 'EdDSA');
-  if (key instanceof Uint8Array) return { valid: false, reason: 'not an asymmetric key' };
+  if (key instanceof Uint8Array)
+    return { valid: false, reason: 'not an asymmetric key' };
 
   vi.setSystemTime(input.now * 1000);
   try {

@@ -49,7 +49,10 @@
 import { generateKeyPairSync } from 'node:crypto';
 
 import { REALM_POLICY_SCHEMA_VERSION } from '@qauth-labs/fastify-plugin-realm-policy';
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import {
   serializerCompiler,
@@ -61,7 +64,10 @@ import { z } from 'zod';
 
 import { pageQuerySchema, pageSchema } from './api-conventions/paging';
 import { problemResponses } from './api-conventions/problem';
-import type { RealmHostLookup, RealmHostMatch } from './helpers/realm-host-cache';
+import type {
+  RealmHostLookup,
+  RealmHostMatch,
+} from './helpers/realm-host-cache';
 
 /** Test-only route that raises a real `UniqueConstraintError`. See {@link buildAssembledApp}. */
 const UNIQUE_CONSTRAINT_ROUTE = '/__error-handler-wiring__/unique-constraint';
@@ -79,9 +85,12 @@ const LEAKY_CONSTRAINT_NAME = 'user_credentials_realm_provider_sub_unique';
  * documents, exactly as it will a real family route.
  */
 const FAMILY_LIST_ROUTE = '/developer/v1-rc.1/__error-handler-wiring__/widgets';
-const FAMILY_MISSING_ROUTE = '/developer/v1-rc.1/__error-handler-wiring__/widgets/missing';
+const FAMILY_MISSING_ROUTE =
+  '/developer/v1-rc.1/__error-handler-wiring__/widgets/missing';
 
-const FORM: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
+const FORM: Record<string, string> = {
+  'content-type': 'application/x-www-form-urlencoded',
+};
 
 /**
  * The realm the resolver (#486) finds for `localhost`, the host `inject()`
@@ -145,9 +154,14 @@ function testEnvironment(): Record<string, string> {
   return {
     NODE_ENV: 'test',
     JWT_ISSUER: 'https://auth.example.com',
-    JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    JWT_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
-    SESSION_COOKIE_SECRET: 'error-handler-wiring-session-secret-of-at-least-32-characters',
+    JWT_PRIVATE_KEY: privateKey
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString(),
+    JWT_PUBLIC_KEY: publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString(),
+    SESSION_COOKIE_SECRET:
+      'error-handler-wiring-session-secret-of-at-least-32-characters',
     EMAIL_PROVIDER: 'mock',
     EMAIL_FROM_ADDRESS: 'no-reply@auth.example.com',
     EMAIL_BASE_URL: 'https://auth.example.com',
@@ -217,13 +231,18 @@ async function buildAssembledApp(): Promise<FastifyInstance> {
   instance.setValidatorCompiler(validatorCompiler);
   instance.setSerializerCompiler(serializerCompiler);
   // As in `main.ts`: the root answers a path no route serves (#513).
-  const { answerUnknownRouteBeforeBody } = await import('./helpers/request-bounds');
+  const { answerUnknownRouteBeforeBody } =
+    await import('./helpers/request-bounds');
   instance.addHook('onRequest', answerUnknownRouteBeforeBody);
 
   await instance.register(async (scope, opts) => {
     // The database is unreachable on purpose (above), so the default realm's
     // boot step (#484), which needs it, stays off.
-    await app(scope, { ...(opts as object), defaultRealmBoot: false, realmLookup });
+    await app(scope, {
+      ...(opts as object),
+      defaultRealmBoot: false,
+      realmLookup,
+    });
 
     // ── Acceptance criterion (c): how the F-01 guarantee is exercised.
     //
@@ -245,9 +264,13 @@ async function buildAssembledApp(): Promise<FastifyInstance> {
     // `kErrorHandler` either way and stays green even with the #365 bug
     // reintroduced (verified). The ordering guards are the tests marked
     // `[#365 ORDERING GUARD]`, which run against real autoloaded routes.
-    scope.post(UNIQUE_CONSTRAINT_ROUTE, { config: { surface: 'api' } }, async () => {
-      throw new UniqueConstraintError(LEAKY_CONSTRAINT_NAME);
-    });
+    scope.post(
+      UNIQUE_CONSTRAINT_ROUTE,
+      { config: { surface: 'api' } },
+      async () => {
+        throw new UniqueConstraintError(LEAKY_CONSTRAINT_NAME);
+      }
+    );
 
     // #506: two API family routes in the same scope, built with the shared
     // paging and problem helpers. Like the route above, they load after both
@@ -269,7 +292,10 @@ async function buildAssembledApp(): Promise<FastifyInstance> {
     );
     scope.get(
       FAMILY_MISSING_ROUTE,
-      { config: { surface: 'api' }, schema: { response: { ...problemResponses(404) } } },
+      {
+        config: { surface: 'api' },
+        schema: { response: { ...problemResponses(404) } },
+      },
       async () => {
         throw new NotFoundError('Widget', 'missing');
       }
@@ -291,7 +317,11 @@ beforeAll(async () => {
   // family so this suite fails only for its own reasons — the same guard
   // `e2e-harness.ts` applies.
   for (const key of Object.keys(process.env)) {
-    if (key.startsWith('OID4VP_') || key.startsWith('WALLET_') || key.startsWith('ACR_')) {
+    if (
+      key.startsWith('OID4VP_') ||
+      key.startsWith('WALLET_') ||
+      key.startsWith('ACR_')
+    ) {
       savedEnv.set(key, process.env[key]);
       delete process.env[key];
     }
@@ -334,10 +364,16 @@ const JSON_CONTENT_TYPE = /^application\/json(?:;|$)/;
 
 /** An RFC 9457 problem document with QAuth's members (#513), and its `code`. */
 function expectProblem(
-  res: { headers: Record<string, unknown>; statusCode: number; json: () => unknown },
+  res: {
+    headers: Record<string, unknown>;
+    statusCode: number;
+    json: () => unknown;
+  },
   label = ''
 ): string {
-  expect(String(res.headers['content-type']), label).toMatch(PROBLEM_CONTENT_TYPE);
+  expect(String(res.headers['content-type']), label).toMatch(
+    PROBLEM_CONTENT_TYPE
+  );
   const body = res.json() as Record<string, unknown>;
   expect(body['status'], label).toBe(res.statusCode);
   expect(String(body['type']), label).toMatch(
@@ -360,7 +396,10 @@ function expectOAuthError(
   const body = res.json() as Record<string, unknown>;
   expect(typeof body['error'], label).toBe('string');
   for (const member of Object.keys(body)) {
-    expect(['error', 'error_description', 'error_uri'], `${label} ${member}`).toContain(member);
+    expect(
+      ['error', 'error_description', 'error_uri'],
+      `${label} ${member}`
+    ).toContain(member);
   }
   expectNotFastifyBuiltinEnvelope(body);
   return String(body['error']);
@@ -429,7 +468,9 @@ describe('assembled app — global error handler reachability (#365)', () => {
     // `sanitizeChallengeDescription` is what enforces that, and it is the other
     // thing #365 skipped — so assert the emitted value is well-formed rather
     // than merely present.
-    const description = /error_description="([^"]*)"/.exec(String(challenge))?.[1];
+    const description = /error_description="([^"]*)"/.exec(
+      String(challenge)
+    )?.[1];
     expect(description).toBeDefined();
     expect(description).not.toMatch(/[^\x20-\x21\x23-\x5b\x5d-\x7e]/);
 
@@ -437,7 +478,10 @@ describe('assembled app — global error handler reachability (#365)', () => {
   });
 
   it('(c) a UniqueConstraintError from a route is genericised — the constraint name never reaches the wire (F-01, PR #212)', async () => {
-    const res = await server.inject({ method: 'POST', url: UNIQUE_CONSTRAINT_ROUTE });
+    const res = await server.inject({
+      method: 'POST',
+      url: UNIQUE_CONSTRAINT_ROUTE,
+    });
 
     expect(res.statusCode).toBe(409);
 
@@ -469,7 +513,9 @@ describe('assembled app — global error handler reachability (#365)', () => {
     // Each probe also names the error format its route answers (#513): the
     // OAuth protocol endpoints keep the RFC body, every other route answers a
     // problem document, and no route answers the body of before #513.
-    const probes: ReadonlyArray<readonly [string, 'oauth' | 'problem', InjectOptions]> = [
+    const probes: ReadonlyArray<
+      readonly [string, 'oauth' | 'problem', InjectOptions]
+    > = [
       [
         'POST /oauth/token',
         'oauth',
@@ -478,7 +524,12 @@ describe('assembled app — global error handler reachability (#365)', () => {
       [
         'POST /oauth/introspect',
         'oauth',
-        { method: 'POST', url: '/oauth/introspect', headers: FORM, payload: 'x=1' },
+        {
+          method: 'POST',
+          url: '/oauth/introspect',
+          headers: FORM,
+          payload: 'x=1',
+        },
       ],
       [
         'POST /oauth/revoke',
@@ -488,12 +539,28 @@ describe('assembled app — global error handler reachability (#365)', () => {
       [
         'POST /oauth/register',
         'oauth',
-        { method: 'POST', url: '/oauth/register', payload: { redirect_uris: 'x' } },
+        {
+          method: 'POST',
+          url: '/oauth/register',
+          payload: { redirect_uris: 'x' },
+        },
       ],
-      ['GET /oauth/authorize', 'oauth', { method: 'GET', url: '/oauth/authorize' }],
-      ['GET /oauth/userinfo', 'oauth', { method: 'GET', url: '/oauth/userinfo' }],
+      [
+        'GET /oauth/authorize',
+        'oauth',
+        { method: 'GET', url: '/oauth/authorize' },
+      ],
+      [
+        'GET /oauth/userinfo',
+        'oauth',
+        { method: 'GET', url: '/oauth/userinfo' },
+      ],
       ['GET /api/clients', 'problem', { method: 'GET', url: '/api/clients' }],
-      ['GET /no-such-route', 'problem', { method: 'GET', url: '/no-such-route' }],
+      [
+        'GET /no-such-route',
+        'problem',
+        { method: 'GET', url: '/no-such-route' },
+      ],
     ];
 
     for (const [label, format, options] of probes) {
@@ -531,7 +598,9 @@ describe("assembled app — the authorization endpoint's error page leaves the o
     );
     expect(location.searchParams.get('code')).toBe('authorization_refused');
     expect(location.searchParams.get('reason')).toBe('request');
-    expect(location.searchParams.get('trace_id')).toBe(res.headers['x-request-id']);
+    expect(location.searchParams.get('trace_id')).toBe(
+      res.headers['x-request-id']
+    );
   });
 
   it.each([
@@ -539,20 +608,30 @@ describe("assembled app — the authorization endpoint's error page leaves the o
     ['POST /oauth/token', '/oauth/token', 'grant_type=authorization_code'],
     ['POST /oauth/introspect', '/oauth/introspect', 'x=1'],
     ['POST /oauth/revoke', '/oauth/revoke', 'x=1'],
-  ])('answers %s (%s) as in a realm with no error page', async (_label, url, payload) => {
-    const refuse = (host: string) =>
-      server.inject({ method: 'POST', url, headers: { ...FORM, host }, payload });
+  ])(
+    'answers %s (%s) as in a realm with no error page',
+    async (_label, url, payload) => {
+      const refuse = (host: string) =>
+        server.inject({
+          method: 'POST',
+          url,
+          headers: { ...FORM, host },
+          payload,
+        });
 
-    const withPage = await refuse(ERROR_PAGE_REALM_HOST);
-    const withoutPage = await refuse(REALM_HOST);
+      const withPage = await refuse(ERROR_PAGE_REALM_HOST);
+      const withoutPage = await refuse(REALM_HOST);
 
-    expect(withPage.statusCode).toBe(400);
-    expect(withPage.headers['location']).toBeUndefined();
-    expect(expectOAuthError(withPage)).toBe('invalid_request');
-    expect(withPage.statusCode).toBe(withoutPage.statusCode);
-    expect(withPage.headers['content-type']).toBe(withoutPage.headers['content-type']);
-    expect(withPage.body).toBe(withoutPage.body);
-  });
+      expect(withPage.statusCode).toBe(400);
+      expect(withPage.headers['location']).toBeUndefined();
+      expect(expectOAuthError(withPage)).toBe('invalid_request');
+      expect(withPage.statusCode).toBe(withoutPage.statusCode);
+      expect(withPage.headers['content-type']).toBe(
+        withoutPage.headers['content-type']
+      );
+      expect(withPage.body).toBe(withoutPage.body);
+    }
+  );
 
   // #1402: the authorization endpoint sends a request error back to the
   // client. The other endpoints answer it in the body, whatever redirect URI
@@ -663,31 +742,45 @@ describe('assembled app — problem details on the API families (#506)', () => {
   });
 
   it('a limit above 200 is refused with a problem document that points at /limit', async () => {
-    const res = await server.inject({ method: 'GET', url: `${FAMILY_LIST_ROUTE}?limit=201` });
+    const res = await server.inject({
+      method: 'GET',
+      url: `${FAMILY_LIST_ROUTE}?limit=201`,
+    });
 
     expect(res.statusCode).toBe(400);
     expect(res.headers['content-type']).toMatch(PROBLEM);
     const body = res.json() as Record<string, unknown>;
     expect(expectProblem(res)).toBe('validation_error');
-    expect(body['errors']).toEqual([{ pointer: '/limit', message: expect.any(String) }]);
+    expect(body['errors']).toEqual([
+      { pointer: '/limit', message: expect.any(String) },
+    ]);
     // `trace_id` is the request id the response header carries and the
     // request logger binds as `reqId` (`plugins/request-id.ts`).
     expect(body['trace_id']).toBe(res.headers['x-request-id']);
   });
 
   it('a domain error on a family route answers a problem document with its code', async () => {
-    const res = await server.inject({ method: 'GET', url: FAMILY_MISSING_ROUTE });
+    const res = await server.inject({
+      method: 'GET',
+      url: FAMILY_MISSING_ROUTE,
+    });
 
     expect(res.statusCode).toBe(404);
     expect(expectProblem(res)).toBe('not_found');
   });
 
   it('a path no route serves answers a not_found problem document with type, title, status and trace_id (#513)', async () => {
-    const res = await server.inject({ method: 'GET', url: '/no-such-route/at-all?x=1' });
+    const res = await server.inject({
+      method: 'GET',
+      url: '/no-such-route/at-all?x=1',
+    });
 
     expect(res.statusCode).toBe(404);
     expect(expectProblem(res)).toBe('not_found');
-    expect(res.json()).toMatchObject({ status: 404, instance: '/no-such-route/at-all' });
+    expect(res.json()).toMatchObject({
+      status: 404,
+      instance: '/no-such-route/at-all',
+    });
   });
 
   it('GET /oauth/userinfo keeps the RFC 6750 §3 challenge and is not a problem document', async () => {
@@ -722,21 +815,36 @@ describe('assembled app — a repeated grant_type (RFC 6749 §3.2)', () => {
   const CLIENT = '&client_id=repeat-client&client_secret=repeat-secret';
 
   it.each([
-    ['the same grant type twice', 'grant_type=client_credentials&grant_type=client_credentials'],
-    ['two grant types', 'grant_type=client_credentials&grant_type=authorization_code'],
-    ['an unsupported grant type twice', 'grant_type=password&grant_type=password'],
-    ['a served and an unsupported grant type', 'grant_type=password&grant_type=client_credentials'],
-  ])('POST /oauth/token answers %s with invalid_request', async (_label, grantTypes) => {
-    const res = await server.inject({
-      method: 'POST',
-      url: '/oauth/token',
-      headers: FORM,
-      payload: `${grantTypes}${CLIENT}`,
-    });
+    [
+      'the same grant type twice',
+      'grant_type=client_credentials&grant_type=client_credentials',
+    ],
+    [
+      'two grant types',
+      'grant_type=client_credentials&grant_type=authorization_code',
+    ],
+    [
+      'an unsupported grant type twice',
+      'grant_type=password&grant_type=password',
+    ],
+    [
+      'a served and an unsupported grant type',
+      'grant_type=password&grant_type=client_credentials',
+    ],
+  ])(
+    'POST /oauth/token answers %s with invalid_request',
+    async (_label, grantTypes) => {
+      const res = await server.inject({
+        method: 'POST',
+        url: '/oauth/token',
+        headers: FORM,
+        payload: `${grantTypes}${CLIENT}`,
+      });
 
-    expect(res.statusCode).toBe(400);
-    expect(expectOAuthError(res)).toBe('invalid_request');
-  });
+      expect(res.statusCode).toBe(400);
+      expect(expectOAuthError(res)).toBe('invalid_request');
+    }
+  );
 });
 
 describe('assembled app — an oversized request array is one issue, not one per element', () => {
@@ -745,19 +853,26 @@ describe('assembled app — an oversized request array is one issue, not one per
   // answer and hundreds of MB of log per unauthenticated request. The
   // management guard is a preHandler, so `/api/clients` validates first too.
   it.each([
-    ['/oauth/register', { grant_types: Array(50_000).fill(1) }, 'invalid_client_metadata'],
+    [
+      '/oauth/register',
+      { grant_types: Array(50_000).fill(1) },
+      'invalid_client_metadata',
+    ],
     [
       '/oauth/token',
       { grant_type: 'client_credentials', resource: Array(20_000).fill('') },
       'invalid_request',
     ],
-  ])('POST %s answers with a small OAuth error', async (url, payload, error) => {
-    const res = await server.inject({ method: 'POST', url, payload });
+  ])(
+    'POST %s answers with a small OAuth error',
+    async (url, payload, error) => {
+      const res = await server.inject({ method: 'POST', url, payload });
 
-    expect(res.statusCode).toBe(400);
-    expect(res.body.length).toBeLessThan(1024);
-    expect(expectOAuthError(res)).toBe(error);
-  });
+      expect(res.statusCode).toBe(400);
+      expect(res.body.length).toBeLessThan(1024);
+      expect(expectOAuthError(res)).toBe(error);
+    }
+  );
 
   it('POST /api/clients answers with a single small issue', async () => {
     const res = await server.inject({
@@ -769,7 +884,8 @@ describe('assembled app — an oversized request array is one issue, not one per
     expect(res.statusCode).toBe(400);
     expect(res.body.length).toBeLessThan(1024);
     expect(expectProblem(res)).toBe('validation_error');
-    const errors = (res.json() as { errors: Array<{ pointer: string }> }).errors;
+    const errors = (res.json() as { errors: Array<{ pointer: string }> })
+      .errors;
     expect(errors).toHaveLength(1);
     expect(errors[0]?.pointer).toBe('/grantTypes');
   });
@@ -849,7 +965,10 @@ describe('app.ts registration order — the invariants with no runtime signal (#
    * assert nothing while staying green, which is the failure mode the whole file
    * is about.
    */
-  const APP_SOURCE_CANDIDATES = ['src/app/app.ts', 'apps/auth-server/src/app/app.ts'] as const;
+  const APP_SOURCE_CANDIDATES = [
+    'src/app/app.ts',
+    'apps/auth-server/src/app/app.ts',
+  ] as const;
 
   let source: string;
 

@@ -56,7 +56,10 @@ async function setup(
     readonly accessTokenSeconds?: number;
     readonly withoutMetadata?: readonly string[];
     readonly publicOrigin?: string;
-    readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+    readonly fetch?: (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => Promise<Response>;
     readonly store?: SessionStore;
     readonly redirectUris?: readonly string[];
     /** Wraps the realm's `fetch`, to change what it answers. */
@@ -73,8 +76,12 @@ async function setup(
     ...(options.accessTokenSeconds === undefined
       ? {}
       : { accessTokenSeconds: options.accessTokenSeconds }),
-    ...(options.withoutMetadata === undefined ? {} : { withoutMetadata: options.withoutMetadata }),
-    ...(options.redirectUris === undefined ? {} : { redirectUris: options.redirectUris }),
+    ...(options.withoutMetadata === undefined
+      ? {}
+      : { withoutMetadata: options.withoutMetadata }),
+    ...(options.redirectUris === undefined
+      ? {}
+      : { redirectUris: options.redirectUris }),
     ...(options.signUp === undefined ? {} : { signUp: options.signUp }),
   });
   const settings: PortalSettings = {
@@ -94,7 +101,9 @@ async function setup(
     ...(options.signUpOfferTimeoutMs === undefined
       ? {}
       : { signUpOfferTimeoutMs: options.signUpOfferTimeoutMs }),
-    ...(options.onSessionEnd === undefined ? {} : { onSessionEnd: options.onSessionEnd }),
+    ...(options.onSessionEnd === undefined
+      ? {}
+      : { onSessionEnd: options.onSessionEnd }),
   });
   const seen: Seen[] = [];
   return {
@@ -107,7 +116,9 @@ async function setup(
       const copy = response.clone();
       seen.push({
         status: response.status,
-        headers: [...response.headers].map(([name, value]) => `${name}: ${value}`).join('\n'),
+        headers: [...response.headers]
+          .map(([name, value]) => `${name}: ${value}`)
+          .join('\n'),
         body: await copy.text(),
       });
       return response;
@@ -130,7 +141,13 @@ async function signIn(s: Setup, start = `${PORTAL}${LOGIN_PATH}`) {
   const sessionCookie = done.headers
     .getSetCookie()
     .find((cookie) => cookie.startsWith(`${s.auth.cookieName}=`));
-  return { started, location, done, sessionCookie, sessionPair: sessionCookie?.split(';')[0] };
+  return {
+    started,
+    location,
+    done,
+    sessionCookie,
+    sessionPair: sessionCookie?.split(';')[0],
+  };
 }
 
 beforeEach(async () => {
@@ -144,7 +161,9 @@ describe('the redirect sign-in (#710)', () => {
 
     expect(started.status).toBe(302);
     const location = new URL(started.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${ISSUER}/oauth/authorize`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${ISSUER}/oauth/authorize`
+    );
     const query = location.searchParams;
     expect(query.get('response_type')).toBe('code');
     expect(query.get('client_id')).toBe('system');
@@ -159,7 +178,9 @@ describe('the redirect sign-in (#710)', () => {
     expect(query.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(query.get('state')).toBeTruthy();
     expect(query.get('nonce')).toBeTruthy();
-    expect(s.realm.requests[0]?.url).toBe(`${ISSUER}/.well-known/openid-configuration`);
+    expect(s.realm.requests[0]?.url).toBe(
+      `${ISSUER}/.well-known/openid-configuration`
+    );
   });
 
   it('redeems the code with a client assertion and starts a session, then sends the browser on', async () => {
@@ -169,7 +190,9 @@ describe('the redirect sign-in (#710)', () => {
     expect(done.status).toBe(303);
     expect(done.headers.get('location')).toBe('/dashboard');
     expect(done.headers.get('cache-control')).toBe('no-store');
-    const tokenRequest = s.realm.requests.find((r) => r.url === `${ISSUER}/oauth/token`);
+    const tokenRequest = s.realm.requests.find(
+      (r) => r.url === `${ISSUER}/oauth/token`
+    );
     const form = new URLSearchParams(tokenRequest?.body ?? '');
     expect(form.get('grant_type')).toBe('authorization_code');
     expect(form.get('client_assertion_type')).toBe(
@@ -182,10 +205,16 @@ describe('the redirect sign-in (#710)', () => {
 
   it('ends on the page the start named, and refuses one of another site', async () => {
     const s = await setup();
-    const own = await signIn(s, `${PORTAL}${LOGIN_PATH}?returnTo=%2Fclients%2Fnew`);
+    const own = await signIn(
+      s,
+      `${PORTAL}${LOGIN_PATH}?returnTo=%2Fclients%2Fnew`
+    );
     expect(own.done.headers.get('location')).toBe('/clients/new');
 
-    const foreign = await s.send('login', `${PORTAL}${LOGIN_PATH}?returnTo=https://evil.example/`);
+    const foreign = await s.send(
+      'login',
+      `${PORTAL}${LOGIN_PATH}?returnTo=https://evil.example/`
+    );
     expect(foreign.status).toBe(303);
     expect(foreign.headers.get('location')).toBe('/login?failed=true');
   });
@@ -193,7 +222,9 @@ describe('the redirect sign-in (#710)', () => {
   it('refuses an answer that is not the sign-in this browser started', async () => {
     const s = await setup();
     const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
-    const callback = new URL(s.realm.authorize(started.headers.get('location') ?? ''));
+    const callback = new URL(
+      s.realm.authorize(started.headers.get('location') ?? '')
+    );
     callback.searchParams.set('state', 'forged-state');
     const done = await s.send('callback', callback.href, {
       headers: { cookie: pairsOf(started).join('; ') },
@@ -201,12 +232,17 @@ describe('the redirect sign-in (#710)', () => {
 
     expect(done.status).toBe(303);
     expect(done.headers.get('location')).toBe('/login?failed=true');
-    expect(pairsOf(done).some((pair) => pair.startsWith(`${s.auth.cookieName}=`))).toBe(false);
+    expect(
+      pairsOf(done).some((pair) => pair.startsWith(`${s.auth.cookieName}=`))
+    ).toBe(false);
     expect(s.logged).toContain('warn: a sign-in was refused');
   });
 
   it('starts again when the realm ended the session before the sign-in finished', async () => {
-    const store: SessionStore = { ...createMemorySessionStore(), endedAt: () => 9_999_999_999 };
+    const store: SessionStore = {
+      ...createMemorySessionStore(),
+      endedAt: () => 9_999_999_999,
+    };
     const s = await setup({ store });
     const { done, sessionCookie } = await signIn(s);
     expect(done.status).toBe(303);
@@ -218,7 +254,9 @@ describe('the redirect sign-in (#710)', () => {
   it('refuses an answer from another issuer', async () => {
     const s = await setup();
     const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
-    const callback = new URL(s.realm.authorize(started.headers.get('location') ?? ''));
+    const callback = new URL(
+      s.realm.authorize(started.headers.get('location') ?? '')
+    );
     callback.searchParams.set('iss', 'https://other.example.com');
     const done = await s.send('callback', callback.href, {
       headers: { cookie: pairsOf(started).join('; ') },
@@ -229,7 +267,8 @@ describe('the redirect sign-in (#710)', () => {
   it('limits the sign-ins one browser finishes, before it asks the realm', async () => {
     const s = await setup();
     const callback = `${PORTAL}${CALLBACK_PATH}?code=x&state=y`;
-    for (let i = 0; i < 20; i += 1) expect((await s.send('callback', callback)).status).toBe(303);
+    for (let i = 0; i < 20; i += 1)
+      expect((await s.send('callback', callback)).status).toBe(303);
     const asked = s.realm.requests.length;
     const refused = await s.send('callback', callback);
     expect(refused.status).toBe(429);
@@ -240,7 +279,9 @@ describe('the redirect sign-in (#710)', () => {
   it('limits the sign-ins one browser starts', async () => {
     const s = await setup();
     for (let i = 0; i < 20; i += 1) {
-      expect((await s.send('login', `${PORTAL}${LOGIN_PATH}`)).status).toBe(302);
+      expect((await s.send('login', `${PORTAL}${LOGIN_PATH}`)).status).toBe(
+        302
+      );
     }
     const refused = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
     expect(refused.status).toBe(429);
@@ -256,7 +297,9 @@ describe("the realm's hosted sign-up (#711)", () => {
 
     expect(started.status).toBe(302);
     const location = new URL(started.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${ISSUER}/oauth/authorize`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${ISSUER}/oauth/authorize`
+    );
     const query = location.searchParams;
     expect(query.get('prompt')).toBe('create');
     expect(query.get('client_id')).toBe('system');
@@ -271,13 +314,17 @@ describe("the realm's hosted sign-up (#711)", () => {
       headers: { cookie: pairsOf(started).join('; ') },
     });
     expect(done.headers.get('location')).toBe('/dashboard');
-    expect(pairsOf(done).some((pair) => pair.startsWith(`${s.auth.cookieName}=`))).toBe(true);
+    expect(
+      pairsOf(done).some((pair) => pair.startsWith(`${s.auth.cookieName}=`))
+    ).toBe(true);
   });
 
   it('asks for no sign-up when a sign-in starts', async () => {
     const s = await setup({ signUp: true });
     const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
-    expect(new URL(started.headers.get('location') ?? '').searchParams.has('prompt')).toBe(false);
+    expect(
+      new URL(started.headers.get('location') ?? '').searchParams.has('prompt')
+    ).toBe(false);
   });
 
   it('refuses to end on a page of another site', async () => {
@@ -293,10 +340,16 @@ describe("the realm's hosted sign-up (#711)", () => {
   it("counts on the browser's limit of sign-in starts", async () => {
     const s = await setup({ signUp: true });
     for (let i = 0; i < 10; i += 1) {
-      expect((await s.send('login', `${PORTAL}${LOGIN_PATH}`)).status).toBe(302);
-      expect((await s.send('signUp', `${PORTAL}${SIGN_UP_PATH}`)).status).toBe(302);
+      expect((await s.send('login', `${PORTAL}${LOGIN_PATH}`)).status).toBe(
+        302
+      );
+      expect((await s.send('signUp', `${PORTAL}${SIGN_UP_PATH}`)).status).toBe(
+        302
+      );
     }
-    expect((await s.send('signUp', `${PORTAL}${SIGN_UP_PATH}`)).status).toBe(429);
+    expect((await s.send('signUp', `${PORTAL}${SIGN_UP_PATH}`)).status).toBe(
+      429
+    );
     expect((await s.send('login', `${PORTAL}${LOGIN_PATH}`)).status).toBe(429);
   });
 
@@ -322,16 +375,22 @@ describe("the realm's hosted sign-up (#711)", () => {
     ],
     [
       'discovery does not answer in time',
-      { fetch: () => new Promise<Response>(() => undefined), signUpOfferTimeoutMs: 20 },
+      {
+        fetch: () => new Promise<Response>(() => undefined),
+        signUpOfferTimeoutMs: 20,
+      },
     ],
-  ])('is not offered, and leads to the sign-in page, while %s', async (_name, options) => {
-    const s = await setup(options);
-    expect(await s.auth.signUpOffered()).toBe(false);
-    const answer = await s.send('signUp', `${PORTAL}${SIGN_UP_PATH}`);
-    expect(answer.status).toBe(303);
-    expect(answer.headers.get('location')).toBe('/login');
-    expect(answer.headers.getSetCookie()).toEqual([]);
-  });
+  ])(
+    'is not offered, and leads to the sign-in page, while %s',
+    async (_name, options) => {
+      const s = await setup(options);
+      expect(await s.auth.signUpOffered()).toBe(false);
+      const answer = await s.send('signUp', `${PORTAL}${SIGN_UP_PATH}`);
+      expect(answer.status).toBe(303);
+      expect(answer.headers.get('location')).toBe('/login');
+      expect(answer.headers.getSetCookie()).toEqual([]);
+    }
+  );
 
   it("reads discovery once for many pages, and follows the realm's switch within five minutes", async () => {
     let offered = true;
@@ -339,7 +398,8 @@ describe("the realm's hosted sign-up (#711)", () => {
     const s = await setup({
       around: (realmFetch) => async (input, init) => {
         const answer = await realmFetch(input, init);
-        if (!String(input).endsWith('/.well-known/openid-configuration')) return answer;
+        if (!String(input).endsWith('/.well-known/openid-configuration'))
+          return answer;
         reads += 1;
         const metadata = (await answer.json()) as Record<string, unknown>;
         return Response.json({
@@ -383,7 +443,10 @@ describe("the portal's cookie and what the browser sees (#710)", () => {
 
   it('names it without the __Host- prefix on a plain-http loopback origin, where Secure cannot be set', async () => {
     const s = await setup({ publicOrigin: 'http://127.0.0.1:3001' });
-    const { sessionCookie } = await signIn(s, `http://127.0.0.1:3001${LOGIN_PATH}`);
+    const { sessionCookie } = await signIn(
+      s,
+      `http://127.0.0.1:3001${LOGIN_PATH}`
+    );
     expect(sessionCookie).toMatch(/^qauth_portal_session=[A-Za-z0-9_-]{43}; /);
     expect(sessionCookie).not.toContain('Secure');
   });
@@ -392,7 +455,9 @@ describe("the portal's cookie and what the browser sees (#710)", () => {
     const s = await setup();
     const { sessionPair } = await signIn(s);
     await s.auth.accessToken(
-      new Request(`${PORTAL}/clients`, { headers: { cookie: sessionPair ?? '' } })
+      new Request(`${PORTAL}/clients`, {
+        headers: { cookie: sessionPair ?? '' },
+      })
     );
     const out = await s.send('logout', `${PORTAL}${LOGOUT_PATH}`, {
       method: 'POST',
@@ -414,9 +479,14 @@ describe("the portal's cookie and what the browser sees (#710)", () => {
         expect(headers).not.toContain(token);
       }
     }
-    const access = tokens.filter((token) => token.startsWith('fake-access-token-'));
-    const refresh = tokens.filter((token) => token.startsWith('fake-refresh-token-'));
-    for (const token of [...access, ...refresh]) expect(endSession).not.toContain(token);
+    const access = tokens.filter((token) =>
+      token.startsWith('fake-access-token-')
+    );
+    const refresh = tokens.filter((token) =>
+      token.startsWith('fake-refresh-token-')
+    );
+    for (const token of [...access, ...refresh])
+      expect(endSession).not.toContain(token);
   });
 });
 
@@ -426,12 +496,16 @@ describe('the tokens, on the server (#710)', () => {
     const { sessionPair } = await signIn(s);
 
     const token = await s.auth.accessToken(
-      new Request(`${PORTAL}/clients`, { headers: { cookie: sessionPair ?? '' } })
+      new Request(`${PORTAL}/clients`, {
+        headers: { cookie: sessionPair ?? '' },
+      })
     );
     expect(token).toMatch(/^fake-access-token-/);
     expect(s.realm.liveAccessToken(token ?? '')).toBeDefined();
 
-    expect(await s.auth.accessToken(new Request(`${PORTAL}/clients`))).toBeUndefined();
+    expect(
+      await s.auth.accessToken(new Request(`${PORTAL}/clients`))
+    ).toBeUndefined();
     expect(
       await s.auth.accessToken(
         new Request(`${PORTAL}/clients`, {
@@ -446,11 +520,15 @@ describe('the tokens, on the server (#710)', () => {
     const s = await setup({ accessTokenSeconds: 30 });
     const { sessionPair } = await signIn(s);
     const request = () =>
-      new Request(`${PORTAL}/clients`, { headers: { cookie: sessionPair ?? '' } });
+      new Request(`${PORTAL}/clients`, {
+        headers: { cookie: sessionPair ?? '' },
+      });
 
     const first = await s.auth.accessToken(request());
     const refreshes = s.realm.requests.filter(
-      (r) => r.url === `${ISSUER}/oauth/token` && r.body.includes('grant_type=refresh_token')
+      (r) =>
+        r.url === `${ISSUER}/oauth/token` &&
+        r.body.includes('grant_type=refresh_token')
     );
     expect(refreshes.length).toBeGreaterThanOrEqual(1);
     const form = new URLSearchParams(refreshes[0]?.body ?? '');
@@ -467,7 +545,9 @@ describe('the tokens, on the server (#710)', () => {
     const { sessionPair } = await signIn(s);
     s.realm.refuseRefreshTokens();
     const request = () =>
-      new Request(`${PORTAL}/clients`, { headers: { cookie: sessionPair ?? '' } });
+      new Request(`${PORTAL}/clients`, {
+        headers: { cookie: sessionPair ?? '' },
+      });
 
     expect(await s.auth.accessToken(request())).toBeUndefined();
     expect(await s.auth.accessToken(request())).toBeUndefined();
@@ -485,7 +565,9 @@ describe('the tokens, on the server (#710)', () => {
     expect(s.realm.revokedTokens()).toHaveLength(1);
     expect(
       await s.auth.accessToken(
-        new Request(`${PORTAL}/clients`, { headers: { cookie: first.sessionPair ?? '' } })
+        new Request(`${PORTAL}/clients`, {
+          headers: { cookie: first.sessionPair ?? '' },
+        })
       )
     ).toBeUndefined();
   });
@@ -502,14 +584,22 @@ describe('the sign-out (#710)', () => {
 
     expect(out.status).toBe(303);
     const location = new URL(out.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${ISSUER}/oauth/end-session`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${ISSUER}/oauth/end-session`
+    );
     expect(location.searchParams.get('id_token_hint')).toBeTruthy();
     expect(location.searchParams.get('client_id')).toBe('system');
-    expect(location.searchParams.get('post_logout_redirect_uri')).toBe(`${PORTAL}/login`);
-    const cleared = out.headers.getSetCookie().find((c) => c.startsWith(`${s.auth.cookieName}=`));
+    expect(location.searchParams.get('post_logout_redirect_uri')).toBe(
+      `${PORTAL}/login`
+    );
+    const cleared = out.headers
+      .getSetCookie()
+      .find((c) => c.startsWith(`${s.auth.cookieName}=`));
     expect(cleared).toMatch(/Max-Age=0/);
 
-    const revocation = s.realm.requests.find((r) => r.url === `${ISSUER}/oauth/revoke`);
+    const revocation = s.realm.requests.find(
+      (r) => r.url === `${ISSUER}/oauth/revoke`
+    );
     const form = new URLSearchParams(revocation?.body ?? '');
     expect(form.get('token_type_hint')).toBe('refresh_token');
     expect(form.get('client_assertion')).toBeTruthy();
@@ -518,7 +608,9 @@ describe('the sign-out (#710)', () => {
     // The session is gone on the server too.
     expect(
       await s.auth.accessToken(
-        new Request(`${PORTAL}/clients`, { headers: { cookie: sessionPair ?? '' } })
+        new Request(`${PORTAL}/clients`, {
+          headers: { cookie: sessionPair ?? '' },
+        })
       )
     ).toBeUndefined();
   });
@@ -541,7 +633,9 @@ describe('the sign-out (#710)', () => {
     expect(s.realm.revokedTokens()).toHaveLength(0);
     expect(
       await s.auth.accessToken(
-        new Request(`${PORTAL}/clients`, { headers: { cookie: sessionPair ?? '' } })
+        new Request(`${PORTAL}/clients`, {
+          headers: { cookie: sessionPair ?? '' },
+        })
       )
     ).toBeDefined();
   });
@@ -550,14 +644,21 @@ describe('the sign-out (#710)', () => {
     const s = await setup();
     const out = await s.send('logout', `${PORTAL}${LOGOUT_PATH}`, {
       method: 'POST',
-      headers: { origin: PORTAL, cookie: `${s.auth.cookieName}=${'x'.repeat(43)}` },
+      headers: {
+        origin: PORTAL,
+        cookie: `${s.auth.cookieName}=${'x'.repeat(43)}`,
+      },
     });
     expect(out.status).toBe(303);
     const location = new URL(out.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${ISSUER}/oauth/end-session`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${ISSUER}/oauth/end-session`
+    );
     expect(location.searchParams.get('id_token_hint')).toBeNull();
     expect(location.searchParams.get('client_id')).toBe('system');
-    expect(location.searchParams.get('post_logout_redirect_uri')).toBe(`${PORTAL}/login`);
+    expect(location.searchParams.get('post_logout_redirect_uri')).toBe(
+      `${PORTAL}/login`
+    );
     expect(out.headers.getSetCookie().join()).toMatch(/Max-Age=0/);
     expect(s.realm.revokedTokens()).toHaveLength(0);
   });
@@ -585,7 +686,10 @@ describe('the sign-out (#710)', () => {
       s.auth.logout(
         new Request(`${PORTAL}${LOGOUT_PATH}`, {
           method: 'POST',
-          headers: { origin: PORTAL, cookie: `${s.auth.cookieName}=${'x'.repeat(43)}` },
+          headers: {
+            origin: PORTAL,
+            cookie: `${s.auth.cookieName}=${'x'.repeat(43)}`,
+          },
         })
       )
     ).rejects.toThrow('the session store failed');
@@ -597,11 +701,15 @@ describe("the session's id and its end, for the flow test console (#715)", () =>
     const s = await setup();
     const { sessionPair } = await signIn(s);
     const id = await s.auth.sessionId(
-      new Request(`${PORTAL}/flow-test`, { headers: { cookie: sessionPair ?? '' } })
+      new Request(`${PORTAL}/flow-test`, {
+        headers: { cookie: sessionPair ?? '' },
+      })
     );
     expect(id).toEqual(expect.any(String));
     // The id is not the cookie's value: the cookie names it, the store vouches for it.
-    expect(await s.auth.sessionId(new Request(`${PORTAL}/flow-test`))).toBeUndefined();
+    expect(
+      await s.auth.sessionId(new Request(`${PORTAL}/flow-test`))
+    ).toBeUndefined();
     expect((await s.auth.metadata()).issuer).toBe(ISSUER);
   });
 
@@ -610,14 +718,18 @@ describe("the session's id and its end, for the flow test console (#715)", () =>
     const s = await setup({ onSessionEnd: (id) => ended.push(id) });
     const first = await signIn(s);
     const firstId = await s.auth.sessionId(
-      new Request(`${PORTAL}/flow-test`, { headers: { cookie: first.sessionPair ?? '' } })
+      new Request(`${PORTAL}/flow-test`, {
+        headers: { cookie: first.sessionPair ?? '' },
+      })
     );
     const started = await s.send('login', `${PORTAL}${LOGIN_PATH}`);
     const done = await s.send(
       'callback',
       s.realm.authorize(started.headers.get('location') ?? ''),
       {
-        headers: { cookie: [...pairsOf(started), first.sessionPair].join('; ') },
+        headers: {
+          cookie: [...pairsOf(started), first.sessionPair].join('; '),
+        },
       }
     );
     expect(ended).toEqual([firstId]);
@@ -642,10 +754,15 @@ describe('isOwnOriginPost', () => {
     new Request(`${PORTAL}${LOGOUT_PATH}`, { method: 'POST', headers });
 
   it('takes Sec-Fetch-Site when the browser sends it, else the Origin', () => {
-    expect(isOwnOriginPost(post({ 'sec-fetch-site': 'same-origin' }), PORTAL)).toBe(true);
-    expect(isOwnOriginPost(post({ 'sec-fetch-site': 'same-site', origin: PORTAL }), PORTAL)).toBe(
-      false
-    );
+    expect(
+      isOwnOriginPost(post({ 'sec-fetch-site': 'same-origin' }), PORTAL)
+    ).toBe(true);
+    expect(
+      isOwnOriginPost(
+        post({ 'sec-fetch-site': 'same-site', origin: PORTAL }),
+        PORTAL
+      )
+    ).toBe(false);
     expect(isOwnOriginPost(post({ origin: PORTAL }), PORTAL)).toBe(true);
     expect(isOwnOriginPost(post({ origin: 'null' }), PORTAL)).toBe(false);
     expect(isOwnOriginPost(post({}), PORTAL)).toBe(false);
@@ -656,12 +773,18 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
   it('passes when the realm accepts the client assertion', async () => {
     const s = await setup();
     expect(await s.auth.checkClientRow()).toEqual({ status: 'ok' });
-    const probe = s.realm.requests.find((r) => r.url === `${ISSUER}/oauth/revoke`);
-    expect(new URLSearchParams(probe?.body ?? '').get('client_assertion')).toBeTruthy();
+    const probe = s.realm.requests.find(
+      (r) => r.url === `${ISSUER}/oauth/revoke`
+    );
+    expect(
+      new URLSearchParams(probe?.body ?? '').get('client_assertion')
+    ).toBeTruthy();
     // The probe revokes nothing real.
     expect(s.realm.revokedTokens()).toEqual([]);
     // A sign-in request for the portal's callback, which shows no page.
-    const asked = s.realm.requests.find((r) => r.url.startsWith(`${ISSUER}/oauth/authorize?`));
+    const asked = s.realm.requests.find((r) =>
+      r.url.startsWith(`${ISSUER}/oauth/authorize?`)
+    );
     const query = new URL(asked?.url ?? `${ISSUER}/`).searchParams;
     expect(query.get('prompt')).toBe('none');
     expect(query.get('redirect_uri')).toBe(`${PORTAL}${CALLBACK_PATH}`);
@@ -671,7 +794,9 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
   });
 
   it('refuses a row that does not list the callback of PORTAL_URL', async () => {
-    const s = await setup({ redirectUris: ['https://elsewhere.example.com/auth/callback'] });
+    const s = await setup({
+      redirectUris: ['https://elsewhere.example.com/auth/callback'],
+    });
     const check = await s.auth.checkClientRow();
     expect(check.status).toBe('refused');
     if (check.status === 'refused') {
@@ -683,7 +808,9 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
   it('refuses a realm that answers the sign-in request anywhere but the callback', async () => {
     const s = await setup({
       around: (realmFetch) => async (input, init) => {
-        const url = new URL(input instanceof Request ? input.url : String(input));
+        const url = new URL(
+          input instanceof Request ? input.url : String(input)
+        );
         if (url.pathname === '/oauth/authorize') {
           return new Response(null, {
             status: 302,
@@ -700,12 +827,17 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
     for (const status of [429, 503]) {
       const s = await setup({
         around: (realmFetch) => async (input, init) => {
-          const url = new URL(input instanceof Request ? input.url : String(input));
-          if (url.pathname === '/oauth/authorize') return new Response(null, { status });
+          const url = new URL(
+            input instanceof Request ? input.url : String(input)
+          );
+          if (url.pathname === '/oauth/authorize')
+            return new Response(null, { status });
           return realmFetch(input, init);
         },
       });
-      expect(await s.auth.checkClientRow()).toMatchObject({ status: 'unavailable' });
+      expect(await s.auth.checkClientRow()).toMatchObject({
+        status: 'unavailable',
+      });
     }
   });
 
@@ -715,7 +847,9 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
     const check = await s.auth.checkClientRow();
     expect(check.status).toBe('refused');
     if (check.status === 'refused') {
-      expect(check.reason).toContain('refused the client assertion of "system"');
+      expect(check.reason).toContain(
+        'refused the client assertion of "system"'
+      );
       expect(check.reason).toContain('migration runner');
     }
   });
@@ -734,6 +868,8 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
     const s = await setup({
       fetch: () => Promise.reject(new TypeError('fetch failed')),
     });
-    expect(await s.auth.checkClientRow()).toMatchObject({ status: 'unavailable' });
+    expect(await s.auth.checkClientRow()).toMatchObject({
+      status: 'unavailable',
+    });
   });
 });

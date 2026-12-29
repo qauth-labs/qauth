@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { defaultsFromEnv, realmSecretPaths } from '@qauth-labs/fastify-plugin-realm-policy';
+import {
+  defaultsFromEnv,
+  realmSecretPaths,
+} from '@qauth-labs/fastify-plugin-realm-policy';
 import { describe, expect, it, vi } from 'vitest';
 
 import { testRealm } from '../../testing/request-realm';
@@ -109,12 +112,20 @@ describe('the brute-force page of the admin console (#1603)', () => {
   /** The settings the screen draws: each row and each control names its path. */
   function settingsOfScreen(): string[] {
     const source = readFileSync(
-      join(__dirname, '../../../../admin-console/src/components/sign-in-settings.tsx'),
+      join(
+        __dirname,
+        '../../../../admin-console/src/components/sign-in-settings.tsx'
+      ),
       'utf8'
     );
     const start = source.indexOf('export function BruteForceScreen');
-    const screen = source.slice(start, source.indexOf('\nexport function ', start + 1));
-    return [...screen.matchAll(/<RealmSettingRow\s+path="([^"]+)"/g)].map(([, path]) => path ?? '');
+    const screen = source.slice(
+      start,
+      source.indexOf('\nexport function ', start + 1)
+    );
+    return [...screen.matchAll(/<RealmSettingRow\s+path="([^"]+)"/g)].map(
+      ([, path]) => path ?? ''
+    );
   }
 
   it('shows no setting the server does not read', () => {
@@ -145,14 +156,20 @@ describe('dynamicRegistrationScopesOf (#516)', () => {
     ofRealm: vi.fn(
       () =>
         ({
-          policies: { registration: { dynamicRegistrationAllowedScopes: FILL } },
+          policies: {
+            registration: { dynamicRegistrationAllowedScopes: FILL },
+          },
         }) as never
     ),
   });
 
   it("reads the row's list of a realm that has its policies, even an empty one", () => {
     const store = policies();
-    const realm = testRealm({ id: 'r', dynamicRegistrationAllowedScopes: [], policiesVersion: 4 });
+    const realm = testRealm({
+      id: 'r',
+      dynamicRegistrationAllowedScopes: [],
+      policiesVersion: 4,
+    });
 
     expect(dynamicRegistrationScopesOf(store, realm)).toEqual([]);
     expect(store.ofRealm).not.toHaveBeenCalled();
@@ -160,7 +177,11 @@ describe('dynamicRegistrationScopesOf (#516)', () => {
 
   it('reads the list of the fill of a realm with no policies yet, as a copy', () => {
     const store = policies();
-    const realm = testRealm({ id: 'r', dynamicRegistrationAllowedScopes: [], policiesVersion: 0 });
+    const realm = testRealm({
+      id: 'r',
+      dynamicRegistrationAllowedScopes: [],
+      policiesVersion: 0,
+    });
 
     const scopes = dynamicRegistrationScopesOf(store, realm);
 
@@ -175,7 +196,9 @@ describe('tokenLifetimesOf (#527)', () => {
   /** A store whose snapshot holds `tokens`, and a JWT plugin configured with 900 s and a week. */
   function sources(tokens: Record<string, number>) {
     return {
-      policyStore: { ofRealm: vi.fn(() => ({ policies: { tokens } }) as never) },
+      policyStore: {
+        ofRealm: vi.fn(() => ({ policies: { tokens } }) as never),
+      },
       jwtUtils: {
         getAccessTokenLifespan: vi.fn(() => 900),
         getRefreshTokenLifespan: vi.fn(() => 604_800),
@@ -206,7 +229,10 @@ describe('tokenLifetimesOf (#527)', () => {
   });
 
   it("reads a realm's own lifetimes, so two realms differ", () => {
-    const short = tokenLifetimesOf(sources(STORED), testRealm({ id: 'a', policiesVersion: 1 }));
+    const short = tokenLifetimesOf(
+      sources(STORED),
+      testRealm({ id: 'a', policiesVersion: 1 })
+    );
     const long = tokenLifetimesOf(
       sources({ ...STORED, accessTokenLifespanSeconds: 1_800 }),
       testRealm({ id: 'b', policiesVersion: 1 })
@@ -242,7 +268,10 @@ describe('tokenLifetimesOf (#527)', () => {
   });
 
   it('hands out a frozen object', () => {
-    const lifetimes = tokenLifetimesOf(sources(STORED), testRealm({ id: 'r', policiesVersion: 2 }));
+    const lifetimes = tokenLifetimesOf(
+      sources(STORED),
+      testRealm({ id: 'r', policiesVersion: 2 })
+    );
 
     expect(Object.isFrozen(lifetimes)).toBe(true);
   });
@@ -253,9 +282,9 @@ describe('tokenLifetimesOf (#527)', () => {
       throw new Error('The stored policies are not valid');
     });
 
-    expect(() => tokenLifetimesOf(from, testRealm({ id: 'r', policiesVersion: 2 }))).toThrow(
-      'The stored policies are not valid'
-    );
+    expect(() =>
+      tokenLifetimesOf(from, testRealm({ id: 'r', policiesVersion: 2 }))
+    ).toThrow('The stored policies are not valid');
   });
 });
 

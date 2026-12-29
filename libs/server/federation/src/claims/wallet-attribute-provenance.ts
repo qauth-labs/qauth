@@ -46,7 +46,9 @@ export const walletAttributeProvenanceSchema = z.object({
   status: z.unknown().optional(),
 });
 
-export type WalletAttributeProvenance = z.infer<typeof walletAttributeProvenanceSchema>;
+export type WalletAttributeProvenance = z.infer<
+  typeof walletAttributeProvenanceSchema
+>;
 
 /**
  * Build the `provenance` object for the rows a validated credential asserts.
@@ -83,7 +85,9 @@ export function buildWalletAttributeProvenance(
  * Read a stored `provenance` value, or `undefined` when there is none to read
  * (a row written before provenance was recorded, or a value of the wrong shape).
  */
-export function readWalletAttributeProvenance(raw: unknown): WalletAttributeProvenance | undefined {
+export function readWalletAttributeProvenance(
+  raw: unknown
+): WalletAttributeProvenance | undefined {
   const parsed = walletAttributeProvenanceSchema.safeParse(raw);
   return parsed.success ? parsed.data : undefined;
 }
@@ -142,9 +146,12 @@ export async function isWalletAttributeStatusValid(
   if (recorded.status === undefined || checker === undefined) return true;
 
   try {
-    const { decision } = await checker.resolveCredentialStatus(recorded.status, {
-      statusRequired: false,
-    });
+    const { decision } = await checker.resolveCredentialStatus(
+      recorded.status,
+      {
+        statusRequired: false,
+      }
+    );
     return decision === 'valid';
   } catch {
     return false;

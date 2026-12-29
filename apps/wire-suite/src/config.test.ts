@@ -33,36 +33,47 @@ describe('wire-suite configuration', () => {
       ssfTransmitter: false,
       mailUrl: undefined,
     });
-    expect(readWireConfig({ ...COMPLETE, QAUTH_ADMIN_URL: 'http://localhost:3100' }).adminUrl).toBe(
-      'http://localhost:3100'
-    );
+    expect(
+      readWireConfig({ ...COMPLETE, QAUTH_ADMIN_URL: 'http://localhost:3100' })
+        .adminUrl
+    ).toBe('http://localhost:3100');
   });
 
   it('expects the SSF transmitter only when QAUTH_WIRE_SSF_TRANSMITTER=1', () => {
-    expect(readWireConfig({ ...COMPLETE, QAUTH_WIRE_SSF_TRANSMITTER: '1' }).ssfTransmitter).toBe(
-      true
-    );
-    expect(readWireConfig({ ...COMPLETE, QAUTH_WIRE_SSF_TRANSMITTER: '0' }).ssfTransmitter).toBe(
-      false
-    );
-    expect(() => readWireConfig({ ...COMPLETE, QAUTH_WIRE_SSF_TRANSMITTER: 'yes' })).toThrow(
-      WireConfigError
-    );
+    expect(
+      readWireConfig({ ...COMPLETE, QAUTH_WIRE_SSF_TRANSMITTER: '1' })
+        .ssfTransmitter
+    ).toBe(true);
+    expect(
+      readWireConfig({ ...COMPLETE, QAUTH_WIRE_SSF_TRANSMITTER: '0' })
+        .ssfTransmitter
+    ).toBe(false);
+    expect(() =>
+      readWireConfig({ ...COMPLETE, QAUTH_WIRE_SSF_TRANSMITTER: 'yes' })
+    ).toThrow(WireConfigError);
   });
 
   it('reads the mail sink URL only when QAUTH_WIRE_MAIL_URL is set, and refuses one that is not a URL', () => {
     expect(
-      readWireConfig({ ...COMPLETE, QAUTH_WIRE_MAIL_URL: 'http://localhost:8025' }).mailUrl
+      readWireConfig({
+        ...COMPLETE,
+        QAUTH_WIRE_MAIL_URL: 'http://localhost:8025',
+      }).mailUrl
     ).toBe('http://localhost:8025');
-    expect(readWireConfig({ ...COMPLETE, QAUTH_WIRE_MAIL_URL: '' }).mailUrl).toBeUndefined();
-    expect(() => readWireConfig({ ...COMPLETE, QAUTH_WIRE_MAIL_URL: 'localhost:8025' })).toThrow(
-      WireConfigError
-    );
+    expect(
+      readWireConfig({ ...COMPLETE, QAUTH_WIRE_MAIL_URL: '' }).mailUrl
+    ).toBeUndefined();
+    expect(() =>
+      readWireConfig({ ...COMPLETE, QAUTH_WIRE_MAIL_URL: 'localhost:8025' })
+    ).toThrow(WireConfigError);
   });
 
   it('keeps the base URL exactly as given, because discovery must report it exactly', () => {
     expect(
-      readWireConfig({ ...COMPLETE, QAUTH_BASE_URL: 'https://id.example/tenant' }).baseUrl
+      readWireConfig({
+        ...COMPLETE,
+        QAUTH_BASE_URL: 'https://id.example/tenant',
+      }).baseUrl
     ).toBe('https://id.example/tenant');
   });
 
@@ -92,7 +103,9 @@ describe('wire-suite configuration', () => {
       delete process.env['QAUTH_WIRE_ALLOW_WRITES'];
       try {
         // It stops before it reads the project it is given.
-        await expect(setup(undefined as never)).rejects.toThrow(/refusing to start/);
+        await expect(setup(undefined as never)).rejects.toThrow(
+          /refusing to start/
+        );
       } finally {
         if (saved !== undefined) process.env['QAUTH_WIRE_ALLOW_WRITES'] = saved;
       }
@@ -104,8 +117,14 @@ describe('wire-suite configuration', () => {
       // were gone the suite would still fail, but on connection errors from
       // tests that ran; the assertions below tell the two apart.
       const require = createRequire(import.meta.url);
-      const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
-      const env: NodeJS.ProcessEnv = { ...process.env, ...without('QAUTH_WIRE_ALLOW_WRITES') };
+      const vitest = join(
+        dirname(require.resolve('vitest/package.json')),
+        'vitest.mjs'
+      );
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        ...without('QAUTH_WIRE_ALLOW_WRITES'),
+      };
       env['QAUTH_BASE_URL'] = 'http://127.0.0.1:9';
       delete env['QAUTH_WIRE_ALLOW_WRITES'];
       delete env['VITEST'];
@@ -146,22 +165,29 @@ describe('wire-suite configuration', () => {
     ['an empty query', 'http://localhost:3000?'],
     ['a fragment', 'http://localhost:3000#top'],
   ])('refuses a base URL with %s', (_label, value) => {
-    expect(() => readWireConfig({ ...COMPLETE, QAUTH_BASE_URL: value })).toThrow(WireConfigError);
+    expect(() =>
+      readWireConfig({ ...COMPLETE, QAUTH_BASE_URL: value })
+    ).toThrow(WireConfigError);
   });
 
   it('refuses an invalid QAUTH_ADMIN_URL instead of falling back to the base URL', () => {
-    expect(() => readWireConfig({ ...COMPLETE, QAUTH_ADMIN_URL: 'not a url' })).toThrow(
-      /QAUTH_ADMIN_URL/
-    );
+    expect(() =>
+      readWireConfig({ ...COMPLETE, QAUTH_ADMIN_URL: 'not a url' })
+    ).toThrow(/QAUTH_ADMIN_URL/);
   });
 });
 
 describe('serverPath', () => {
   it('appends a path to a base with or without a terminating slash', () => {
-    expect(serverPath('http://localhost:3000', '/health')).toBe('http://localhost:3000/health');
-    expect(serverPath('https://id.example/tenant/', '/.well-known/openid-configuration')).toBe(
-      'https://id.example/tenant/.well-known/openid-configuration'
+    expect(serverPath('http://localhost:3000', '/health')).toBe(
+      'http://localhost:3000/health'
     );
+    expect(
+      serverPath(
+        'https://id.example/tenant/',
+        '/.well-known/openid-configuration'
+      )
+    ).toBe('https://id.example/tenant/.well-known/openid-configuration');
   });
 
   it('rejects a relative path', () => {

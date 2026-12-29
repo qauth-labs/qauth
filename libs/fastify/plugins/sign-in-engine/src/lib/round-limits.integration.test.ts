@@ -12,7 +12,10 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { type CacheClient, createRedisConnection } from '@qauth-labs/infra-cache';
+import {
+  type CacheClient,
+  createRedisConnection,
+} from '@qauth-labs/infra-cache';
 import {
   type BotChallengeProvider,
   createCaptchaStep,
@@ -33,7 +36,11 @@ import {
   FakePolicy,
 } from '@qauth-labs/server-sign-in-engine/src/testing/fakes';
 import { describeRoundLimitStore } from '@qauth-labs/server-sign-in-engine/src/testing/round-limit-store-contract';
-import { STEP_NAMES, STEP_URNS, type StepParams } from '@qauth-labs/server-step-grammar';
+import {
+  STEP_NAMES,
+  STEP_URNS,
+  type StepParams,
+} from '@qauth-labs/server-step-grammar';
 import {
   requireDockerOrSkip,
   type StartedRedis,
@@ -41,8 +48,14 @@ import {
 } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createCookieSecretIdentifierDigest, END_USER_IP_HMAC_LABEL } from './identifier-digest';
-import { createRedisRoundLimits, ROUND_LIMITS_KEY_PREFIX } from './round-limits';
+import {
+  createCookieSecretIdentifierDigest,
+  END_USER_IP_HMAC_LABEL,
+} from './identifier-digest';
+import {
+  createRedisRoundLimits,
+  ROUND_LIMITS_KEY_PREFIX,
+} from './round-limits';
 
 const COOKIE_SECRET = 'the realm cookie secret, 32 byte';
 const CLIENT = 'native-app';
@@ -56,7 +69,11 @@ const signer = {
   }),
 };
 const identifierDigest = createCookieSecretIdentifierDigest(signer, 'local');
-const ipDigest = createCookieSecretIdentifierDigest(signer, 'local', END_USER_IP_HMAC_LABEL);
+const ipDigest = createCookieSecretIdentifierDigest(
+  signer,
+  'local',
+  END_USER_IP_HMAC_LABEL
+);
 
 const silent = {
   debug: () => undefined,
@@ -73,7 +90,10 @@ beforeAll(async () => {
   dockerUp = await requireDockerOrSkip();
   if (!dockerUp) return;
   container = await startRedisContainer();
-  redis = createRedisConnection({ url: container.connectionUrl, logger: silent });
+  redis = createRedisConnection({
+    url: container.connectionUrl,
+    logger: silent,
+  });
 }, 180_000);
 
 afterAll(async () => {
@@ -100,35 +120,72 @@ describe('the Redis round limits’ keys', () => {
       ipDigest,
       perClient: true,
     });
-    const round = { realmId, clientId: CLIENT, endUserIp: '203.0.113.7' } as const;
-    const identifierHmac = await identifierDigest({ realmId, identifier: 'alice@example.com' });
-    const failed = await limiter.reserve({ ...round, environment: 'production', identifierHmac });
+    const round = {
+      realmId,
+      clientId: CLIENT,
+      endUserIp: '203.0.113.7',
+    } as const;
+    const identifierHmac = await identifierDigest({
+      realmId,
+      identifier: 'alice@example.com',
+    });
+    const failed = await limiter.reserve({
+      ...round,
+      environment: 'production',
+      identifierHmac,
+    });
     if (failed.kind !== 'reserved') throw new Error('refused');
     await failed.settle('failure');
-    const proved = await limiter.reserve({ ...round, environment: 'production', identifierHmac });
+    const proved = await limiter.reserve({
+      ...round,
+      environment: 'production',
+      identifierHmac,
+    });
     if (proved.kind !== 'reserved') throw new Error('refused');
     await proved.settle('success', { userId: 'the-user-id' });
     await limiter.round({
       ...round,
       environment: 'production',
-      transaction: { v: 1, realmId, clientId: CLIENT, createdAt: Date.now(), verified: [] },
+      transaction: {
+        v: 1,
+        realmId,
+        clientId: CLIENT,
+        createdAt: Date.now(),
+        verified: [],
+      },
     } as Parameters<typeof limiter.round>[0]);
     await limiter.reserveRegistrationStart(round);
 
     const keys = await redis.keys(`${ROUND_LIMITS_KEY_PREFIX}:{${realmId}}:*`);
     const kinds = new Set(
-      keys.map((key) => key.slice(`${ROUND_LIMITS_KEY_PREFIX}:{${realmId}}:`.length).split(':')[0])
+      keys.map(
+        (key) =>
+          key
+            .slice(`${ROUND_LIMITS_KEY_PREFIX}:{${realmId}}:`.length)
+            .split(':')[0]
+      )
     );
-    expect([...kinds].sort()).toEqual(['bucket', 'client', 'ip', 'registration']);
+    expect([...kinds].sort()).toEqual([
+      'bucket',
+      'client',
+      'ip',
+      'registration',
+    ]);
     const stored: string[] = [...keys];
     for (const key of keys) {
       expect(await redis.pttl(key), key).toBeGreaterThan(0);
       const type = await redis.type(key);
       if (type === 'zset') stored.push(...(await redis.zrange(key, 0, -1)));
-      if (type === 'hash') stored.push(...Object.keys(await redis.hgetall(key)));
+      if (type === 'hash')
+        stored.push(...Object.keys(await redis.hgetall(key)));
     }
     const text = stored.join('\n');
-    for (const forbidden of ['203.0.113', 'alice@example.com', CLIENT, 'the-user-id']) {
+    for (const forbidden of [
+      '203.0.113',
+      'alice@example.com',
+      CLIENT,
+      'the-user-id',
+    ]) {
       expect(text).not.toContain(forbidden);
     }
   });
@@ -139,7 +196,10 @@ describe('the engine’s rounds over the Redis round limits', () => {
    * An engine whose every round meets the limiter, and the limiter's alerts;
    * with `captcha`, it serves the bot challenge through that provider.
    */
-  const engineOver = (store: RoundLimitStore, captcha?: BotChallengeProvider) => {
+  const engineOver = (
+    store: RoundLimitStore,
+    captcha?: BotChallengeProvider
+  ) => {
     const alerts: RoundLimitAlertEvent[] = [];
     const limiter = createRoundLimiter(store, {
       ipDigest,
@@ -165,14 +225,25 @@ describe('the engine’s rounds over the Redis round limits', () => {
    * that does not serve the bot challenge (#643), so a soft threshold meets
    * the delay and the 429 alone.
    */
-  const context = (realmId: string, endUserIp: string, challenge = false): RoundContext => ({
+  const context = (
+    realmId: string,
+    endUserIp: string,
+    challenge = false
+  ): RoundContext => ({
     realm: { id: realmId },
     client: { id: CLIENT },
     endUserIp,
-    ...(challenge ? {} : { serves: STEP_NAMES.filter((name) => name !== 'captcha') }),
+    ...(challenge
+      ? {}
+      : { serves: STEP_NAMES.filter((name) => name !== 'captcha') }),
     audit: async () => undefined,
   });
-  const guess = (engine: SignInEngine, realmId: string, endUserIp: string, identifier: string) =>
+  const guess = (
+    engine: SignInEngine,
+    realmId: string,
+    endUserIp: string,
+    identifier: string
+  ) =>
     engine.advance(
       null,
       {
@@ -182,13 +253,16 @@ describe('the engine’s rounds over the Redis round limits', () => {
       context(realmId, endUserIp)
     );
   const isRefusedCredential = (result: RoundResult) =>
-    result.kind === 'step' && result.offer.current.error === 'invalid_credentials';
+    result.kind === 'step' &&
+    result.offer.current.error === 'invalid_credentials';
 
   /** The proof of work at a difficulty a test solves at once. */
-  const easyProofOfWork = () => createProofOfWorkProvider({ difficulty: () => 4 });
+  const easyProofOfWork = () =>
+    createProofOfWorkProvider({ difficulty: () => 4 });
   const solve = (params: StepParams<'captcha'>, solves = true): string => {
     for (let nonce = 0; ; nonce += 1) {
-      if (solvesProofOfWork(params, String(nonce)) === solves) return String(nonce);
+      if (solvesProofOfWork(params, String(nonce)) === solves)
+        return String(nonce);
     }
   };
   const challengeOf = (result: RoundResult): StepParams<'captcha'> => {
@@ -209,9 +283,11 @@ describe('the engine’s rounds over the Redis round limits', () => {
     const ip = '203.0.113.7';
     const soft = ROUND_LIMIT_POLICY.endUserIp.softFailures;
     for (let i = 0; i < soft; i += 1) {
-      expect(isRefusedCredential(await guess(engine, realmId, ip, `guess-${i}@example.com`))).toBe(
-        true
-      );
+      expect(
+        isRefusedCredential(
+          await guess(engine, realmId, ip, `guess-${i}@example.com`)
+        )
+      ).toBe(true);
       now += 30_000;
     }
     const verified = passwords.verifications;
@@ -219,7 +295,10 @@ describe('the engine’s rounds over the Redis round limits', () => {
     // password it brought is not checked.
     let result = await engine.advance(
       null,
-      { step: STEP_URNS.password, fields: { password: 'not it', login_hint: 'x@example.com' } },
+      {
+        step: STEP_URNS.password,
+        fields: { password: 'not it', login_hint: 'x@example.com' },
+      },
       context(realmId, ip, true)
     );
     challengeOf(result);
@@ -227,18 +306,26 @@ describe('the engine’s rounds over the Redis round limits', () => {
     // A right answer resumes the pending step.
     const passed = await engine.advance(
       result.transaction,
-      { step: STEP_URNS.captcha, fields: { captcha_token: solve(challengeOf(result)) } },
+      {
+        step: STEP_URNS.captcha,
+        fields: { captcha_token: solve(challengeOf(result)) },
+      },
       context(realmId, ip, true)
     );
     expect(passed.kind).toBe('step');
-    expect(passed.kind === 'step' && passed.offer.current.step).not.toBe('captcha');
+    expect(passed.kind === 'step' && passed.offer.current.step).not.toBe(
+      'captcha'
+    );
     // Each wrong answer is refused with captcha_failed and counted on the IP,
     // until its hard limit blocks every round.
     result = await engine.advance(null, null, context(realmId, ip, true));
     for (let i = soft; i < ROUND_LIMIT_POLICY.endUserIp.hardFailures; i += 1) {
       result = await engine.advance(
         result.transaction,
-        { step: STEP_URNS.captcha, fields: { captcha_token: solve(challengeOf(result), false) } },
+        {
+          step: STEP_URNS.captcha,
+          fields: { captcha_token: solve(challengeOf(result), false) },
+        },
         context(realmId, ip, true)
       );
       expect(result, `round ${i}`).toMatchObject({
@@ -247,7 +334,9 @@ describe('the engine’s rounds over the Redis round limits', () => {
       });
       now += 30_000;
     }
-    expect(await engine.advance(null, null, context(realmId, ip, true))).toMatchObject({
+    expect(
+      await engine.advance(null, null, context(realmId, ip, true))
+    ).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
     });
@@ -279,7 +368,10 @@ describe('the engine’s rounds over the Redis round limits', () => {
       if (provider !== undefined) {
         result = await engine.advance(
           result.transaction,
-          { step: STEP_URNS.captcha, fields: { captcha_token: solve(challengeOf(result)) } },
+          {
+            step: STEP_URNS.captcha,
+            fields: { captcha_token: solve(challengeOf(result)) },
+          },
           context(realmId, ip, true)
         );
       }
@@ -309,28 +401,41 @@ describe('the engine’s rounds over the Redis round limits', () => {
       retryAfterSeconds: 15 * 60 - 30,
     });
     // Any round of the IP, a first one included, meets the block.
-    expect(await engine.advance(null, null, context(realmId, ip))).toMatchObject({
+    expect(
+      await engine.advance(null, null, context(realmId, ip))
+    ).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
     });
     expect(passwords.verifications).toBe(verified);
     expect(alerts.map((alert) => alert.alert)).toContain('end_user_ip_blocked');
     // Another IP is not held back.
-    expect(isRefusedCredential(await guess(engine, realmId, '198.51.100.9', 'x@example.com'))).toBe(
-      true
-    );
+    expect(
+      isRefusedCredential(
+        await guess(engine, realmId, '198.51.100.9', 'x@example.com')
+      )
+    ).toBe(true);
     now += 15 * MINUTE;
-    expect(isRefusedCredential(await guess(engine, realmId, ip, 'later@example.com'))).toBe(true);
+    expect(
+      isRefusedCredential(await guess(engine, realmId, ip, 'later@example.com'))
+    ).toBe(true);
   });
 
   it('delays each IP of a bucket, and alerts, once its rounds failed for more than 20 distinct identifiers', async (testCtx) => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     const realmId = randomUUID();
     let now = Date.UTC(2026, 10, 5);
-    const { engine, alerts } = engineOver(createRedisRoundLimits(redis, { now: () => now }));
+    const { engine, alerts } = engineOver(
+      createRedisRoundLimits(redis, { now: () => now })
+    );
     // One IP of the /24 an identifier: no IP is near its own limits.
     for (let i = 1; i <= 21; i += 1) {
-      const result = await guess(engine, realmId, `203.0.113.${i}`, `user-${i}@example.com`);
+      const result = await guess(
+        engine,
+        realmId,
+        `203.0.113.${i}`,
+        `user-${i}@example.com`
+      );
       expect(isRefusedCredential(result), `identifier ${i}`).toBe(true);
       now += 1_000;
     }
@@ -342,15 +447,21 @@ describe('the engine’s rounds over the Redis round limits', () => {
       },
     ]);
     // The IP that crossed waits.
-    expect(await guess(engine, realmId, '203.0.113.21', 'user-22@example.com')).toMatchObject({
+    expect(
+      await guess(engine, realmId, '203.0.113.21', 'user-22@example.com')
+    ).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
     });
     // Any other IP of the bucket gets one round, then waits 30 s.
     expect(
-      isRefusedCredential(await guess(engine, realmId, '203.0.113.200', 'user-23@example.com'))
+      isRefusedCredential(
+        await guess(engine, realmId, '203.0.113.200', 'user-23@example.com')
+      )
     ).toBe(true);
-    expect(await guess(engine, realmId, '203.0.113.200', 'user-24@example.com')).toMatchObject({
+    expect(
+      await guess(engine, realmId, '203.0.113.200', 'user-24@example.com')
+    ).toMatchObject({
       kind: 'refused',
       reason: 'throttled',
       retryAfterSeconds: 30,
@@ -358,12 +469,16 @@ describe('the engine’s rounds over the Redis round limits', () => {
     // Another bucket does not wait.
     for (let i = 0; i < 2; i += 1) {
       expect(
-        isRefusedCredential(await guess(engine, realmId, '198.51.100.9', `other-${i}@example.com`))
+        isRefusedCredential(
+          await guess(engine, realmId, '198.51.100.9', `other-${i}@example.com`)
+        )
       ).toBe(true);
     }
     now += 30_000;
     expect(
-      isRefusedCredential(await guess(engine, realmId, '203.0.113.21', 'user-25@example.com'))
+      isRefusedCredential(
+        await guess(engine, realmId, '203.0.113.21', 'user-25@example.com')
+      )
     ).toBe(true);
     // Alerted once per window.
     expect(alerts).toHaveLength(1);
@@ -373,21 +488,30 @@ describe('the engine’s rounds over the Redis round limits', () => {
     if (!dockerUp || redis === undefined) return testCtx.skip();
     const realmId = randomUUID();
     let now = Date.UTC(2026, 10, 5);
-    const { limiter } = engineOver(createRedisRoundLimits(redis, { now: () => now }));
+    const { limiter } = engineOver(
+      createRedisRoundLimits(redis, { now: () => now })
+    );
     const start = { realmId, clientId: CLIENT, endUserIp: '203.0.113.7' };
     for (let i = 0; i < 3; i += 1) {
-      expect(await limiter.reserveRegistrationStart(start)).toEqual({ kind: 'continue' });
+      expect(await limiter.reserveRegistrationStart(start)).toEqual({
+        kind: 'continue',
+      });
       now += MINUTE;
     }
     expect(await limiter.reserveRegistrationStart(start)).toEqual({
       kind: 'throttled',
       retryAfterSeconds: 57 * 60,
     });
-    expect(await limiter.reserveRegistrationStart({ ...start, endUserIp: '198.51.100.9' })).toEqual(
-      { kind: 'continue' }
-    );
+    expect(
+      await limiter.reserveRegistrationStart({
+        ...start,
+        endUserIp: '198.51.100.9',
+      })
+    ).toEqual({ kind: 'continue' });
     now += 57 * MINUTE;
-    expect(await limiter.reserveRegistrationStart(start)).toEqual({ kind: 'continue' });
+    expect(await limiter.reserveRegistrationStart(start)).toEqual({
+      kind: 'continue',
+    });
   });
 
   it('refuses rounds before any credential is checked when Redis is stopped', async (testCtx) => {
@@ -409,17 +533,25 @@ describe('the engine’s rounds over the Redis round limits', () => {
       const { engine, limiter, passwords } = engineOver(
         createRedisRoundLimits(client, { timeoutMs: 1_000 })
       );
-      expect(await engine.advance(null, null, context(realmId, '203.0.113.7'))).toMatchObject({
+      expect(
+        await engine.advance(null, null, context(realmId, '203.0.113.7'))
+      ).toMatchObject({
         kind: 'refused',
         reason: 'unavailable',
       });
-      expect(await guess(engine, realmId, '203.0.113.7', 'down@example.com')).toMatchObject({
+      expect(
+        await guess(engine, realmId, '203.0.113.7', 'down@example.com')
+      ).toMatchObject({
         kind: 'refused',
         reason: 'unavailable',
       });
       expect(passwords.verifications).toBe(0);
       await expect(
-        limiter.reserveRegistrationStart({ realmId, clientId: CLIENT, endUserIp: '203.0.113.7' })
+        limiter.reserveRegistrationStart({
+          realmId,
+          clientId: CLIENT,
+          endUserIp: '203.0.113.7',
+        })
       ).rejects.toThrow();
     } finally {
       client.disconnect();

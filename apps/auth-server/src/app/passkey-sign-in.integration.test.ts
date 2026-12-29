@@ -165,7 +165,12 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
         );
       }
     }
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES
+    );
     return userId;
   }
 
@@ -173,7 +178,9 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
@@ -236,19 +243,29 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     const view = await read(signIn.id);
     expect(view.step).toBe(WEBAUTHN_GET);
     const request = view.params?.[WEBAUTHN_GET];
-    if (request === undefined) throw new Error('the webauthn_get step carries no options');
+    if (request === undefined)
+      throw new Error('the webauthn_get step carries no options');
     return passkey.assert(
-      { challenge: String(request['challenge']), rpId: String(request['rpId']) },
+      {
+        challenge: String(request['challenge']),
+        rpId: String(request['rpId']),
+      },
       options
     );
   }
 
   /** The code a finished interaction's redirect carries, through the recovery set and consent. */
-  async function codeOf(signIn: SignIn, response: LightMyRequestResponse): Promise<string> {
+  async function codeOf(
+    signIn: SignIn,
+    response: LightMyRequestResponse
+  ): Promise<string> {
     let current = response;
     let location = formAnswerTarget(current);
     // The first sign-in that proves the passkey shows the account its recovery set.
-    if (!location.startsWith(REDIRECT_URI) && (await read(signIn.id)).step === RECOVERY_CODES) {
+    if (
+      !location.startsWith(REDIRECT_URI) &&
+      (await read(signIn.id)).step === RECOVERY_CODES
+    ) {
       current = await answer(signIn, RECOVERY_CODES, { acknowledged: 'true' });
       location = formAnswerTarget(current);
     }
@@ -256,7 +273,9 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
       const path = locationOf(current);
       const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
-      const allowed = await answer({ ...signIn, id: consentId }, CONSENT, { decision: 'allow' });
+      const allowed = await answer({ ...signIn, id: consentId }, CONSENT, {
+        decision: 'allow',
+      });
       location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
@@ -285,8 +304,13 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     return decodeJwtClaims(exchanged.json<{ id_token: string }>().id_token);
   }
 
-  async function eventsOf(type: string, userId: string): Promise<Record<string, unknown>[]> {
-    const { rows } = await server().dbPool.query<{ data: Record<string, unknown> }>(
+  async function eventsOf(
+    type: string,
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
+    const { rows } = await server().dbPool.query<{
+      data: Record<string, unknown>;
+    }>(
       'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [`urn:qauth:event:${type}:v1-rc.0`, userId]
     );
@@ -302,7 +326,9 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     // password and the identifier beside it.
     const first = await read(signIn.id);
     expect(first.step).toBe(WEBAUTHN_GET);
-    expect(first.alternatives).toEqual(expect.arrayContaining([PASSWORD, IDENTIFIER]));
+    expect(first.alternatives).toEqual(
+      expect.arrayContaining([PASSWORD, IDENTIFIER])
+    );
     expect(first.params?.[WEBAUTHN_GET]).toMatchObject({
       rpId: RP_ID,
       userVerification: 'required',
@@ -327,7 +353,11 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     const userId = await account(PASSKEY_EMAIL, passkey);
     const signIn = await authorize();
     expect(
-      (await answer(signIn, IDENTIFIER, { login_hint: 'someone-else@example.com' })).statusCode
+      (
+        await answer(signIn, IDENTIFIER, {
+          login_hint: 'someone-else@example.com',
+        })
+      ).statusCode
     ).toBe(303);
     expect((await read(signIn.id)).step).toBe(PASSWORD);
 
@@ -336,7 +366,9 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     expect(switched.id).not.toBe(signIn.id);
     const first = await read(switched.id);
     expect(first.step).toBe(WEBAUTHN_GET);
-    expect(first.alternatives).toEqual(expect.arrayContaining([PASSWORD, IDENTIFIER]));
+    expect(first.alternatives).toEqual(
+      expect.arrayContaining([PASSWORD, IDENTIFIER])
+    );
 
     // The new interaction holds the ceremony its step offers.
     const signedIn = await answer(switched, WEBAUTHN_GET, {
@@ -352,7 +384,9 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     const signIn = await authorize();
 
     const refused = await answer(signIn, WEBAUTHN_GET, {
-      webauthn_response: await assertion(signIn, passkey, { userVerified: false }),
+      webauthn_response: await assertion(signIn, passkey, {
+        userVerified: false,
+      }),
     });
 
     expect(refused.statusCode, refused.body).toBe(303);
@@ -367,11 +401,18 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     const userId = await account(PASSKEY_EMAIL, passkey);
     const signIn = await authorize();
 
-    expect((await answer(signIn, IDENTIFIER, { login_hint: PASSKEY_EMAIL })).statusCode).toBe(303);
-    const afterPassword = await answer(signIn, PASSWORD, { password: E2E_PASSWORD });
+    expect(
+      (await answer(signIn, IDENTIFIER, { login_hint: PASSKEY_EMAIL }))
+        .statusCode
+    ).toBe(303);
+    const afterPassword = await answer(signIn, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
     expect(afterPassword.statusCode, afterPassword.body).toBe(303);
     // The downgrade rule: the account's strongest factor is still owed.
-    expect(String(afterPassword.headers['location'])).not.toContain(REDIRECT_URI);
+    expect(String(afterPassword.headers['location'])).not.toContain(
+      REDIRECT_URI
+    );
     expect((await read(signIn.id)).step).toBe(WEBAUTHN_GET);
 
     const signedIn = await answer(signIn, WEBAUTHN_GET, {
@@ -390,13 +431,17 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     const signIn = await authorize();
 
     await answer(signIn, IDENTIFIER, { login_hint: PASSKEY_EMAIL });
-    const afterPassword = await answer(signIn, PASSWORD, { password: E2E_PASSWORD });
+    const afterPassword = await answer(signIn, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
 
     // No step can complete it: the passkey is disabled and the account holds
     // no recovery code. The interaction ends as an expired one does, and no
     // code reaches the client.
     expect(afterPassword.statusCode, afterPassword.body).toBe(410);
-    expect(String(afterPassword.headers['location'] ?? '')).not.toContain(REDIRECT_URI);
+    expect(String(afterPassword.headers['location'] ?? '')).not.toContain(
+      REDIRECT_URI
+    );
   });
 
   it('answers the identifier the same for an account with a passkey and one without, in body and timing', async () => {
@@ -413,7 +458,10 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
       const step = await read(id);
       // Each ceremony has its own challenge; nothing else may differ.
       const params = JSON.parse(
-        JSON.stringify(step.params ?? {}).replace(/"challenge":"[^"]*"/g, '"challenge":"<c>"')
+        JSON.stringify(step.params ?? {}).replace(
+          /"challenge":"[^"]*"/g,
+          '"challenge":"<c>"'
+        )
       );
       return {
         elapsed,
@@ -439,8 +487,12 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
     // A password is required of both, and the passkey offered beside it.
     expect(plainAnswer.step.step).toBe(PASSWORD);
     expect(plainAnswer.step.alternatives).toContain(WEBAUTHN_GET);
-    expect(passkeyElapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
-    expect(plainElapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
+    expect(passkeyElapsed).toBeGreaterThanOrEqual(
+      SIGN_IN_MIN_RESPONSE_TIME_MS - 5
+    );
+    expect(plainElapsed).toBeGreaterThanOrEqual(
+      SIGN_IN_MIN_RESPONSE_TIME_MS - 5
+    );
     expect(Math.abs(passkeyElapsed - plainElapsed)).toBeLessThan(250);
   });
 });

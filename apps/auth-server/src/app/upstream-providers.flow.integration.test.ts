@@ -3,9 +3,21 @@ import { createHash, randomUUID } from 'node:crypto';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -20,7 +32,11 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
-import { type AtPage, type FlowBrowser, flowBrowser } from '../testing/flow-browser';
+import {
+  type AtPage,
+  type FlowBrowser,
+  flowBrowser,
+} from '../testing/flow-browser';
 import { before, failOnce, keyHolds } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { leavePageTarget } from '../testing/leave-page';
@@ -55,7 +71,8 @@ type Walks = typeof signIn;
 type Fault = { readonly failed: () => boolean };
 
 /** `count` effects that end well before the event after them. */
-const done = (count: number): WalkEvent[] => Array.from({ length: count }, () => 'DONE');
+const done = (count: number): WalkEvent[] =>
+  Array.from({ length: count }, () => 'DONE');
 /** Picked, started and kept: the person is at the provider. */
 const PICKED: WalkEvent[] = ['PICK', ...done(2)];
 const RETURNED: WalkEvent[] = [...PICKED, 'BROWSER_RETURNS'];
@@ -99,8 +116,13 @@ describe('the upstream providers, on the real server', () => {
     app = server.app;
     browser = flowBrowser(app, ORIGIN);
     await withoutProfileFields(app);
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
-    upstream = upstreamWalks(app, browser, provider, { origin: ORIGIN, realmId });
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
+    upstream = upstreamWalks(app, browser, provider, {
+      origin: ORIGIN,
+      realmId,
+    });
     portal = await newClient();
     await sql(
       `UPDATE oauth_clients SET first_party_profile = 'web_redirect', first_party_reason = 'The portal.'
@@ -136,7 +158,13 @@ describe('the upstream providers, on the real server', () => {
       clientSecretHash: 'unused',
       tokenEndpointAuthMethod: 'private_key_jwt',
       jwks: {
-        keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+        keys: [
+          {
+            kty: 'OKP',
+            crv: 'Ed25519',
+            x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+          },
+        ],
       },
       name: 'Upstream walks app',
       redirectUris: [REDIRECT_URI],
@@ -154,7 +182,11 @@ describe('the upstream providers, on the real server', () => {
   /** The sign-in's first page, for an app's request. */
   async function atSignIn(): Promise<AtPage> {
     const jar = new CookieJar();
-    return browser.expectAt(jar, await upstream.authorize(jar, portal), 'identifier');
+    return browser.expectAt(
+      jar,
+      await upstream.authorize(jar, portal),
+      'identifier'
+    );
   }
   /** At a provider picked on that page. */
   const picked = async (type = listed) => upstream.pick(await atSignIn(), type);
@@ -166,7 +198,10 @@ describe('the upstream providers, on the real server', () => {
     extra: Readonly<Record<string, string>> = {}
   ): Promise<AtProvider> {
     const jar = new CookieJar();
-    const response = await upstream.authorize(jar, portal, { [by]: type, ...extra });
+    const response = await upstream.authorize(jar, portal, {
+      [by]: type,
+      ...extra,
+    });
     return upstream.startRouted(jar, type, response);
   }
   /** Where a routed request starts the provider. */
@@ -178,7 +213,10 @@ describe('the upstream providers, on the real server', () => {
   }
 
   /** The ceremony page a sign-in at a provider came back to. */
-  const pageOf = ({ jar, id }: AtProvider, response: LightMyRequestResponse): AtPage => {
+  const pageOf = (
+    { jar, id }: AtProvider,
+    response: LightMyRequestResponse
+  ): AtPage => {
     const at = browser.pageOf(jar, response);
     expect(at.id).toBe(id);
     return at;
@@ -187,7 +225,11 @@ describe('the upstream providers, on the real server', () => {
   // --- What came of it -------------------------------------------------------------------------------
 
   /** Holds that the last event of the type `run` records is for the reason. */
-  async function recorded<T>(type: string, reason: string, run: () => Promise<T>): Promise<T> {
+  async function recorded<T>(
+    type: string,
+    reason: string,
+    run: () => Promise<T>
+  ): Promise<T> {
     const read = async () =>
       (
         await sql<{ reason: string }>(
@@ -211,7 +253,8 @@ describe('the upstream providers, on the real server', () => {
     expect(fault.failed()).toBe(true);
     return result;
   }
-  const limitsFail = () => failOnce(app.redis, 'evalsha', { when: anyKey('round-limits:') });
+  const limitsFail = () =>
+    failOnce(app.redis, 'evalsha', { when: anyKey('round-limits:') });
   /** Whether a script's arguments name a key that holds `part`. */
   const anyKey =
     (part: string) =>
@@ -241,14 +284,21 @@ describe('the upstream providers, on the real server', () => {
   }
 
   /** The step the callback came back to says what went wrong, and offers the other ways in. */
-  async function expectRefused(at: AtProvider, response: LightMyRequestResponse, error: string) {
+  async function expectRefused(
+    at: AtProvider,
+    response: LightMyRequestResponse,
+    error: string
+  ) {
     const step = await browser.stepOf(pageOf(at, response));
     expect(step).toMatchObject({ step: UPSTREAM, error });
     return response;
   }
 
   const recordKey = (id: string) =>
-    REDIS_KEYS.INTERACTION(realmId, createHash('sha256').update(id).digest('hex'));
+    REDIS_KEYS.INTERACTION(
+      realmId,
+      createHash('sha256').update(id).digest('hex')
+    );
 
   /** The person never comes back: the store keeps the interaction for a while, and then no page has it. */
   async function expires(id: string): Promise<void> {
@@ -256,9 +306,15 @@ describe('the upstream providers, on the real server', () => {
     expect(left).toBeGreaterThan(0);
     await app.redis.pexpire(recordKey(id), 1);
     await expect
-      .poll(() => app.redis.exists(recordKey(id)), { interval: 5, timeout: 2_000 })
+      .poll(() => app.redis.exists(recordKey(id)), {
+        interval: 5,
+        timeout: 2_000,
+      })
       .toBe(0);
-    const { statusCode } = await browser.get(new CookieJar(), `/interaction/v1-rc.0/${id}`);
+    const { statusCode } = await browser.get(
+      new CookieJar(),
+      `/interaction/v1-rc.0/${id}`
+    );
     expect(statusCode).toBe(410);
   }
 
@@ -268,7 +324,10 @@ describe('the upstream providers, on the real server', () => {
     const reaches = ends(signIn);
 
     /** Someone whose account holds their identity at the provider. */
-    async function known(type = listed, held?: Parameters<typeof upstream.hold>[2]) {
+    async function known(
+      type = listed,
+      held?: Parameters<typeof upstream.hold>[2]
+    ) {
       const person = newPerson();
       return { person, userId: await upstream.hold(type, person, held) };
     }
@@ -277,6 +336,7 @@ describe('the upstream providers, on the real server', () => {
       const { person } = await known();
       await reaches({}, 'code_issued', [...RETURNED, ...done(3)], async () => {
         const back = await upstream.returnsAs(await picked(), person);
+        expect(back.statusCode).toBe(303);
         expectCode(String(back.headers['location']));
         return back;
       });
@@ -287,7 +347,11 @@ describe('the upstream providers, on the real server', () => {
         'code_issued',
         ['ROUTE', ...RETURNED.slice(1), ...done(3)],
         async () => {
-          const back = await upstream.returnsAs(await routed(hidden), partner.person);
+          const back = await upstream.returnsAs(
+            await routed(hidden),
+            partner.person
+          );
+          expect(back.statusCode).toBe(303);
           expectCode(String(back.headers['location']));
           return back;
         }
@@ -299,23 +363,32 @@ describe('the upstream providers, on the real server', () => {
         const type = await upstream.newProvider({ listed: by === 'pick' });
         return { type, turnOff: () => upstream.turnOff(type) };
       };
-      await reaches({ provider: 'off' }, 'bad_request.upstream_unavailable', ['ROUTE'], () =>
-        refusedFor('upstream_unavailable', async () => {
-          const { type, turnOff } = await off('route');
-          const { jar, url } = await startOf(type, 'qauth_upstream');
-          await turnOff();
-          return browser.get(jar, url);
-        })
+      await reaches(
+        { provider: 'off' },
+        'bad_request.upstream_unavailable',
+        ['ROUTE'],
+        () =>
+          refusedFor('upstream_unavailable', async () => {
+            const { type, turnOff } = await off('route');
+            const { jar, url } = await startOf(type, 'qauth_upstream');
+            await turnOff();
+            return browser.get(jar, url);
+          })
       );
-      await reaches({ provider: 'off' }, 'invalid_answer.provider_off', ['PICK'], async () => {
-        const { type, turnOff } = await off('pick');
-        return browser.answerAs(
-          await atSignIn(),
-          UPSTREAM,
-          { provider: type },
-          { meanwhile: turnOff }
-        );
-      });
+      await reaches(
+        { provider: 'off' },
+        'invalid_answer.provider_off',
+        ['PICK'],
+        async () => {
+          const { type, turnOff } = await off('pick');
+          return browser.answerAs(
+            await atSignIn(),
+            UPSTREAM,
+            { provider: type },
+            { meanwhile: turnOff }
+          );
+        }
+      );
 
       const unreachable = { startAnswer: 'unavailable' };
       await reaches(
@@ -337,8 +410,12 @@ describe('the upstream providers, on the real server', () => {
         ['PICK', 'FAIL.rejected'],
         async () => {
           const at = await atSignIn();
-          const response = await browser.answerAs(at, UPSTREAM, { provider: gone });
-          expect(await browser.stepOf(at)).toMatchObject({ error: 'provider_unavailable' });
+          const response = await browser.answerAs(at, UPSTREAM, {
+            provider: gone,
+          });
+          expect(await browser.stepOf(at)).toMatchObject({
+            error: 'provider_unavailable',
+          });
           return response;
         }
       );
@@ -371,25 +448,39 @@ describe('the upstream providers, on the real server', () => {
     });
 
     it('leaves a sign-in nobody comes back to', async () => {
-      await signIn.walk({ events: [...PICKED, 'ABANDON'], ends: 'abandoned' }, async () => {
-        const at = await picked();
-        await expires(at.id);
-      });
+      await signIn.walk(
+        { events: [...PICKED, 'ABANDON'], ends: 'abandoned' },
+        async () => {
+          const at = await picked();
+          await expires(at.id);
+        }
+      );
     });
 
     it('refuses a callback in another browser, and spends nothing', async () => {
       const elsewhere = (given: Given, state: string) =>
-        reaches({ arrival: 'otherBrowser', ...given }, state, RETURNED, async () => {
-          const { person } = await known();
-          const at = await picked();
-          const answered = upstream.signedInAt(at, person);
-          const foreign = await refusedFor('transaction_mismatch', () =>
-            upstream.comesBack(at, new CookieJar(), answered)
-          );
-          // The browser that started it still can.
-          expectCode(String((await upstream.comesBack(at, at.jar, answered)).headers['location']));
-          return foreign;
-        });
+        reaches(
+          { arrival: 'otherBrowser', ...given },
+          state,
+          RETURNED,
+          async () => {
+            const { person } = await known();
+            const at = await picked();
+            const answered = upstream.signedInAt(at, person);
+            const foreign = await refusedFor('transaction_mismatch', () =>
+              upstream.comesBack(at, new CookieJar(), answered)
+            );
+            // The browser that started it still can.
+            expectCode(
+              String(
+                (await upstream.comesBack(at, at.jar, answered)).headers[
+                  'location'
+                ]
+              )
+            );
+            return foreign;
+          }
+        );
       await elsewhere({}, 'bad_request.transaction_mismatch');
       await browser.withErrorPage(realmId, () =>
         elsewhere(ERROR_PAGE, 'error_page.transaction_mismatch')
@@ -403,10 +494,19 @@ describe('the upstream providers, on the real server', () => {
         error: string,
         back: (at: AtProvider) => Promise<LightMyRequestResponse>
       ) =>
-        reaches({ completion }, `step_continues.${error}`, RETURNED, async () => {
-          const at = await picked();
-          return expectRefused(at, await refusedFor(reason, () => back(at)), error);
-        });
+        reaches(
+          { completion },
+          `step_continues.${error}`,
+          RETURNED,
+          async () => {
+            const at = await picked();
+            return expectRefused(
+              at,
+              await refusedFor(reason, () => back(at)),
+              error
+            );
+          }
+        );
       await says('declined', 'declined', 'provider_declined', (at) =>
         upstream.returnsWith(at, 'access_denied')
       );
@@ -417,40 +517,65 @@ describe('the upstream providers, on the real server', () => {
         provider.tamper.idTokenClaims = { aud: 'another-client' };
         return upstream.returnsAs(at, newPerson());
       });
-      await says('unreachable', 'upstream_unavailable', 'provider_unavailable', (at) => {
-        provider.tamper.tokenAnswer = () => Promise.reject(new Error('no route to the provider'));
-        return upstream.returnsAs(at, newPerson());
-      });
+      await says(
+        'unreachable',
+        'upstream_unavailable',
+        'provider_unavailable',
+        (at) => {
+          provider.tamper.tokenAnswer = () =>
+            Promise.reject(new Error('no route to the provider'));
+          return upstream.returnsAs(at, newPerson());
+        }
+      );
     });
 
     it('finds the account by the identity alone', async () => {
-      await reaches({}, 'server_error.store', [...RETURNED, 'FAIL.server'], async () => {
-        const at = await picked();
-        const fault = failOnce(app.repositories.userCredentials, 'findByRealmProviderSub');
-        return under(fault, () => upstream.returnsAs(at, newPerson()));
-      });
+      await reaches(
+        {},
+        'server_error.store',
+        [...RETURNED, 'FAIL.server'],
+        async () => {
+          const at = await picked();
+          const fault = failOnce(
+            app.repositories.userCredentials,
+            'findByRealmProviderSub'
+          );
+          return under(fault, () => upstream.returnsAs(at, newPerson()));
+        }
+      );
       const refused = (
         given: Given,
         reason: string,
         person: () => Promise<{ person: ReturnType<typeof newPerson> }>
       ) =>
-        reaches(given, 'step_continues.unknown_identity', [...RETURNED, 'DONE'], async () => {
-          const { person: somebody } = await person();
-          const at = await picked();
-          const back = await refusedFor(reason, () => upstream.returnsAs(at, somebody));
-          return expectRefused(at, back, 'unknown_identity');
-        });
+        reaches(
+          given,
+          'step_continues.unknown_identity',
+          [...RETURNED, 'DONE'],
+          async () => {
+            const { person: somebody } = await person();
+            const at = await picked();
+            const back = await refusedFor(reason, () =>
+              upstream.returnsAs(at, somebody)
+            );
+            return expectRefused(at, back, 'unknown_identity');
+          }
+        );
       await refused({ issuer: 'differs' }, 'issuer_mismatch', () =>
         known(listed, { iss: 'https://earlier.example.org' })
       );
-      await refused({ credentialState: 'disabled' }, 'credential_disabled', async () => {
-        const somebody = await known();
-        await sql('UPDATE user_credentials SET disabled_at = $1 WHERE user_id = $2', [
-          Date.now(),
-          somebody.userId,
-        ]);
-        return somebody;
-      });
+      await refused(
+        { credentialState: 'disabled' },
+        'credential_disabled',
+        async () => {
+          const somebody = await known();
+          await sql(
+            'UPDATE user_credentials SET disabled_at = $1 WHERE user_id = $2',
+            [Date.now(), somebody.userId]
+          );
+          return somebody;
+        }
+      );
       await reaches(
         { credential: 'unknown' },
         'step_continues.upstream_link',
@@ -497,7 +622,9 @@ describe('the upstream providers, on the real server', () => {
               const { person } = await known();
               const at = await picked();
               await app.redis.del(recordKey(at.id));
-              return refusedFor('interaction_expired', () => upstream.returnsAs(at, person));
+              return refusedFor('interaction_expired', () =>
+                upstream.returnsAs(at, person)
+              );
             }
           );
         await gone({}, 'bad_request.interaction_expired');
@@ -518,18 +645,24 @@ describe('the upstream providers, on the real server', () => {
             at: AtProvider;
             meanwhile?: () => Promise<unknown>;
           }>,
-          check: (at: AtProvider, back: LightMyRequestResponse) => Promise<unknown>
+          check: (
+            at: AtProvider,
+            back: LightMyRequestResponse
+          ) => Promise<unknown>
         ) =>
           reaches(given, state, [...LOOKED_UP, 'DONE'], async () => {
             const { person, userId } = await known();
             const { at, meanwhile } = await run(person, userId);
             await meanwhile?.();
-            const back = await refusedFor(reason, () => upstream.returnsAs(at, person));
+            const back = await refusedFor(reason, () =>
+              upstream.returnsAs(at, person)
+            );
             await check(at, back);
             return back;
           });
-        const says = (error: string) => (at: AtProvider, back: LightMyRequestResponse) =>
-          expectRefused(at, back, error);
+        const says =
+          (error: string) => (at: AtProvider, back: LightMyRequestResponse) =>
+            expectRefused(at, back, error);
 
         try {
           await answers(
@@ -552,7 +685,10 @@ describe('the upstream providers, on the real server', () => {
           },
           async (at, back) => {
             const step = await browser.stepOf(pageOf(at, back));
-            expect(step).toMatchObject({ step: stepUrn('identifier'), notice: 'expired' });
+            expect(step).toMatchObject({
+              step: stepUrn('identifier'),
+              notice: 'expired',
+            });
           }
         );
         await answers(
@@ -561,7 +697,9 @@ describe('the upstream providers, on the real server', () => {
           'sign_in_not_fresh',
           async () => {
             provider.tamper.idTokenClaims = { auth_time: undefined };
-            return { at: await routed(listed, 'qauth_upstream', { prompt: 'login' }) };
+            return {
+              at: await routed(listed, 'qauth_upstream', { prompt: 'login' }),
+            };
           },
           says('provider_error')
         );
@@ -570,7 +708,9 @@ describe('the upstream providers, on the real server', () => {
           'step_continues.unknown_identity',
           'account_disabled',
           async (_, userId) => {
-            await sql('UPDATE users SET enabled = false WHERE id = $1', [userId]);
+            await sql('UPDATE users SET enabled = false WHERE id = $1', [
+              userId,
+            ]);
             return { at: await picked() };
           },
           says('unknown_identity')
@@ -579,7 +719,8 @@ describe('the upstream providers, on the real server', () => {
 
       /** The realm's limits hold this address back, as many failed rounds do. */
       const blocked = async () => {
-        const { createServerDigests } = await import('./helpers/password-attempts');
+        const { createServerDigests } =
+          await import('./helpers/password-attempts');
         const { clientAddressKey } = await import('./helpers/client-address');
         const hmac = await createServerDigests(app).ipDigest({
           realmId,
@@ -590,11 +731,18 @@ describe('the upstream providers, on the real server', () => {
         return `round-limits:{${realmId}}:ip:${hmac}:block`;
       };
       const holdBack = async () =>
-        app.redis.set(await blocked(), String(Date.now() + 600_000), 'PX', 600_000);
+        app.redis.set(
+          await blocked(),
+          String(Date.now() + 600_000),
+          'PX',
+          600_000
+        );
       const letGo = async () => app.redis.del(await blocked());
       /** The sign-in began longer ago than one may last. */
       async function ageTransaction(id: string): Promise<void> {
-        const record = JSON.parse(defined((await app.redis.get(recordKey(id))) ?? undefined)) as {
+        const record = JSON.parse(
+          defined((await app.redis.get(recordKey(id))) ?? undefined)
+        ) as {
           signInTransaction: { createdAt: number };
         };
         record.signInTransaction.createdAt -= 3 * 60 * 60_000;
@@ -603,10 +751,16 @@ describe('the upstream providers, on the real server', () => {
     });
 
     it('goes on once the engine took the proof, whether or not the claims could be mapped', async () => {
-      const unproved = await upstream.newProvider({ listed: true, marksVerified: false });
+      const unproved = await upstream.newProvider({
+        listed: true,
+        marksVerified: false,
+      });
       const mapped = (events: WalkEvent[], fault: () => Fault | undefined) => {
         const AT_MAPPERS: WalkEvent[] = [...RETURNED, ...done(2), ...events];
-        const comesBack = async (at: AtProvider, person: ReturnType<typeof newPerson>) => {
+        const comesBack = async (
+          at: AtProvider,
+          person: ReturnType<typeof newPerson>
+        ) => {
           const failing = fault();
           const back = await upstream.returnsAs(at, person);
           expect(failing?.failed() ?? true).toBe(true);
@@ -622,6 +776,7 @@ describe('the upstream providers, on the real server', () => {
       ]) {
         await reaches({}, 'code_issued', AT_MAPPERS, async () => {
           const back = await comesBack(await picked(), (await known()).person);
+          expect(back.statusCode).toBe(303);
           expectCode(String(back.headers['location']));
           return back;
         });
@@ -630,7 +785,9 @@ describe('the upstream providers, on the real server', () => {
           'step_continues.ceremony_page',
           AT_MAPPERS,
           async () => {
-            const { person, userId } = await known(unproved, { verified: false });
+            const { person, userId } = await known(unproved, {
+              verified: false,
+            });
             await app.repositories.userAttributes.upsertMany(userId, [
               {
                 source: unproved,
@@ -642,21 +799,31 @@ describe('the upstream providers, on the real server', () => {
             ]);
             const at = await picked(unproved);
             const back = await comesBack(at, person);
-            expect((await browser.stepOf(pageOf(at, back))).step).toBe(stepUrn('email_code'));
+            expect((await browser.stepOf(pageOf(at, back))).step).toBe(
+              stepUrn('email_code')
+            );
             return back;
           }
         );
-        await reaches({ purpose: 'account' }, 'signed_in.account', AT_MAPPERS, async () => {
-          const jar = new CookieJar();
-          const device = await browser.expectAt(
-            jar,
-            await browser.get(jar, '/device'),
-            'identifier'
-          );
-          const back = await comesBack(await upstream.pick(device, listed), (await known()).person);
-          await browser.expectAt(jar, back, 'device_code');
-          return back;
-        });
+        await reaches(
+          { purpose: 'account' },
+          'signed_in.account',
+          AT_MAPPERS,
+          async () => {
+            const jar = new CookieJar();
+            const device = await browser.expectAt(
+              jar,
+              await browser.get(jar, '/device'),
+              'identifier'
+            );
+            const back = await comesBack(
+              await upstream.pick(device, listed),
+              (await known()).person
+            );
+            await browser.expectAt(jar, back, 'device_code');
+            return back;
+          }
+        );
       }
     });
   });
@@ -670,12 +837,19 @@ describe('the upstream providers, on the real server', () => {
     async function owner() {
       const person = newPerson();
       const email = `owner-${randomUUID()}@example.test`;
-      return { person, email, userId: await registerPasswordAccount(app, email) };
+      return {
+        person,
+        email,
+        userId: await registerPasswordAccount(app, email),
+      };
     }
     type Owner = Awaited<ReturnType<typeof owner>>;
 
     /** The page that asks which account the identity goes to. */
-    async function atChoice(person = newPerson(), type = listed): Promise<AtPage> {
+    async function atChoice(
+      person = newPerson(),
+      type = listed
+    ): Promise<AtPage> {
       const at = await routed(type);
       const page = pageOf(at, await upstream.returnsAs(at, person));
       expect((await browser.stepOf(page)).step).toBe(LINK_STEP);
@@ -694,7 +868,11 @@ describe('the upstream providers, on the real server', () => {
       expect((await browser.stepOf(page)).step).toBe(stepUrn('identifier'));
       return page;
     }
-    async function signsIn(at: AtPage, { email }: Owner, password = E2E_PASSWORD) {
+    async function signsIn(
+      at: AtPage,
+      { email }: Owner,
+      password = E2E_PASSWORD
+    ) {
       await browser.answer(at, { login_hint: email });
       return browser.answer(at, { password });
     }
@@ -703,7 +881,9 @@ describe('the upstream providers, on the real server', () => {
       await reaches({}, 'linked', [...SIGNED_IN, 'DONE'], async () => {
         const somebody = await owner();
         const at = await atOwnersSignIn(await atChoice(somebody.person));
-        expect(await upstream.credentialOf(listed, somebody.person)).toBeUndefined();
+        expect(
+          await upstream.credentialOf(listed, somebody.person)
+        ).toBeUndefined();
         const finished = await signsIn(at, somebody);
         expectCode(leavePageTarget(finished));
         const held = await upstream.credentialOf(listed, somebody.person);
@@ -717,7 +897,10 @@ describe('the upstream providers, on the real server', () => {
         async () => {
           const somebody = await owner();
           const asked = await routed(listed, 'qauth_link');
-          const at = pageOf(asked, await upstream.returnsAs(asked, somebody.person));
+          const at = pageOf(
+            asked,
+            await upstream.returnsAs(asked, somebody.person)
+          );
           const finished = await signsIn(await atOwnersSignIn(at), somebody);
           expectCode(leavePageTarget(finished));
           const held = await upstream.credentialOf(listed, somebody.person);
@@ -734,7 +917,9 @@ describe('the upstream providers, on the real server', () => {
         ['LINK_REQUEST'],
         async () => {
           const jar = new CookieJar();
-          const response = await upstream.authorize(jar, notes, { qauth_link: listed });
+          const response = await upstream.authorize(jar, notes, {
+            qauth_link: listed,
+          });
           await browser.expectAt(jar, response, 'identifier');
           return response;
         }
@@ -755,13 +940,18 @@ describe('the upstream providers, on the real server', () => {
 
     it('links nothing the provider did not prove to this browser', async () => {
       const elsewhere = (given: Given, state: string) =>
-        reaches({ ...ASKED, arrival: 'otherBrowser', ...given }, state, LINK_RETURNED, async () => {
-          const at = await routed(listed, 'qauth_link');
-          const answered = upstream.signedInAt(at, newPerson());
-          return refusedFor('transaction_mismatch', () =>
-            upstream.comesBack(at, new CookieJar(), answered)
-          );
-        });
+        reaches(
+          { ...ASKED, arrival: 'otherBrowser', ...given },
+          state,
+          LINK_RETURNED,
+          async () => {
+            const at = await routed(listed, 'qauth_link');
+            const answered = upstream.signedInAt(at, newPerson());
+            return refusedFor('transaction_mismatch', () =>
+              upstream.comesBack(at, new CookieJar(), answered)
+            );
+          }
+        );
       await elsewhere({}, 'bad_request.transaction_mismatch');
       await browser.withErrorPage(realmId, () =>
         elsewhere(ERROR_PAGE, 'error_page.transaction_mismatch')
@@ -786,17 +976,29 @@ describe('the upstream providers, on the real server', () => {
         async () => {
           const at = await routed(listed, 'qauth_link');
           provider.tamper.idTokenClaims = { aud: 'another-client' };
-          return expectRefused(at, await upstream.returnsAs(at, newPerson()), 'provider_error');
+          return expectRefused(
+            at,
+            await upstream.returnsAs(at, newPerson()),
+            'provider_error'
+          );
         }
       );
     });
 
     it('leaves an identity with the account that holds it', async () => {
-      await reaches(ASKED, 'server_error.store', [...LINK_RETURNED, 'FAIL.server'], async () => {
-        const at = await routed(listed, 'qauth_link');
-        const fault = failOnce(app.repositories.userCredentials, 'findByRealmProviderSub');
-        return under(fault, () => upstream.returnsAs(at, newPerson()));
-      });
+      await reaches(
+        ASKED,
+        'server_error.store',
+        [...LINK_RETURNED, 'FAIL.server'],
+        async () => {
+          const at = await routed(listed, 'qauth_link');
+          const fault = failOnce(
+            app.repositories.userCredentials,
+            'findByRealmProviderSub'
+          );
+          return under(fault, () => upstream.returnsAs(at, newPerson()));
+        }
+      );
       await reaches(
         { ...ASKED, holder: 'otherAccount' },
         'link_refused.held_at_callback',
@@ -805,12 +1007,16 @@ describe('the upstream providers, on the real server', () => {
           const person = newPerson();
           const holder = await upstream.hold(listed, person);
           const at = await routed(listed, 'qauth_link');
-          const back = await notLinkedFor('already_linked', () => upstream.returnsAs(at, person));
+          const back = await notLinkedFor('already_linked', () =>
+            upstream.returnsAs(at, person)
+          );
           expect(await browser.stepOf(pageOf(at, back))).toMatchObject({
             step: LINK_STEP,
             error: 'already_linked',
           });
-          expect((await upstream.credentialOf(listed, person))?.userId).toBe(holder);
+          expect((await upstream.credentialOf(listed, person))?.userId).toBe(
+            holder
+          );
           return back;
         }
       );
@@ -818,14 +1024,20 @@ describe('the upstream providers, on the real server', () => {
 
     it('takes the choice only from its own browser, and only as it was offered', async () => {
       const expired = async (at: AtPage, decision: 'link' | 'create') => {
-        const response = await choose({ ...at, jar: new CookieJar() }, decision);
+        const response = await choose(
+          { ...at, jar: new CookieJar() },
+          decision
+        );
         // It goes on where it began.
         expect((await browser.stepOf(at)).step).toBe(LINK_STEP);
         return response;
       };
       const other = { answerFrom: 'otherBrowser' };
-      await reaches(other, 'interaction_expired.other_browser', CHOSEN, async () =>
-        expired(await atChoice(), 'link')
+      await reaches(
+        other,
+        'interaction_expired.other_browser',
+        CHOSEN,
+        async () => expired(await atChoice(), 'link')
       );
       await reaches(
         other,
@@ -850,13 +1062,18 @@ describe('the upstream providers, on the real server', () => {
 
     it('makes a new account where the realm still allows one', async () => {
       const CREATES: WalkEvent[] = ['UNKNOWN_IDENTITY', 'CREATE'];
-      await reaches({}, 'account_created.upstream_sign_in', [...CREATES, 'DONE'], async () => {
-        const person = newPerson();
-        const created = await choose(await atChoice(person), 'create');
-        expectCode(leavePageTarget(created));
-        expect(await upstream.credentialOf(listed, person)).toBeDefined();
-        return created;
-      });
+      await reaches(
+        {},
+        'account_created.upstream_sign_in',
+        [...CREATES, 'DONE'],
+        async () => {
+          const person = newPerson();
+          const created = await choose(await atChoice(person), 'create');
+          expectCode(leavePageTarget(created));
+          expect(await upstream.credentialOf(listed, person)).toBeDefined();
+          return created;
+        }
+      );
       await reaches(
         { atCreation: 'refused' },
         'interaction_expired.no_new_account',
@@ -872,40 +1089,58 @@ describe('the upstream providers, on the real server', () => {
           return refused;
         }
       );
-      await reaches({}, 'server_error.store', [...CREATES, 'FAIL.server'], async () => {
-        const person = newPerson();
-        const at = await atChoice(person);
-        const failed = await under(failOnce(app.repositories.users, 'create'), () =>
-          choose(at, 'create')
-        );
-        expect(await upstream.credentialOf(listed, person)).toBeUndefined();
-        return failed;
-      });
+      await reaches(
+        {},
+        'server_error.store',
+        [...CREATES, 'FAIL.server'],
+        async () => {
+          const person = newPerson();
+          const at = await atChoice(person);
+          const failed = await under(
+            failOnce(app.repositories.users, 'create'),
+            () => choose(at, 'create')
+          );
+          expect(await upstream.credentialOf(listed, person)).toBeUndefined();
+          return failed;
+        }
+      );
     });
 
     it('ends with nothing made when the person cancels, or leaves', async () => {
-      await reaches({}, 'cancelled', ['UNKNOWN_IDENTITY', 'CANCEL'], async () => {
-        const person = newPerson();
-        const cancelled = await browser.cancel(await atChoice(person));
-        const { searchParams } = new URL(leavePageTarget(cancelled));
-        expect(Object.fromEntries(searchParams)).toMatchObject({
-          error: 'access_denied',
-          state: STATE,
-        });
-        expect(await upstream.credentialOf(listed, person)).toBeUndefined();
-        return cancelled;
-      });
+      await reaches(
+        {},
+        'cancelled',
+        ['UNKNOWN_IDENTITY', 'CANCEL'],
+        async () => {
+          const person = newPerson();
+          const cancelled = await browser.cancel(await atChoice(person));
+          const { searchParams } = new URL(leavePageTarget(cancelled));
+          expect(Object.fromEntries(searchParams)).toMatchObject({
+            error: 'access_denied',
+            state: STATE,
+          });
+          expect(await upstream.credentialOf(listed, person)).toBeUndefined();
+          return cancelled;
+        }
+      );
       const leaves = (
         given: Given,
         events: readonly WalkEvent[],
-        at: (person: ReturnType<typeof newPerson>) => Promise<{ readonly id: string }>
+        at: (
+          person: ReturnType<typeof newPerson>
+        ) => Promise<{ readonly id: string }>
       ) =>
-        link.walk({ given, events: [...events, 'ABANDON'], ends: 'abandoned' }, async () => {
-          const person = newPerson();
-          await expires((await at(person)).id);
-          expect(await upstream.credentialOf(listed, person)).toBeUndefined();
-        });
-      await leaves(ASKED, ['LINK_REQUEST', 'DONE'], () => routed(listed, 'qauth_link'));
+        link.walk(
+          { given, events: [...events, 'ABANDON'], ends: 'abandoned' },
+          async () => {
+            const person = newPerson();
+            await expires((await at(person)).id);
+            expect(await upstream.credentialOf(listed, person)).toBeUndefined();
+          }
+        );
+      await leaves(ASKED, ['LINK_REQUEST', 'DONE'], () =>
+        routed(listed, 'qauth_link')
+      );
       await leaves({}, ['UNKNOWN_IDENTITY'], (person) => atChoice(person));
       await leaves({}, [...CHOSEN, 'DONE'], async (person) =>
         atOwnersSignIn(await atChoice(person))
@@ -931,9 +1166,15 @@ describe('the upstream providers, on the real server', () => {
         const [person, atHome] = [newPerson(), newPerson()];
         const userId = await upstream.hold(home, atHome);
         const at = await atOwnersSignIn(await atChoice(person));
-        const back = await upstream.returnsAs(await upstream.pick(at, home), atHome);
+        const back = await upstream.returnsAs(
+          await upstream.pick(at, home),
+          atHome
+        );
+        expect(back.statusCode).toBe(303);
         expectCode(String(back.headers['location']));
-        expect((await upstream.credentialOf(listed, person))?.userId).toBe(userId);
+        expect((await upstream.credentialOf(listed, person))?.userId).toBe(
+          userId
+        );
         return back;
       });
       await reaches(
@@ -942,7 +1183,10 @@ describe('the upstream providers, on the real server', () => {
         HOME,
         async () => {
           const person = newPerson();
-          const at = await upstream.pick(await atOwnersSignIn(await atChoice(person)), home);
+          const at = await upstream.pick(
+            await atOwnersSignIn(await atChoice(person)),
+            home
+          );
           const back = await refusedFor('unknown_identity', () =>
             upstream.returnsAs(at, newPerson())
           );
@@ -964,18 +1208,27 @@ describe('the upstream providers, on the real server', () => {
           const wrong = await signsIn(at, somebody, 'not the password at all');
           expect(browser.pageOf(at.jar, wrong).id).toBe(at.id);
           expect((await browser.stepOf(at)).error).toBe('invalid_credentials');
-          expect(await upstream.credentialOf(listed, somebody.person)).toBeUndefined();
+          expect(
+            await upstream.credentialOf(listed, somebody.person)
+          ).toBeUndefined();
           return wrong;
         }
       );
-      await reaches({}, 'server_error.store', [...SIGNED_IN, 'FAIL.server'], async () => {
-        const somebody = await owner();
-        const at = await atOwnersSignIn(await atChoice(somebody.person));
-        const fault = failOnce(app.repositories.userCredentials, 'create');
-        const failed = await under(fault, () => signsIn(at, somebody));
-        expect(await upstream.credentialOf(listed, somebody.person)).toBeUndefined();
-        return failed;
-      });
+      await reaches(
+        {},
+        'server_error.store',
+        [...SIGNED_IN, 'FAIL.server'],
+        async () => {
+          const somebody = await owner();
+          const at = await atOwnersSignIn(await atChoice(somebody.person));
+          const fault = failOnce(app.repositories.userCredentials, 'create');
+          const failed = await under(fault, () => signsIn(at, somebody));
+          expect(
+            await upstream.credentialOf(listed, somebody.person)
+          ).toBeUndefined();
+          return failed;
+        }
+      );
     });
 
     it('checks again, once the person signed in, that the account can take the identity', async () => {
@@ -984,18 +1237,30 @@ describe('the upstream providers, on the real server', () => {
         reason: string,
         meanwhile: (somebody: Owner) => Promise<unknown>
       ) =>
-        reaches({ linkCheck }, `link_refused.${reason}`, [...SIGNED_IN, 'DONE'], async () => {
-          const somebody = await owner();
-          const at = await atOwnersSignIn(await atChoice(somebody.person));
-          before(app.repositories.userCredentials, 'lockUser', () => meanwhile(somebody));
-          const finished = await notLinkedFor(reason, () => signsIn(at, somebody));
-          const next = browser.pageOf(at.jar, finished);
-          expect(next.id).not.toBe(at.id);
-          expect(await browser.stepOf(next)).toMatchObject({ step: LINK_STEP, error: reason });
-          const held = await upstream.credentialOf(listed, somebody.person);
-          expect(held?.userId).not.toBe(somebody.userId);
-          return finished;
-        });
+        reaches(
+          { linkCheck },
+          `link_refused.${reason}`,
+          [...SIGNED_IN, 'DONE'],
+          async () => {
+            const somebody = await owner();
+            const at = await atOwnersSignIn(await atChoice(somebody.person));
+            before(app.repositories.userCredentials, 'lockUser', () =>
+              meanwhile(somebody)
+            );
+            const finished = await notLinkedFor(reason, () =>
+              signsIn(at, somebody)
+            );
+            const next = browser.pageOf(at.jar, finished);
+            expect(next.id).not.toBe(at.id);
+            expect(await browser.stepOf(next)).toMatchObject({
+              step: LINK_STEP,
+              error: reason,
+            });
+            const held = await upstream.credentialOf(listed, somebody.person);
+            expect(held?.userId).not.toBe(somebody.userId);
+            return finished;
+          }
+        );
       await refused('takenMeanwhile', 'already_linked', ({ person }) =>
         upstream.hold(listed, person)
       );

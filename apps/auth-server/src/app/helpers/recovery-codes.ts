@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { isIdJagSubjectType, WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
+import {
+  isIdJagSubjectType,
+  WEBAUTHN_PROVIDER_TYPE,
+} from '@qauth-labs/fastify-plugin-federation';
 import { argon2idDigest } from '@qauth-labs/fastify-plugin-password';
 import {
   createRepositoryRecoveryCodes,
@@ -59,12 +62,16 @@ export function recoveryCodeLookupSalt(realmId: string): Uint8Array {
 }
 
 /** The lookup digest of a recovery code, normalized, in its realm (#655). */
-export function recoveryCodeLookupDigest(realmId: string, code: string): Promise<string> {
+export function recoveryCodeLookupDigest(
+  realmId: string,
+  code: string
+): Promise<string> {
   return argon2idDigest(code, recoveryCodeLookupSalt(realmId));
 }
 
 /** The message of the operator's alert when an account's wrong recovery codes reach 100 in a row. */
-export const RECOVERY_CODES_FAILED_ALERT = "an account's wrong recovery codes reached the ceiling";
+export const RECOVERY_CODES_FAILED_ALERT =
+  "an account's wrong recovery codes reached the ceiling";
 
 /** What the recovery codes work with, besides the process. */
 export interface ServerRecoveryCodesDependencies {
@@ -83,10 +90,15 @@ export function createServerRecoveryCodes(
   const { mailer, realmOf } = deps;
   const requestOf = (what: string): FastifyRequest => {
     const request = deps.requestOf();
-    if (request === undefined) throw new Error(`${what} outside the request that asked for it`);
+    if (request === undefined)
+      throw new Error(`${what} outside the request that asked for it`);
     return request;
   };
-  const mail = async (realmId: string, userId: string, notice: EngineMail): Promise<void> =>
+  const mail = async (
+    realmId: string,
+    userId: string,
+    notice: EngineMail
+  ): Promise<void> =>
     tellAccount(fastify, mailer, await realmOf(realmId), userId, notice);
 
   return createRepositoryRecoveryCodes<EventTransaction>(
@@ -95,7 +107,8 @@ export function createServerRecoveryCodes(
     {
       hasher: {
         hash: (code) => fastify.passwordHasher.hashPassword(code),
-        verify: (hash, code) => fastify.passwordHasher.verifyPassword(hash, code),
+        verify: (hash, code) =>
+          fastify.passwordHasher.verifyPassword(hash, code),
       },
       // An account with no address and no password, whose credentials are
       // passkeys, is found by a code alone when its passkey is lost (#655).
@@ -108,21 +121,33 @@ export function createServerRecoveryCodes(
             await fastify.repositories.userCredentials.findAllByUserId(userId)
           ).filter(
             (credential) =>
-              credential.realmId === realmId && !isIdJagSubjectType(credential.providerType)
+              credential.realmId === realmId &&
+              !isIdJagSubjectType(credential.providerType)
           );
           return (
             credentials.length > 0 &&
-            credentials.every((credential) => credential.providerType === WEBAUTHN_PROVIDER_TYPE)
+            credentials.every(
+              (credential) => credential.providerType === WEBAUTHN_PROVIDER_TYPE
+            )
           );
         },
       },
       // A removal of the account's credentials holds the same lock.
       signInStands: async ({ realmId, userId }, tx) => {
         const request = deps.requestOf();
-        if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx))) {
+        if (
+          !(await fastify.repositories.userCredentials.lockUser(
+            realmId,
+            userId,
+            tx
+          ))
+        ) {
           return false;
         }
-        return request === undefined || !(await roundOvertaken(request, realmId, userId));
+        return (
+          request === undefined ||
+          !(await roundOvertaken(request, realmId, userId))
+        );
       },
       // The use commits with the take (ADR-019 Decision 8).
       used: async ({ realmId, userId, clientId, unusedCodes }, tx) => {

@@ -16,7 +16,9 @@ for (const target of CEREMONY.size) {
     test(`${target.id} (${target.path})`, async ({ page }, testInfo) => {
       const budget = budgetOf(BUDGETS, target);
       if (!budget)
-        throw new Error(`${target.app}/${target.page} has no budget in size-budget.json`);
+        throw new Error(
+          `${target.app}/${target.page} has no budget in size-budget.json`
+        );
       await checkSize(page, target.url, {
         id: target.id,
         budget,

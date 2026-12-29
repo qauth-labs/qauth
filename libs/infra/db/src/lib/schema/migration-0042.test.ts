@@ -38,14 +38,20 @@ function statementsOf(tag: string): string[] {
 }
 
 describe('migration 0042 (authorization code session)', () => {
-  const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+  const entry = journal.entries.find(
+    (candidate) => candidate.tag === MIGRATION_TAG
+  );
 
   it('is in the journal', () => {
     expect(entry?.idx).toBe(42);
   });
 
   it('holds exactly the locks, the nullable column, its set-null foreign key and its index', () => {
-    expect(statementsOf(MIGRATION_TAG).map((statement) => statement.replace(/\s+/g, ' '))).toEqual([
+    expect(
+      statementsOf(MIGRATION_TAG).map((statement) =>
+        statement.replace(/\s+/g, ' ')
+      )
+    ).toEqual([
       // In the order a mint and a revocation take the two tables.
       'LOCK TABLE "sessions" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "authorization_codes" IN ACCESS EXCLUSIVE MODE;',

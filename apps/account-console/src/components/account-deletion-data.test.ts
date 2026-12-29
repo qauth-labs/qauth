@@ -27,16 +27,19 @@ const PREVIEW = {
 
 describe('the preview of a deletion', () => {
   it('is read as the contract states it, and what the contract does not state is left out', () => {
-    expect(accountDeletionOf({ ...PREVIEW, later: 'a member of a later version' })).toEqual(
-      PREVIEW
-    );
+    expect(
+      accountDeletionOf({ ...PREVIEW, later: 'a member of a later version' })
+    ).toEqual(PREVIEW);
   });
 
   it('is refused when a member is missing or is not what the contract states', () => {
     for (const member of Object.keys(PREVIEW)) {
       const { [member as keyof typeof PREVIEW]: _, ...rest } = PREVIEW;
       expect(accountDeletionOf(rest), member).toBeUndefined();
-      expect(accountDeletionOf({ ...PREVIEW, [member]: '1' }), member).toBeUndefined();
+      expect(
+        accountDeletionOf({ ...PREVIEW, [member]: '1' }),
+        member
+      ).toBeUndefined();
     }
     for (const sessions of [-1, 1.5, Number.NaN]) {
       expect(accountDeletionOf({ ...PREVIEW, sessions })).toBeUndefined();
@@ -52,23 +55,40 @@ describe('the confirmation', () => {
     const { schemas } = (
       JSON.parse(
         readFileSync(
-          join(import.meta.dirname, '../../../docs-site/public/account/v1-rc.1/openapi.json'),
+          join(
+            import.meta.dirname,
+            '../../../docs-site/public/account/v1-rc.1/openapi.json'
+          ),
           'utf8'
         )
       ) as {
         components: {
-          schemas: { DeletionRequest: { properties: { confirmation: { const: string } } } };
+          schemas: {
+            DeletionRequest: {
+              properties: { confirmation: { const: string } };
+            };
+          };
         };
       }
     ).components;
-    expect(schemas.DeletionRequest.properties.confirmation.const).toBe(DELETION_CONFIRMATION);
+    expect(schemas.DeletionRequest.properties.confirmation.const).toBe(
+      DELETION_CONFIRMATION
+    );
   });
 
   it('is the action’s one input', () => {
-    expect(accountDeleteInputOf({ confirmation: DELETION_CONFIRMATION })).toEqual({
+    expect(
+      accountDeleteInputOf({ confirmation: DELETION_CONFIRMATION })
+    ).toEqual({
       confirmation: DELETION_CONFIRMATION,
     });
-    for (const input of [{}, { confirmation: 'delete' }, { ...PREVIEW }, null, 'delete-account']) {
+    for (const input of [
+      {},
+      { confirmation: 'delete' },
+      { ...PREVIEW },
+      null,
+      'delete-account',
+    ]) {
       expect(accountDeleteInputOf(input)).toBeUndefined();
     }
   });

@@ -19,7 +19,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { FIELD_CLASS } from '../../components/realm-policy';
 import {
   realmPath,
@@ -29,7 +33,12 @@ import {
 } from '../../components/realms';
 import { usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadRealms, REALM_STATES, type RealmRow, type RealmsView } from '../../server/realms';
+import {
+  loadRealms,
+  REALM_STATES,
+  type RealmRow,
+  type RealmsView,
+} from '../../server/realms';
 import { useConsoleView } from '../_signed-in';
 
 const realms = createServerOnlyFn(loadRealms);
@@ -47,7 +56,11 @@ export const Route = createFileRoute('/_signed-in/realms')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.realms.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.realms.title')) },
+      ],
+    };
   },
   component: RealmsPage,
 });
@@ -69,7 +82,10 @@ function RealmsPage() {
         ) : data.kind === 'operator-only' ? (
           <RealmsOperatorOnly />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realms.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realms.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -78,7 +94,13 @@ function RealmsPage() {
 
 type ShownRealms = Extract<RealmsView, { readonly kind: 'shown' }>;
 
-function RealmsScreen({ data, view }: { readonly data: ShownRealms; readonly view: ConsoleView }) {
+function RealmsScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownRealms;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   return (
     <>
@@ -88,7 +110,9 @@ function RealmsScreen({ data, view }: { readonly data: ShownRealms; readonly vie
       <div>
         <a
           href={usersHref(view, '/realms/new')}
-          className={buttonVariants({ variant: data.operatorAlone ? 'outline' : 'default' })}
+          className={buttonVariants({
+            variant: data.operatorAlone ? 'outline' : 'default',
+          })}
         >
           {t('admin.realms.create.open')}
         </a>
@@ -101,7 +125,13 @@ function RealmsScreen({ data, view }: { readonly data: ShownRealms; readonly vie
 }
 
 /** The search box and the state filter: a `GET` form to this page, so it works without JavaScript. */
-function RealmSearch({ data, view }: { readonly data: ShownRealms; readonly view: ConsoleView }) {
+function RealmSearch({
+  data,
+  view,
+}: {
+  readonly data: ShownRealms;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const stateName = useRealmStateName();
   const id = useId();
@@ -149,11 +179,16 @@ function RealmSearch({ data, view }: { readonly data: ShownRealms; readonly view
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <button type="submit" className={buttonVariants({ variant: 'outline' })}>
+        <button
+          type="submit"
+          className={buttonVariants({ variant: 'outline' })}
+        >
           {t('admin.realms.search.submit')}
         </button>
         {Object.keys(filters).length === 0 ? null : (
-          <Link href={usersHref(view, '/realms')}>{t('admin.realms.filter.clear')}</Link>
+          <Link href={usersHref(view, '/realms')}>
+            {t('admin.realms.filter.clear')}
+          </Link>
         )}
       </div>
     </form>
@@ -161,7 +196,13 @@ function RealmSearch({ data, view }: { readonly data: ShownRealms; readonly view
 }
 
 /** The realms of the page, each a card that links to the realm's page. */
-function RealmList({ data, view }: { readonly data: ShownRealms; readonly view: ConsoleView }) {
+function RealmList({
+  data,
+  view,
+}: {
+  readonly data: ShownRealms;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const listId = useId();
   const searched = Object.keys(data.filters).length > 0;
@@ -176,7 +217,9 @@ function RealmList({ data, view }: { readonly data: ShownRealms; readonly view: 
       </Heading>
       {data.realms.length === 0 ? (
         <Text data-empty>
-          {searched ? t('admin.realms.empty.filtered') : t('admin.realms.empty.page')}
+          {searched
+            ? t('admin.realms.empty.filtered')
+            : t('admin.realms.empty.page')}
         </Text>
       ) : (
         <ul className="flex flex-col gap-3">
@@ -188,16 +231,30 @@ function RealmList({ data, view }: { readonly data: ShownRealms; readonly view: 
         </ul>
       )}
       {searched && data.nextCursor !== null ? (
-        <Text className="text-muted-foreground text-sm">{t('admin.realms.search.more')}</Text>
+        <Text className="text-muted-foreground text-sm">
+          {t('admin.realms.search.more')}
+        </Text>
       ) : null}
       {data.firstPage && data.nextCursor === null ? null : (
-        <nav aria-label={t('admin.realms.pages')} className="flex flex-wrap gap-4">
+        <nav
+          aria-label={t('admin.realms.pages')}
+          className="flex flex-wrap gap-4"
+        >
           {data.firstPage ? null : (
-            <Link href={usersHref(view, '/realms', query)}>{t('admin.realms.first-page')}</Link>
+            <Link href={usersHref(view, '/realms', query)}>
+              {t('admin.realms.first-page')}
+            </Link>
           )}
           {data.nextCursor === null ? null : (
-            <Link href={usersHref(view, '/realms', { ...query, cursor: data.nextCursor })}>
-              {searched ? t('admin.realms.search.go-on') : t('admin.administration.next-page')}
+            <Link
+              href={usersHref(view, '/realms', {
+                ...query,
+                cursor: data.nextCursor,
+              })}
+            >
+              {searched
+                ? t('admin.realms.search.go-on')
+                : t('admin.administration.next-page')}
             </Link>
           )}
         </nav>
@@ -206,7 +263,13 @@ function RealmList({ data, view }: { readonly data: ShownRealms; readonly view: 
   );
 }
 
-function RealmCard({ realm, view }: { readonly realm: RealmRow; readonly view: ConsoleView }) {
+function RealmCard({
+  realm,
+  view,
+}: {
+  readonly realm: RealmRow;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const stateName = useRealmStateName();
@@ -243,7 +306,11 @@ function RealmCard({ realm, view }: { readonly realm: RealmRow; readonly view: C
               </Link>
             ),
           },
-          { key: 'state', label: t('admin.realms.field.state'), value: stateName(realm.enabled) },
+          {
+            key: 'state',
+            label: t('admin.realms.field.state'),
+            value: stateName(realm.enabled),
+          },
           {
             key: 'issuer',
             label: t('admin.realms.field.issuer'),

@@ -70,13 +70,17 @@ function flatten(text: string): string {
  * the top-level items of its `## Decision` section.
  */
 function numberedParts(content: string): Set<number> {
-  const headings = [...content.matchAll(/^###\s+(?:Decision\s+)?(\d+)[.\s]/gm)].map((m) =>
-    Number(m[1])
-  );
+  const headings = [
+    ...content.matchAll(/^###\s+(?:Decision\s+)?(\d+)[.\s]/gm),
+  ].map((m) => Number(m[1]));
   if (headings.length > 0) return new Set(headings);
-  const decision = content.match(/^## Decision\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1];
+  const decision = content.match(
+    /^## Decision\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m
+  )?.[1];
   if (decision === undefined) return new Set();
-  return new Set([...decision.matchAll(/^(\d+)\.\s/gm)].map((m) => Number(m[1])));
+  return new Set(
+    [...decision.matchAll(/^(\d+)\.\s/gm)].map((m) => Number(m[1]))
+  );
 }
 
 /**
@@ -97,7 +101,9 @@ function splitParagraphs(content: string): AdrParagraph[] {
       .filter((line) => line.trim().length > 0)
       .every((line) => /^\s*>/.test(line));
     const opening = text.match(
-      new RegExp(String.raw`^(?:\*\*|_)(?:(Amended|Amendment)\s+\(?(${DATE})|[^*_]{0,60}?${DATE})`)
+      new RegExp(
+        String.raw`^(?:\*\*|_)(?:(Amended|Amendment)\s+\(?(${DATE})|[^*_]{0,60}?${DATE})`
+      )
     );
     if (opening) amendment = opening[1] ? opening[2] : undefined;
     else if (!quoted) amendment = undefined;
@@ -110,7 +116,9 @@ function splitParagraphs(content: string): AdrParagraph[] {
 export function parseAdr(file: string, content: string): AdrRecord {
   const heading = content.match(/^# ADR-(\d{3}):\s*(.+?)\s*$/m);
   const status = content.match(/^\*\*Status:\*\*\s*(.+?)\s*$/m);
-  const date = content.match(new RegExp(String.raw`^\*\*Date:\*\*\s*(${DATE})`, 'm'));
+  const date = content.match(
+    new RegExp(String.raw`^\*\*Date:\*\*\s*(${DATE})`, 'm')
+  );
   const paragraphs = splitParagraphs(content);
   return {
     number: Number(file.slice(0, 3)),
@@ -161,7 +169,9 @@ export function carriesAmendment(adr: AdrRecord, date: string): boolean {
 }
 
 function numbersIn(spec: string): number[] {
-  return [...spec.matchAll(/\d+(?:\.\d+)*/g)].map((m) => Number(m[0].split('.')[0]));
+  return [...spec.matchAll(/\d+(?:\.\d+)*/g)].map((m) =>
+    Number(m[0].split('.')[0])
+  );
 }
 
 /**
@@ -226,7 +236,10 @@ export function findAmendmentClaimViolations(adrs: readonly AdrRecord[]): {
   let checked = 0;
   const claims: { pattern: RegExp; adr: number; date: number }[] = [
     {
-      pattern: new RegExp(String.raw`the (${DATE}) amendments? (?:to|of) \[?ADR-(\d{3})`, 'g'),
+      pattern: new RegExp(
+        String.raw`the (${DATE}) amendments? (?:to|of) \[?ADR-(\d{3})`,
+        'g'
+      ),
       adr: 2,
       date: 1,
     },
@@ -251,7 +264,12 @@ export function findAmendmentClaimViolations(adrs: readonly AdrRecord[]): {
     String.raw`ADR-(\d{3})${LINK}(?:'s amendment of that (?:date|day)|(?: (?:§\s*|Decisions? )[\d.]+)?,? amended the same day)`,
     'g'
   );
-  const check = (adr: AdrRecord, statement: string, targetNumber: number, date: string) => {
+  const check = (
+    adr: AdrRecord,
+    statement: string,
+    targetNumber: number,
+    date: string
+  ) => {
     const target = records.get(targetNumber);
     if (!target || target.number === adr.number) return;
     checked += 1;
@@ -355,7 +373,9 @@ export function parseAdrIndex(readme: string): AdrIndexRow[] {
 
 /** The first word of a status: Accepted, Proposed, Deprecated, Superseded or Rejected. */
 function statusWord(status: string): string | undefined {
-  return status.match(/^(Accepted|Proposed|Deprecated|Superseded|Rejected)\b/)?.[1];
+  return status.match(
+    /^(Accepted|Proposed|Deprecated|Superseded|Rejected)\b/
+  )?.[1];
 }
 
 /**
@@ -363,7 +383,10 @@ function statusWord(status: string): string | undefined {
  * number, with its heading's title, its status and its date, and lists no
  * file that does not exist. Each record's heading carries its file's number.
  */
-export function findIndexViolations(readme: string, adrs: readonly AdrRecord[]): AdrViolation[] {
+export function findIndexViolations(
+  readme: string,
+  adrs: readonly AdrRecord[]
+): AdrViolation[] {
   const violations: AdrViolation[] = [];
   const rows = parseAdrIndex(readme);
   const byFile = new Map(adrs.map((adr) => [adr.file, adr]));
@@ -372,11 +395,19 @@ export function findIndexViolations(readme: string, adrs: readonly AdrRecord[]):
     const statement = `| [${row.number}](./${row.file}) | ${row.title} | ${row.status} | ${row.date} |`;
     const adr = byFile.get(row.file);
     if (!adr) {
-      violations.push({ file: 'README.md', statement, reason: `${row.file} does not exist` });
+      violations.push({
+        file: 'README.md',
+        statement,
+        reason: `${row.file} does not exist`,
+      });
       continue;
     }
     if (listed.has(row.file)) {
-      violations.push({ file: 'README.md', statement, reason: `${row.file} is listed twice` });
+      violations.push({
+        file: 'README.md',
+        statement,
+        reason: `${row.file} is listed twice`,
+      });
     }
     listed.add(row.file);
     if (row.file.slice(0, 3) !== row.number) {
@@ -411,7 +442,11 @@ export function findIndexViolations(readme: string, adrs: readonly AdrRecord[]):
   }
   for (const adr of adrs) {
     if (!listed.has(adr.file)) {
-      violations.push({ file: 'README.md', statement: adr.file, reason: 'not in the index' });
+      violations.push({
+        file: 'README.md',
+        statement: adr.file,
+        reason: 'not in the index',
+      });
     }
     if (adr.headingNumber !== adr.number) {
       violations.push({

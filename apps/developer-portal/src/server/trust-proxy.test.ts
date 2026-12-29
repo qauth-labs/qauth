@@ -33,7 +33,9 @@ describe('parsePortalTrustProxy', () => {
   });
 
   it('rejects true (trust every hop)', () => {
-    expect(() => parsePortalTrustProxy('true')).toThrow(/PORTAL_TRUST_PROXY=true/);
+    expect(() => parsePortalTrustProxy('true')).toThrow(
+      /PORTAL_TRUST_PROXY=true/
+    );
   });
 
   it('rejects a hop count, which cannot tell a proxy from a direct client', () => {
@@ -42,12 +44,9 @@ describe('parsePortalTrustProxy', () => {
   });
 
   it('accepts single addresses, in the form srvx compares', () => {
-    expect(parsePortalTrustProxy('10.0.4.12, ::1,2001:DB8:0:0::7, ::ffff:192.0.2.5')).toEqual([
-      '10.0.4.12',
-      '::1',
-      '2001:db8::7',
-      '192.0.2.5',
-    ]);
+    expect(
+      parsePortalTrustProxy('10.0.4.12, ::1,2001:DB8:0:0::7, ::ffff:192.0.2.5')
+    ).toEqual(['10.0.4.12', '::1', '2001:db8::7', '192.0.2.5']);
     expect(parsePortalTrustProxy('::ffff:7f00:1, ::FFFF:C000:205')).toEqual([
       '127.0.0.1',
       '192.0.2.5',
@@ -55,16 +54,30 @@ describe('parsePortalTrustProxy', () => {
   });
 
   it('rejects CIDR ranges and named ranges, which srvx would never match', () => {
-    expect(() => parsePortalTrustProxy('10.0.0.0/8')).toThrow(/invalid: 10.0.0.0\/8/);
-    expect(() => parsePortalTrustProxy('fd00::/8')).toThrow(/invalid: fd00::\/8/);
-    expect(() => parsePortalTrustProxy('10.0.4.12, uniquelocal')).toThrow(/invalid: uniquelocal/);
-    expect(() => parsePortalTrustProxy('loopback')).toThrow(/invalid: loopback/);
+    expect(() => parsePortalTrustProxy('10.0.0.0/8')).toThrow(
+      /invalid: 10.0.0.0\/8/
+    );
+    expect(() => parsePortalTrustProxy('fd00::/8')).toThrow(
+      /invalid: fd00::\/8/
+    );
+    expect(() => parsePortalTrustProxy('10.0.4.12, uniquelocal')).toThrow(
+      /invalid: uniquelocal/
+    );
+    expect(() => parsePortalTrustProxy('loopback')).toThrow(
+      /invalid: loopback/
+    );
   });
 
   it('rejects malformed entries', () => {
-    expect(() => parsePortalTrustProxy('proxy.internal')).toThrow(/invalid: proxy.internal/);
-    expect(() => parsePortalTrustProxy('10.0.0.256')).toThrow(/invalid: 10.0.0.256/);
-    expect(() => parsePortalTrustProxy('fe80::1%eth0')).toThrow(/invalid: fe80::1%eth0/);
+    expect(() => parsePortalTrustProxy('proxy.internal')).toThrow(
+      /invalid: proxy.internal/
+    );
+    expect(() => parsePortalTrustProxy('10.0.0.256')).toThrow(
+      /invalid: 10.0.0.256/
+    );
+    expect(() => parsePortalTrustProxy('fe80::1%eth0')).toThrow(
+      /invalid: fe80::1%eth0/
+    );
     expect(() => parsePortalTrustProxy('*')).toThrow(/invalid/);
   });
 });
@@ -95,7 +108,10 @@ async function throughPortal(
         json: () => Promise.resolve({}),
       } as Response);
       global.fetch = upstream;
-      await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+      await authServerClient.validateCimd(
+        't',
+        'https://app.example.com/client.json'
+      );
       const [, init] = upstream.mock.calls[0] as [string, RequestInit];
       const sent = (init.headers ?? {}) as Record<string, string>;
       seen = { forwardedFor: sent['X-Forwarded-For'], url: request.url };
@@ -133,17 +149,23 @@ describe('the address forwarded through srvx and PORTAL_TRUST_PROXY', () => {
   });
 
   it('unset: forwards the peer and ignores the caller X-Forwarded-For', async () => {
-    const seen = await throughPortal(undefined, { 'X-Forwarded-For': '203.0.113.9' });
+    const seen = await throughPortal(undefined, {
+      'X-Forwarded-For': '203.0.113.9',
+    });
     expect(seen.forwardedFor).toBe('127.0.0.1');
   });
 
   it('set, and the peer is a listed proxy: forwards the client the proxy appended', async () => {
-    const seen = await throughPortal('127.0.0.1', { 'X-Forwarded-For': '203.0.113.9' });
+    const seen = await throughPortal('127.0.0.1', {
+      'X-Forwarded-For': '203.0.113.9',
+    });
     expect(seen.forwardedFor).toBe('203.0.113.9');
   });
 
   it('set, and the peer is not listed: forwards the peer and ignores X-Forwarded-For', async () => {
-    const seen = await throughPortal('192.0.2.10', { 'X-Forwarded-For': '203.0.113.9' });
+    const seen = await throughPortal('192.0.2.10', {
+      'X-Forwarded-For': '203.0.113.9',
+    });
     expect(seen.forwardedFor).toBe('127.0.0.1');
   });
 
@@ -155,16 +177,24 @@ describe('the address forwarded through srvx and PORTAL_TRUST_PROXY', () => {
   });
 
   it('forwards nothing when a listed proxy reports something that is not an IP address', async () => {
-    const word = await throughPortal('127.0.0.1', { 'X-Forwarded-For': 'not-an-ip' });
+    const word = await throughPortal('127.0.0.1', {
+      'X-Forwarded-For': 'not-an-ip',
+    });
     expect(word.forwardedFor).toBeUndefined();
-    const withPort = await throughPortal('127.0.0.1', { 'X-Forwarded-For': '203.0.113.9:5678' });
+    const withPort = await throughPortal('127.0.0.1', {
+      'X-Forwarded-For': '203.0.113.9:5678',
+    });
     expect(withPort.forwardedFor).toBeUndefined();
   });
 
   it('matches a listed IPv4 proxy on a dual-stack listener and forwards plain IPv4', async () => {
     const unlisted = await throughPortal(undefined, {}, '::');
     expect(unlisted.forwardedFor).toBe('127.0.0.1');
-    const listed = await throughPortal('127.0.0.1', { 'X-Forwarded-For': '203.0.113.9' }, '::');
+    const listed = await throughPortal(
+      '127.0.0.1',
+      { 'X-Forwarded-For': '203.0.113.9' },
+      '::'
+    );
     expect(listed.forwardedFor).toBe('203.0.113.9');
   });
 

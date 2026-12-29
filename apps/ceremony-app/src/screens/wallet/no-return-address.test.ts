@@ -21,6 +21,8 @@ describe('the sources of the wallet pages', () => {
   });
 
   it.each(SOURCES)('%s names no return address', (path) => {
-    expect(readFileSync(join(SCREENS, path), 'utf8')).not.toMatch(/return_?to|\/ui\/resume/i);
+    expect(readFileSync(join(SCREENS, path), 'utf8')).not.toMatch(
+      /return_?to|\/ui\/resume/i
+    );
   });
 });

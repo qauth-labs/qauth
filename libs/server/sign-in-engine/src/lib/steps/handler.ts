@@ -39,7 +39,12 @@ import type { SignInTransaction } from '../transaction';
  * - `second_factor`: rule 8, offered only after a first factor, to meet the
  *   MFA policy.
  */
-export const STEP_ROLES = ['challenge', 'identifier', 'first_factor', 'second_factor'] as const;
+export const STEP_ROLES = [
+  'challenge',
+  'identifier',
+  'first_factor',
+  'second_factor',
+] as const;
 export type StepRole = (typeof STEP_ROLES)[number];
 
 /** What a handler sees of the round. It never sees the transport, the request or another step's answer. */
@@ -75,7 +80,10 @@ export interface VerdictAudit {
 }
 
 /** The account a factor proved, as far as the engine checks it before fixing the subject. */
-export type ProvedAccount = Pick<SignInCandidate, 'userId' | 'enabled' | 'verified'> & {
+export type ProvedAccount = Pick<
+  SignInCandidate,
+  'userId' | 'enabled' | 'verified'
+> & {
   /**
    * The account's identifier, from a discoverable factor that named the
    * account by itself (a passkey): the transaction goes on with it.
@@ -113,7 +121,11 @@ export type StepVerdict =
   /** The bot challenge was solved. */
   | { readonly kind: 'passed' }
   /** The answer was refused: the step is offered again with `error`, from the step's closed set. */
-  | { readonly kind: 'refused'; readonly error: StepErrorCode; readonly audit: VerdictAudit }
+  | {
+      readonly kind: 'refused';
+      readonly error: StepErrorCode;
+      readonly audit: VerdictAudit;
+    }
   /** The answer was neither verified nor counted: a wait of the ladder applies. */
   | {
       readonly kind: 'throttled';

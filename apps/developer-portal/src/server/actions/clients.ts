@@ -76,13 +76,20 @@ function checkLength(field: string, value: string, max: number): void {
   }
 }
 
-function checkArray(field: string, arr: string[], maxItems: number, itemMax: number): void {
+function checkArray(
+  field: string,
+  arr: string[],
+  maxItems: number,
+  itemMax: number
+): void {
   if (arr.length > maxItems) {
     throw new InputError(`${field} must have at most ${maxItems} entries.`);
   }
   for (const item of arr) {
     if (item.length > itemMax) {
-      throw new InputError(`Each ${field} entry must be at most ${itemMax} characters.`);
+      throw new InputError(
+        `Each ${field} entry must be at most ${itemMax} characters.`
+      );
     }
   }
 }
@@ -94,7 +101,9 @@ function checkArray(field: string, arr: string[], maxItems: number, itemMax: num
  */
 function validateGrantTypes(value: unknown): GrantType[] {
   const arr = asStringArray(value);
-  const invalid = arr.filter((g) => !VALID_GRANT_TYPES.includes(g as GrantType));
+  const invalid = arr.filter(
+    (g) => !VALID_GRANT_TYPES.includes(g as GrantType)
+  );
   if (invalid.length > 0) {
     throw new InputError(`Unknown grant type(s): ${invalid.join(', ')}.`);
   }
@@ -102,8 +111,13 @@ function validateGrantTypes(value: unknown): GrantType[] {
 }
 
 function validateAuthMethod(value: unknown): TokenEndpointAuthMethod {
-  if (typeof value !== 'string' || !VALID_AUTH_METHODS.includes(value as TokenEndpointAuthMethod)) {
-    throw new InputError(`Unknown token endpoint auth method: ${String(value)}.`);
+  if (
+    typeof value !== 'string' ||
+    !VALID_AUTH_METHODS.includes(value as TokenEndpointAuthMethod)
+  ) {
+    throw new InputError(
+      `Unknown token endpoint auth method: ${String(value)}.`
+    );
   }
   return value as TokenEndpointAuthMethod;
 }
@@ -112,7 +126,9 @@ function validateAuthMethod(value: unknown): TokenEndpointAuthMethod {
 // List
 // ---------------------------------------------------------------------------
 
-export const listClientsFn = createServerFn({ method: 'GET' }).handler(listClientsHandler);
+export const listClientsFn = createServerFn({ method: 'GET' }).handler(
+  listClientsHandler
+);
 
 // ---------------------------------------------------------------------------
 // Get one
@@ -156,14 +172,22 @@ export function normalizeCreateInput(data: unknown): CreateClientInput {
   const name = d['name'].trim();
   checkLength('Name', name, LIMITS.NAME_MAX);
   const input: CreateClientInput = { name };
-  if (typeof d['description'] === 'string' && d['description'].trim().length > 0) {
+  if (
+    typeof d['description'] === 'string' &&
+    d['description'].trim().length > 0
+  ) {
     const description = d['description'].trim();
     checkLength('Description', description, LIMITS.DESCRIPTION_MAX);
     input.description = description;
   }
   if (d['redirectUris'] !== undefined) {
     const uris = asStringArray(d['redirectUris']);
-    checkArray('Redirect URI', uris, LIMITS.REDIRECT_URIS_MAX, LIMITS.REDIRECT_URI_MAX);
+    checkArray(
+      'Redirect URI',
+      uris,
+      LIMITS.REDIRECT_URIS_MAX,
+      LIMITS.REDIRECT_URI_MAX
+    );
     input.redirectUris = uris;
   }
   if (d['scopes'] !== undefined) {
@@ -176,7 +200,9 @@ export function normalizeCreateInput(data: unknown): CreateClientInput {
     input.responseTypes = responseTypesFor(input.grantTypes);
   }
   if (d['tokenEndpointAuthMethod'] !== undefined) {
-    input.tokenEndpointAuthMethod = validateAuthMethod(d['tokenEndpointAuthMethod']);
+    input.tokenEndpointAuthMethod = validateAuthMethod(
+      d['tokenEndpointAuthMethod']
+    );
   }
   return input;
 }
@@ -209,7 +235,10 @@ export function normalizeUpdateInput(data: unknown): {
     patch.name = name;
   }
   if (d['description'] !== undefined) {
-    if (typeof d['description'] === 'string' && d['description'].trim().length > 0) {
+    if (
+      typeof d['description'] === 'string' &&
+      d['description'].trim().length > 0
+    ) {
       const description = d['description'].trim();
       checkLength('Description', description, LIMITS.DESCRIPTION_MAX);
       patch.description = description;
@@ -219,7 +248,12 @@ export function normalizeUpdateInput(data: unknown): {
   }
   if (d['redirectUris'] !== undefined) {
     const uris = asStringArray(d['redirectUris']);
-    checkArray('Redirect URI', uris, LIMITS.REDIRECT_URIS_MAX, LIMITS.REDIRECT_URI_MAX);
+    checkArray(
+      'Redirect URI',
+      uris,
+      LIMITS.REDIRECT_URIS_MAX,
+      LIMITS.REDIRECT_URI_MAX
+    );
     patch.redirectUris = uris;
   }
   if (d['scopes'] !== undefined) {
@@ -232,16 +266,24 @@ export function normalizeUpdateInput(data: unknown): {
     patch.responseTypes = responseTypesFor(patch.grantTypes);
   }
   if (d['tokenEndpointAuthMethod'] !== undefined) {
-    patch.tokenEndpointAuthMethod = validateAuthMethod(d['tokenEndpointAuthMethod']);
+    patch.tokenEndpointAuthMethod = validateAuthMethod(
+      d['tokenEndpointAuthMethod']
+    );
   }
   if (typeof d['enabled'] === 'boolean') patch.enabled = d['enabled'];
   // The client's ETag as the edit form read it (#524): the update names it in
   // If-Match, so a client changed since is refused, not overwritten.
   const ifMatch =
-    typeof d['ifMatch'] === 'string' && d['ifMatch'].length > 0 && d['ifMatch'].length <= 256
+    typeof d['ifMatch'] === 'string' &&
+    d['ifMatch'].length > 0 &&
+    d['ifMatch'].length <= 256
       ? d['ifMatch']
       : undefined;
-  return { id: d['id'] as string, patch, ...(ifMatch === undefined ? {} : { ifMatch }) };
+  return {
+    id: d['id'] as string,
+    patch,
+    ...(ifMatch === undefined ? {} : { ifMatch }),
+  };
 }
 
 export const updateClientFn = createServerFn({ method: 'POST' })

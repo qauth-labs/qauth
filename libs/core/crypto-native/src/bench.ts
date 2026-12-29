@@ -8,7 +8,10 @@
  *
  * Not a test — it prints ops/sec for keygen/sign/verify on each backend.
  */
-import { getSignatureBackend, type SignatureBackend } from '@qauth-labs/core-crypto';
+import {
+  getSignatureBackend,
+  type SignatureBackend,
+} from '@qauth-labs/core-crypto';
 
 import { isNativeAddonAvailable, NATIVE_ML_DSA_BACKENDS } from './index';
 
@@ -33,17 +36,24 @@ function benchBackend(name: string, backend: SignatureBackend): void {
   const sig = backend.sign(pair.privateKey, message);
   timeOps('generateKeyPair', ITERATIONS, () => backend.generateKeyPair());
   timeOps('sign', ITERATIONS, () => backend.sign(pair.privateKey, message));
-  timeOps('verify', ITERATIONS, () => backend.verify(pair.publicKey, message, sig));
+  timeOps('verify', ITERATIONS, () =>
+    backend.verify(pair.publicKey, message, sig)
+  );
 }
 
 function main(): void {
   for (const alg of ['ML-DSA-65', 'ML-DSA-87'] as const) {
     console.log(`\n${alg} backend benchmark (${ITERATIONS} iterations)`);
-    benchBackend('pure-TS (@noble/post-quantum)', getSignatureBackend(alg, [alg]));
+    benchBackend(
+      'pure-TS (@noble/post-quantum)',
+      getSignatureBackend(alg, [alg])
+    );
     if (isNativeAddonAvailable()) {
       benchBackend('native (aws-lc-rs)', NATIVE_ML_DSA_BACKENDS[alg]);
     } else {
-      console.log('\nnative (aws-lc-rs): addon not built — run crypto-native:build-native first.');
+      console.log(
+        '\nnative (aws-lc-rs): addon not built — run crypto-native:build-native first.'
+      );
     }
   }
 }

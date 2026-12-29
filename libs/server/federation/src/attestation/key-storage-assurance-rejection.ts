@@ -98,7 +98,8 @@ export type KeyStorageAssuranceRejectionReason =
  * must never drift apart, because the moment they differ this path becomes
  * distinguishable from the trust path and from the status path.
  */
-export const KEY_STORAGE_ASSURANCE_REJECTION_MESSAGE = ISSUER_TRUST_REJECTION_MESSAGE;
+export const KEY_STORAGE_ASSURANCE_REJECTION_MESSAGE =
+  ISSUER_TRUST_REJECTION_MESSAGE;
 
 /**
  * Build the one refusal the key-storage-assurance path is allowed to throw.

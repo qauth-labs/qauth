@@ -65,7 +65,11 @@ export const SECURITY_NOTICES = Object.freeze({
   },
   credential_removed: {
     events: ['user.credential_removed', 'user.recovery_codes_removed'],
-    mails: ['passkey_removed', 'totp_removed', 'admin_account_change:recovery_codes_removed'],
+    mails: [
+      'passkey_removed',
+      'totp_removed',
+      'admin_account_change:recovery_codes_removed',
+    ],
     policy: null,
   },
   recovery_code_used: {
@@ -104,12 +108,24 @@ export const SECURITY_NOTICES = Object.freeze({
     policy: null,
   },
   account_linked: {
-    events: ['wallet.linked', 'user.upstream_linked', 'user.id_jag_subject_linked'],
-    mails: ['wallet_linked', 'upstream_linked', 'admin_account_change:id_jag_subject_linked'],
+    events: [
+      'wallet.linked',
+      'user.upstream_linked',
+      'user.id_jag_subject_linked',
+    ],
+    mails: [
+      'wallet_linked',
+      'upstream_linked',
+      'admin_account_change:id_jag_subject_linked',
+    ],
     policy: null,
   },
   account_unlinked: {
-    events: ['user.upstream_unlinked', 'user.wallet_unlinked', 'user.id_jag_subject_unlinked'],
+    events: [
+      'user.upstream_unlinked',
+      'user.wallet_unlinked',
+      'user.id_jag_subject_unlinked',
+    ],
     mails: [
       'upstream_unlinked',
       'wallet_unlinked',
@@ -132,10 +148,15 @@ export const MAILS_THAT_ARE_NO_NOTICE = Object.freeze([
   'resource_server_reviewed',
 ] as const satisfies readonly NoticeMail[]);
 
-const ENTRIES = Object.entries(SECURITY_NOTICES) as [NoticeName, SecurityNotice][];
+const ENTRIES = Object.entries(SECURITY_NOTICES) as [
+  NoticeName,
+  SecurityNotice,
+][];
 
 const NOTICE_BY_MAIL: ReadonlyMap<string, NoticeName> = new Map(
-  ENTRIES.flatMap(([name, { mails }]) => mails.map((mail) => [mail, name] as const))
+  ENTRIES.flatMap(([name, { mails }]) =>
+    mails.map((mail) => [mail, name] as const)
+  )
 );
 
 /** The key of `mail` in the notice registry. */
@@ -154,9 +175,13 @@ export function noticeOf(mail: EngineMail): NoticeName | null {
  * The notices the realm's policies switch off. Only a notice with a policy of
  * its own can be among them.
  */
-export function noticesSwitchedOff(switches: NoticeSwitches): ReadonlySet<NoticeName> {
+export function noticesSwitchedOff(
+  switches: NoticeSwitches
+): ReadonlySet<NoticeName> {
   return new Set(
-    ENTRIES.filter(([, { policy }]) => policy !== null && !switches[policy]).map(([name]) => name)
+    ENTRIES.filter(
+      ([, { policy }]) => policy !== null && !switches[policy]
+    ).map(([name]) => name)
   );
 }
 
@@ -175,7 +200,8 @@ const NO_SECURITY_LOG: ReadonlySet<NoticeMail> = new Set<NoticeMail>([
  * that may have no account, which the mail does not say.
  */
 export function linksToSecurityLog(mail: EngineMail): boolean {
-  if (noticeOf(mail) === null || NO_SECURITY_LOG.has(noticeMailOf(mail))) return false;
+  if (noticeOf(mail) === null || NO_SECURITY_LOG.has(noticeMailOf(mail)))
+    return false;
   if (mail.template === 'address_changed') return mail.use !== 'sign_in';
   if (mail.template === 'send_ceiling') return mail.flow === 'reset';
   return true;

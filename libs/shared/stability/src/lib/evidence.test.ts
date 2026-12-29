@@ -6,7 +6,10 @@ describe('evidenceKind', () => {
   it.each([
     ['RFC 9449', 'rfc'],
     ['#476', 'issue'],
-    ['https://openid.net/specs/openid-4-verifiable-presentations-1_0.html', 'link'],
+    [
+      'https://openid.net/specs/openid-4-verifiable-presentations-1_0.html',
+      'link',
+    ],
     ['apps/auth-server/src/app/wallet-federation.integration.test.ts', 'path'],
     ['docs/security/audit.md#wallet-sign-in', 'path'],
     ['docs/adr/README.md', 'path'],
@@ -38,7 +41,11 @@ describe('evidenceKind', () => {
 
 describe('evidencePath', () => {
   it('drops the section', () => {
-    expect(evidencePath('docs/security/audit.md#wallet-sign-in')).toBe('docs/security/audit.md');
-    expect(evidencePath('docs/security/audit.md')).toBe('docs/security/audit.md');
+    expect(evidencePath('docs/security/audit.md#wallet-sign-in')).toBe(
+      'docs/security/audit.md'
+    );
+    expect(evidencePath('docs/security/audit.md')).toBe(
+      'docs/security/audit.md'
+    );
   });
 });

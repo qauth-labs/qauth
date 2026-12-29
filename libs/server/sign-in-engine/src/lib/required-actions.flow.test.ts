@@ -48,13 +48,20 @@ const register = (built: Built, offered: RoundResult, ctx: Ctx) =>
 async function signInWithApp(built: Built, ctx: Ctx): Promise<RoundResult> {
   if (built.secret === null) throw new Error('no authenticator app');
   const otp = totpCode(built.secret, totpStep(built.clock.now()));
-  return built.engine.advance(kept(await signIn(built, ctx)), answer('totp', { otp }), ctx);
+  return built.engine.advance(
+    kept(await signIn(built, ctx)),
+    answer('totp', { otp }),
+    ctx
+  );
 }
 
 /** The sign-in went past the stretch: it completed, or it asks for the step after. */
 function expectContinued(result: RoundResult): void {
   if (result.kind === 'complete') return;
-  expect(result).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_codes' } } });
+  expect(result).toMatchObject({
+    kind: 'step',
+    offer: { current: { step: 'recovery_codes' } },
+  });
 }
 
 // outside replay: the engine answers its transport with data, at no address of its own
@@ -63,18 +70,25 @@ describe(`${id}, an authenticator app an admin required`, () => {
     const built = await build(['setup_mfa']);
     const ctx = context(built);
 
-    await walk({ events: ['FACTORS_DONE', 'DONE', 'DONE'], ends: 'continued' }, async () => {
-      expectContinued(await firstCode(built, await signIn(built, ctx), ctx));
-      expect(built.totp.rows.size).toBe(1);
-      expect(owed(built)).toEqual([]);
-    });
+    await walk(
+      { events: ['FACTORS_DONE', 'DONE', 'DONE'], ends: 'continued' },
+      async () => {
+        expectContinued(await firstCode(built, await signIn(built, ctx), ctx));
+        expect(built.totp.rows.size).toBe(1);
+        expect(owed(built)).toEqual([]);
+      }
+    );
   });
 
   it('asks nothing of an account that holds one, and is cleared', async () => {
     const built = await build(['setup_mfa'], { totp: true });
 
     await walk(
-      { given: { secondFactor: 'totp' }, events: ['FACTORS_DONE'], ends: 'continued' },
+      {
+        given: { secondFactor: 'totp' },
+        events: ['FACTORS_DONE'],
+        ends: 'continued',
+      },
       async () => {
         expectContinued(await signInWithApp(built, context(built)));
         expect(built.required.cleared).toHaveLength(1);
@@ -86,9 +100,16 @@ describe(`${id}, an authenticator app an admin required`, () => {
     const built = await build(['setup_mfa']);
 
     await walk(
-      { given: { totpServed: false }, events: ['FACTORS_DONE'], ends: 'redirected' },
+      {
+        given: { totpServed: false },
+        events: ['FACTORS_DONE'],
+        ends: 'redirected',
+      },
       async () => {
-        const result = await signIn(built, context(built, { serves: FIPA_STEP_NAMES }));
+        const result = await signIn(
+          built,
+          context(built, { serves: FIPA_STEP_NAMES })
+        );
         expect(owed(built)).toEqual(['setup_mfa']);
         return flowAnswer(result);
       }
@@ -99,26 +120,36 @@ describe(`${id}, an authenticator app an admin required`, () => {
     const built = await build(['setup_mfa']);
     const ctx = context(built);
 
-    await walk({ events: ['FACTORS_DONE', 'FAIL.ended'], ends: 'ended' }, async () => {
-      const offered = await signIn(built, ctx);
-      built.clock.advance(SIX_MINUTES);
-      const result = await firstCode(built, offered, ctx);
-      expect(built.totp.rows.size).toBe(0);
-      expect(owed(built)).toEqual(['setup_mfa']);
-      return flowAnswer(result);
-    });
+    await walk(
+      { events: ['FACTORS_DONE', 'FAIL.ended'], ends: 'ended' },
+      async () => {
+        const offered = await signIn(built, ctx);
+        built.clock.advance(SIX_MINUTES);
+        const result = await firstCode(built, offered, ctx);
+        expect(built.totp.rows.size).toBe(0);
+        expect(owed(built)).toEqual(['setup_mfa']);
+        return flowAnswer(result);
+      }
+    );
   });
 
   it('refuses a code that is no code', async () => {
     const built = await build(['setup_mfa']);
     const ctx = context(built);
 
-    await walk({ events: ['FACTORS_DONE', 'FAIL.invalid'], ends: 'answerRefused' }, async () => {
-      const offered = await signIn(built, ctx);
-      return flowAnswer(
-        await built.engine.advance(kept(offered), answer('totp_setup', { otp: 'no code' }), ctx)
-      );
-    });
+    await walk(
+      { events: ['FACTORS_DONE', 'FAIL.invalid'], ends: 'answerRefused' },
+      async () => {
+        const offered = await signIn(built, ctx);
+        return flowAnswer(
+          await built.engine.advance(
+            kept(offered),
+            answer('totp_setup', { otp: 'no code' }),
+            ctx
+          )
+        );
+      }
+    );
   });
 
   it('refuses the round when the app cannot be stored', async () => {
@@ -126,11 +157,14 @@ describe(`${id}, an authenticator app an admin required`, () => {
     const ctx = context(built);
     built.totp.bind = down;
 
-    await walk({ events: ['FACTORS_DONE', 'FAIL.store'], ends: 'unavailable' }, async () => {
-      const result = await firstCode(built, await signIn(built, ctx), ctx);
-      expect(owed(built)).toEqual(['setup_mfa']);
-      return flowAnswer(result);
-    });
+    await walk(
+      { events: ['FACTORS_DONE', 'FAIL.store'], ends: 'unavailable' },
+      async () => {
+        const result = await firstCode(built, await signIn(built, ctx), ctx);
+        expect(owed(built)).toEqual(['setup_mfa']);
+        return flowAnswer(result);
+      }
+    );
   });
 
   it('refuses the round when the action cannot be cleared', async () => {
@@ -158,9 +192,17 @@ describe(`${id}, a passkey an admin required`, () => {
     const ctx = context(built);
 
     await walk(
-      { given, events: ['FACTORS_DONE', 'ROUND', 'PASSKEY', 'DONE', 'DONE'], ends: 'continued' },
+      {
+        given,
+        events: ['FACTORS_DONE', 'ROUND', 'PASSKEY', 'DONE', 'DONE'],
+        ends: 'continued',
+      },
       async () => {
-        const again = await built.engine.advance(kept(await signIn(built, ctx)), null, ctx);
+        const again = await built.engine.advance(
+          kept(await signIn(built, ctx)),
+          null,
+          ctx
+        );
         expect(paramsOf(again)).toMatchObject({ optional: false });
         expectContinued(await register(built, again, ctx));
         expect(built.passkeys.passkeys.has('credential-new')).toBe(true);
@@ -173,12 +215,19 @@ describe(`${id}, a passkey an admin required`, () => {
     const built = await build(['setup_passkey']);
     const ctx = context(built);
 
-    await walk({ given, events: ['FACTORS_DONE', 'EMPTY'], ends: 'answerRefused' }, async () => {
-      const offered = await signIn(built, ctx);
-      const result = await built.engine.advance(kept(offered), answer('webauthn_create', {}), ctx);
-      expect(owed(built)).toEqual(['setup_passkey']);
-      return flowAnswer(result);
-    });
+    await walk(
+      { given, events: ['FACTORS_DONE', 'EMPTY'], ends: 'answerRefused' },
+      async () => {
+        const offered = await signIn(built, ctx);
+        const result = await built.engine.advance(
+          kept(offered),
+          answer('webauthn_create', {}),
+          ctx
+        );
+        expect(owed(built)).toEqual(['setup_passkey']);
+        return flowAnswer(result);
+      }
+    );
   });
 
   it('asks nothing of an account that holds one, and is cleared', async () => {
@@ -186,17 +235,29 @@ describe(`${id}, a passkey an admin required`, () => {
     const ctx = context(built);
 
     await walk(
-      { given: { ...given, secondFactor: 'passkey' }, events: ['FACTORS_DONE'], ends: 'continued' },
+      {
+        given: { ...given, secondFactor: 'passkey' },
+        events: ['FACTORS_DONE'],
+        ends: 'continued',
+      },
       async () => {
         const held = { id: 'credential-held', userId: USER, disabled: false };
         built.passkeys.passkeys.set(held.id, held);
         built.passkeys.onBind?.(held);
         const offered = await signIn(built, ctx);
-        const proof = { webauthn_response: fakeAssertion(held.id, paramsOf(offered)) };
+        const proof = {
+          webauthn_response: fakeAssertion(held.id, paramsOf(offered)),
+        };
         expectContinued(
-          await built.engine.advance(kept(offered), answer('webauthn_get', proof), ctx)
+          await built.engine.advance(
+            kept(offered),
+            answer('webauthn_get', proof),
+            ctx
+          )
         );
-        expect(built.required.cleared).toMatchObject([{ action: 'setup_passkey' }]);
+        expect(built.required.cleared).toMatchObject([
+          { action: 'setup_passkey' },
+        ]);
       }
     );
   });
@@ -206,7 +267,11 @@ describe(`${id}, a passkey an admin required`, () => {
     built.policy.policy = signInPolicy({ methods: ['password'] });
 
     await walk(
-      { given: { ...given, passkeyAllowed: false }, events: ['FACTORS_DONE'], ends: 'continued' },
+      {
+        given: { ...given, passkeyAllowed: false },
+        events: ['FACTORS_DONE'],
+        ends: 'continued',
+      },
       async () => {
         expectContinued(await signIn(built, context(built)));
         expect(owed(built)).toEqual(['setup_passkey']);
@@ -219,7 +284,11 @@ describe(`${id}, a passkey an admin required`, () => {
     const serves = HOSTED.filter((step) => step !== 'webauthn_create');
 
     await walk(
-      { given: { ...given, passkeyServed: false }, events: ['FACTORS_DONE'], ends: 'redirected' },
+      {
+        given: { ...given, passkeyServed: false },
+        events: ['FACTORS_DONE'],
+        ends: 'redirected',
+      },
       async () => flowAnswer(await signIn(built, context(built, { serves })))
     );
     expect(owed(built)).toEqual(['setup_passkey']);
@@ -230,7 +299,11 @@ describe(`${id}, a passkey an admin required`, () => {
     const ctx = context(built);
 
     await walk(
-      { given: { ...given, fresh: false }, events: ['FACTORS_DONE'], ends: 'ended' },
+      {
+        given: { ...given, fresh: false },
+        events: ['FACTORS_DONE'],
+        ends: 'ended',
+      },
       async () => {
         const offered = await signIn(built, ctx);
         built.clock.advance(SIX_MINUTES);
@@ -249,7 +322,11 @@ describe(`${id}, a passkey an admin required`, () => {
     };
 
     await walk(
-      { given, events: ['FACTORS_DONE', 'PASSKEY', 'FAIL.ended'], ends: 'ended' },
+      {
+        given,
+        events: ['FACTORS_DONE', 'PASSKEY', 'FAIL.ended'],
+        ends: 'ended',
+      },
       async () => {
         const result = await register(built, await signIn(built, ctx), ctx);
         expect(built.passkeys.calls).toContain('verifyRegistration');
@@ -265,8 +342,13 @@ describe(`${id}, a passkey an admin required`, () => {
     built.passkeys.bind = down;
 
     await walk(
-      { given, events: ['FACTORS_DONE', 'PASSKEY', 'FAIL.store'], ends: 'unavailable' },
-      async () => flowAnswer(await register(built, await signIn(built, ctx), ctx))
+      {
+        given,
+        events: ['FACTORS_DONE', 'PASSKEY', 'FAIL.store'],
+        ends: 'unavailable',
+      },
+      async () =>
+        flowAnswer(await register(built, await signIn(built, ctx), ctx))
     );
     expect(owed(built)).toEqual(['setup_passkey']);
   });
@@ -277,8 +359,13 @@ describe(`${id}, a passkey an admin required`, () => {
     built.required.clear = down;
 
     await walk(
-      { given, events: ['FACTORS_DONE', 'PASSKEY', 'DONE', 'FAIL.store'], ends: 'unavailable' },
-      async () => flowAnswer(await register(built, await signIn(built, ctx), ctx))
+      {
+        given,
+        events: ['FACTORS_DONE', 'PASSKEY', 'DONE', 'FAIL.store'],
+        ends: 'unavailable',
+      },
+      async () =>
+        flowAnswer(await register(built, await signIn(built, ctx), ctx))
     );
     expect(built.passkeys.passkeys.has('credential-new')).toBe(true);
   });

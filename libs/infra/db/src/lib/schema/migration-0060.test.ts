@@ -48,9 +48,13 @@ describe('migration 0060 (realm upstream providers)', () => {
   );
 
   it('is in the journal, after 0059', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0059_user_required_actions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0059_user_required_actions'
+    );
   });
 
   it('creates and alters only its own table', () => {
@@ -61,9 +65,9 @@ describe('migration 0060 (realm upstream providers)', () => {
       );
     }
     // The foreign key's own `ON DELETE cascade ON UPDATE no action` aside.
-    expect(statements.join('\n').replace('ON DELETE cascade ON UPDATE no action', '')).not.toMatch(
-      /\b(DROP|UPDATE|DELETE|INSERT|RENAME)\b/
-    );
+    expect(
+      statements.join('\n').replace('ON DELETE cascade ON UPDATE no action', '')
+    ).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME)\b/);
   });
 
   it('draws time-ordered ids and stamps both times in epoch ms', () => {

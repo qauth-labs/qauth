@@ -8,7 +8,10 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { ensureTokenClient, signTestAccessToken } from '../testing/access-tokens';
+import {
+  ensureTokenClient,
+  signTestAccessToken,
+} from '../testing/access-tokens';
 import {
   allowConsentStep,
   baseEnvironment,
@@ -81,7 +84,9 @@ const ADMIN = API_FAMILY_AUDIENCES.admin;
 const PROBE_PATH = '/admin/v1-rc.0/realms/:realmId/probe';
 
 /** The claims an access token is minted with, as `signAccessToken` takes them. */
-type AccessTokenClaims = Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1];
+type AccessTokenClaims = Parameters<
+  FastifyInstance['jwtUtils']['signAccessToken']
+>[1];
 
 /** A token that verifies under its classical key, and the downgrade it stands for. */
 interface Downgrade {
@@ -95,7 +100,9 @@ function claimsOf(token: string): AccessTokenClaims {
   return {
     sub: String(claims['sub']),
     clientId: String(claims['client_id']),
-    ...(claims['aud'] === undefined ? {} : { aud: claims['aud'] as string | string[] }),
+    ...(claims['aud'] === undefined
+      ? {}
+      : { aud: claims['aud'] as string | string[] }),
     ...(typeof claims['scope'] === 'string' ? { scope: claims['scope'] } : {}),
   };
 }
@@ -132,7 +139,9 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
   });
 
   /** The variables of a deployment with no key variable (the store holds the keys), plus `extra`. */
-  function noKeyVariables(extra: Record<string, string> = {}): Record<string, string> {
+  function noKeyVariables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const environment = { ...baseEnvironment(infra, jwt), ...extra };
     delete environment['JWT_PRIVATE_KEY'];
@@ -159,8 +168,11 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       // resets it per boot), so the errors are the classes its handler knows.
       routes: async (scope) => {
         const { requireFamilyToken } = await import('./helpers/family-token');
-        const { adminAuthorityError, adminIssuerResolver, resolveAdminAuthority } =
-          await import('./helpers/admin-authority');
+        const {
+          adminAuthorityError,
+          adminIssuerResolver,
+          resolveAdminAuthority,
+        } = await import('./helpers/admin-authority');
         scope.get<{ Params: { realmId: string } }>(
           PROBE_PATH,
           {
@@ -172,7 +184,8 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
           },
           async (request) => {
             const claims = request.jwtPayload;
-            if (claims?.iss === undefined) throw new Error('the guard set no claims');
+            if (claims?.iss === undefined)
+              throw new Error('the guard set no claims');
             const authority = await resolveAdminAuthority(request.server, {
               iss: claims.iss,
               sub: claims.sub,
@@ -180,7 +193,10 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
               targetRealmId: request.params.realmId,
             });
             if (!authority.allowed)
-              throw adminAuthorityError(authority.refusal, request.params.realmId);
+              throw adminAuthorityError(
+                authority.refusal,
+                request.params.realmId
+              );
             return { realm: authority.targetRealm.id };
           }
         );
@@ -254,9 +270,17 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     const userId = await registerPasswordAccount(app(), email);
     const jar = await signInWithPassword(app(), email, E2E_PASSWORD);
     const realmId = (await realm()).id;
-    const agent = await app().repositories.oauthClients.findByClientId(realmId, AGENT_ID);
+    const agent = await app().repositories.oauthClients.findByClientId(
+      realmId,
+      AGENT_ID
+    );
     if (!agent) throw new Error('agent client missing');
-    await app().repositories.oauthConsents.upsertGrant(realmId, userId, agent.id, AGENT_SCOPES);
+    await app().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      agent.id,
+      AGENT_SCOPES
+    );
 
     const pkce = pkcePair();
     const authorize = await app().inject({
@@ -275,10 +299,15 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     expect(authorize.statusCode, authorize.body).toBe(302);
     let location = String(authorize.headers['location']);
     if (leadsToCeremonyPage(authorize)) {
-      location = await allowConsentStep(app(), jar.header() as string, authorize);
+      location = await allowConsentStep(
+        app(),
+        jar.header() as string,
+        authorize
+      );
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     const exchanged = await app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -310,7 +339,10 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
   /** An account of the operator realm with a viewer grant on every realm, and its admin claims. */
   async function adminClaims(): Promise<AccessTokenClaims> {
     const realmId = (await realm()).id;
-    const admin = await app().repositories.users.create({ realmId }, testPrimaryCredential());
+    const admin = await app().repositories.users.create(
+      { realmId },
+      testPrimaryCredential()
+    );
     await app().repositories.adminGrants.create({
       userId: admin.id,
       role: { kind: 'built-in', name: 'viewer' },
@@ -351,12 +383,14 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
     const borrower = await issued(claims);
     const lender = await issued(claims);
     const lent = await app().redis.get(pqcSignatureKey(lender));
-    if (lent === null) throw new Error('no ML-DSA-87 signature stored for a hybrid token');
+    if (lent === null)
+      throw new Error('no ML-DSA-87 signature stored for a hybrid token');
     await app().redis.setex(pqcSignatureKey(borrower), 600, lent);
 
     const tampered = await issued(claims);
     const stored = await app().redis.get(pqcSignatureKey(tampered));
-    if (stored === null) throw new Error('no ML-DSA-87 signature stored for a hybrid token');
+    if (stored === null)
+      throw new Error('no ML-DSA-87 signature stored for a hybrid token');
     // The record keeps its hash-based signature (#1195): only the ML-DSA one changes.
     const record = JSON.parse(stored) as { pqcSignature: string };
     const flipped = `${record.pqcSignature.startsWith('A') ? 'B' : 'A'}${record.pqcSignature.slice(1)}`;
@@ -380,7 +414,10 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
   /** RFC 7662 introspection by the machine client. */
   async function introspect(
     token: string,
-    client: { id: string; secret: string } = { id: MACHINE_ID, secret: MACHINE_SECRET }
+    client: { id: string; secret: string } = {
+      id: MACHINE_ID,
+      secret: MACHINE_SECRET,
+    }
   ): Promise<Record<string, unknown>> {
     const response = await app().inject({
       method: 'POST',
@@ -423,7 +460,10 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
   }
 
   /** The agent exchanges `subject`, acting with `actor` when given. */
-  function exchange(subject: string, actor?: string): Promise<LightMyRequestResponse> {
+  function exchange(
+    subject: string,
+    actor?: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -432,7 +472,9 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
         grant_type: TOKEN_EXCHANGE,
         subject_token: subject,
         subject_token_type: ACCESS_TOKEN_TYPE,
-        ...(actor === undefined ? {} : { actor_token: actor, actor_token_type: ACCESS_TOKEN_TYPE }),
+        ...(actor === undefined
+          ? {}
+          : { actor_token: actor, actor_token_type: ACCESS_TOKEN_TYPE }),
         client_id: AGENT_ID,
         client_secret: AGENT_SECRET,
         scope: 'notes:read',
@@ -457,13 +499,19 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
 
     it('introspection answers active: false for each downgrade, and active: true for a real hybrid token', async () => {
       const real = await machineToken();
-      expect(decodeProtectedHeader(real)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
+      expect(decodeProtectedHeader(real)).toMatchObject({
+        pqc_alg: 'ML-DSA-87',
+      });
 
       for (const { name, token } of await downgradesOf(claimsOf(real))) {
         expect(await introspect(token), name).toEqual({ active: false });
       }
       const answer = await introspect(real);
-      expect(answer).toMatchObject({ active: true, client_id: MACHINE_ID, pqc_alg: 'ML-DSA-87' });
+      expect(answer).toMatchObject({
+        active: true,
+        client_id: MACHINE_ID,
+        pqc_alg: 'ML-DSA-87',
+      });
       expect(typeof answer['pqc_signature']).toBe('string');
     }, 60_000);
 
@@ -483,7 +531,9 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
         expect(refused.statusCode, `${name}: ${refused.body}`).toBe(401);
       }
       const real = await issued(claims);
-      expect(decodeProtectedHeader(real)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
+      expect(decodeProtectedHeader(real)).toMatchObject({
+        pqc_alg: 'ML-DSA-87',
+      });
       const response = await listClients(real);
       expect(response.statusCode, response.body).toBe(200);
     }, 60_000);
@@ -495,12 +545,16 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       for (const { name, token } of await downgradesOf(claimsOf(agentToken))) {
         const refused = await exchange(token);
         expect(refused.statusCode, `${name}: ${refused.body}`).toBe(400);
-        expect(refused.json(), name).toMatchObject({ error: 'invalid_request' });
+        expect(refused.json(), name).toMatchObject({
+          error: 'invalid_request',
+        });
       }
       for (const { name, token } of await downgradesOf(claimsOf(actor))) {
         const refused = await exchange(agentToken, token);
         expect(refused.statusCode, `${name}: ${refused.body}`).toBe(400);
-        expect(refused.json(), name).toMatchObject({ error: 'invalid_request' });
+        expect(refused.json(), name).toMatchObject({
+          error: 'invalid_request',
+        });
       }
 
       const delegated = await exchange(agentToken, actor);
@@ -508,8 +562,12 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
       // The delegated token is a hybrid token of the server's own, in turn,
       // issued to the agent, which introspects it.
       const token = delegated.json<{ access_token: string }>().access_token;
-      expect(decodeProtectedHeader(token)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
-      expect(await introspect(token, { id: AGENT_ID, secret: AGENT_SECRET })).toMatchObject({
+      expect(decodeProtectedHeader(token)).toMatchObject({
+        pqc_alg: 'ML-DSA-87',
+      });
+      expect(
+        await introspect(token, { id: AGENT_ID, secret: AGENT_SECRET })
+      ).toMatchObject({
         active: true,
       });
     }, 60_000);
@@ -535,7 +593,10 @@ describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () =>
 
     it('accepts a token signed with the realm classical key at every route, as before', async () => {
       const machine = await ed25519Only(claimsOf(await machineToken()));
-      expect(await introspect(machine)).toMatchObject({ active: true, client_id: MACHINE_ID });
+      expect(await introspect(machine)).toMatchObject({
+        active: true,
+        client_id: MACHINE_ID,
+      });
       expect(await revoke(machine)).toBe(true);
 
       const agentToken = await agentTokenOf('own-token-classical@example.test');

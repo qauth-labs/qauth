@@ -1,7 +1,11 @@
 import { X509Certificate } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { createSecureContext, rootCertificates, type SecureContextOptions } from 'node:tls';
+import {
+  createSecureContext,
+  rootCertificates,
+  type SecureContextOptions,
+} from 'node:tls';
 
 import {
   INTERNAL_TLS_GROUPS,
@@ -69,7 +73,9 @@ export class InternalTlsFileError extends Error {
  * X25519MLKEM768 first and X25519 for a peer that offers nothing else.
  */
 export function internalTlsGroups(allowX25519Downgrade = false): string {
-  return allowX25519Downgrade ? INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE : INTERNAL_TLS_GROUPS;
+  return allowX25519Downgrade
+    ? INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE
+    : INTERNAL_TLS_GROUPS;
 }
 
 /**
@@ -92,13 +98,16 @@ export function internalSecureContextOptions(
 }
 
 /** Each PEM certificate of a file, in order. */
-const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+const PEM_CERTIFICATE =
+  /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
 
 /** The SHA-256 fingerprints of the public root CAs Node.js trusts by default, read once. */
 let publicRoots: ReadonlySet<string> | undefined;
 
 function publicRootFingerprints(): ReadonlySet<string> {
-  publicRoots ??= new Set(rootCertificates.map((pem) => new X509Certificate(pem).fingerprint256));
+  publicRoots ??= new Set(
+    rootCertificates.map((pem) => new X509Certificate(pem).fingerprint256)
+  );
   return publicRoots;
 }
 
@@ -124,7 +133,9 @@ function caCertificates(ca: Buffer): X509Certificate[] {
     }
   });
   const roots = publicRootFingerprints();
-  const publicRoot = certificates.find((certificate) => roots.has(certificate.fingerprint256));
+  const publicRoot = certificates.find((certificate) =>
+    roots.has(certificate.fingerprint256)
+  );
   if (publicRoot !== undefined) {
     throw new InternalTlsFileError(
       `${VARIABLES.caPath} holds a public root CA (${publicRoot.subject.replace(/\n/g, ', ')}): it must hold only the CA that issues QAuth's internal peers, never a system bundle, or any publicly issued certificate passes the handshake`
@@ -208,7 +219,11 @@ export function readInternalTlsFiles(
       );
     }
   };
-  const material = { cert: read('certPath'), key: read('keyPath'), ca: read('caPath') };
+  const material = {
+    cert: read('certPath'),
+    key: read('keyPath'),
+    ca: read('caPath'),
+  };
   const warnings = [...checkInternalTlsMaterial(material)];
   const keyMode = statSync(files.keyPath).mode & 0o777;
   if ((keyMode & 0o044) !== 0) {
@@ -308,7 +323,9 @@ export function watchInternalTlsFiles(
       refused = next;
       const reason = error instanceof Error ? error.message : String(error);
       options.onError?.(
-        new InternalTlsFileError(`The new internal TLS files were not applied: ${reason}`)
+        new InternalTlsFileError(
+          `The new internal TLS files were not applied: ${reason}`
+        )
       );
       return;
     }

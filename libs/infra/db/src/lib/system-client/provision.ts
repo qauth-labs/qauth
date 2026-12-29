@@ -72,7 +72,10 @@ export const DEFAULT_SYSTEM_CLIENT_REASON =
   "QAuth's developer portal: the web front-end this deployment runs for its own developers.";
 
 /** The grants the portal's redirect flow uses. */
-const SYSTEM_CLIENT_GRANT_TYPES = ['authorization_code', 'refresh_token'] as const;
+const SYSTEM_CLIENT_GRANT_TYPES = [
+  'authorization_code',
+  'refresh_token',
+] as const;
 
 /**
  * The scopes the developer portal asks for when it signs a developer in
@@ -95,7 +98,9 @@ export const SYSTEM_CLIENT_SIGN_IN_SCOPES: readonly string[] = Object.freeze([
  * (`accounts.allowSignUp`, off by default); without this the authorization
  * endpoint refuses the portal's request with `unauthorized_client`.
  */
-export const SYSTEM_CLIENT_HOSTED_FLOWS: readonly HostedFlow[] = Object.freeze(['register']);
+export const SYSTEM_CLIENT_HOSTED_FLOWS: readonly HostedFlow[] = Object.freeze([
+  'register',
+]);
 
 /**
  * The portal's page a sign-out ends on (`apps/developer-portal`, its sign-in
@@ -116,7 +121,10 @@ const portalRedirectUriSchema = z.url().refine(
     if (authorizationResponseParameterIn(uri) !== undefined) return false;
     const url = new URL(uri);
     if (url.hash !== '') return false;
-    return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopbackHost(url.hostname));
+    return (
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && isLoopbackHost(url.hostname))
+    );
   },
   {
     error: (issue) =>
@@ -125,7 +133,9 @@ const portalRedirectUriSchema = z.url().refine(
 );
 
 /** A front-end's public keys, inline: public JWKs only, at least one. */
-export const operatorJwksSchema = z.object({ keys: z.array(publicJwkSchema).min(1).max(20) });
+export const operatorJwksSchema = z.object({
+  keys: z.array(publicJwkSchema).min(1).max(20),
+});
 
 /** Where a front-end publishes its public keys: an https URL. */
 export const operatorJwksUriSchema = z
@@ -146,7 +156,12 @@ export const systemClientSpecSchema = z
     redirect_uris: z.array(portalRedirectUriSchema).min(1).max(20),
     jwks: operatorJwksSchema.optional(),
     jwks_uri: operatorJwksUriSchema.optional(),
-    first_party_reason: z.string().trim().min(1).max(1000).default(DEFAULT_SYSTEM_CLIENT_REASON),
+    first_party_reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1000)
+      .default(DEFAULT_SYSTEM_CLIENT_REASON),
   })
   .strict()
   .refine((spec) => Boolean(spec.jwks) !== Boolean(spec.jwks_uri), {
@@ -205,7 +220,9 @@ export type OperatorDb = NodePgDatabase<any>;
  * reason.
  */
 export function webRedirectColumns(spec: {
-  readonly jwks?: { readonly keys: readonly Record<string, unknown>[] } | undefined;
+  readonly jwks?:
+    | { readonly keys: readonly Record<string, unknown>[] }
+    | undefined;
   readonly jwks_uri?: string | undefined;
   readonly redirect_uris: readonly string[];
   readonly first_party_reason: string;
@@ -266,9 +283,15 @@ function refusalOf(row: {
  * page on each callback's origin as a post-logout redirect URI; and the hosted
  * sign-up it may start (#711).
  */
-export function systemClientColumns(spec: SystemClientSpec): OperatorClientColumns {
+export function systemClientColumns(
+  spec: SystemClientSpec
+): OperatorClientColumns {
   const signedOut = [
-    ...new Set(spec.redirect_uris.map((uri) => `${new URL(uri).origin}${PORTAL_SIGNED_OUT_PATH}`)),
+    ...new Set(
+      spec.redirect_uris.map(
+        (uri) => `${new URL(uri).origin}${PORTAL_SIGNED_OUT_PATH}`
+      )
+    ),
   ];
   return {
     ...webRedirectColumns(spec),
@@ -294,12 +317,18 @@ export async function provisionSystemClient(
   realm: string,
   spec: SystemClientSpec
 ): Promise<SystemClientResult> {
-  return provisionOperatorClient(db, realm, spec.client_id, systemClientColumns(spec), {
-    name: 'System Client',
-    // As the auth server's getOrCreateSystemClient creates it (#524): the
-    // portal's token carries exactly the developer API's audience.
-    audience: [DEVELOPER_API_AUDIENCE],
-  });
+  return provisionOperatorClient(
+    db,
+    realm,
+    spec.client_id,
+    systemClientColumns(spec),
+    {
+      name: 'System Client',
+      // As the auth server's getOrCreateSystemClient creates it (#524): the
+      // portal's token carries exactly the developer API's audience.
+      audience: [DEVELOPER_API_AUDIENCE],
+    }
+  );
 }
 
 /**
@@ -336,7 +365,12 @@ export async function provisionOperatorClient(
     const [existing] = await tx
       .select()
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realmRow.id), eq(oauthClients.clientId, clientId)))
+      .where(
+        and(
+          eq(oauthClients.realmId, realmRow.id),
+          eq(oauthClients.clientId, clientId)
+        )
+      )
       .limit(1)
       .for('no key update');
 
@@ -346,13 +380,17 @@ export async function provisionOperatorClient(
       reason: owned.firstPartyReason,
     };
     const record = (id: string, before: FirstPartyColumns) =>
-      recordFirstPartyChange(db as unknown as Database, tx as unknown as DbTransaction, {
-        realmId: realmRow.id,
-        id,
-        clientId: clientId,
-        before,
-        after,
-      });
+      recordFirstPartyChange(
+        db as unknown as Database,
+        tx as unknown as DbTransaction,
+        {
+          realmId: realmRow.id,
+          id,
+          clientId: clientId,
+          before,
+          after,
+        }
+      );
 
     if (!existing) {
       const rows = await tx
@@ -368,8 +406,15 @@ export async function provisionOperatorClient(
           ...owned,
         })
         .returning({ id: oauthClients.id });
-      const created = returnedRow(rows, 'provisionSystemClient: creating the client');
-      const change = await record(created.id, { profile: null, policy: null, reason: null });
+      const created = returnedRow(
+        rows,
+        'provisionSystemClient: creating the client'
+      );
+      const change = await record(created.id, {
+        profile: null,
+        policy: null,
+        reason: null,
+      });
       return {
         status: 'created' as const,
         realm,
@@ -381,7 +426,12 @@ export async function provisionOperatorClient(
 
     const refusal = refusalOf(existing);
     if (refusal !== null) {
-      return { status: 'refused' as const, realm, clientId: clientId, reason: refusal };
+      return {
+        status: 'refused' as const,
+        realm,
+        clientId: clientId,
+        reason: refusal,
+      };
     }
     // #522: a service account's client is the service-accounts command's,
     // written whole; it never becomes an operator-provisioned client.
@@ -407,7 +457,10 @@ export async function provisionOperatorClient(
     // The owned columns as the row holds them, compared with what the spec
     // sets: a run that would change nothing writes nothing.
     const current = Object.fromEntries(
-      Object.keys(owned).map((key) => [key, existing[key as keyof OperatorClientColumns]])
+      Object.keys(owned).map((key) => [
+        key,
+        existing[key as keyof OperatorClientColumns],
+      ])
     );
     if (
       canonicalJson(current) === canonicalJson(owned) &&
@@ -424,7 +477,10 @@ export async function provisionOperatorClient(
 
     await tx
       .update(oauthClients)
-      .set({ ...owned, updatedAt: sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint` })
+      .set({
+        ...owned,
+        updatedAt: sql`(EXTRACT(EPOCH FROM now()) * 1000)::bigint`,
+      })
       .where(eq(oauthClients.id, existing.id));
     const change = await record(existing.id, before);
     return {
@@ -447,7 +503,9 @@ export async function provisionSystemClientAt(
   realm: string,
   spec: SystemClientSpec
 ): Promise<SystemClientResult> {
-  return withOperatorDb(connectionString, (db) => provisionSystemClient(db, realm, spec));
+  return withOperatorDb(connectionString, (db) =>
+    provisionSystemClient(db, realm, spec)
+  );
 }
 
 /** Run `work` on a connection of its own to `connectionString`, closed afterwards. */
@@ -492,7 +550,11 @@ export function operatorEnvValue(
 /** What the migration runner reads from its environment. */
 export type SystemClientEnvConfig =
   | { readonly configured: false }
-  | { readonly configured: true; readonly realm: string; readonly spec: SystemClientSpec }
+  | {
+      readonly configured: true;
+      readonly realm: string;
+      readonly spec: SystemClientSpec;
+    }
   | { readonly configured: 'invalid'; readonly problems: readonly string[] };
 
 const envValue = operatorEnvValue;
@@ -519,7 +581,8 @@ export function systemClientConfigFromEnv(
   const jwksUri = envValue(env, SYSTEM_CLIENT_ENV.jwksUri);
 
   if (redirectUri === undefined) {
-    if (jwksText === undefined && jwksUri === undefined) return { configured: false };
+    if (jwksText === undefined && jwksUri === undefined)
+      return { configured: false };
     return {
       configured: 'invalid',
       problems: [
@@ -535,13 +598,16 @@ export function systemClientConfigFromEnv(
     } catch {
       return {
         configured: 'invalid',
-        problems: [`${SYSTEM_CLIENT_ENV.jwks} is not JSON: write the JWK Set, {"keys": [...]}`],
+        problems: [
+          `${SYSTEM_CLIENT_ENV.jwks} is not JSON: write the JWK Set, {"keys": [...]}`,
+        ],
       };
     }
   }
 
   const parsed = systemClientSpecSchema.safeParse({
-    client_id: envValue(env, SYSTEM_CLIENT_ENV.clientId) ?? DEFAULT_SYSTEM_CLIENT_ID,
+    client_id:
+      envValue(env, SYSTEM_CLIENT_ENV.clientId) ?? DEFAULT_SYSTEM_CLIENT_ID,
     redirect_uris: [redirectUri],
     ...(jwks === undefined ? {} : { jwks }),
     ...(jwksUri === undefined ? {} : { jwks_uri: jwksUri }),
@@ -556,7 +622,8 @@ export function systemClientConfigFromEnv(
     return {
       configured: 'invalid',
       problems: parsed.error.issues.map((issue) => {
-        const key = typeof issue.path[0] === 'string' ? names[issue.path[0]] : undefined;
+        const key =
+          typeof issue.path[0] === 'string' ? names[issue.path[0]] : undefined;
         return key === undefined ? issue.message : `${key}: ${issue.message}`;
       }),
     };

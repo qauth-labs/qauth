@@ -40,7 +40,11 @@ export { isReservedQauthScope, QAUTH_SCOPE_NAMESPACE, reservedQauthScopesIn };
  * permission has exactly one (`admin-permissions.ts`), and each class has
  * exactly one scope.
  */
-export const PERMISSION_CLASSES = Object.freeze(['read', 'write', 'security'] as const);
+export const PERMISSION_CLASSES = Object.freeze([
+  'read',
+  'write',
+  'security',
+] as const);
 
 export type PermissionClass = (typeof PERMISSION_CLASSES)[number];
 
@@ -59,7 +63,10 @@ export const ADMIN_SCOPE_LIST: readonly AdminScope[] = Object.freeze(
 );
 
 const CLASS_OF_SCOPE: ReadonlyMap<string, PermissionClass> = new Map(
-  PERMISSION_CLASSES.map((permissionClass) => [ADMIN_SCOPES[permissionClass], permissionClass])
+  PERMISSION_CLASSES.map((permissionClass) => [
+    ADMIN_SCOPES[permissionClass],
+    permissionClass,
+  ])
 );
 
 /**
@@ -67,7 +74,9 @@ const CLASS_OF_SCOPE: ReadonlyMap<string, PermissionClass> = new Map(
  * string. Exact match only: `QAuth:admin:read`, `qauth:admin:read ` and
  * `admin:read` allow nothing.
  */
-export function permissionClassOfScope(scope: string): PermissionClass | undefined {
+export function permissionClassOfScope(
+  scope: string
+): PermissionClass | undefined {
   return CLASS_OF_SCOPE.get(scope);
 }
 
@@ -91,7 +100,9 @@ export function isAdminScope(scope: string): boolean {
  * appears in a claim QAuth issues, and kept inside a scope it only makes that
  * scope match nothing.
  */
-export function tokenScopeSet(scopes: string | Iterable<string>): ReadonlySet<string> {
+export function tokenScopeSet(
+  scopes: string | Iterable<string>
+): ReadonlySet<string> {
   if (typeof scopes === 'string') {
     return new Set(scopes.split(' ').filter((scope) => scope.length > 0));
   }

@@ -96,7 +96,9 @@ export interface ReencodedPng {
   readonly sha256: string;
 }
 
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
 
 /** The length, type and CRC around a chunk's data. */
 const CHUNK_OVERHEAD = 12;
@@ -111,7 +113,13 @@ const ALLOWED_DEPTHS: Readonly<Record<number, readonly number[]>> = {
 };
 
 /** The samples per pixel of each colour type. */
-const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+const CHANNELS: Readonly<Record<number, number>> = {
+  0: 1,
+  2: 3,
+  3: 1,
+  4: 2,
+  6: 4,
+};
 
 /** The passes of Adam7 interlacing: x and y of the first pixel, and the steps. */
 const ADAM7 = [
@@ -125,17 +133,26 @@ const ADAM7 = [
 ] as const;
 
 /** Refuse `bytes`: a malformed PNG. */
-const malformed = (why: string) => new PngImageError('malformed', `The PNG ${why}.`);
+const malformed = (why: string) =>
+  new PngImageError('malformed', `The PNG ${why}.`);
 
 /** The media type `bytes` look like, when it is one people upload instead of a PNG. */
 function recognisedType(bytes: Buffer): string | undefined {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
     return 'image/jpeg';
   }
   const head = bytes.subarray(0, 512).toString('latin1');
-  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
-  if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') return 'image/webp';
-  if (/^(\uFEFF)?\s*(<\?xml|<svg|<!DOCTYPE svg)/i.test(head)) return 'image/svg+xml';
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a'))
+    return 'image/gif';
+  if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP')
+    return 'image/webp';
+  if (/^(\uFEFF)?\s*(<\?xml|<svg|<!DOCTYPE svg)/i.test(head))
+    return 'image/svg+xml';
   return undefined;
 }
 
@@ -156,7 +173,8 @@ export function inflatedLength(
   for (const [x0, y0, dx, dy] of ADAM7) {
     const passWidth = width > x0 ? Math.ceil((width - x0) / dx) : 0;
     const passHeight = height > y0 ? Math.ceil((height - y0) / dy) : 0;
-    if (passWidth > 0 && passHeight > 0) total += rowBytes(passWidth, bitsPerPixel) * passHeight;
+    if (passWidth > 0 && passHeight > 0)
+      total += rowBytes(passWidth, bitsPerPixel) * passHeight;
   }
   return total;
 }
@@ -176,7 +194,8 @@ interface CheckedPng {
 function chunkType(bytes: Buffer, offset: number): string | undefined {
   for (let i = offset; i < offset + 4; i++) {
     const byte = bytes[i] ?? 0;
-    const letter = (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
+    const letter =
+      (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a);
     if (!letter) return undefined;
   }
   return bytes.toString('latin1', offset, offset + 4);
@@ -205,10 +224,12 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
   let idatState: 'before' | 'in' | 'after' = 'before';
 
   for (;;) {
-    if (offset + CHUNK_OVERHEAD > bytes.length) throw malformed('ends before its IEND chunk');
+    if (offset + CHUNK_OVERHEAD > bytes.length)
+      throw malformed('ends before its IEND chunk');
     const length = bytes.readUInt32BE(offset);
     const type = chunkType(bytes, offset + 4);
-    if (type === undefined) throw malformed('has a chunk whose type is not four letters');
+    if (type === undefined)
+      throw malformed('has a chunk whose type is not four letters');
     if (length > bytes.length - offset - CHUNK_OVERHEAD) {
       throw malformed(`has a chunk ${type} longer than the file`);
     }
@@ -223,7 +244,8 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
     offset = dataEnd + 4;
 
     if (header === undefined) {
-      if (type !== 'IHDR' || length !== 13) throw malformed('does not begin with an IHDR chunk');
+      if (type !== 'IHDR' || length !== 13)
+        throw malformed('does not begin with an IHDR chunk');
       const width = data.readUInt32BE(0);
       const height = data.readUInt32BE(4);
       const depth = data.readUInt8(8);
@@ -232,19 +254,33 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
       const filter = data.readUInt8(11);
       const interlace = data.readUInt8(12);
       const channels = CHANNELS[colorType];
-      if (width < 1 || height < 1 || width > rules.maxDimension || height > rules.maxDimension) {
+      if (
+        width < 1 ||
+        height < 1 ||
+        width > rules.maxDimension ||
+        height > rules.maxDimension
+      ) {
         throw new PngImageError(
           'dimensions',
           `The ${rules.noun} is ${width} by ${height} pixels; each side must be 1 to ${rules.maxDimension}.`
         );
       }
-      if (channels === undefined || !ALLOWED_DEPTHS[colorType]?.includes(depth)) {
+      if (
+        channels === undefined ||
+        !ALLOWED_DEPTHS[colorType]?.includes(depth)
+      ) {
         throw malformed(
           `has colour type ${colorType} with bit depth ${depth}, which PNG does not define`
         );
       }
-      if (compression !== 0 || filter !== 0 || (interlace !== 0 && interlace !== 1)) {
-        throw malformed('names a compression, filter or interlace method PNG does not define');
+      if (
+        compression !== 0 ||
+        filter !== 0 ||
+        (interlace !== 0 && interlace !== 1)
+      ) {
+        throw malformed(
+          'names a compression, filter or interlace method PNG does not define'
+        );
       }
       header = {
         width,
@@ -262,7 +298,8 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
       case 'IHDR':
         throw malformed('has a second IHDR chunk');
       case 'PLTE':
-        if (sawPalette || idatState !== 'before') throw malformed('has a misplaced PLTE chunk');
+        if (sawPalette || idatState !== 'before')
+          throw malformed('has a misplaced PLTE chunk');
         if (header.colorType === 0 || header.colorType === 4) {
           throw malformed('has a palette its colour type does not take');
         }
@@ -284,7 +321,8 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
         kept.push(chunk);
         break;
       case 'IDAT':
-        if (idatState === 'after') throw malformed('has IDAT chunks that are not consecutive');
+        if (idatState === 'after')
+          throw malformed('has IDAT chunks that are not consecutive');
         if (header.colorType === 3 && !sawPalette)
           throw malformed('has no PLTE chunk before its IDAT');
         idatState = 'in';
@@ -313,7 +351,9 @@ function checkStructure(bytes: Buffer, rules: PngImageRules): CheckedPng {
         // An ancillary chunk (lower-case first letter) is dropped; a critical
         // one the decoder does not know cannot be.
         if (type.charCodeAt(0) & 0x20) break;
-        throw malformed(`has the critical chunk ${type}, which it cannot decode`);
+        throw malformed(
+          `has the critical chunk ${type}, which it cannot decode`
+        );
     }
   }
 }
@@ -349,7 +389,10 @@ export function reencodePng(bytes: Buffer, rules: PngImageRules): ReencodedPng {
       `The ${rules.noun} is larger than ${rules.maxUploadBytes} bytes.`
     );
   }
-  if (bytes.length < PNG_SIGNATURE.length || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+  if (
+    bytes.length < PNG_SIGNATURE.length ||
+    !bytes.subarray(0, 8).equals(PNG_SIGNATURE)
+  ) {
     const type = recognisedType(bytes);
     throw new PngImageError(
       'unsupported_type',
@@ -362,7 +405,9 @@ export function reencodePng(bytes: Buffer, rules: PngImageRules): ReencodedPng {
 
   let inflated: Buffer;
   try {
-    inflated = inflateSync(checked.imageData, { maxOutputLength: checked.expectedInflatedLength });
+    inflated = inflateSync(checked.imageData, {
+      maxOutputLength: checked.expectedInflatedLength,
+    });
   } catch {
     throw malformed('image data does not inflate to what its dimensions need');
   }
@@ -415,7 +460,12 @@ export interface PngThreadJob {
 /** What the thread answers: the picture, or why it is refused. */
 export type PngThreadAnswer =
   | { readonly picture: ReencodedPng }
-  | { readonly refusal: { readonly reason: PngImageRefusal; readonly message: string } };
+  | {
+      readonly refusal: {
+        readonly reason: PngImageRefusal;
+        readonly message: string;
+      };
+    };
 
 if (workerData === PNG_THREAD_TAG) {
   parentPort?.on('message', ({ bytes, rules }: PngThreadJob) => {

@@ -103,7 +103,9 @@ export const events = pgTable(
   'events',
   {
     /** Insertion order within a transaction; the tie-breaker of `(xid, seq)`. */
-    seq: bigint('seq', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity(),
+    seq: bigint('seq', { mode: 'bigint' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     /**
      * The writing transaction's id, set by the database, never by the writer:
      * the trigger `events_xid_from_transaction` refuses any other value (#827).
@@ -126,7 +128,9 @@ export const events = pgTable(
     /** `actor.id`; `null` for a `system` actor, or when there is no actor. */
     actorId: varchar('actor_id', { length: 255 }),
     /** `actor.delegationChain`: `client_id` values, the acting agent first. */
-    actorDelegationChain: jsonb('actor_delegation_chain').$type<string[] | null>(),
+    actorDelegationChain: jsonb('actor_delegation_chain').$type<
+      string[] | null
+    >(),
     /** `subject.type`; `null` when the event has no subject. */
     subjectType: varchar('subject_type', { length: 32 }),
     /** `subject.id`: a plain id, never a foreign key. */
@@ -168,17 +172,29 @@ export const events = pgTable(
       'events_actor_has_type',
       sql`${t.actorType} is not null or (${t.actorId} is null and ${t.actorDelegationChain} is null)`
     ),
-    check('events_subject_complete', sql`(${t.subjectType} is null) = (${t.subjectId} is null)`),
+    check(
+      'events_subject_complete',
+      sql`(${t.subjectType} is null) = (${t.subjectId} is null)`
+    ),
     check('events_schema_version_positive', sql`${t.schemaVersion} >= 1`),
-    check('events_chain_hashes_paired', sql`(${t.prevHash} is null) = (${t.hash} is null)`),
+    check(
+      'events_chain_hashes_paired',
+      sql`(${t.prevHash} is null) = (${t.hash} is null)`
+    ),
     check(
       'events_prev_hash_sha256',
       sql`${t.prevHash} is null or octet_length(${t.prevHash}) = 32`
     ),
-    check('events_hash_sha256', sql`${t.hash} is null or octet_length(${t.hash}) = 32`),
+    check(
+      'events_hash_sha256',
+      sql`${t.hash} is null or octet_length(${t.hash}) = 32`
+    ),
     // Added NOT VALID by migration 0032: rows written before it are not
     // checked, every row written since is.
-    check('events_admin_chained', sql`(${t.category} = 'admin') = (${t.hash} is not null)`),
+    check(
+      'events_admin_chained',
+      sql`(${t.category} = 'admin') = (${t.hash} is not null)`
+    ),
     // Readers: a realm's rows in (xid, seq) order, from a position.
     index('idx_events_realm_position').on(t.realmId, t.xid, t.seq),
     index('idx_events_realm_type').on(t.realmId, t.type),
@@ -226,7 +242,9 @@ export const eventChainAnchors = pgTable(
     /** That row's `hash`: the `prev_hash` of the realm's oldest admin row left. */
     hash: bytea('hash').notNull(),
     /** When the job last moved the anchor, in epoch milliseconds. */
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     check('event_chain_anchors_seq_positive', sql`${t.seq} >= 1`),
@@ -264,11 +282,19 @@ export const eventRetentionMarks = pgTable(
     /** That row's `seq`. */
     seq: bigint('seq', { mode: 'bigint' }).notNull(),
     /** When the job last moved the mark, in epoch milliseconds. */
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ name: 'event_retention_marks_pkey', columns: [t.realmId, t.category] }),
-    check('event_retention_marks_category_known', sql`${t.category} in ('user', 'admin')`),
+    primaryKey({
+      name: 'event_retention_marks_pkey',
+      columns: [t.realmId, t.category],
+    }),
+    check(
+      'event_retention_marks_category_known',
+      sql`${t.category} in ('user', 'admin')`
+    ),
     check('event_retention_marks_seq_positive', sql`${t.seq} >= 1`),
   ]
 );

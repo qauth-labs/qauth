@@ -97,7 +97,8 @@ export const APPROVAL_NONCE_BYTES = 32;
 
 /** Whether `value` is a plain object, as the canonicalizer takes one. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -125,7 +126,8 @@ function isParsedRecord(value: object): boolean {
  * a set of parameters: its members would not say what it holds.
  */
 function parameterRecord(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return undefined;
   if (!isPlainObject(value) && !isParsedRecord(value)) return undefined;
   return Object.fromEntries(Object.entries(value));
 }
@@ -138,7 +140,9 @@ function parameterRecord(value: unknown): Record<string, unknown> | undefined {
 function assertStorable(value: unknown, path: string): void {
   if (typeof value === 'string') {
     if (value.includes('\u0000')) {
-      throw new CanonicalRequestError(`${path} holds U+0000, which no approval can store`);
+      throw new CanonicalRequestError(
+        `${path} holds U+0000, which no approval can store`
+      );
     }
     return;
   }
@@ -164,11 +168,15 @@ function assertStorable(value: unknown, path: string): void {
  *   objects, or any part holds a value outside the I-JSON model the
  *   canonicalizer takes (a binary body among them) or a U+0000
  */
-export function canonicalRequest(input: CanonicalRequestInput): CanonicalRequest {
+export function canonicalRequest(
+  input: CanonicalRequestInput
+): CanonicalRequest {
   const params = parameterRecord(input.params ?? {});
   const query = parameterRecord(input.query ?? {});
   if (params === undefined || query === undefined) {
-    throw new CanonicalRequestError('the path parameters and the query are objects');
+    throw new CanonicalRequestError(
+      'the path parameters and the query are objects'
+    );
   }
   const request = {
     operationId: input.operationId,
@@ -182,7 +190,9 @@ export function canonicalRequest(input: CanonicalRequestInput): CanonicalRequest
       realmId: input.requester.realmId,
       accountId: input.requester.accountId,
     },
-    ...(typeof input.stateVersion === 'string' ? { stateVersion: input.stateVersion } : {}),
+    ...(typeof input.stateVersion === 'string'
+      ? { stateVersion: input.stateVersion }
+      : {}),
   };
   assertStorable(request, 'the request');
   try {
@@ -195,7 +205,8 @@ export function canonicalRequest(input: CanonicalRequestInput): CanonicalRequest
   return request as CanonicalRequest;
 }
 
-const sha256 = (text: string): Buffer => createHash('sha256').update(text, 'utf8').digest();
+const sha256 = (text: string): Buffer =>
+  createHash('sha256').update(text, 'utf8').digest();
 
 /**
  * `op_hash`: SHA-256 of the RFC 8785 form of the canonical request with the
@@ -203,9 +214,13 @@ const sha256 = (text: string): Buffer => createHash('sha256').update(text, 'utf8
  */
 export function opHashOf(request: CanonicalRequest, nonce: Buffer): Buffer {
   if (nonce.length !== APPROVAL_NONCE_BYTES) {
-    throw new CanonicalRequestError(`the nonce is ${APPROVAL_NONCE_BYTES} bytes`);
+    throw new CanonicalRequestError(
+      `the nonce is ${APPROVAL_NONCE_BYTES} bytes`
+    );
   }
-  return sha256(canonicalizeJson({ ...request, nonce: nonce.toString('base64url') }));
+  return sha256(
+    canonicalizeJson({ ...request, nonce: nonce.toString('base64url') })
+  );
 }
 
 /** A fresh server nonce. */

@@ -12,18 +12,21 @@ import { ordered, policyField } from '../field';
  * Decision 11).
  */
 export const POSTURE_POLICY_GROUP = {
-  maxEnvironmentLaxity: policyField(z.enum(['development', 'staging', 'production']), {
-    seedEnv: null,
-    default: 'production',
-    direction: ordered(['development', 'staging', 'production']),
-    securityWhen: 'loosening',
-    effects: ['posture-loosening'],
-    secret: false,
-    environmentBound: true,
-    doc: {
-      summary:
-        'The laxest environment profile a client of the realm may get; a client set to a laxer one gets this one.',
-      link: 'https://docs.qauth.dev/operate/environment-authorization/',
-    },
-  }),
+  maxEnvironmentLaxity: policyField(
+    z.enum(['development', 'staging', 'production']),
+    {
+      seedEnv: null,
+      default: 'production',
+      direction: ordered(['development', 'staging', 'production']),
+      securityWhen: 'loosening',
+      effects: ['posture-loosening'],
+      secret: false,
+      environmentBound: true,
+      doc: {
+        summary:
+          'The laxest environment profile a client of the realm may get; a client set to a laxer one gets this one.',
+        link: 'https://docs.qauth.dev/operate/environment-authorization/',
+      },
+    }
+  ),
 } as const;

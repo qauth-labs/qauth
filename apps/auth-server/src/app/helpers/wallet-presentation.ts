@@ -17,7 +17,10 @@ import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
-import { resolveWalletAccount, warnOnInexactNumericBindingClaims } from './wallet-account';
+import {
+  resolveWalletAccount,
+  warnOnInexactNumericBindingClaims,
+} from './wallet-account';
 import { createWalletAccountLookup } from './wallet-account-lookup';
 import { readWalletPresentationStash } from './wallet-login-flow';
 import {
@@ -39,7 +42,11 @@ import {
  * @param fn - the verification call to correlate.
  * @returns whatever `fn` returns.
  */
-function withStatusAuditCorrelation<T>(fastify: FastifyInstance, realmId: string, fn: () => T): T {
+function withStatusAuditCorrelation<T>(
+  fastify: FastifyInstance,
+  realmId: string,
+  fn: () => T
+): T {
   if (hasCredentialStatusAuditContext()) return fn();
   return runWithCredentialStatusAuditContext({ log: fastify.log, realmId }, fn);
 }
@@ -210,7 +217,10 @@ export interface WalletLinkInput extends WalletPresentationRequestView {
    * throw rolls the link back and propagates. Not called for a conflict or a
    * refusal, which change nothing.
    */
-  readonly onLinked?: (tx: WalletLinkTransaction, linked: WalletLinked) => Promise<void>;
+  readonly onLinked?: (
+    tx: WalletLinkTransaction,
+    linked: WalletLinked
+  ) => Promise<void>;
 }
 
 /** A completed link: the wallet credential row written to the session's account. */
@@ -258,17 +268,28 @@ async function verifyPresentedCredential(
     // OPERATOR error, logged loudly — but surfaced as a refusal rather than a
     // 500, because on this path a distinct status is a signal an anonymous
     // caller can drive.
-    fastify.log.error({ err: error }, 'wallet verification is misconfigured; refusing');
+    fastify.log.error(
+      { err: error },
+      'wallet verification is misconfigured; refusing'
+    );
     return null;
   }
   if (setup === undefined) {
-    fastify.log.warn('wallet presentation arrived but this deployment serves no wallet flows');
+    fastify.log.warn(
+      'wallet presentation arrived but this deployment serves no wallet flows'
+    );
     return null;
   }
 
-  const presentations = await readWalletPresentationStash(fastify, request.stateHash);
+  const presentations = await readWalletPresentationStash(
+    fastify,
+    request.stateHash
+  );
   if (presentations === null || presentations.length === 0) {
-    fastify.log.warn({ stateHash: request.stateHash }, 'no presented credential is parked');
+    fastify.log.warn(
+      { stateHash: request.stateHash },
+      'no presented credential is parked'
+    );
     return null;
   }
 
@@ -276,11 +297,17 @@ async function verifyPresentedCredential(
   try {
     dcqlQuery = parseStoredDcqlQuery(request.dcqlQuery);
   } catch (error) {
-    fastify.log.error({ err: error }, 'wallet flow carries an unusable DCQL query');
+    fastify.log.error(
+      { err: error },
+      'wallet flow carries an unusable DCQL query'
+    );
     return null;
   }
 
-  const trustRegistry = await resolveRealmTrustRegistry(fastify, request.realmId);
+  const trustRegistry = await resolveRealmTrustRegistry(
+    fastify,
+    request.realmId
+  );
 
   let validated: readonly ValidatedCredential[];
   try {
@@ -311,7 +338,11 @@ async function verifyPresentedCredential(
         keyStorageAssurance: setup.keyStorageAssurance,
         onRefusal: (refusal) => {
           fastify.log.warn(
-            { gate: refusal.gate, detail: refusal.detail, realmId: request.realmId },
+            {
+              gate: refusal.gate,
+              detail: refusal.detail,
+              realmId: request.realmId,
+            },
             'wallet presentation refused'
           );
         },
@@ -374,7 +405,9 @@ async function resolveAssurance(
 ): Promise<AssuranceLevel | undefined> {
   const realm = await fastify.repositories.realms.findById(realmId);
 
-  const keyStorage = translateKeyStorageAssurance(credential.assurance.keyStorageAssurance);
+  const keyStorage = translateKeyStorageAssurance(
+    credential.assurance.keyStorageAssurance
+  );
 
   const level = resolveCredentialAssurance(
     resolveAssurancePolicy(
@@ -442,7 +475,11 @@ export async function resolveWalletPresentation(
   try {
     // Assurance (#237) — after trust, before anything is written. See the module
     // JSDoc for why that order is not interchangeable.
-    const assuranceLevel = await resolveAssurance(fastify, input.realmId, credential);
+    const assuranceLevel = await resolveAssurance(
+      fastify,
+      input.realmId,
+      credential
+    );
 
     const strategy = createSubjectResolutionStrategy(setup.subjectResolution);
 
@@ -613,30 +650,41 @@ export async function linkWalletPresentation(
     accountIdentifier: anchor.externalSub,
     lookup: createWalletAccountLookup(fastify),
     onLookupError: (error: unknown) => {
-      fastify.log.error({ err: error }, 'wallet account lookup failed; refusing the link');
+      fastify.log.error(
+        { err: error },
+        'wallet account lookup failed; refusing the link'
+      );
     },
   });
 
   if (plan.kind === 'conflict') return { status: 'conflict' };
   if (plan.kind !== 'linkable') {
-    warnOnInexactNumericBindingClaims(fastify, setup.subjectResolution, credential, input.realmId);
+    warnOnInexactNumericBindingClaims(
+      fastify,
+      setup.subjectResolution,
+      credential,
+      input.realmId
+    );
     return { status: 'rejected' };
   }
 
   try {
     return await fastify.db.transaction(async (tx) => {
       // The caller's hook, in this transaction, then the result.
-      const linked = async (resolution: WalletLinked): Promise<WalletLinked> => {
+      const linked = async (
+        resolution: WalletLinked
+      ): Promise<WalletLinked> => {
         await input.onLinked?.(tx, resolution);
         return resolution;
       };
 
-      const existing = await fastify.repositories.userCredentials.findByRealmProviderSub(
-        input.realmId,
-        WALLET_PROVIDER_TYPE,
-        plan.externalSub,
-        tx
-      );
+      const existing =
+        await fastify.repositories.userCredentials.findByRealmProviderSub(
+          input.realmId,
+          WALLET_PROVIDER_TYPE,
+          plan.externalSub,
+          tx
+        );
 
       if (existing !== undefined) {
         // Never overwrite another account's row. Note what this is and is not:
@@ -644,13 +692,15 @@ export async function linkWalletPresentation(
         // already linked elsewhere" detection ADR-009 says is unavailable under
         // `asserted-lookup`. The two must not be conflated in what an operator
         // is told.
-        if (existing.userId !== plan.userId) return { status: 'conflict' as const };
+        if (existing.userId !== plan.userId)
+          return { status: 'conflict' as const };
 
-        const updated = await fastify.repositories.userCredentials.updateCredentialData(
-          existing.id,
-          plan.credentialData,
-          tx
-        );
+        const updated =
+          await fastify.repositories.userCredentials.updateCredentialData(
+            existing.id,
+            plan.credentialData,
+            tx
+          );
 
         return linked({
           status: 'linked',

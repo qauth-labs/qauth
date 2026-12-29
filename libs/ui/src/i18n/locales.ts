@@ -25,7 +25,9 @@ export interface InstalledLocalesOptions {
 }
 
 /** The locales a page can be shown in: every registered catalog, English first. */
-export function installedLocales(options: InstalledLocalesOptions = {}): readonly string[] {
+export function installedLocales(
+  options: InstalledLocalesOptions = {}
+): readonly string[] {
   const shipped = Object.keys(CATALOGS);
   return options.pseudo === true ? [...shipped, PSEUDO_LOCALE] : shipped;
 }

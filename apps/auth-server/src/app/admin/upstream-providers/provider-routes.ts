@@ -15,7 +15,12 @@ import {
   TemporarilyUnavailableError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -26,8 +31,14 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { InvalidCursorError, UnprocessableContentError } from '../../helpers/api-request-errors';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  InvalidCursorError,
+  UnprocessableContentError,
+} from '../../helpers/api-request-errors';
 import { AUTH_METHOD_PLUGIN_SEAL_CALLER } from '../../helpers/auth-method-plugins';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -109,10 +120,13 @@ const PROVIDER_LIST = 'admin.upstreamProviders';
 const PROVIDER_TARGET_TYPE = 'upstream_provider';
 
 /** The unique index a second provider of one alias meets. */
-const PROVIDER_ALIAS_CONSTRAINT = 'idx_realm_upstream_providers_realm_type_unique';
+const PROVIDER_ALIAS_CONSTRAINT =
+  'idx_realm_upstream_providers_realm_type_unique';
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const providerParams = realmParams.extend({ provider: upstreamProviderTypeSchema });
+const providerParams = realmParams.extend({
+  provider: upstreamProviderTypeSchema,
+});
 
 /**
  * No body, or an empty object. A call that sends no body reaches the handler
@@ -128,7 +142,8 @@ const emptyBody = (id: string) =>
 const orderBodySchema = z
   .strictObject({
     providers: z.array(upstreamProviderTypeSchema).min(1).max(128).meta({
-      description: 'Every provider of the realm once, by its type, in the new order.',
+      description:
+        'Every provider of the realm once, by its type, in the new order.',
     }),
   })
   .meta({ id: 'AdminUpstreamProviderOrder' });
@@ -163,7 +178,10 @@ const providerTestSchema = z
       .enum(['issuer', 'authorization', 'token', 'jwks', 'userinfo'])
       .nullable()
       .meta({ description: 'The address the finding is about, or null.' }),
-    detail: z.string().nullable().meta({ description: 'The finding in a sentence, or null.' }),
+    detail: z
+      .string()
+      .nullable()
+      .meta({ description: 'The finding in a sentence, or null.' }),
     endpoints: z
       .object({
         source: z.enum(['discovery', 'manual']),
@@ -173,7 +191,10 @@ const providerTestSchema = z
         userinfo: z.string().nullable(),
       })
       .nullable()
-      .meta({ description: 'The endpoints a sign-in would use, when every check passed.' }),
+      .meta({
+        description:
+          'The endpoints a sign-in would use, when every check passed.',
+      }),
     checkedAt: z.iso.datetime(),
   })
   .meta({ id: 'AdminUpstreamProviderTest' });
@@ -195,7 +216,9 @@ function answer(
 
 /** The key a provider's icon and mappers are stored under. */
 const iconProviderOf = (provider: StoredProvider): UpstreamIconProvider =>
-  provider.kind === 'oidc' ? { providerType: provider.row.type } : { pluginId: provider.plugin.id };
+  provider.kind === 'oidc'
+    ? { providerType: provider.row.type }
+    : { pluginId: provider.plugin.id };
 
 /**
  * The provider as the call was classified, and approved, against: read again
@@ -205,16 +228,23 @@ async function classifiedProvider(
   request: FastifyRequest,
   operationId: string,
   type: string
-): Promise<{ readonly provider: StoredProvider; readonly state: AdminUpstreamProviderDetail }> {
+): Promise<{
+  readonly provider: StoredProvider;
+  readonly state: AdminUpstreamProviderDetail;
+}> {
   const realm = requestAdminCaller(request).targetRealm;
   const tx = adminTransaction(request);
   const provider = await findProvider(request.server, realm, type, tx);
   if (
-    adminUpstreamProviderVersion(provider.shown) !== requestClassification(request).stateVersion
+    adminUpstreamProviderVersion(provider.shown) !==
+    requestClassification(request).stateVersion
   ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
-  return { provider, state: await providerDetail(request.server, realm.id, provider, tx) };
+  return {
+    provider,
+    state: await providerDetail(request.server, realm.id, provider, tx),
+  };
 }
 
 /** What the record of a change says beside the provider. */
@@ -226,7 +256,10 @@ interface ChangeNotes {
 }
 
 /** A provider as the audit log and the event record it. */
-const recorded = (provider: AdminUpstreamProvider, notes: ChangeNotes = {}) => ({
+const recorded = (
+  provider: AdminUpstreamProvider,
+  notes: ChangeNotes = {}
+) => ({
   ...(JSON.parse(JSON.stringify(provider)) as AdminUpstreamProvider),
   ...(notes.clientSecretChanged === true ? { clientSecretChanged: true } : {}),
   ...(notes.credentialsUnlinked === undefined
@@ -248,7 +281,10 @@ async function recordProviderChange(
     before,
     after,
   });
-  recordAdminChange(request, { change: { before, after }, annotations: {} } as AdminChange);
+  recordAdminChange(request, {
+    change: { before, after },
+    annotations: {},
+  } as AdminChange);
 }
 
 /**
@@ -257,15 +293,19 @@ async function recordProviderChange(
  *
  * @returns how many it ended
  */
-async function endLinks(request: FastifyRequest, type: string): Promise<number> {
+async function endLinks(
+  request: FastifyRequest,
+  type: string
+): Promise<number> {
   const caller = requestAdminCaller(request);
   const realmId = caller.targetRealm.id;
   const tx = adminTransaction(request);
-  const ended = await request.server.repositories.realmUpstreamProviders.endLinks(
-    realmId,
-    type,
-    tx
-  );
+  const ended =
+    await request.server.repositories.realmUpstreamProviders.endLinks(
+      realmId,
+      type,
+      tx
+    );
   const actor = adminEventActor(caller);
   for (const { userId, credentialId } of ended) {
     await emitUserEvent(
@@ -344,7 +384,10 @@ async function storeIcon(
 }
 
 /** The position after which a page of the list starts, from its cursor. */
-function pageStart(providers: readonly StoredProvider[], cursor: string | undefined): number {
+function pageStart(
+  providers: readonly StoredProvider[],
+  cursor: string | undefined
+): number {
   if (cursor === undefined) return 0;
   let after: unknown;
   try {
@@ -376,7 +419,8 @@ function testOf(check: UpstreamProviderCheck): ProviderTest {
     target: null,
     detail: null,
     endpoints: {
-      source: metadata.endpointSource === 'remote_document' ? 'discovery' : 'manual',
+      source:
+        metadata.endpointSource === 'remote_document' ? 'discovery' : 'manual',
       authorization: metadata.authorizationEndpoint,
       token: metadata.tokenEndpoint,
       jwks: metadata.jwksUri,
@@ -417,16 +461,27 @@ async function testProvider(request: FastifyRequest): Promise<void> {
   try {
     tests.set(
       request,
-      testOf(await checkUpstreamOidcProvider(request.server.egress, realm.name, settings))
+      testOf(
+        await checkUpstreamOidcProvider(
+          request.server.egress,
+          realm.name,
+          settings
+        )
+      )
     );
   } catch (error) {
     if (!(error instanceof UpstreamProviderCheckBusyError)) throw error;
-    throw new TemporarilyUnavailableError(5, { operation: UPSTREAM_PROVIDER_OPERATION_IDS.test });
+    throw new TemporarilyUnavailableError(5, {
+      operation: UPSTREAM_PROVIDER_OPERATION_IDS.test,
+    });
   }
 }
 
 /** The operations, by their key in {@link UPSTREAM_PROVIDER_OPERATION_IDS}. */
-type ProviderOperations = Record<keyof typeof UPSTREAM_PROVIDER_OPERATION_IDS, AdminOperation>;
+type ProviderOperations = Record<
+  keyof typeof UPSTREAM_PROVIDER_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
@@ -436,7 +491,9 @@ type ProviderOperations = Record<keyof typeof UPSTREAM_PROVIDER_OPERATION_IDS, A
  *
  * @throws {Error} when it holds some and not the others
  */
-function providerOperations(fastify: FastifyInstance): ProviderOperations | undefined {
+function providerOperations(
+  fastify: FastifyInstance
+): ProviderOperations | undefined {
   const entries = Object.entries(UPSTREAM_PROVIDER_OPERATION_IDS).map(
     ([key, id]) => [key, id, fastify.adminApi.registry.get(id)] as const
   );
@@ -491,7 +548,10 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       const page = providers.slice(start, start + request.query.limit);
       const last = page.at(-1);
       reply
-        .header('etag', `"${providerOrderVersion(providers.map(({ shown }) => shown))}"`)
+        .header(
+          'etag',
+          `"${providerOrderVersion(providers.map(({ shown }) => shown))}"`
+        )
         .header('cache-control', 'no-store');
       return {
         items: page.map(({ shown }) => shown),
@@ -524,8 +584,16 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
       const tx = adminTransaction(request);
-      const provider = await findProvider(request.server, realm, request.params.provider, tx);
-      return answer(reply, await providerDetail(request.server, realm.id, provider, tx));
+      const provider = await findProvider(
+        request.server,
+        realm,
+        request.params.provider,
+        tx
+      );
+      return answer(
+        reply,
+        await providerDetail(request.server, realm.id, provider, tx)
+      );
     }
   );
 
@@ -540,7 +608,12 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
           request.body as z.infer<typeof providerCreateBodySchema>
         );
         const { targetRealm } = requestAdminCaller(request);
-        await assertProviderAddresses(request.server, settings, null, targetRealm.name);
+        await assertProviderAddresses(
+          request.server,
+          settings,
+          null,
+          targetRealm.name
+        );
       },
       schema: {
         ...operationSchemaExtensions(operations.create),
@@ -565,7 +638,10 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       if (held.some(({ shown }) => shown.provider === type)) {
         throw new UniqueConstraintError(PROVIDER_ALIAS_CONSTRAINT);
       }
-      if (held.filter(({ kind }) => kind === 'oidc').length >= MAX_GENERIC_PROVIDERS) {
+      if (
+        held.filter(({ kind }) => kind === 'oidc').length >=
+        MAX_GENERIC_PROVIDERS
+      ) {
         throw new UnprocessableContentError(
           [
             {
@@ -591,7 +667,10 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         );
       }
       const icon = iconChangeOf(body.icon ?? null);
-      const last = held.reduce((order, { shown }) => Math.max(order, shown.order), -1);
+      const last = held.reduce(
+        (order, { shown }) => Math.max(order, shown.order),
+        -1
+      );
       const row = await providers.create(
         {
           realmId: realm.id,
@@ -601,12 +680,19 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
           hidden: body.hidden,
           enabled: body.enabled,
           marksVerified: body.marksVerified,
-          config: await storedConfig(request, type, settings, body.clientSecret?.sealed, undefined),
+          config: await storedConfig(
+            request,
+            type,
+            settings,
+            body.clientSecret?.sealed,
+            undefined
+          ),
           ...icon.columns,
         },
         tx
       );
-      if (icon.image !== undefined) await storeIcon(request, { providerType: row.type }, icon);
+      if (icon.image !== undefined)
+        await storeIcon(request, { providerType: row.type }, icon);
       const created = await providerDetail(
         request.server,
         realm.id,
@@ -618,11 +704,16 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         operations.create.id,
         type,
         null,
-        recorded(created, { clientSecretChanged: body.clientSecret !== undefined })
+        recorded(created, {
+          clientSecretChanged: body.clientSecret !== undefined,
+        })
       );
       reply
         .code(201)
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/upstream-providers/${type}`);
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/upstream-providers/${type}`
+        );
       return answer(reply, created);
     }
   );
@@ -647,17 +738,20 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
       const tx = adminTransaction(request);
-      const moved = () => new PreconditionFailedError({ operation: operations.reorder.id });
+      const moved = () =>
+        new PreconditionFailedError({ operation: operations.reorder.id });
       const before = await listProviders(request.server, realm, tx);
       const shownBefore = before.map(({ shown }) => shown);
-      if (providerOrderVersion(shownBefore) !== requestClassification(request).stateVersion) {
+      if (
+        providerOrderVersion(shownBefore) !==
+        requestClassification(request).stateVersion
+      ) {
         throw moved();
       }
       const places = new Map(
-        assertProviderOrder(shownBefore, request.body).map(({ provider, order }) => [
-          provider,
-          order,
-        ])
+        assertProviderOrder(shownBefore, request.body).map(
+          ({ provider, order }) => [provider, order]
+        )
       );
       // By type, whatever the order asked for: two calls lock rows alike.
       const byType = [...before].sort((left, right) =>
@@ -665,7 +759,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       );
       for (const provider of byType) {
         const displayOrder = places.get(provider.shown.provider);
-        if (displayOrder === undefined || displayOrder === provider.shown.order) continue;
+        if (displayOrder === undefined || displayOrder === provider.shown.order)
+          continue;
         const written =
           provider.kind === 'oidc'
             ? await request.server.repositories.realmUpstreamProviders.update(
@@ -684,7 +779,9 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
               );
         if (written === undefined) throw moved();
       }
-      const after = (await listProviders(request.server, realm, tx)).map(({ shown }) => shown);
+      const after = (await listProviders(request.server, realm, tx)).map(
+        ({ shown }) => shown
+      );
       const order = (providers: readonly AdminUpstreamProvider[]) => ({
         providers: providers.map(({ provider }) => provider),
       });
@@ -695,7 +792,9 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         order(shownBefore),
         order(after)
       );
-      reply.header('etag', `"${providerOrderVersion(after)}"`).header('cache-control', 'no-store');
+      reply
+        .header('etag', `"${providerOrderVersion(after)}"`)
+        .header('cache-control', 'no-store');
       return { providers: after };
     }
   );
@@ -736,13 +835,21 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
           tx
         );
       }
-      const { provider, state } = await classifiedProvider(request, operationId, type);
+      const { provider, state } = await classifiedProvider(
+        request,
+        operationId,
+        type
+      );
       const update = assertProviderUpdate(state, request.body);
       // The state read of this call checked each new address, against the
       // version the handler just found again, and outside the transaction.
-      const unlinked = update.trustChanges ? await endLinks(request, type) : undefined;
+      const unlinked = update.trustChanges
+        ? await endLinks(request, type)
+        : undefined;
       const display = {
-        ...(update.displayName === undefined ? {} : { displayName: update.displayName }),
+        ...(update.displayName === undefined
+          ? {}
+          : { displayName: update.displayName }),
         displayOrder: update.order,
         hidden: update.hidden,
         marksVerified: update.marksVerified,
@@ -779,7 +886,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
               { expectedVersion: provider.row.version },
               tx
             );
-      if (written === undefined) throw new PreconditionFailedError({ operation: operationId });
+      if (written === undefined)
+        throw new PreconditionFailedError({ operation: operationId });
       if (update.icon !== undefined) {
         await storeIcon(request, iconProviderOf(provider), update.icon);
       }
@@ -813,7 +921,11 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
     const realm = requestAdminCaller(request).targetRealm;
     const tx = adminTransaction(request);
     const type = request.params.provider;
-    const { provider, state } = await classifiedProvider(request, operationId, type);
+    const { provider, state } = await classifiedProvider(
+      request,
+      operationId,
+      type
+    );
     if (enabled) assertProviderCanBeEnabled(state);
     if (state.enabled === enabled) return answer(reply, state);
     let written: unknown;
@@ -827,7 +939,12 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
       );
     } else {
       const next = enabled
-        ? await enabledPluginState(request.server, provider.plugin, realm.id, provider.row)
+        ? await enabledPluginState(
+            request.server,
+            provider.plugin,
+            realm.id,
+            provider.row
+          )
         : disabledPluginState(provider.plugin, provider.row);
       written =
         next === undefined
@@ -840,14 +957,21 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
               tx
             );
     }
-    if (written === undefined) throw new PreconditionFailedError({ operation: operationId });
+    if (written === undefined)
+      throw new PreconditionFailedError({ operation: operationId });
     const after = await providerDetail(
       request.server,
       realm.id,
       await findProvider(request.server, realm, type, tx),
       tx
     );
-    await recordProviderChange(request, operationId, type, recorded(state), recorded(after));
+    await recordProviderChange(
+      request,
+      operationId,
+      type,
+      recorded(state),
+      recorded(after)
+    );
     return answer(reply, after);
   }
 
@@ -913,7 +1037,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       reply.header('cache-control', 'no-store');
       const test = tests.get(request);
-      if (test === undefined) throw new Error('The test of the upstream provider did not run');
+      if (test === undefined)
+        throw new Error('The test of the upstream provider did not run');
       return test;
     }
   );
@@ -934,7 +1059,9 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: emptyBody('AdminUpstreamProviderDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The provider is removed.' }) },
+        response: {
+          204: z.null().meta({ description: 'The provider is removed.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -950,7 +1077,11 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
         'change',
         tx
       );
-      const { provider, state } = await classifiedProvider(request, operationId, type);
+      const { provider, state } = await classifiedProvider(
+        request,
+        operationId,
+        type
+      );
       // While the provider is there: the database ends the links of a
       // provider the realm has, and of nothing else.
       const unlinked = await endLinks(request, type);
@@ -968,7 +1099,8 @@ export const upstreamProviderRoutes: FastifyPluginAsync = async (fastify) => {
               provider.row.version,
               tx
             );
-      if (!deleted) throw new PreconditionFailedError({ operation: operationId });
+      if (!deleted)
+        throw new PreconditionFailedError({ operation: operationId });
       await recordProviderChange(
         request,
         operationId,

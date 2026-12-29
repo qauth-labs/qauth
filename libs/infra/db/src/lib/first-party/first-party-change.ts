@@ -78,7 +78,8 @@ export function ownershipRefusalOf(row: {
   if (row.developerId !== null) return 'developer_owned';
   const registrationType = row.metadata?.['registrationType'];
   if (registrationType === 'cimd') return 'cimd';
-  if (row.dynamicRegisteredAt !== null || registrationType === 'dynamic') return 'dynamic';
+  if (row.dynamicRegisteredAt !== null || registrationType === 'dynamic')
+    return 'dynamic';
   return null;
 }
 
@@ -89,7 +90,8 @@ export function canonicalJson(value: unknown): string {
     return `{${Object.keys(value)
       .sort()
       .map(
-        (key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`
       )
       .join(',')}}`;
   }
@@ -97,7 +99,10 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** Whether the first-party columns differ. */
-export function firstPartyColumnsDiffer(a: FirstPartyColumns, b: FirstPartyColumns): boolean {
+export function firstPartyColumnsDiffer(
+  a: FirstPartyColumns,
+  b: FirstPartyColumns
+): boolean {
   return (
     a.profile !== b.profile ||
     a.reason !== b.reason ||
@@ -162,14 +167,19 @@ export async function recordFirstPartyChange(
   await createEventsRepository(db).emit(tx, {
     type: 'urn:qauth:event:client.first_party_changed:v1-rc.0',
     realm: change.realmId,
-    actor: { type: 'operator_cli', ...(operator === undefined ? {} : { id: operator }) },
+    actor: {
+      type: 'operator_cli',
+      ...(operator === undefined ? {} : { id: operator }),
+    },
     subject: { type: 'client', id: change.clientId },
     client: { id: change.clientId },
     data: {
       from: before.profile,
       to: after.profile,
       ...policyMembers(after),
-      ...(after.profile !== null && after.reason !== null ? { writtenReason: after.reason } : {}),
+      ...(after.profile !== null && after.reason !== null
+        ? { writtenReason: after.reason }
+        : {}),
       revokedTokenCount,
     },
   });

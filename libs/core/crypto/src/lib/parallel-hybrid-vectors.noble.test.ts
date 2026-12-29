@@ -11,7 +11,11 @@ import {
 } from './backend-registry';
 import { slhDsaSha2128fBackend } from './backends/slh-dsa';
 import { CryptoVerificationError } from './errors';
-import { isPqcAlgorithm, PQC_ALG_ML_DSA_65, type PqcAlgorithm } from './hybrid-constants';
+import {
+  isPqcAlgorithm,
+  PQC_ALG_ML_DSA_65,
+  type PqcAlgorithm,
+} from './hybrid-constants';
 import { type HybridSignedToken, verifyHybrid } from './hybrid-signing';
 import { importPublicSigningJwk } from './key-management';
 import type { MlDsaKey, SlhDsaKey } from './keys';
@@ -44,14 +48,23 @@ type Expected = { valid: true } | { valid: false; reason: string };
 
 const root = resolve(__dirname, '..', '..', '..', '..', '..');
 const file = JSON.parse(
-  readFileSync(join(root, 'test-vectors', 'pqc', 'parallel-hybrid-jws.json'), 'utf8')
+  readFileSync(
+    join(root, 'test-vectors', 'pqc', 'parallel-hybrid-jws.json'),
+    'utf8'
+  )
 ) as {
   schema: string;
   source: string;
   cases: { id: string; input: ParallelHybridInput; expected: Expected }[];
 };
 
-const ENABLED = ['EdDSA', 'ES384', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'] as const;
+const ENABLED = [
+  'EdDSA',
+  'ES384',
+  'ML-DSA-65',
+  'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
+] as const;
 
 /** The signatures noble checked, and what it found, by case. */
 const nobleChecks: boolean[] = [];
@@ -62,7 +75,11 @@ const nobleVerifier = {
   sign(): Promise<Uint8Array> {
     return Promise.reject(new Error('noble never signs here'));
   },
-  verify(publicKey: SlhDsaKey, message: Uint8Array, signature: Uint8Array): void {
+  verify(
+    publicKey: SlhDsaKey,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): void {
     let verified: boolean;
     try {
       verified =
@@ -74,7 +91,9 @@ const nobleVerifier = {
     }
     nobleChecks.push(verified);
     if (!verified) {
-      throw new CryptoVerificationError('invalid', { detail: 'signature verification failed' });
+      throw new CryptoVerificationError('invalid', {
+        detail: 'signature verification failed',
+      });
     }
   },
 };
@@ -88,7 +107,9 @@ afterAll(() => {
 });
 
 const headerOf = (token: string): Record<string, unknown> =>
-  JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8'));
+  JSON.parse(
+    Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
+  );
 
 /** The one AKP key of the set the description's checks (7) and (14) find, or undefined. */
 function akpKey(
@@ -97,13 +118,20 @@ function akpKey(
   kid: string | undefined
 ): Record<string, unknown> | undefined {
   const found = keys.filter(
-    (key) => key['kty'] === 'AKP' && key['alg'] === alg && (kid === undefined || key['kid'] === kid)
+    (key) =>
+      key['kty'] === 'AKP' &&
+      key['alg'] === alg &&
+      (kid === undefined || key['kid'] === kid)
   );
   return found.length === 1 ? found[0] : undefined;
 }
 
 /** Which of the description's checks a verifyHybrid failure stands for. */
-function reasonOf(error: unknown, mlDsaResolved: boolean, hbsResolved: boolean): string {
+function reasonOf(
+  error: unknown,
+  mlDsaResolved: boolean,
+  hbsResolved: boolean
+): string {
   if (!(error instanceof CryptoVerificationError)) throw error;
   const detail = error.detail ?? '';
   const reasons: [RegExp, string][] = [
@@ -148,8 +176,12 @@ async function outcome(input: ParallelHybridInput): Promise<Expected> {
     token: input.token,
     pqcSignature: input.pqc_signature ?? '',
     pqcAlg: (input.pqc_alg ??
-      (isPqcAlgorithm(signedAlg) ? signedAlg : PQC_ALG_ML_DSA_65)) as PqcAlgorithm,
-    ...(input.pqc_hbs_signature === undefined ? {} : { pqcHbsSignature: input.pqc_hbs_signature }),
+      (isPqcAlgorithm(signedAlg)
+        ? signedAlg
+        : PQC_ALG_ML_DSA_65)) as PqcAlgorithm,
+    ...(input.pqc_hbs_signature === undefined
+      ? {}
+      : { pqcHbsSignature: input.pqc_hbs_signature }),
     ...(input.pqc_hbs_alg === undefined
       ? {}
       : { pqcHbsAlg: input.pqc_hbs_alg as HybridSignedToken['pqcHbsAlg'] }),
@@ -165,7 +197,10 @@ async function outcome(input: ParallelHybridInput): Promise<Expected> {
           const pub = akpKey(input.jwks.keys, signedPqcAlg, signedKid)?.['pub'];
           mlDsaResolved = typeof pub === 'string';
           return typeof pub === 'string'
-            ? getSignatureBackend(signedPqcAlg, ENABLED).importKey(pub, 'public')
+            ? getSignatureBackend(signedPqcAlg, ENABLED).importKey(
+                pub,
+                'public'
+              )
             : undefined;
         },
         slhDsa: (signedHbsKid, signedHbsAlg) => {
@@ -173,7 +208,9 @@ async function outcome(input: ParallelHybridInput): Promise<Expected> {
           hbsResolved = jwk !== undefined;
           return jwk === undefined
             ? undefined
-            : importPublicSlhDsaJwk(jwk, signedHbsAlg, { enabledSignatureAlgorithms: ENABLED });
+            : importPublicSlhDsaJwk(jwk, signedHbsAlg, {
+                enabledSignatureAlgorithms: ENABLED,
+              });
         },
       },
       {
@@ -186,7 +223,10 @@ async function outcome(input: ParallelHybridInput): Promise<Expected> {
     );
     return { valid: true };
   } catch (error) {
-    return { valid: false, reason: reasonOf(error, mlDsaResolved, hbsResolved) };
+    return {
+      valid: false,
+      reason: reasonOf(error, mlDsaResolved, hbsResolved),
+    };
   }
 }
 
@@ -200,8 +240,12 @@ describe('pqc/parallel-hybrid-jws vectors, the SLH-DSA signature checked by @nob
     for (const { input } of file.cases) await outcome(input);
     const reachingNoble = file.cases.filter(({ input, expected }) => {
       const header = headerOf(input.token);
-      const assertsHbs = header['pqc_hbs_alg'] !== undefined || header['pqc_hbs_kid'] !== undefined;
-      return assertsHbs && (expected.valid || expected.reason === 'hbs-signature');
+      const assertsHbs =
+        header['pqc_hbs_alg'] !== undefined ||
+        header['pqc_hbs_kid'] !== undefined;
+      return (
+        assertsHbs && (expected.valid || expected.reason === 'hbs-signature')
+      );
     });
     // The truncated and the respelled signatures are refused before the key resolves.
     const refusedEarly = file.cases.filter(({ id }) =>
@@ -212,7 +256,9 @@ describe('pqc/parallel-hybrid-jws vectors, the SLH-DSA signature checked by @nob
       ].includes(id)
     );
     expect(refusedEarly).toHaveLength(3);
-    expect(nobleChecks).toHaveLength(reachingNoble.length - refusedEarly.length);
+    expect(nobleChecks).toHaveLength(
+      reachingNoble.length - refusedEarly.length
+    );
     expect(nobleChecks.filter(Boolean)).toHaveLength(
       reachingNoble.filter(({ expected }) => expected.valid).length
     );

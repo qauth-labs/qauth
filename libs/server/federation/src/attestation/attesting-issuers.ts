@@ -1,7 +1,10 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 
 import { summarizeConfiguredValue } from '../trust/configured-value';
-import { canonicalizeIssuerIdentifier, ValidatedIssuer } from '../trust/issuer-identity';
+import {
+  canonicalizeIssuerIdentifier,
+  ValidatedIssuer,
+} from '../trust/issuer-identity';
 import {
   type AttackPotentialResistance,
   isAttackPotentialResistance,
@@ -84,7 +87,9 @@ export interface KeyStorageAttestingIssuers {
    * for holder key storage, or `undefined` when the operator has recorded no
    * such claim about it.
    */
-  attestedKeyStorage(issuer: ValidatedIssuer): AttackPotentialResistance | undefined;
+  attestedKeyStorage(
+    issuer: ValidatedIssuer
+  ): AttackPotentialResistance | undefined;
 }
 
 /**
@@ -163,7 +168,9 @@ export function createStaticAttestingIssuers(
   }
 
   return Object.freeze({
-    attestedKeyStorage(issuer: ValidatedIssuer): AttackPotentialResistance | undefined {
+    attestedKeyStorage(
+      issuer: ValidatedIssuer
+    ): AttackPotentialResistance | undefined {
       // Re-checked here, not only in the resolver: a backend is a trust boundary
       // and must not inherit the caller's assumptions.
       if (!ValidatedIssuer.isValidated(issuer)) return undefined;
@@ -221,7 +228,10 @@ export function strongestAttestedKeyStorage(
     if (!isAttackPotentialResistance(keyStorage)) continue;
     // Delegated, never compared by index: the ordering lives in one table, and
     // re-deriving it here is how a grade added to the union gets ranked twice.
-    if (strongest === undefined || meetsAttackPotential(keyStorage, strongest)) {
+    if (
+      strongest === undefined ||
+      meetsAttackPotential(keyStorage, strongest)
+    ) {
       strongest = keyStorage;
     }
   }

@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import { QAUTH_MAIL_LOGO_IMAGE } from '../templates/qauth-logo';
-import { DEFAULT_MAIL_BRAND, isSameOriginPath, mailImagesOf, resolveMailBrand } from './brand';
-import { isMailBaseUrl, isMailPass, mailLink, mailPassUrl, mailSecurityLogUrl } from './links';
+import {
+  DEFAULT_MAIL_BRAND,
+  isSameOriginPath,
+  mailImagesOf,
+  resolveMailBrand,
+} from './brand';
+import {
+  isMailBaseUrl,
+  isMailPass,
+  mailLink,
+  mailPassUrl,
+  mailSecurityLogUrl,
+} from './links';
 
 describe('resolveMailBrand (#637)', () => {
   it('keeps every member in shape', () => {
@@ -39,21 +50,28 @@ describe('resolveMailBrand (#637)', () => {
     '',
   ])('drops a logo at %s, which could leave the realm origin', (path) => {
     expect(isSameOriginPath(path)).toBe(false);
-    expect(resolveMailBrand({ name: 'Acme', logo: { path, width: 10, height: 10 } }).logo).toBe(
-      undefined
-    );
+    expect(
+      resolveMailBrand({ name: 'Acme', logo: { path, width: 10, height: 10 } })
+        .logo
+    ).toBe(undefined);
     // Under QAuth's name, QAuth's logo stands in.
-    expect(resolveMailBrand({ logo: { path, width: 10, height: 10 } }).logo).toBe(
-      DEFAULT_MAIL_BRAND.logo
-    );
+    expect(
+      resolveMailBrand({ logo: { path, width: 10, height: 10 } }).logo
+    ).toBe(DEFAULT_MAIL_BRAND.logo);
   });
 
   it('drops a logo of an impossible size', () => {
     expect(
-      resolveMailBrand({ name: 'Acme', logo: { path: '/l.png', width: 0, height: 10 } }).logo
+      resolveMailBrand({
+        name: 'Acme',
+        logo: { path: '/l.png', width: 0, height: 10 },
+      }).logo
     ).toBeUndefined();
     expect(
-      resolveMailBrand({ name: 'Acme', logo: { path: '/l.png', width: 10, height: 4096 } }).logo
+      resolveMailBrand({
+        name: 'Acme',
+        logo: { path: '/l.png', width: 10, height: 4096 },
+      }).logo
     ).toBeUndefined();
   });
 
@@ -68,21 +86,29 @@ describe('resolveMailBrand (#637)', () => {
       [2048, 2048, 48, 48],
       [1000, 100, 200, 20],
       [2048, 1, 200, 1],
-    ])('is carried in the mail: %i × %i is drawn at %i × %i', (width, height, w, h) => {
-      const brand = resolveMailBrand({ name: 'Acme', logo: { png: PNG, width, height } });
-      expect(brand.logo).toMatchObject({ width: w, height: h });
-      expect(mailImagesOf(brand)).toEqual([
-        {
-          contentId: 'brand-logo@qauth.mail',
-          filename: 'logo.png',
-          contentType: 'image/png',
-          content: PNG,
-        },
-      ]);
-    });
+    ])(
+      'is carried in the mail: %i × %i is drawn at %i × %i',
+      (width, height, w, h) => {
+        const brand = resolveMailBrand({
+          name: 'Acme',
+          logo: { png: PNG, width, height },
+        });
+        expect(brand.logo).toMatchObject({ width: w, height: h });
+        expect(mailImagesOf(brand)).toEqual([
+          {
+            contentId: 'brand-logo@qauth.mail',
+            filename: 'logo.png',
+            contentType: 'image/png',
+            content: PNG,
+          },
+        ]);
+      }
+    );
 
     it('takes the place of QAuth’s mark, whatever the name', () => {
-      const brand = resolveMailBrand({ logo: { png: PNG, width: 10, height: 10 } });
+      const brand = resolveMailBrand({
+        logo: { png: PNG, width: 10, height: 10 },
+      });
       expect(mailImagesOf(brand)[0]?.content).toBe(PNG);
     });
 
@@ -92,7 +118,8 @@ describe('resolveMailBrand (#637)', () => {
       ['too large', Buffer.concat([PNG, Buffer.alloc(1_048_576)])],
     ])('is dropped when it is %s', (_why, png) => {
       expect(
-        resolveMailBrand({ name: 'Acme', logo: { png, width: 10, height: 10 } }).logo
+        resolveMailBrand({ name: 'Acme', logo: { png, width: 10, height: 10 } })
+          .logo
       ).toBeUndefined();
     });
   });
@@ -109,7 +136,9 @@ describe('resolveMailBrand (#637)', () => {
   it('gives QAuth’s logo to QAuth’s name only', () => {
     expect(DEFAULT_MAIL_BRAND.logo).toMatchObject({ width: 28, height: 28 });
     expect(mailImagesOf(DEFAULT_MAIL_BRAND)).toEqual([QAUTH_MAIL_LOGO_IMAGE]);
-    expect(resolveMailBrand({ colors: { primary: '#123456' } }).logo).toBe(DEFAULT_MAIL_BRAND.logo);
+    expect(resolveMailBrand({ colors: { primary: '#123456' } }).logo).toBe(
+      DEFAULT_MAIL_BRAND.logo
+    );
     const acme = resolveMailBrand({ name: 'Acme' });
     expect(acme.logo).toBeUndefined();
     expect(mailImagesOf(acme)).toEqual([]);
@@ -117,11 +146,15 @@ describe('resolveMailBrand (#637)', () => {
 
   it('carries QAuth’s logo as a PNG of three pixels to a point', () => {
     const png = QAUTH_MAIL_LOGO_IMAGE.content;
-    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    expect(png.subarray(0, 8)).toEqual(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    );
     // The IHDR chunk: width, then height, big-endian, after the signature and chunk header.
     expect(png.readUInt32BE(16)).toBe(84);
     expect(png.readUInt32BE(20)).toBe(84);
-    expect(QAUTH_MAIL_LOGO_IMAGE.contentId).toMatch(/^[a-z0-9.-]+@[a-z0-9.-]+$/);
+    expect(QAUTH_MAIL_LOGO_IMAGE.contentId).toMatch(
+      /^[a-z0-9.-]+@[a-z0-9.-]+$/
+    );
   });
 
   it('keeps a name as long as the realm’s sender name may be', () => {
@@ -129,7 +162,9 @@ describe('resolveMailBrand (#637)', () => {
     const name = 'n'.repeat(100);
     expect(resolveMailBrand({ name })).toMatchObject({ name });
     expect(resolveMailBrand({ name }).logo).toBeUndefined();
-    expect(resolveMailBrand({ name: 'delur.io' })).toMatchObject({ name: 'delur.io' });
+    expect(resolveMailBrand({ name: 'delur.io' })).toMatchObject({
+      name: 'delur.io',
+    });
     expect(resolveMailBrand({ name: 'delur.io' }).logo).toBeUndefined();
   });
 
@@ -147,9 +182,13 @@ describe('resolveMailBrand (#637)', () => {
   });
 
   it('drops a string too long or not a string', () => {
-    expect(resolveMailBrand({ name: 'x'.repeat(101) }).name).toBe(DEFAULT_MAIL_BRAND.name);
+    expect(resolveMailBrand({ name: 'x'.repeat(101) }).name).toBe(
+      DEFAULT_MAIL_BRAND.name
+    );
     expect(resolveMailBrand({ name: 42 }).name).toBe(DEFAULT_MAIL_BRAND.name);
-    expect(resolveMailBrand({ footer: 'x'.repeat(281) }).footer).toBeUndefined();
+    expect(
+      resolveMailBrand({ footer: 'x'.repeat(281) }).footer
+    ).toBeUndefined();
   });
 });
 

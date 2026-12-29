@@ -21,7 +21,11 @@ vi.mock('../../helpers/user-events', () => ({
       _request: unknown,
       type: string,
       data: Record<string, unknown>,
-      options: { tx: unknown; userId: string; actor: { type: string; id: string } }
+      options: {
+        tx: unknown;
+        userId: string;
+        actor: { type: string; id: string };
+      }
     ) => {
       steps.push(
         `event ${type.replace('urn:qauth:event:', '')} ${JSON.stringify(data)} ${options.userId} ${options.actor.type}:${options.actor.id} ${options.tx === TX ? 'tx' : 'no-tx'}`
@@ -34,10 +38,17 @@ vi.mock('../../helpers/user-events', () => ({
 // The account's contact address, by the one rule `accounts.test.ts` tests.
 vi.mock('./accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./accounts')>()),
-  readAccount: vi.fn(async (_server: unknown, _realmId: string, _userId: string, tx: unknown) => {
-    steps.push(`read contact address ${tx === TX ? 'tx' : 'no-tx'}`);
-    return { state: {} };
-  }),
+  readAccount: vi.fn(
+    async (
+      _server: unknown,
+      _realmId: string,
+      _userId: string,
+      tx: unknown
+    ) => {
+      steps.push(`read contact address ${tx === TX ? 'tx' : 'no-tx'}`);
+      return { state: {} };
+    }
+  ),
   contactAddressOf: () => 'gone@example.com',
 }));
 
@@ -51,7 +62,12 @@ const CREATED = Date.UTC(2026, 10, 1);
 
 interface Fakes {
   locked?: boolean;
-  user?: { id: string; enabled: boolean; createdAt: number; isServiceAccount?: boolean };
+  user?: {
+    id: string;
+    enabled: boolean;
+    createdAt: number;
+    isServiceAccount?: boolean;
+  };
   grants?: { revokedAt: number | null }[];
   deleted?: boolean;
   ended?: string[];
@@ -68,7 +84,12 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
   const user =
     'user' in fakes
       ? fakes.user
-      : { id: USER, enabled: true, createdAt: CREATED, isServiceAccount: false };
+      : {
+          id: USER,
+          enabled: true,
+          createdAt: CREATED,
+          isServiceAccount: false,
+        };
   return {
     server: {
       repositories: {
@@ -78,7 +99,9 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
           deleteAccount: log('delete account', fakes.deleted ?? true),
         },
         serviceAccounts: { findByUser: log('read service account', undefined) },
-        adminGrants: { listByUser: log('read admin grants', fakes.grants ?? []) },
+        adminGrants: {
+          listByUser: log('read admin grants', fakes.grants ?? []),
+        },
         userCredentials: { findProofsByUserId: log('read credentials', []) },
         sessions: {
           revokeForUser: async (
@@ -102,12 +125,16 @@ function requestWith(fakes: Fakes = {}): FastifyRequest {
   } as unknown as FastifyRequest;
 }
 
-async function versionOf(account: { enabled: boolean } | null): Promise<string> {
+async function versionOf(
+  account: { enabled: boolean } | null
+): Promise<string> {
   const { accountDeletionStateVersion } = await import('./operations');
   return accountDeletionStateVersion({
     userId: USER,
     account:
-      account === null ? null : { createdAt: CREATED, enabled: account.enabled, credentials: [] },
+      account === null
+        ? null
+        : { createdAt: CREATED, enabled: account.enabled, credentials: [] },
   });
 }
 
@@ -128,7 +155,10 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
   });
 
   it('locks, reads, ends every session, deletes, then records the admin events, all in the transaction', async () => {
-    const outcome = await run(requestWith(), await versionOf({ enabled: true }));
+    const outcome = await run(
+      requestWith(),
+      await versionOf({ enabled: true })
+    );
     expect(outcome).toEqual({
       kind: 'deleted',
       userId: USER,
@@ -161,9 +191,14 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
   it('changes nothing and records nothing for an id the realm does not hold', async () => {
     // Whatever version the call was classified against: absent at the
     // lock, it may have been deleted by another call meanwhile.
-    for (const version of [await versionOf(null), await versionOf({ enabled: true })]) {
+    for (const version of [
+      await versionOf(null),
+      await versionOf({ enabled: true }),
+    ]) {
       steps.length = 0;
-      await expect(run(requestWith({ locked: false }), version)).resolves.toEqual({
+      await expect(
+        run(requestWith({ locked: false }), version)
+      ).resolves.toEqual({
         kind: 'absent',
       });
       expect(steps).toEqual(['lock tx']);
@@ -171,16 +206,19 @@ describe("an admin's deletion of an account, step by step (#681)", () => {
   });
 
   it('answers 412 when the account moved since the call was classified, before anything ends', async () => {
-    await expect(run(requestWith(), await versionOf({ enabled: false }))).rejects.toBeInstanceOf(
-      PreconditionFailedError
-    );
+    await expect(
+      run(requestWith(), await versionOf({ enabled: false }))
+    ).rejects.toBeInstanceOf(PreconditionFailedError);
     expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
     expect(steps).not.toContain('delete account tx');
   });
 
   it('refuses again under the lock an account that became an admin, before anything ends', async () => {
     await expect(
-      run(requestWith({ grants: [{ revokedAt: null }] }), await versionOf({ enabled: true }))
+      run(
+        requestWith({ grants: [{ revokedAt: null }] }),
+        await versionOf({ enabled: true })
+      )
     ).rejects.toBeInstanceOf(AccountDeletionConflictError);
     expect(steps.some((step) => step.startsWith('end sessions'))).toBe(false);
   });

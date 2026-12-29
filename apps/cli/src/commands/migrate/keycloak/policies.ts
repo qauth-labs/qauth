@@ -43,7 +43,10 @@ import {
 
 /** The `policies` of the realm file, before its parser fills in the defaults. */
 export interface PoliciesInput {
-  tokens?: { accessTokenLifespanSeconds?: number; refreshTokenLifespanSeconds?: number };
+  tokens?: {
+    accessTokenLifespanSeconds?: number;
+    refreshTokenLifespanSeconds?: number;
+  };
   accounts?: { allowSignUp?: boolean; requireVerifiedAccount?: boolean };
   bruteForce?: { maxAttempts?: number; lockoutSeconds?: number };
   password?: { minLength?: number };
@@ -96,7 +99,9 @@ function boundedNumber(
     bounded === value
       ? undefined
       : `QAuth takes ${rule.min} to ${rule.max}, so this became ${bounded}.`;
-  const detail = [moved, rule.changed].filter((part) => part !== undefined).join(' ');
+  const detail = [moved, rule.changed]
+    .filter((part) => part !== undefined)
+    .join(' ');
   ledger.add(member, {
     status: detail === '' ? 'mapped' : 'changed',
     value,
@@ -108,22 +113,35 @@ function boundedNumber(
 
 function tokens(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['tokens'] {
   return {
-    accessTokenLifespanSeconds: boundedNumber(realm, ledger, 'accessTokenLifespan', {
-      target: 'tokens.accessTokenLifespanSeconds',
-      min: 1,
-      max: MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
-    }),
-    refreshTokenLifespanSeconds: boundedNumber(realm, ledger, 'ssoSessionMaxLifespan', {
-      target: 'tokens.refreshTokenLifespanSeconds',
-      min: 1,
-      max: MAX_REFRESH_TOKEN_LIFESPAN_SECONDS,
-      changed:
-        'Keycloak counts this from the sign-in. QAuth counts it from the issue of each refresh token, and every use issues a new one, so an app in use can stay signed in for longer (one that runs in the browser alone cannot). Set `sessions.maxLifespanSeconds` to end a session a fixed time after its sign-in.',
-    }),
+    accessTokenLifespanSeconds: boundedNumber(
+      realm,
+      ledger,
+      'accessTokenLifespan',
+      {
+        target: 'tokens.accessTokenLifespanSeconds',
+        min: 1,
+        max: MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
+      }
+    ),
+    refreshTokenLifespanSeconds: boundedNumber(
+      realm,
+      ledger,
+      'ssoSessionMaxLifespan',
+      {
+        target: 'tokens.refreshTokenLifespanSeconds',
+        min: 1,
+        max: MAX_REFRESH_TOKEN_LIFESPAN_SECONDS,
+        changed:
+          'Keycloak counts this from the sign-in. QAuth counts it from the issue of each refresh token, and every use issues a new one, so an app in use can stay signed in for longer (one that runs in the browser alone cannot). Set `sessions.maxLifespanSeconds` to end a session a fixed time after its sign-in.',
+      }
+    ),
   };
 }
 
-function accounts(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['accounts'] {
+function accounts(
+  realm: KeycloakRealm,
+  ledger: Ledger
+): PoliciesInput['accounts'] {
   const { registrationAllowed, verifyEmail } = realm;
   if (typeof registrationAllowed === 'boolean') {
     ledger.add('registrationAllowed', {
@@ -166,7 +184,10 @@ const LADDER_NUMBERS = {
 const NO_WINDOW =
   'QAuth counts wrong passwords in a row, and forgets them after a right one or once none came for some days, which no setting changes.';
 
-function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteForce'] {
+function bruteForce(
+  realm: KeycloakRealm,
+  ledger: Ledger
+): PoliciesInput['bruteForce'] {
   if (realm.bruteForceProtected !== true) {
     ledger.add('bruteForceProtected', {
       status: 'changed',
@@ -192,11 +213,16 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
   ledger.add('bruteForceProtected', {
     status: 'mapped',
     value: true,
-    detail: 'QAuth slows wrong passwords down in every realm, so there is nothing to turn on.',
+    detail:
+      'QAuth slows wrong passwords down in every realm, so there is nothing to turn on.',
   });
   const window = realm.maxDeltaTimeSeconds;
   if (window !== null && window !== undefined) {
-    ledger.add('maxDeltaTimeSeconds', { status: 'dropped', value: window, detail: NO_WINDOW });
+    ledger.add('maxDeltaTimeSeconds', {
+      status: 'dropped',
+      value: window,
+      detail: NO_WINDOW,
+    });
   }
   return {
     maxAttempts: boundedNumber(realm, ledger, 'failureFactor', {
@@ -217,7 +243,9 @@ function bruteForce(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['bruteF
 const composition = dropped(
   'QAuth has no composition rules. It checks a new password’s length, a blocklist with words of the person and the realm, its strength (zxcvbn) and, when `password.breachListSource` says so, a breach list.'
 );
-const hashing = dropped('QAuth hashes passwords with Argon2id, whatever Keycloak used.');
+const hashing = dropped(
+  'QAuth hashes passwords with Argon2id, whatever Keycloak used.'
+);
 
 /** What becomes of the clauses of `passwordPolicy` but `length`. */
 export const PASSWORD_POLICY_RULES: RuleTable = Object.freeze({
@@ -232,12 +260,18 @@ export const PASSWORD_POLICY_RULES: RuleTable = Object.freeze({
   passwordBlacklist: dropped(
     'QAuth has a blocklist of its own. The file Keycloak reads does not carry over.'
   ),
-  maxLength: dropped(`QAuth takes up to ${PASSWORD_MAX_LENGTH} characters, in every realm.`),
+  maxLength: dropped(
+    `QAuth takes up to ${PASSWORD_MAX_LENGTH} characters, in every realm.`
+  ),
   hashAlgorithm: hashing,
   hashIterations: hashing,
-  passwordHistory: dropped('QAuth keeps no old passwords, so it compares with none.'),
+  passwordHistory: dropped(
+    'QAuth keeps no old passwords, so it compares with none.'
+  ),
   forceExpiredPasswordChange: dropped('A password does not expire in QAuth.'),
-  maxAuthAge: dropped('QAuth asks for a fresh sign-in before a password change by itself.'),
+  maxAuthAge: dropped(
+    'QAuth asks for a fresh sign-in before a password change by itself.'
+  ),
   recoveryCodesWarningThreshold: dropped('Not a setting in QAuth.'),
 });
 
@@ -245,17 +279,25 @@ export const PASSWORD_POLICY_RULES: RuleTable = Object.freeze({
 const KEYCLOAK_DEFAULT_LENGTH = 8;
 
 /** The clauses of a password policy, `length(12) and digits(1)`, as Keycloak splits them. */
-function clausesOf(policy: string): { readonly name: string; readonly config: string }[] {
+function clausesOf(
+  policy: string
+): { readonly name: string; readonly config: string }[] {
   return policy.split(' and ').map((part) => {
     const clause = part.trim();
     const open = clause.indexOf('(');
     return open === -1
       ? { name: clause, config: '' }
-      : { name: clause.slice(0, open).trim(), config: clause.slice(open + 1, -1) };
+      : {
+          name: clause.slice(0, open).trim(),
+          config: clause.slice(open + 1, -1),
+        };
   });
 }
 
-function password(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['password'] {
+function password(
+  realm: KeycloakRealm,
+  ledger: Ledger
+): PoliciesInput['password'] {
   const policy = realm.passwordPolicy;
   if (policy === null || policy === undefined) return undefined;
   if (isOff(policy)) {
@@ -270,13 +312,15 @@ function password(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['password
       ledger.add('passwordPolicy', rule?.(config) ?? UNKNOWN_MEMBER, element);
       continue;
     }
-    const length = config.trim() === '' ? KEYCLOAK_DEFAULT_LENGTH : Number(config);
+    const length =
+      config.trim() === '' ? KEYCLOAK_DEFAULT_LENGTH : Number(config);
     if (!Number.isInteger(length)) {
       ledger.add(
         'passwordPolicy',
         {
           status: 'needs-operator',
-          detail: 'Not a number. `password.minLength` keeps its default: set the one you want.',
+          detail:
+            'Not a number. `password.minLength` keeps its default: set the one you want.',
         },
         element
       );
@@ -316,10 +360,14 @@ const noMailSetting = whenSet({
   status: 'unsupported',
   detail: 'QAuth’s mail has no such setting. No issue adds one yet.',
 });
-const mailTuning = whenSet({ status: 'dropped', detail: 'QAuth sets this for its mail itself.' });
+const mailTuning = whenSet({
+  status: 'dropped',
+  detail: 'QAuth sets this for its mail itself.',
+});
 const tokenSignIn = whenSet({
   status: 'dropped',
-  detail: 'QAuth signs in to a mail server with a user name and a password only.',
+  detail:
+    'QAuth signs in to a mail server with a user name and a password only.',
 });
 
 /** What becomes of the members of `smtpServer` that no mail policy takes. */
@@ -347,7 +395,11 @@ const hostSchema = z
   .string()
   .max(253)
   .regex(/^[^\s/@]+$/);
-const portSchema = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().min(1).max(65_535));
+const portSchema = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.number().min(1).max(65_535));
 const addressSchema = z.email().max(254);
 const userSchema = z
   .string()
@@ -359,7 +411,15 @@ const senderNameSchema = z
   .regex(/^[^\r\n]+$/);
 
 /** The settings of `smtpServer` QAuth's transport is made of. */
-const TRANSPORT_MEMBERS = ['host', 'port', 'from', 'fromDisplayName', 'user', 'ssl', 'starttls'];
+const TRANSPORT_MEMBERS = [
+  'host',
+  'port',
+  'from',
+  'fromDisplayName',
+  'user',
+  'ssl',
+  'starttls',
+];
 
 function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
   const server = realm.smtpServer;
@@ -374,7 +434,9 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
 
   const host = hostSchema.safeParse(read('host'));
   const secure = read('ssl') === 'true';
-  const port = portSchema.safeParse(read('port') ?? String(defaultSmtpPort(secure)));
+  const port = portSchema.safeParse(
+    read('port') ?? String(defaultSmtpPort(secure))
+  );
   const from = addressSchema.safeParse(read('from'));
   const user = userSchema.safeParse(read('user'));
   const signsIn = read('auth') === 'true' && read('authType') !== 'token';
@@ -385,13 +447,21 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
     ...(host.success ? [] : ['`host`']),
     ...(port.success ? [] : ['`port`']),
     ...(from.success ? [] : ['`from`']),
-    ...(signsIn && user.success ? [] : ['a sign-in with `user` and `password`']),
+    ...(signsIn && user.success
+      ? []
+      : ['a sign-in with `user` and `password`']),
     ...(secretUser ? ['a `user` that is no secret'] : []),
   ];
 
   const passwordState = secretState(server['password']);
   let policies: PoliciesInput['mail'];
-  if (host.success && port.success && from.success && user.success && missing.length === 0) {
+  if (
+    host.success &&
+    port.success &&
+    from.success &&
+    user.success &&
+    missing.length === 0
+  ) {
     policies = {
       provider: 'smtp',
       fromAddress: from.data,
@@ -455,7 +525,10 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
         detail: same,
       });
       if (read('starttls') !== undefined) {
-        add('starttls', { status: 'dropped', detail: '`ssl` is on, so TLS is on from the start.' });
+        add('starttls', {
+          status: 'dropped',
+          detail: '`ssl` is on, so TLS is on from the start.',
+        });
       }
     } else {
       if (read('ssl') !== undefined) add('ssl', OFF);
@@ -494,7 +567,8 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
         member === 'user' && secretUser
           ? {
               status: 'needs-secret',
-              detail: 'It holds the password, or a URL with one, so it stays in the export.',
+              detail:
+                'It holds the password, or a URL with one, so it stays in the export.',
             }
           : {
               status: 'dropped',
@@ -519,7 +593,10 @@ function mail(realm: KeycloakRealm, ledger: Ledger): PoliciesInput['mail'] {
 }
 
 /** The realm policies `realm` sets, with a line in `ledger` for each member read. */
-export function convertPolicies(realm: KeycloakRealm, ledger: Ledger): PoliciesInput {
+export function convertPolicies(
+  realm: KeycloakRealm,
+  ledger: Ledger
+): PoliciesInput {
   return {
     tokens: tokens(realm, ledger),
     accounts: accounts(realm, ledger),

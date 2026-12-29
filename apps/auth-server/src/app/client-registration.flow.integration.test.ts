@@ -6,7 +6,16 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -54,7 +63,11 @@ beforeAll(async () => {
   if (!(await requireDockerOrSkip())) return;
   const certificates = createCimdDocumentCertificates('localhost');
   setDefaultCACertificates([...trusted, certificates.ca]);
-  documents = await startCimdDocumentServer({ address: '127.0.0.1', port: 0, certificates });
+  documents = await startCimdDocumentServer({
+    address: '127.0.0.1',
+    port: 0,
+    certificates,
+  });
   infra = await startE2eInfrastructure();
   server = await bootAuthServer(
     {
@@ -66,7 +79,9 @@ beforeAll(async () => {
     { egressClientFactory: createTestEgressClient }
   );
   app = server.app;
-  realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+  realmId = defined(
+    await app.repositories.realms.findByName(E2E_REALM_NAME)
+  ).id;
   userId = await registerPasswordAccount(app, 'registration-flow@example.test');
 }, 240_000);
 
@@ -85,7 +100,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const sql = (text: string, values: unknown[] = []) => app.dbPool.query(text, values);
+const sql = (text: string, values: unknown[] = []) =>
+  app.dbPool.query(text, values);
 
 // outside replay: a database that fails, a realm deleted under its host, and a token QAuth issues to nobody
 describe(`${dynamic.id}, what no request brings about`, () => {
@@ -94,7 +110,10 @@ describe(`${dynamic.id}, what no request brings about`, () => {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/register',
-      headers: { host, ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
+      headers: {
+        host,
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      },
       payload: {
         redirect_uris: ['https://registration-flow.example/callback'],
         token_endpoint_auth_method: 'none',
@@ -105,7 +124,9 @@ describe(`${dynamic.id}, what no request brings about`, () => {
   }
 
   /** A management token of the developer, from a client the operator lets use the management API. */
-  async function managementToken(claims: { readonly act?: { readonly sub: string } } = {}) {
+  async function managementToken(
+    claims: { readonly act?: { readonly sub: string } } = {}
+  ) {
     const token = await signTestAccessToken(
       app,
       { id: realmId },
@@ -117,9 +138,10 @@ describe(`${dynamic.id}, what no request brings about`, () => {
         ...claims,
       }
     );
-    await sql('UPDATE oauth_clients SET management_api_access = true WHERE client_id = $1', [
-      MANAGEMENT_CLIENT,
-    ]);
+    await sql(
+      'UPDATE oauth_clients SET management_api_access = true WHERE client_id = $1',
+      [MANAGEMENT_CLIENT]
+    );
     return token;
   }
 
@@ -170,7 +192,10 @@ describe(`${dynamic.id}, what no request brings about`, () => {
       async () => {
         const token = await managementToken();
         const clients = await clientCount();
-        const fault = failOnce(app.repositories.userCredentials, 'findPrimaryByUserId');
+        const fault = failOnce(
+          app.repositories.userCredentials,
+          'findPrimaryByUserId'
+        );
         const answer = await register(token);
         expect(fault.failed()).toBe(true);
         expect(await clientCount()).toBe(clients);
@@ -193,7 +218,10 @@ describe(`${dynamic.id}, what no request brings about`, () => {
            WHERE user_id = $1`,
           [userId]
         );
-        const fault = failOnce(app.repositories.realmUpstreamProviders, 'findSummary');
+        const fault = failOnce(
+          app.repositories.realmUpstreamProviders,
+          'findSummary'
+        );
         const answer = await register(token);
         expect(fault.failed()).toBe(true);
         expect(await clientCount()).toBe(clients);
@@ -204,7 +232,10 @@ describe(`${dynamic.id}, what no request brings about`, () => {
 
   it('answers no client it could not store or record', async () => {
     await dynamic.walk(
-      { events: ['REGISTER', 'FAIL.server'], ends: 'server_error.client_store' },
+      {
+        events: ['REGISTER', 'FAIL.server'],
+        ends: 'server_error.client_store',
+      },
       async () => {
         const fault = failOnce(app.repositories.oauthClients, 'create');
         const answer = await register();
@@ -213,7 +244,10 @@ describe(`${dynamic.id}, what no request brings about`, () => {
       }
     );
     await dynamic.walk(
-      { events: ['REGISTER', 'DONE', 'FAIL.server'], ends: 'server_error.event' },
+      {
+        events: ['REGISTER', 'DONE', 'FAIL.server'],
+        ends: 'server_error.event',
+      },
       async () => {
         const fault = failOnce(app.repositories.events, 'emitInOwnTransaction');
         const answer = await register();
@@ -249,16 +283,24 @@ describe(`${document.id}, while the database fails`, () => {
   /** The row of the client an earlier request made from its document. */
   async function storedClient(clientId: string): Promise<string> {
     expect((await authorize(clientId)).status).toBe(302);
-    return defined(await app.repositories.oauthClients.findByClientId(realmId, clientId)).id;
+    return defined(
+      await app.repositories.oauthClients.findByClientId(realmId, clientId)
+    ).id;
   }
 
   const owedKey = (rowId: string) => `cimd:revoke-owed:${rowId}`;
 
   it('refuses a client it cannot store', async () => {
     await document.walk(
-      { events: ['AUTHORIZE', 'FAIL.server'], ends: 'invalid_client.store_failed' },
+      {
+        events: ['AUTHORIZE', 'FAIL.server'],
+        ends: 'invalid_client.store_failed',
+      },
       async () => {
-        const fault = failOnce(app.repositories.oauthClients, 'upsertCimdClient');
+        const fault = failOnce(
+          app.repositories.oauthClients,
+          'upsertCimdClient'
+        );
         const answer = await authorize(documentUrl('valid'));
         expect(fault.failed()).toBe(true);
         return answer;
@@ -278,7 +320,10 @@ describe(`${document.id}, while the database fails`, () => {
       async () => {
         rowId = await storedClient(clientId);
         await app.redis.del(...(await app.redis.keys('cimd:*:*')));
-        const fault = failOnce(app.repositories.refreshTokens, 'revokeAllForClient');
+        const fault = failOnce(
+          app.repositories.refreshTokens,
+          'revokeAllForClient'
+        );
         const answer = await authorize(clientId);
         expect(fault.failed()).toBe(true);
         expect(await app.redis.get(owedKey(rowId))).toBe('owed');
@@ -296,7 +341,10 @@ describe(`${document.id}, while the database fails`, () => {
         const righted = documentUrl('uncached');
         const row = await storedClient(righted);
         await app.redis.set(owedKey(row), 'owed');
-        const fault = failOnce(app.repositories.refreshTokens, 'revokeAllForClient');
+        const fault = failOnce(
+          app.repositories.refreshTokens,
+          'revokeAllForClient'
+        );
         const answer = await authorize(righted);
         expect(fault.failed()).toBe(true);
         expect(await app.redis.get(owedKey(row))).toBe('owed');

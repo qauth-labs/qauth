@@ -8,7 +8,10 @@
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -19,11 +22,17 @@ import {
   createRefreshTokensRepository,
   createUsersRepository,
 } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import { auditLogs } from '../lib/schema/audit';
 import { oauthClients } from '../lib/schema/core';
 import { events } from '../lib/schema/events';
-import { setClientSuspension, SUSPENDED_CLIENT_REVOKE_REASON } from './client-suspension';
+import {
+  setClientSuspension,
+  SUSPENDED_CLIENT_REVOKE_REASON,
+} from './client-suspension';
 
 describe('setClientSuspension (real Postgres)', () => {
   let ctx: IntegrationDb | undefined;
@@ -53,7 +62,9 @@ describe('setClientSuspension (real Postgres)', () => {
   }
 
   async function seed(realmName: string, clientId: string, enabled = true) {
-    const realm = await createRealmsRepository(db()).create({ name: realmName });
+    const realm = await createRealmsRepository(db()).create({
+      name: realmName,
+    });
     const client = await createOAuthClientsRepository(db()).create({
       realmId: realm.id,
       clientId,
@@ -66,7 +77,10 @@ describe('setClientSuspension (real Postgres)', () => {
   }
 
   async function row(id: string) {
-    const [r] = await db().select().from(oauthClients).where(eq(oauthClients.id, id));
+    const [r] = await db()
+      .select()
+      .from(oauthClients)
+      .where(eq(oauthClients.id, id));
     return r;
   }
 
@@ -79,18 +93,27 @@ describe('setClientSuspension (real Postgres)', () => {
       suspend: true,
     });
 
-    expect(result).toMatchObject({ status: 'suspended', suspended: true, enabled: true });
+    expect(result).toMatchObject({
+      status: 'suspended',
+      suspended: true,
+      enabled: true,
+    });
     const stored = defined(await row(client.id));
     expect(stored.suspended).toBe(true);
     expect(stored.suspendedAt).toEqual(expect.any(Number));
     // The time before which what the client was issued is refused (#1111),
     // moved to the commit of the tool's transaction, after the row changed.
     expect(stored.notValidBefore).toEqual(expect.any(Number));
-    expect(stored.notValidBefore).toBeGreaterThanOrEqual(stored.suspendedAt as number);
+    expect(stored.notValidBefore).toBeGreaterThanOrEqual(
+      stored.suspendedAt as number
+    );
     expect(stored.enabled).toBe(true);
     // The record is an event in the realm, committed with the change; no
     // audit row is written any more (#458).
-    const recorded = await db().select().from(events).where(eq(events.realmId, realm.id));
+    const recorded = await db()
+      .select()
+      .from(events)
+      .where(eq(events.realmId, realm.id));
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({
       type: 'urn:qauth:event:client.suspended:v1-rc.0',
@@ -106,7 +129,11 @@ describe('setClientSuspension (real Postgres)', () => {
 
   it('is idempotent and lifts only the suspension', async () => {
     const { realm, client } = await seed('susp-2', 'app-2', false);
-    await setClientSuspension(db(), { realm: 'susp-2', clientId: 'app-2', suspend: true });
+    await setClientSuspension(db(), {
+      realm: 'susp-2',
+      clientId: 'app-2',
+      suspend: true,
+    });
     const suspendedAt = defined(await row(client.id)).notValidBefore;
     expect(suspendedAt).toEqual(expect.any(Number));
 
@@ -122,7 +149,11 @@ describe('setClientSuspension (real Postgres)', () => {
       clientId: 'app-2',
       suspend: false,
     });
-    expect(lifted).toMatchObject({ status: 'lifted', suspended: false, enabled: false });
+    expect(lifted).toMatchObject({
+      status: 'lifted',
+      suspended: false,
+      enabled: false,
+    });
     // One event per change, none for the run that changed nothing.
     const recorded = await db()
       .select({ type: events.type })
@@ -146,15 +177,25 @@ describe('setClientSuspension (real Postgres)', () => {
   it('reports an unknown realm or client without writing', async () => {
     await seed('susp-3', 'app-3');
     await expect(
-      setClientSuspension(db(), { realm: 'nope', clientId: 'app-3', suspend: true })
+      setClientSuspension(db(), {
+        realm: 'nope',
+        clientId: 'app-3',
+        suspend: true,
+      })
     ).resolves.toEqual({ status: 'realm_not_found' });
     await expect(
-      setClientSuspension(db(), { realm: 'susp-3', clientId: 'nope', suspend: true })
+      setClientSuspension(db(), {
+        realm: 'susp-3',
+        clientId: 'nope',
+        suspend: true,
+      })
     ).resolves.toEqual({ status: 'client_not_found' });
   });
 
   it('survives a CIMD re-resolution that refreshes the row', async () => {
-    const realm = await createRealmsRepository(db()).create({ name: 'susp-cimd' });
+    const realm = await createRealmsRepository(db()).create({
+      name: 'susp-cimd',
+    });
     const clients = createOAuthClientsRepository(db());
     const cimd = {
       realmId: realm.id,
@@ -172,7 +213,10 @@ describe('setClientSuspension (real Postgres)', () => {
       suspend: true,
     });
 
-    const refreshed = await clients.upsertCimdClient({ ...cimd, name: 'After' });
+    const refreshed = await clients.upsertCimdClient({
+      ...cimd,
+      name: 'After',
+    });
 
     expect(refreshed.name).toBe('After');
     expect(refreshed.suspended).toBe(true);
@@ -181,7 +225,11 @@ describe('setClientSuspension (real Postgres)', () => {
 
   it('cannot be undone through the repository update an owner route uses', async () => {
     const { client } = await seed('susp-4', 'app-4');
-    await setClientSuspension(db(), { realm: 'susp-4', clientId: 'app-4', suspend: true });
+    await setClientSuspension(db(), {
+      realm: 'susp-4',
+      clientId: 'app-4',
+      suspend: true,
+    });
 
     // PATCH /api/clients/:id writes `enabled` through `update`; whatever an
     // owner sends, the suspension stands.
@@ -196,7 +244,10 @@ describe('setClientSuspension (real Postgres)', () => {
   describe('what a suspension ends with it (#893)', () => {
     const HOUR = 3_600_000;
 
-    async function seedClient(realmId: string, clientId: string): Promise<string> {
+    async function seedClient(
+      realmId: string,
+      clientId: string
+    ): Promise<string> {
       const client = await createOAuthClientsRepository(db()).create({
         realmId,
         clientId,
@@ -209,11 +260,17 @@ describe('setClientSuspension (real Postgres)', () => {
     }
 
     async function seedUser(realmId: string): Promise<string> {
-      const user = await createUsersRepository(db()).create({ realmId }, testPrimaryCredential());
+      const user = await createUsersRepository(db()).create(
+        { realmId },
+        testPrimaryCredential()
+      );
       return user.id;
     }
 
-    async function seedToken(userId: string, oauthClientId: string): Promise<string> {
+    async function seedToken(
+      userId: string,
+      oauthClientId: string
+    ): Promise<string> {
       const created = await createRefreshTokensRepository(db()).create({
         tokenHash: `hash-${Math.random().toString(36).slice(2)}`,
         userId,
@@ -231,7 +288,10 @@ describe('setClientSuspension (real Postgres)', () => {
       return created.id;
     }
 
-    async function seedCode(oauthClientId: string, userId: string): Promise<string> {
+    async function seedCode(
+      oauthClientId: string,
+      userId: string
+    ): Promise<string> {
       const { rows } = await db().execute<{ id: string }>(sql`
         INSERT INTO authorization_codes
           (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
@@ -242,7 +302,10 @@ describe('setClientSuspension (real Postgres)', () => {
     }
 
     async function tokenState(id: string) {
-      const { rows } = await db().execute<{ revoked: boolean; revoked_reason: string | null }>(
+      const { rows } = await db().execute<{
+        revoked: boolean;
+        revoked_reason: string | null;
+      }>(
         sql`SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = ${id}`
       );
       return rows[0];
@@ -256,13 +319,21 @@ describe('setClientSuspension (real Postgres)', () => {
     }
 
     it("revokes every user's refresh tokens of the client and spends its codes, and lifting brings none back", async () => {
-      const realm = await createRealmsRepository(db()).create({ name: 'susp-end-1' });
+      const realm = await createRealmsRepository(db()).create({
+        name: 'susp-end-1',
+      });
       const suspended = await seedClient(realm.id, 'app-end-1');
       const other = await seedClient(realm.id, 'app-end-2');
       const alice = await seedUser(realm.id);
       const bob = await seedUser(realm.id);
-      const tokens = [await seedToken(alice, suspended), await seedToken(bob, suspended)];
-      const codes = [await seedCode(suspended, alice), await seedCode(suspended, bob)];
+      const tokens = [
+        await seedToken(alice, suspended),
+        await seedToken(bob, suspended),
+      ];
+      const codes = [
+        await seedCode(suspended, alice),
+        await seedCode(suspended, bob),
+      ];
       const othersToken = await seedToken(alice, other);
       const othersCode = await seedCode(other, alice);
 
@@ -288,17 +359,25 @@ describe('setClientSuspension (real Postgres)', () => {
       }
       for (const id of codes) expect(await codeUsed(id)).toBe(true);
       // Another client of the realm keeps what it holds.
-      expect(await tokenState(othersToken)).toEqual({ revoked: false, revoked_reason: null });
+      expect(await tokenState(othersToken)).toEqual({
+        revoked: false,
+        revoked_reason: null,
+      });
       expect(await codeUsed(othersCode)).toBe(false);
     });
 
     it('revokes nothing on a run that changes nothing, and lifting revokes what a suspension left', async () => {
-      const realm = await createRealmsRepository(db()).create({ name: 'susp-end-2' });
+      const realm = await createRealmsRepository(db()).create({
+        name: 'susp-end-2',
+      });
       const client = await seedClient(realm.id, 'app-end-3');
       const user = await seedUser(realm.id);
       // Suspended by hand, as a suspension made before #893 also was: no
       // tool run revoked what it holds.
-      await db().update(oauthClients).set({ suspended: true }).where(eq(oauthClients.id, client));
+      await db()
+        .update(oauthClients)
+        .set({ suspended: true })
+        .where(eq(oauthClients.id, client));
       const token = await seedToken(user, client);
       const code = await seedCode(client, user);
 
@@ -308,7 +387,10 @@ describe('setClientSuspension (real Postgres)', () => {
         suspend: true,
       });
       expect(again.status).toBe('unchanged');
-      expect(await tokenState(token)).toEqual({ revoked: false, revoked_reason: null });
+      expect(await tokenState(token)).toEqual({
+        revoked: false,
+        revoked_reason: null,
+      });
       expect(await codeUsed(code)).toBe(false);
 
       const lifted = await setClientSuspension(db(), {

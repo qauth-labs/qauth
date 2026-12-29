@@ -1,4 +1,7 @@
-import type { VerifierProfile, VerifierProfileId } from './verifier-profile.types';
+import type {
+  VerifierProfile,
+  VerifierProfileId,
+} from './verifier-profile.types';
 
 /**
  * The shipped {@link VerifierProfile} table (ADR-004, issue #299).
@@ -54,7 +57,10 @@ export const VERIFIER_PROFILES = Object.freeze({
       presentedPrefixes: Object.freeze([
         // Preferred: no certificate, runs today.
         Object.freeze({ prefix: 'redirect_uri' } as const),
-        Object.freeze({ prefix: 'x509_san_dns', requires: 'leaf-cert' } as const),
+        Object.freeze({
+          prefix: 'x509_san_dns',
+          requires: 'leaf-cert',
+        } as const),
       ]),
     }),
   }),
@@ -128,7 +134,10 @@ export const VERIFIER_PROFILES = Object.freeze({
     minimumKeyStorageAttackPotential: 'iso_18045_high',
     verifierIdentity: Object.freeze({
       presentedPrefixes: Object.freeze([
-        Object.freeze({ prefix: 'x509_hash', requires: 'non-self-signed-chain' } as const),
+        Object.freeze({
+          prefix: 'x509_hash',
+          requires: 'non-self-signed-chain',
+        } as const),
       ]),
     }),
   }),

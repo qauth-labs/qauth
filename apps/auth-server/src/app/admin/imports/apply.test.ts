@@ -29,7 +29,10 @@ import { normalizedClientOf } from './state';
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const TX = { transaction: true } as unknown as ImportTransaction;
-const ACTOR = { type: 'user', id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa' } as const;
+const ACTOR = {
+  type: 'user',
+  id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa',
+} as const;
 
 type Document = Record<string, Record<string, unknown>>;
 
@@ -54,7 +57,8 @@ const WORKER = {
 /** The checks' context of a realm whose production clients get 15 minutes, development ones 8 hours. */
 const CLIENT_CHECKS: ClientCheckContext = {
   customSchemes: [],
-  realmAccessLifetime: (environment) => (environment === 'development' ? 28_800 : 900),
+  realmAccessLifetime: (environment) =>
+    environment === 'development' ? 28_800 : 900,
   realmRefreshLifetime: 2_592_000,
   idTokenSigningAlgorithms: ['EdDSA', 'ML-DSA-65'],
   realmSignIn: {
@@ -66,7 +70,8 @@ const CLIENT_CHECKS: ClientCheckContext = {
 };
 
 let ids = 0;
-const nextId = () => `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
+const nextId = () =>
+  `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
 
 /** A stored client, every column filled as the seed manifest fills it. */
 function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
@@ -123,17 +128,23 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
 }
 
 /** The row the seed manifest would write for a realm file's entry. */
-function rowOf(entry: Record<string, unknown>, overrides: Record<string, unknown> = {}) {
+function rowOf(
+  entry: Record<string, unknown>,
+  overrides: Record<string, unknown> = {}
+) {
   const parsed = realmFileClientSchema.parse(entry);
   return row({
     clientId: parsed.client_id,
     name: parsed.name,
     grantTypes: [...parsed.grant_types].sort(),
-    responseTypes: parsed.grant_types.includes('authorization_code') ? ['code'] : [],
+    responseTypes: parsed.grant_types.includes('authorization_code')
+      ? ['code']
+      : [],
     scopes: [...(parsed.scopes ?? [])].sort(),
     redirectUris: [...(parsed.redirect_uris ?? [])],
     clientCredentialsScopes: parsed.client_credentials_scopes ?? null,
-    tokenEndpointAuthMethod: parsed.token_endpoint_auth_method ?? 'client_secret_basic',
+    tokenEndpointAuthMethod:
+      parsed.token_endpoint_auth_method ?? 'client_secret_basic',
     jwksUri: parsed.jwks_uri ?? null,
     ...overrides,
   });
@@ -147,7 +158,9 @@ class FakeRealm {
   readonly writes: Write[] = [];
   readonly events: ImportClientEvent[] = [];
   readonly clients = new Map<string, OAuthClientRecord>();
-  policies: Document = structuredClone(defaultsFromEnv({})) as unknown as Document;
+  policies: Document = structuredClone(
+    defaultsFromEnv({})
+  ) as unknown as Document;
   version = 7;
   /** What the store reports it would store, when a test makes it lie. */
   storedAfter?: (path: string, after: unknown) => unknown;
@@ -164,7 +177,9 @@ class FakeRealm {
       policiesVersion: this.version,
       policies: this.policies,
       setSecrets: [],
-      clients: [...this.clients.values()].map((stored) => normalizedClientOf(stored)),
+      clients: [...this.clients.values()].map((stored) =>
+        normalizedClientOf(stored)
+      ),
       unmanagedClients: new Map(),
       scopes: [],
       roles: [],
@@ -180,7 +195,11 @@ class FakeRealm {
   }
 
   plan(file: Record<string, unknown>, prune = false): ImportPlan {
-    return planImport(this.state(), parseRealmFile({ realm: 'acme', ...file }), { prune });
+    return planImport(
+      this.state(),
+      parseRealmFile({ realm: 'acme', ...file }),
+      { prune }
+    );
   }
 
   private byId(id: string): OAuthClientRecord | undefined {
@@ -188,7 +207,10 @@ class FakeRealm {
   }
 
   dependencies(): ApplyPlanDependencies {
-    const changesOf = (patch: Record<string, unknown>, prefix = ''): [string, unknown][] =>
+    const changesOf = (
+      patch: Record<string, unknown>,
+      prefix = ''
+    ): [string, unknown][] =>
       Object.entries(patch).flatMap(([key, value]) =>
         typeof value === 'object' && value !== null && !Array.isArray(value)
           ? changesOf(value as Record<string, unknown>, `${prefix}${key}.`)
@@ -197,11 +219,19 @@ class FakeRealm {
     return {
       repositories: {
         oauthClients: {
-          findByClientId: async (realmId: string, clientId: string, tx: unknown) => {
+          findByClientId: async (
+            realmId: string,
+            clientId: string,
+            tx: unknown
+          ) => {
             expect([realmId, tx]).toEqual([REALM, TX]);
             return this.clients.get(clientId);
           },
-          findByIdForAdminUpdate: async (realmId: string, id: string, tx: unknown) => {
+          findByIdForAdminUpdate: async (
+            realmId: string,
+            id: string,
+            tx: unknown
+          ) => {
             expect([realmId, tx]).toEqual([REALM, TX]);
             this.writes.push(['lock', this.byId(id)?.clientId]);
             return this.byId(id);
@@ -224,7 +254,10 @@ class FakeRealm {
             const before = this.byId(id) as OAuthClientRecord;
             const updated = { ...before, ...data } as OAuthClientRecord;
             this.clients.set(updated.clientId, updated);
-            this.writes.push(['update', { clientId: before.clientId, columns: data }]);
+            this.writes.push([
+              'update',
+              { clientId: before.clientId, columns: data },
+            ]);
             return updated;
           },
           delete: async (realmId: string, id: string, tx: unknown) => {
@@ -237,7 +270,11 @@ class FakeRealm {
         // No client here holds a role as itself: `client-roles.test.ts` gives one.
         roles: { listOfClient: async () => [] },
         refreshTokens: {
-          revokeAllForClient: async (id: string, reason: string, tx: unknown) => {
+          revokeAllForClient: async (
+            id: string,
+            reason: string,
+            tx: unknown
+          ) => {
             expect(tx).toBe(TX);
             this.writes.push(['revoke', { id, reason }]);
             return 3;
@@ -250,16 +287,18 @@ class FakeRealm {
           if (options.expectedVersion !== this.version) {
             throw new Error('version conflict');
           }
-          const changes = changesOf(patch as Record<string, unknown>).map(([path, after]) => ({
-            path,
-            before: null,
-            after: this.storedAfter ? this.storedAfter(path, after) : after,
-            direction: 'neutral' as const,
-            class: 'write' as const,
-            effects: [],
-            secret: false,
-            environmentBound: false,
-          }));
+          const changes = changesOf(patch as Record<string, unknown>).map(
+            ([path, after]) => ({
+              path,
+              before: null,
+              after: this.storedAfter ? this.storedAfter(path, after) : after,
+              direction: 'neutral' as const,
+              class: 'write' as const,
+              effects: [],
+              secret: false,
+              environmentBound: false,
+            })
+          );
           await options.guard?.({
             realmId,
             version: this.version,
@@ -267,7 +306,9 @@ class FakeRealm {
             after: this.policies,
             diff: { changes, class: 'write', effects: [] },
           });
-          for (const [path, value] of changesOf(patch as Record<string, unknown>)) {
+          for (const [path, value] of changesOf(
+            patch as Record<string, unknown>
+          )) {
             const [group, field] = path.split('.');
             assert.isDefined(group);
             assert.isDefined(field);
@@ -299,7 +340,13 @@ describe('applyPlan (#531)', () => {
     const file = {
       policies: { password: { minLength: 12 } },
       clients: [
-        { ...APP, redirect_uris: [...APP.redirect_uris, 'https://app.example.com/other'] },
+        {
+          ...APP,
+          redirect_uris: [
+            ...APP.redirect_uris,
+            'https://app.example.com/other',
+          ],
+        },
         {
           client_id: 'billing',
           name: 'Billing',
@@ -311,7 +358,9 @@ describe('applyPlan (#531)', () => {
       ],
     };
     const plan = realm.plan(file, true);
-    expect(plan.changes.map(({ section, key, path, op }) => [section, key, path, op])).toEqual([
+    expect(
+      plan.changes.map(({ section, key, path, op }) => [section, key, path, op])
+    ).toEqual([
       ['policies', null, 'password.minLength', 'update'],
       ['clients', 'app', 'redirect_uris', 'update'],
       ['clients', 'billing', '', 'create'],
@@ -333,7 +382,10 @@ describe('applyPlan (#531)', () => {
     expect(realm.writes[2]?.[1]).toEqual({
       clientId: 'app',
       columns: {
-        redirectUris: ['https://app.example.com/callback', 'https://app.example.com/other'],
+        redirectUris: [
+          'https://app.example.com/callback',
+          'https://app.example.com/other',
+        ],
       },
     });
     // The new client is the operator's, with the secret only its hash.
@@ -377,12 +429,13 @@ describe('applyPlan (#531)', () => {
     const applied = await realm.apply(realm.plan({ clients: [WORKER] }));
 
     expect(applied.createdClientSecrets).toEqual([]);
-    const created = realm.writes.find(([what]) => what === 'create')?.[1] as Record<
-      string,
-      unknown
-    >;
+    const created = realm.writes.find(
+      ([what]) => what === 'create'
+    )?.[1] as Record<string, unknown>;
     expect(created['clientSecretHash']).toMatch(/^hash:[0-9a-f]{64}$/);
-    expect(created).toMatchObject({ tokenEndpointAuthMethod: 'private_key_jwt' });
+    expect(created).toMatchObject({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+    });
     expect(realm.plan({ clients: [WORKER] }).changes).toEqual([]);
   });
 
@@ -391,7 +444,10 @@ describe('applyPlan (#531)', () => {
     const realm = new FakeRealm([]);
     await realm.apply(realm.plan({ clients: [suspended] }));
     const created = realm.writes.find(([what]) => what === 'create')?.[1];
-    expect(created).toMatchObject({ suspended: true, suspendedAt: expect.any(Number) });
+    expect(created).toMatchObject({
+      suspended: true,
+      suspendedAt: expect.any(Number),
+    });
     // An import neither lifts a suspension nor puts one in place.
     expect(realm.plan({ clients: [WORKER] }).changes).toEqual([]);
     const active = new FakeRealm([]);
@@ -418,16 +474,18 @@ describe('applyPlan (#531)', () => {
     const realm = new FakeRealm([]);
     await realm.apply(realm.plan({ clients: [entry] }));
 
-    expect(realm.writes.find(([what]) => what === 'create')?.[1]).toMatchObject({
-      backchannelLogoutUri: 'https://app.example.com/logout',
-      backchannelLogoutUriSource: 'admin',
-      webauthnAllowedOrigins: ['https://app.example.com'],
-      hostedFlows: ['register'],
-      registrationChallenge: true,
-      audience: ['urn:qauth:aud:developer:v1-rc.1'],
-      managementApiAccess: true,
-      environment: 'staging',
-    });
+    expect(realm.writes.find(([what]) => what === 'create')?.[1]).toMatchObject(
+      {
+        backchannelLogoutUri: 'https://app.example.com/logout',
+        backchannelLogoutUriSource: 'admin',
+        webauthnAllowedOrigins: ['https://app.example.com'],
+        hostedFlows: ['register'],
+        registrationChallenge: true,
+        audience: ['urn:qauth:aud:developer:v1-rc.1'],
+        managementApiAccess: true,
+        environment: 'staging',
+      }
+    );
     expect(realm.plan({ clients: [entry] }).changes).toEqual([]);
   });
 
@@ -447,7 +505,10 @@ describe('applyPlan (#531)', () => {
     const plan = realm.plan({ clients: [{ ...APP, name: 'Renamed' }] });
     expect(plan.changes.map((change) => change.class)).toEqual(['write']);
     const stored = realm.clients.get('app') as OAuthClientRecord;
-    realm.clients.set('app', { ...stored, scopes: [...stored.scopes, 'qauth:admin:security'] });
+    realm.clients.set('app', {
+      ...stored,
+      scopes: [...stored.scopes, 'qauth:admin:security'],
+    });
 
     await expect(realm.apply(plan)).rejects.toThrow('the client app changed');
     expect(realm.writes.map(([what]) => what)).toEqual(['lock']);
@@ -458,15 +519,22 @@ describe('applyPlan (#531)', () => {
     // show it: moved to production, the client would keep two hours, longer
     // than the realm's 15 minutes for production.
     const realm = new FakeRealm([
-      rowOf(APP, { environment: 'development', accessTokenLifespanSeconds: 7200 }),
+      rowOf(APP, {
+        environment: 'development',
+        accessTokenLifespanSeconds: 7200,
+      }),
     ]);
-    const plan = realm.plan({ clients: [{ ...APP, environment: 'production' }] });
+    const plan = realm.plan({
+      clients: [{ ...APP, environment: 'production' }],
+    });
     expect(plan.changes.map((change) => change.path)).toEqual(['environment']);
 
     await expect(realm.apply(plan, CLIENT_CHECKS)).rejects.toThrow(
       "The client app fails the checks clients.update makes: accessTokenLifespanSeconds is longer than the realm's access token lifetime for this environment, 900 seconds"
     );
-    await expect(realm.apply(plan, CLIENT_CHECKS)).rejects.toBeInstanceOf(ImportApplyError);
+    await expect(realm.apply(plan, CLIENT_CHECKS)).rejects.toBeInstanceOf(
+      ImportApplyError
+    );
     expect(realm.writes.map(([what]) => what)).toEqual(['lock', 'lock']);
 
     // Within the production lifetime the same plan applies.
@@ -479,16 +547,23 @@ describe('applyPlan (#531)', () => {
   it('stores a client’s own sign-in policy, and refuses one looser than the realm’s (#1511)', async () => {
     const realm = new FakeRealm([rowOf(APP)]);
     const strict = { mfa: 'required', step_up: { fresh_sign_in_seconds: 60 } };
-    await realm.apply(realm.plan({ clients: [{ ...APP, sign_in_policy: strict }] }), CLIENT_CHECKS);
+    await realm.apply(
+      realm.plan({ clients: [{ ...APP, sign_in_policy: strict }] }),
+      CLIENT_CHECKS
+    );
     expect(realm.clients.get('app')?.signInPolicy).toEqual({
       methods: null,
       mfa: 'required',
       passkeyFirst: null,
       stepUp: { freshSignInSeconds: 60 },
     });
-    expect(realm.plan({ clients: [{ ...APP, sign_in_policy: strict }] }).changes).toEqual([]);
+    expect(
+      realm.plan({ clients: [{ ...APP, sign_in_policy: strict }] }).changes
+    ).toEqual([]);
 
-    const looser = realm.plan({ clients: [{ ...APP, sign_in_policy: { mfa: 'off' } }] });
+    const looser = realm.plan({
+      clients: [{ ...APP, sign_in_policy: { mfa: 'off' } }],
+    });
     await expect(realm.apply(looser, CLIENT_CHECKS)).rejects.toThrow(
       'The client app fails the checks clients.update makes: signInPolicy.mfa asks for less MFA than the realm does'
     );
@@ -496,7 +571,12 @@ describe('applyPlan (#531)', () => {
     // An entry without one drops it, a change the plan shows as loosening.
     const dropped = realm.plan({ clients: [APP] });
     expect(dropped.changes).toMatchObject([
-      { path: 'sign_in_policy', after: null, direction: 'loosening', effects: ['credential-path'] },
+      {
+        path: 'sign_in_policy',
+        after: null,
+        direction: 'loosening',
+        effects: ['credential-path'],
+      },
     ]);
     await realm.apply(dropped, CLIENT_CHECKS);
     expect(realm.clients.get('app')?.signInPolicy).toBeNull();
@@ -507,7 +587,9 @@ describe('applyPlan (#531)', () => {
     const refused = realm.plan({
       clients: [{ ...APP, id_token_signed_response_alg: 'ML-DSA-87' }],
     });
-    expect(refused.changes.map((change) => change.path)).toEqual(['id_token_signed_response_alg']);
+    expect(refused.changes.map((change) => change.path)).toEqual([
+      'id_token_signed_response_alg',
+    ]);
     await expect(realm.apply(refused, CLIENT_CHECKS)).rejects.toThrow(
       'The client app fails the checks clients.update makes: idTokenSignedResponseAlg must be one of the algorithms this realm signs ID tokens with: EdDSA, ML-DSA-65'
     );
@@ -516,14 +598,21 @@ describe('applyPlan (#531)', () => {
       clients: [{ ...APP, id_token_signed_response_alg: 'ML-DSA-65' }],
     });
     await realm.apply(accepted, CLIENT_CHECKS);
-    expect(realm.clients.get('app')?.idTokenSignedResponseAlg).toBe('ML-DSA-65');
+    expect(realm.clients.get('app')?.idTokenSignedResponseAlg).toBe(
+      'ML-DSA-65'
+    );
   });
 
   it('leaves the checks of clients.update to the caller that gives them: a host tool gives none', async () => {
     const realm = new FakeRealm([
-      rowOf(APP, { environment: 'development', accessTokenLifespanSeconds: 7200 }),
+      rowOf(APP, {
+        environment: 'development',
+        accessTokenLifespanSeconds: 7200,
+      }),
     ]);
-    await realm.apply(realm.plan({ clients: [{ ...APP, environment: 'production' }] }));
+    await realm.apply(
+      realm.plan({ clients: [{ ...APP, environment: 'production' }] })
+    );
     expect(realm.clients.get('app')?.environment).toBe('production');
   });
 
@@ -541,10 +630,12 @@ describe('applyPlan (#531)', () => {
 
   it('answers a client created meanwhile under the same client_id as a changed plan', async () => {
     const realm = new FakeRealm([]);
-    realm.createError = new UniqueConstraintError('oauth_clients_realm_id_client_id_unique');
-    await expect(realm.apply(realm.plan({ clients: [APP] }))).rejects.toBeInstanceOf(
-      PlanChangedError
+    realm.createError = new UniqueConstraintError(
+      'oauth_clients_realm_id_client_id_unique'
     );
+    await expect(
+      realm.apply(realm.plan({ clients: [APP] }))
+    ).rejects.toBeInstanceOf(PlanChangedError);
   });
 
   it('writes the policies at the base version, and only what the plan says', async () => {
@@ -568,16 +659,23 @@ describe('applyPlan (#531)', () => {
     for (const [edited, message] of [
       [{ ...change, secret: true }, 'sets a secret'],
       [{ ...change, path: 'password.__proto__' }, 'names no policy field'],
-      [{ ...change, after: 'https://user:pass@example.com' }, 'user name or password'],
+      [
+        { ...change, after: 'https://user:pass@example.com' },
+        'user name or password',
+      ],
     ] as const) {
-      await expect(realm.apply({ ...base, changes: [edited] })).rejects.toThrow(message);
+      await expect(realm.apply({ ...base, changes: [edited] })).rejects.toThrow(
+        message
+      );
     }
 
     const update = realm.plan({ clients: [{ ...APP, name: 'Renamed' }] });
     await expect(
       realm.apply({
         ...update,
-        changes: [{ ...defined(update.changes[0]), path: 'client_secret_hash' }],
+        changes: [
+          { ...defined(update.changes[0]), path: 'client_secret_hash' },
+        ],
       })
     ).rejects.toBeInstanceOf(ImportApplyError);
     expect(realm.writes.filter(([what]) => what !== 'lock')).toEqual([]);
@@ -600,7 +698,9 @@ describe('applyPlan (#531)', () => {
     });
     const realm = new FakeRealm([stored]);
     const plain = Object.fromEntries(
-      Object.entries(trusted).filter(([member]) => !member.startsWith('first_party_'))
+      Object.entries(trusted).filter(
+        ([member]) => !member.startsWith('first_party_')
+      )
     );
     await realm.apply(realm.plan({ clients: [plain] }));
 
@@ -641,13 +741,19 @@ describe('applyPlan (#531)', () => {
 
     const stored = rowOf(backend, {
       firstPartyProfile: 'native_backend',
-      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyPolicy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
       firstPartyReason: 'The operator ships the app',
       dpopBoundAccessTokens: true,
     });
     const realm = new FakeRealm([stored]);
     expect(realm.plan({ clients: [backend] }).changes).toEqual([]);
-    await realm.apply(realm.plan({ clients: [{ ...backend, dpop_bound_access_tokens: false }] }));
+    await realm.apply(
+      realm.plan({ clients: [{ ...backend, dpop_bound_access_tokens: false }] })
+    );
     expect(realm.events).toContainEqual({
       type: 'urn:qauth:event:client.first_party_changed:v1-rc.0',
       clientId: 'notes-backend',
@@ -678,7 +784,9 @@ describe('applyPlan (#531)', () => {
     };
     const realm = new FakeRealm([rowOf(plain)]);
     const plan = realm.plan({ clients: [declined] });
-    expect(plan.changes.find(({ path }) => path === 'dpop_bound_access_tokens')).toMatchObject({
+    expect(
+      plan.changes.find(({ path }) => path === 'dpop_bound_access_tokens')
+    ).toMatchObject({
       before: false,
       after: false,
       direction: 'loosening',
@@ -687,7 +795,9 @@ describe('applyPlan (#531)', () => {
     });
 
     await realm.apply(plan);
-    const updated = realm.events.find(({ type }) => type.includes(':client.updated:'));
+    const updated = realm.events.find(({ type }) =>
+      type.includes(':client.updated:')
+    );
     expect(updated?.data).toMatchObject({
       fields: expect.not.arrayContaining(['dpopBoundAccessTokens']),
     });

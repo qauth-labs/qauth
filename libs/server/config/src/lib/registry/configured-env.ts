@@ -47,7 +47,10 @@ export interface ConfiguredEnv {
  * for (const warning of configured.deprecations) log.warn(warning.message);
  * ```
  */
-export function readConfiguredEnv(registry: readonly ConfigKey[], source?: RawEnv): ConfiguredEnv {
+export function readConfiguredEnv(
+  registry: readonly ConfigKey[],
+  source?: RawEnv
+): ConfiguredEnv {
   if (source === undefined) {
     // Explicit, because dotenv 18 otherwise takes `override` from a
     // DOTENV_OVERRIDE variable, and variables already set must win.
@@ -68,7 +71,8 @@ export function readConfiguredEnv(registry: readonly ConfigKey[], source?: RawEn
       throw new z.ZodError(
         result.error.issues.map((issue) => {
           const key = issue.path[0];
-          const oldName = typeof key === 'string' ? aliased.sources.get(key) : undefined;
+          const oldName =
+            typeof key === 'string' ? aliased.sources.get(key) : undefined;
           if (typeof key !== 'string' || oldName === undefined) {
             return issue;
           }

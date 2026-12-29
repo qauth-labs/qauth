@@ -7,9 +7,21 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { redactLoggedUrl } from '../config/logger';
 import {
@@ -83,7 +95,10 @@ interface Flow {
 /** A new set-up token, as `drawLinkToken` draws one: 32 bytes, base64url. */
 function newToken(): { readonly token: string; readonly hash: Buffer } {
   const bytes = randomBytes(32);
-  return { token: bytes.toString('base64url'), hash: createHash('sha256').update(bytes).digest() };
+  return {
+    token: bytes.toString('base64url'),
+    hash: createHash('sha256').update(bytes).digest(),
+  };
 }
 
 describe('the set-up of an account an admin created (#1388, real containers)', () => {
@@ -125,7 +140,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   /** A deployment with passkey sign-in on unless `passkeys` is false. */
   function variables(passkeys = true): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
-    return { ...baseEnvironment(infra, jwt), WEBAUTHN_ENABLED: passkeys ? 'true' : 'false' };
+    return {
+      ...baseEnvironment(infra, jwt),
+      WEBAUTHN_ENABLED: passkeys ? 'true' : 'false',
+    };
   }
 
   async function boot(passkeys = true): Promise<FastifyInstance> {
@@ -137,7 +155,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     return server.app;
   }
 
-  async function realmIdOf(app: FastifyInstance, name = E2E_REALM_NAME): Promise<string> {
+  async function realmIdOf(
+    app: FastifyInstance,
+    name = E2E_REALM_NAME
+  ): Promise<string> {
     const realm =
       (await app.repositories.realms.findByName(name)) ??
       (await app.repositories.realms.create({ name, enabled: true }));
@@ -166,7 +187,11 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
           invitation:
             address === null
               ? null
-              : { address, tokenHash: hash, expiresAt: now + (options.lifetime ?? 3 * DAY) },
+              : {
+                  address,
+                  tokenHash: hash,
+                  expiresAt: now + (options.lifetime ?? 3 * DAY),
+                },
         },
         tx
       )
@@ -175,7 +200,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   }
 
   /** A copied link for the account, as `users.links.copy` makes one. */
-  async function copyLink(app: FastifyInstance, userId: string): Promise<string> {
+  async function copyLink(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<string> {
     const realmId = await realmIdOf(app);
     const { token, hash } = newToken();
     const now = Date.now();
@@ -183,7 +211,13 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       app.repositories.users.issueSetupLink(
         realmId,
         userId,
-        { address: null, delivery: 'copy', tokenHash: hash, createdAt: now, expiresAt: now + DAY },
+        {
+          address: null,
+          delivery: 'copy',
+          tokenHash: hash,
+          createdAt: now,
+          expiresAt: now + DAY,
+        },
         tx
       )
     );
@@ -191,7 +225,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   }
 
   /** A mailed link for the account, as `users.links.send` makes one: to its own address. */
-  async function mailLink(app: FastifyInstance, userId: string): Promise<string> {
+  async function mailLink(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<string> {
     const realmId = await realmIdOf(app);
     const { token, hash } = newToken();
     const now = Date.now();
@@ -199,7 +236,13 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       app.repositories.users.issueSetupLink(
         realmId,
         userId,
-        { address: null, delivery: 'mail', tokenHash: hash, createdAt: now, expiresAt: now + DAY },
+        {
+          address: null,
+          delivery: 'mail',
+          tokenHash: hash,
+          createdAt: now,
+          expiresAt: now + DAY,
+        },
         tx
       )
     );
@@ -243,7 +286,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   }
 
   /** The stored hash of the account's password. */
-  async function passwordHashOf(app: FastifyInstance, userId: string): Promise<string> {
+  async function passwordHashOf(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<string> {
     const { rows } = await app.dbPool.query<{ hash: string }>(
       `SELECT credential_data->>'password_hash' AS hash FROM user_credentials
         WHERE user_id = $1 AND provider_type = 'password'`,
@@ -262,14 +308,19 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     const { userId, token } = await invite(app, address);
     const link = delivery === 'mail' ? token : await copyLink(app, userId);
     flowOf(
-      await answer(app, await start(app, link), SETUP, { new_password: E2E_PASSWORD }),
+      await answer(app, await start(app, link), SETUP, {
+        new_password: E2E_PASSWORD,
+      }),
       new CookieJar()
     );
     return userId;
   }
 
   /** Set a passkey through `token`'s link: the account then holds one. */
-  async function setPasskey(app: FastifyInstance, token: string): Promise<void> {
+  async function setPasskey(
+    app: FastifyInstance,
+    token: string
+  ): Promise<void> {
     const flow = await start(app, token);
     const options = (await read(app, flow.id)).params?.[SETUP]?.['options'] as {
       readonly challenge: string;
@@ -283,7 +334,11 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   }
 
   /** A browser that opens the set-up link. */
-  async function open(app: FastifyInstance, token: string, jar = new CookieJar()) {
+  async function open(
+    app: FastifyInstance,
+    token: string,
+    jar = new CookieJar()
+  ) {
     const response = await app.inject({
       method: 'GET',
       url: `/auth/pass?pass=${encodeURIComponent(token)}`,
@@ -296,7 +351,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   function locationOf(response: LightMyRequestResponse): string {
     expect(response.statusCode, response.body).toBe(303);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The interaction a redirect leads to: its ceremony page names its id alone. */
@@ -316,7 +373,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async function read(app: FastifyInstance, id: string): Promise<StepView> {
-    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
@@ -329,7 +389,11 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       headers: { cookie: flow.jar.header() ?? '' },
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ data: Record<string, Record<string, unknown>> }>().data[step] ?? {};
+    return (
+      response.json<{ data: Record<string, Record<string, unknown>> }>().data[
+        step
+      ] ?? {}
+    );
   }
 
   /** Answer the current step with a form post from the ceremony page. */
@@ -363,7 +427,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     return rows;
   }
 
-  async function usedAtOf(app: FastifyInstance, userId: string): Promise<string | null> {
+  async function usedAtOf(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<string | null> {
     const { rows } = await app.dbPool.query<{ used_at: string | null }>(
       'SELECT used_at FROM user_invitations WHERE user_id = $1',
       [userId]
@@ -444,21 +511,36 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     });
     // The step read names nobody: the address is the browser's personal data.
     expect(JSON.stringify(view)).not.toContain(address);
-    expect(await personalOf(app, flow, SETUP)).toMatchObject({ identifier: address });
+    expect(await personalOf(app, flow, SETUP)).toMatchObject({
+      identifier: address,
+    });
 
-    const saved = await answer(app, flow, SETUP, { new_password: E2E_PASSWORD });
+    const saved = await answer(app, flow, SETUP, {
+      new_password: E2E_PASSWORD,
+    });
     const next = flowOf(saved, flow.jar);
     expect(next.id).not.toBe(flow.id);
 
     // One password, its address proved by the mailbox; the link spent.
     expect(await credentialsOf(app, userId)).toEqual([
-      { provider_type: 'password', external_sub: address, email_verified: true },
+      {
+        provider_type: 'password',
+        external_sub: address,
+        email_verified: true,
+      },
     ]);
     expect(await usedAtOf(app, userId)).not.toBeNull();
     expect(await eventsOf(app, 'user.account_set_up', userId)).toEqual([
-      { method: 'password', credentialId: expect.any(String), delivery: 'mail' },
+      {
+        method: 'password',
+        credentialId: expect.any(String),
+        delivery: 'mail',
+      },
     ]);
-    const { rows } = await app.dbPool.query<{ attr_value: string; verified: boolean }>(
+    const { rows } = await app.dbPool.query<{
+      attr_value: string;
+      verified: boolean;
+    }>(
       "SELECT attr_value, verified FROM user_attributes WHERE user_id = $1 AND attr_key = 'email'",
       [userId]
     );
@@ -469,7 +551,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
 
     // The next page is a sign-in, the address its prefill.
     expect((await read(app, next.id)).step).toBe(IDENTIFIER);
-    expect(await personalOf(app, next, IDENTIFIER)).toMatchObject({ login_hint: address });
+    expect(await personalOf(app, next, IDENTIFIER)).toMatchObject({
+      login_hint: address,
+    });
     const ended = await signInAfterSetUp(app, next, address, E2E_PASSWORD);
     expect(ended).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
@@ -481,7 +565,12 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     const sent: { readonly to: string; readonly mail: EngineMail }[] = [];
     const { emailService } = app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realmId,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       sent.push({ to, mail });
       return original(realmId, to, mail, context);
     };
@@ -494,7 +583,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       readonly challenge: string;
       readonly rp: { readonly id: string };
     };
-    const user = (await personalOf(app, flow, SETUP))['user'] as { id: string; name: string };
+    const user = (await personalOf(app, flow, SETUP))['user'] as {
+      id: string;
+      name: string;
+    };
     expect(user.name).toBe(address);
     const passkey = softPasskey(RP_ID, user.id);
 
@@ -505,7 +597,11 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     flowOf(saved, flow.jar);
 
     expect(await credentialsOf(app, userId)).toEqual([
-      { provider_type: 'webauthn', external_sub: passkey.credentialId, email_verified: null },
+      {
+        provider_type: 'webauthn',
+        external_sub: passkey.credentialId,
+        email_verified: null,
+      },
     ]);
     expect(await usedAtOf(app, userId)).not.toBeNull();
     expect(await eventsOf(app, 'user.credential_added', userId)).toEqual([
@@ -516,7 +612,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     ]);
     await expect
       .poll(() => sent, { timeout: 5_000 })
-      .toEqual([{ to: address, mail: { template: 'passkey_added', by: 'link' } }]);
+      .toEqual([
+        { to: address, mail: { template: 'passkey_added', by: 'link' } },
+      ]);
   }, 180_000);
 
   it('offers only a password while passkeys are off', async () => {
@@ -524,7 +622,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     const { token } = await invite(app, 'grace@example.com');
 
     const flow = await start(app, token);
-    expect(Object.keys((await read(app, flow.id)).params?.[SETUP] ?? {})).toEqual(['password']);
+    expect(
+      Object.keys((await read(app, flow.id)).params?.[SETUP] ?? {})
+    ).toEqual(['password']);
   }, 180_000);
 
   it('lets one use spend the link: a second fails, and a second browser is refused', async () => {
@@ -534,11 +634,16 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
 
     const first = await start(app, token);
     const second = await start(app, token);
-    flowOf(await answer(app, first, SETUP, { new_password: E2E_PASSWORD }), first.jar);
+    flowOf(
+      await answer(app, first, SETUP, { new_password: E2E_PASSWORD }),
+      first.jar
+    );
 
     // The second browser's answer finds the link spent: it stores nothing
     // and goes to the page that says the link can no longer be used.
-    const late = await answer(app, second, SETUP, { new_password: `${E2E_PASSWORD}-2` });
+    const late = await answer(app, second, SETUP, {
+      new_password: `${E2E_PASSWORD}-2`,
+    });
     expect(locationOf(late)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
     expect(await credentialsOf(app, userId)).toHaveLength(1);
     expect(await eventsOf(app, 'user.account_set_up', userId)).toHaveLength(1);
@@ -559,11 +664,15 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     // Used.
     const used = await invite(app, 'used@example.com');
     flowOf(
-      await answer(app, await start(app, used.token), SETUP, { new_password: E2E_PASSWORD }),
+      await answer(app, await start(app, used.token), SETUP, {
+        new_password: E2E_PASSWORD,
+      }),
       new CookieJar()
     );
     // Another realm's.
-    const other = await invite(app, 'other@example.com', { realm: 'other-realm' });
+    const other = await invite(app, 'other@example.com', {
+      realm: 'other-realm',
+    });
     // An account disabled since its invitation.
     const disabled = await invite(app, 'disabled@example.com');
     const realmId = await realmIdOf(app);
@@ -594,7 +703,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     // a mailbox never stands in for the passkey.
     const guarded = await invite(app, 'guarded@example.com');
     flowOf(
-      await answer(app, await start(app, guarded.token), SETUP, { new_password: E2E_PASSWORD }),
+      await answer(app, await start(app, guarded.token), SETUP, {
+        new_password: E2E_PASSWORD,
+      }),
       new CookieJar()
     );
     await addFactor(app, guarded.userId, 'webauthn');
@@ -617,7 +728,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     const expiring = await invite(app, 'late@example.com');
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 3 * DAY + 60_000);
-    expect(shownOf(await open(app, expiring.token)), 'expired').toEqual(shownOf(reference));
+    expect(shownOf(await open(app, expiring.token)), 'expired').toEqual(
+      shownOf(reference)
+    );
     vi.useRealTimers();
   }, 180_000);
 
@@ -632,7 +745,10 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
 
     // The person opens it afterwards, in their own browser, and sets it up.
     const flow = await start(app, token);
-    flowOf(await answer(app, flow, SETUP, { new_password: E2E_PASSWORD }), flow.jar);
+    flowOf(
+      await answer(app, flow, SETUP, { new_password: E2E_PASSWORD }),
+      flow.jar
+    );
     expect(await usedAtOf(app, userId)).not.toBeNull();
   }, 180_000);
 
@@ -648,9 +764,14 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
       payload: new URLSearchParams({ csrf }).toString(),
     });
-    expect(locationOf(cancelled)).toBe(`${ACCOUNT_STATUS_PATH}?result=cancelled`);
+    expect(locationOf(cancelled)).toBe(
+      `${ACCOUNT_STATUS_PATH}?result=cancelled`
+    );
     // No app waits for the person: the page says that nothing was changed.
-    const ended = await app.inject({ method: 'GET', url: locationOf(cancelled) });
+    const ended = await app.inject({
+      method: 'GET',
+      url: locationOf(cancelled),
+    });
     expect(ended.statusCode, ended.body).toBe(200);
     expect(ended.headers['cache-control']).toBe('no-store');
     expect(ended.body).toContain('Nothing was changed');
@@ -666,12 +787,23 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     const token = await copyLink(app, userId);
 
     const flow = await start(app, token);
-    flowOf(await answer(app, flow, SETUP, { new_password: E2E_PASSWORD }), flow.jar);
+    flowOf(
+      await answer(app, flow, SETUP, { new_password: E2E_PASSWORD }),
+      flow.jar
+    );
     expect(await credentialsOf(app, userId)).toEqual([
-      { provider_type: 'password', external_sub: address, email_verified: false },
+      {
+        provider_type: 'password',
+        external_sub: address,
+        email_verified: false,
+      },
     ]);
     expect(await eventsOf(app, 'user.account_set_up', userId)).toEqual([
-      { method: 'password', credentialId: expect.any(String), delivery: 'copy' },
+      {
+        method: 'password',
+        credentialId: expect.any(String),
+        delivery: 'copy',
+      },
     ]);
   }, 180_000);
 
@@ -692,7 +824,9 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     seen.push(JSON.stringify(await personalOf(app, flow, SETUP)));
     const refused = await answer(app, flow, SETUP, { new_password: 'short' });
     seen.push(JSON.stringify(refused.headers), refused.body);
-    const saved = await answer(app, flow, SETUP, { new_password: E2E_PASSWORD });
+    const saved = await answer(app, flow, SETUP, {
+      new_password: E2E_PASSWORD,
+    });
     seen.push(JSON.stringify(saved.headers), saved.body);
     expect(String(saved.headers['location'])).not.toContain(address);
     expect(await usedAtOf(app, userId)).not.toBeNull();
@@ -702,7 +836,8 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     // suite's plain logger does not.
     const logged = logLines.map((line) => {
       const entry = JSON.parse(line) as { req?: { url?: string } };
-      if (entry.req?.url !== undefined) entry.req.url = redactLoggedUrl(entry.req.url);
+      if (entry.req?.url !== undefined)
+        entry.req.url = redactLoggedUrl(entry.req.url);
       return JSON.stringify(entry);
     });
     expect(logged.length).toBeGreaterThan(0);
@@ -736,39 +871,57 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       const late = await start(app, token);
       const view = await read(app, flow.id);
       expect(view.step).toBe(NEW_PASSWORD);
-      expect(view.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'reset', max_length: 256 });
-      expect(await personalOf(app, flow, NEW_PASSWORD)).toEqual({ identifier: address });
+      expect(view.params?.[NEW_PASSWORD]).toMatchObject({
+        purpose: 'reset',
+        max_length: 256,
+      });
+      expect(await personalOf(app, flow, NEW_PASSWORD)).toEqual({
+        identifier: address,
+      });
       // Opening spends nothing.
       expect(await usedAtOf(app, userId)).toBeNull();
 
-      const refused = await answer(app, flow, NEW_PASSWORD, { new_password: 'short' });
+      const refused = await answer(app, flow, NEW_PASSWORD, {
+        new_password: 'short',
+      });
       expect(locationOf(refused)).toBe(`${CEREMONY_PAGE_PREFIX}${flow.id}`);
       expect((await read(app, flow.id)).error).toBe('password_rejected');
       expect(await passwordHashOf(app, userId)).toBe(before);
 
-      const saved = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
+      const saved = await answer(app, flow, NEW_PASSWORD, {
+        new_password: NEW,
+      });
       const next = flowOf(saved, flow.jar);
 
       // The password is replaced, the link spent, and the old password's
       // sessions and sign-ins in progress end, as a reset ends them.
       expect(await passwordHashOf(app, userId)).not.toBe(before);
       expect(await usedAtOf(app, userId)).not.toBeNull();
-      expect(await app.sessionEpochs.lastReset({ realmId, userId })).not.toBeNull();
-      expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(1);
-      expect(await eventsOf(app, 'user.account_set_up', userId)).toHaveLength(1);
+      expect(
+        await app.sessionEpochs.lastReset({ realmId, userId })
+      ).not.toBeNull();
+      expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(
+        1
+      );
+      expect(await eventsOf(app, 'user.account_set_up', userId)).toHaveLength(
+        1
+      );
       // The passkey is kept, and no second password is made.
-      expect((await credentialsOf(app, userId)).map((row) => row.provider_type)).toEqual([
-        'password',
-        'webauthn',
-      ]);
+      expect(
+        (await credentialsOf(app, userId)).map((row) => row.provider_type)
+      ).toEqual(['password', 'webauthn']);
 
       // A second answer finds the link spent and writes nothing; opening it
       // again starts nothing.
       const changed = await passwordHashOf(app, userId);
-      const second = await answer(app, late, NEW_PASSWORD, { new_password: `${NEW}-2` });
+      const second = await answer(app, late, NEW_PASSWORD, {
+        new_password: `${NEW}-2`,
+      });
       expect(locationOf(second)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
       expect(await passwordHashOf(app, userId)).toBe(changed);
-      expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(1);
+      expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(
+        1
+      );
       expect((await open(app, token)).body).toContain(INVALID_PAGE);
 
       // The reset signed nobody in: the browser goes on to a sign-in, the
@@ -777,12 +930,15 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       // below signs in with the new password alone.)
       expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
       expect((await read(app, next.id)).step).toBe(IDENTIFIER);
-      expect(await personalOf(app, next, IDENTIFIER)).toMatchObject({ login_hint: address });
+      expect(await personalOf(app, next, IDENTIFIER)).toMatchObject({
+        login_hint: address,
+      });
 
       // The token is in no answer, event or log line.
       const logged = logLines.map((line) => {
         const entry = JSON.parse(line) as { req?: { url?: string } };
-        if (entry.req?.url !== undefined) entry.req.url = redactLoggedUrl(entry.req.url);
+        if (entry.req?.url !== undefined)
+          entry.req.url = redactLoggedUrl(entry.req.url);
         return JSON.stringify(entry);
       });
       for (const text of [
@@ -802,13 +958,22 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       const app = await boot();
       const unproved = await withPassword(app, 'copied@example.com', 'copy');
       flowOf(
-        await answer(app, await start(app, await copyLink(app, unproved)), NEW_PASSWORD, {
-          new_password: NEW,
-        }),
+        await answer(
+          app,
+          await start(app, await copyLink(app, unproved)),
+          NEW_PASSWORD,
+          {
+            new_password: NEW,
+          }
+        ),
         new CookieJar()
       );
       expect(await credentialsOf(app, unproved)).toEqual([
-        { provider_type: 'password', external_sub: 'copied@example.com', email_verified: false },
+        {
+          provider_type: 'password',
+          external_sub: 'copied@example.com',
+          email_verified: false,
+        },
       ]);
 
       const proved = await withPassword(app, 'mailed@example.com');
@@ -818,12 +983,21 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
         mailed.jar
       );
       expect(await credentialsOf(app, proved)).toEqual([
-        { provider_type: 'password', external_sub: 'mailed@example.com', email_verified: true },
+        {
+          provider_type: 'password',
+          external_sub: 'mailed@example.com',
+          email_verified: true,
+        },
       ]);
       expect(await usedAtOf(app, proved)).not.toBeNull();
       // The person signs in with the new password, and only then is signed in.
       expect(mailed.jar.header() ?? '').not.toContain('__Host-qauth_session=');
-      const ended = await signInAfterSetUp(app, next, 'mailed@example.com', NEW);
+      const ended = await signInAfterSetUp(
+        app,
+        next,
+        'mailed@example.com',
+        NEW
+      );
       expect(ended).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
       expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
     }, 180_000);
@@ -852,8 +1026,12 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       const flow = await start(app, await mailLink(app, userId));
       await addFactor(app, userId, 'totp');
 
-      const response = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
-      expect(locationOf(response)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
+      const response = await answer(app, flow, NEW_PASSWORD, {
+        new_password: NEW,
+      });
+      expect(locationOf(response)).toBe(
+        `${ACCOUNT_STATUS_PATH}?result=refused`
+      );
       expect(await passwordHashOf(app, userId)).toBe(before);
       expect(await usedAtOf(app, userId)).toBeNull();
       expect(await eventsOf(app, 'user.password_reset', userId)).toEqual([]);
@@ -869,8 +1047,12 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
         app.repositories.users.setEnabled(realmId, userId, false, tx)
       );
 
-      const response = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
-      expect(locationOf(response)).toBe(`${ACCOUNT_STATUS_PATH}?result=refused`);
+      const response = await answer(app, flow, NEW_PASSWORD, {
+        new_password: NEW,
+      });
+      expect(locationOf(response)).toBe(
+        `${ACCOUNT_STATUS_PATH}?result=refused`
+      );
       expect(await passwordHashOf(app, userId)).toBe(before);
       expect(await usedAtOf(app, userId)).toBeNull();
     }, 180_000);

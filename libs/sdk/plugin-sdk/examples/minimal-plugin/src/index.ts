@@ -79,7 +79,10 @@ const userinfoSchema = z.object({
 const issued = new WeakSet<object>();
 
 /** One parameter's single value; a missing or repeated one is `undefined`. */
-function single(parameters: AuthMethodParameters, name: string): string | undefined {
+function single(
+  parameters: AuthMethodParameters,
+  name: string
+): string | undefined {
   const value = parameters[name];
   return typeof value === 'string' ? value : undefined;
 }
@@ -132,8 +135,12 @@ async function redeem(
     context.log.warn({ type: TYPE }, 'the token endpoint could not be reached');
     return { kind: 'failed', reason: 'upstream_unavailable' };
   }
-  const token = z.object({ access_token: z.string().min(1) }).safeParse(json(answer));
-  return token.success ? token.data.access_token : { kind: 'failed', reason: 'invalid_response' };
+  const token = z
+    .object({ access_token: z.string().min(1) })
+    .safeParse(json(answer));
+  return token.success
+    ? token.data.access_token
+    : { kind: 'failed', reason: 'invalid_response' };
 }
 
 /** Read the person at the userinfo endpoint; their claims, or an outcome. */
@@ -146,18 +153,26 @@ async function userinfo(
     answer = await context.egress.request({
       method: 'GET',
       url: context.config.userinfoEndpoint,
-      headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        accept: 'application/json',
+      },
       purpose: 'upstream-userinfo',
       source: 'admin',
       // The request carries the access token: follow no redirect with it.
       redirect: 'error',
     });
   } catch {
-    context.log.warn({ type: TYPE }, 'the userinfo endpoint could not be reached');
+    context.log.warn(
+      { type: TYPE },
+      'the userinfo endpoint could not be reached'
+    );
     return { kind: 'failed', reason: 'upstream_unavailable' };
   }
   const claims = userinfoSchema.safeParse(json(answer));
-  return claims.success ? claims.data : { kind: 'failed', reason: 'invalid_response' };
+  return claims.success
+    ? claims.data
+    : { kind: 'failed', reason: 'invalid_response' };
 }
 
 /** The plugin's method: what the package exports as `authMethod`. */
@@ -182,7 +197,11 @@ export const authMethod: AuthMethod<ExampleConfig, ExampleTransaction> = {
     url.searchParams.set('code_challenge_method', 'S256');
     if (request.uiLocales.length > 0)
       url.searchParams.set('ui_locales', request.uiLocales.join(' '));
-    return { redirectTo: url.href, transaction: { state, codeVerifier }, binding: state };
+    return {
+      redirectTo: url.href,
+      transaction: { state, codeVerifier },
+      binding: state,
+    };
   },
 
   routes: [
@@ -194,9 +213,11 @@ export const authMethod: AuthMethod<ExampleConfig, ExampleTransaction> = {
       async handle(request, context): Promise<UpstreamCallbackOutcome> {
         const error = single(request.query, 'error');
         if (error === 'access_denied') return { kind: 'declined' };
-        if (error !== undefined) return { kind: 'failed', reason: 'provider_error' };
+        if (error !== undefined)
+          return { kind: 'failed', reason: 'provider_error' };
         const code = single(request.query, 'code');
-        if (code === undefined) return { kind: 'failed', reason: 'invalid_response' };
+        if (code === undefined)
+          return { kind: 'failed', reason: 'invalid_response' };
 
         const accessToken = await redeem(code, request.transaction, context);
         if (typeof accessToken !== 'string') return accessToken;

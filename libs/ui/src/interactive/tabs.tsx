@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
-import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components';
+import {
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs as AriaTabs,
+} from 'react-aria-components';
 
 import { cn } from '../lib/utils';
 
@@ -43,7 +48,14 @@ export interface TabsProps {
  *
  * **States:** default; focus; disabled (a tab). It has no invalid or loading state.
  */
-export function Tabs({ label, tabs, selected, defaultSelected, onChange, className }: TabsProps) {
+export function Tabs({
+  label,
+  tabs,
+  selected,
+  defaultSelected,
+  onChange,
+  className,
+}: TabsProps) {
   return (
     <AriaTabs
       selectedKey={selected}
@@ -52,7 +64,10 @@ export function Tabs({ label, tabs, selected, defaultSelected, onChange, classNa
       disabledKeys={tabs.filter((tab) => tab.disabled).map((tab) => tab.id)}
       className={cn('flex flex-col gap-4', className)}
     >
-      <TabList aria-label={label} className="border-border flex flex-wrap gap-1 border-b">
+      <TabList
+        aria-label={label}
+        className="border-border flex flex-wrap gap-1 border-b"
+      >
         {tabs.map((tab) => (
           <Tab
             key={tab.id}

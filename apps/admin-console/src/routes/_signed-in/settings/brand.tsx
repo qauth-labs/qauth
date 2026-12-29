@@ -2,9 +2,16 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ListFailureNotice, ScreenHeading } from '../../../components/administration';
+import {
+  ListFailureNotice,
+  ScreenHeading,
+} from '../../../components/administration';
 import { BrandScreen } from '../../../components/brand-settings';
-import { ConsoleShell, headTranslator, pageTitle } from '../../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../../components/console-shell';
 import { loadBrandLogos } from '../../../server/brand-logo';
 import { loadRealmPolicies } from '../../../server/realm-settings';
 import { useConsoleView } from '../../_signed-in';
@@ -18,13 +25,20 @@ const brandLogos = createServerOnlyFn(loadBrandLogos);
  */
 export const Route = createFileRoute('/_signed-in/settings/brand')({
   loader: async () => {
-    const [policies, logos] = await Promise.all([realmPolicies(), brandLogos()]);
+    const [policies, logos] = await Promise.all([
+      realmPolicies(),
+      brandLogos(),
+    ]);
     return { policies, logos };
   },
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.brand.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.brand.title')) },
+      ],
+    };
   },
   component: Page,
 });
@@ -35,7 +49,10 @@ function Page() {
   const { policies: data, logos } = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="settings-brand">
-      <section aria-labelledby="settings-brand-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="settings-brand-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="settings-brand-heading"
           heading={t('admin.brand.heading')}
@@ -44,7 +61,10 @@ function Page() {
         {data.kind === 'shown' ? (
           <BrandScreen data={data} view={view} logos={logos} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.realm-settings.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.realm-settings.refused')}
+          />
         )}
       </section>
     </ConsoleShell>

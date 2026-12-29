@@ -12,7 +12,15 @@ import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -63,7 +71,10 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
   const pool = () => context().database.pool;
 
   async function realm(name: string): Promise<string> {
-    const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [row] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(row);
     return row.id;
   }
@@ -74,13 +85,19 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
       {
         providerType: 'password',
         externalSub: `${randomUUID()}@example.com`,
-        credentialData: { password_hash: '$argon2id$hash', email_verified: true },
+        credentialData: {
+          password_hash: '$argon2id$hash',
+          email_verified: true,
+        },
       }
     );
     return user.id;
   }
 
-  async function client(realmId: string, developerId: string | null): Promise<string> {
+  async function client(
+    realmId: string,
+    developerId: string | null
+  ): Promise<string> {
     const { rows } = await pool().query<{ id: string }>(
       `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris, developer_id)
        VALUES ($1, $2, 'h', 'App', '["https://app.example/cb"]', $3) RETURNING id::text AS id`,
@@ -150,7 +167,10 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
    * from the catalog, so a table added later is searched too.
    */
   async function columnsNaming(id: string): Promise<string[]> {
-    const { rows: columns } = await pool().query<{ table: string; column: string }>(
+    const { rows: columns } = await pool().query<{
+      table: string;
+      column: string;
+    }>(
       `SELECT c.table_name AS "table", c.column_name AS "column"
          FROM information_schema.columns c
          JOIN information_schema.tables t
@@ -171,7 +191,11 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
     return found;
   }
 
-  async function countOf(table: string, column: string, id: string): Promise<number> {
+  async function countOf(
+    table: string,
+    column: string,
+    id: string
+  ): Promise<number> {
     const { rows } = await pool().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM ${table} WHERE ${column} = $1`,
       [id]
@@ -259,7 +283,9 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
     const users = createUsersRepository(db());
 
     const disabled = await account(realmId);
-    await pool().query('UPDATE users SET enabled = false WHERE id = $1', [disabled]);
+    await pool().query('UPDATE users SET enabled = false WHERE id = $1', [
+      disabled,
+    ]);
 
     const admin = await account(realmId);
     const grants = createAdminGrantsRepository(db(), { catalog });
@@ -282,7 +308,12 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
       [realmId, defined(machine.rows[0]).id, bound]
     );
 
-    for (const kept of [disabled, admin, developer, defined(machine.rows[0]).id]) {
+    for (const kept of [
+      disabled,
+      admin,
+      developer,
+      defined(machine.rows[0]).id,
+    ]) {
       expect(await users.selfDeletionAllowed(realmId, kept), kept).toBe(false);
       expect(await remove(realmId, kept), kept).toBe(false);
       expect(await users.findById(realmId, kept), kept).toBeDefined();
@@ -310,7 +341,9 @@ describe("a person's own deletion's functions (real Postgres, #692)", () => {
       );
       let settled = false;
       const deletion = db()
-        .transaction((tx) => users.deleteOwnAccount(realmId, person, tx as unknown as DbClient))
+        .transaction((tx) =>
+          users.deleteOwnAccount(realmId, person, tx as unknown as DbClient)
+        )
         .finally(() => {
           settled = true;
         });

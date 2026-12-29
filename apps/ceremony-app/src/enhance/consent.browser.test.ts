@@ -18,7 +18,12 @@ const READ: Interaction = {
   step: CONSENT,
   alternatives: [],
   params: {
-    [CONSENT]: { scopes: [], resources: [], audience: [], remember_default: true },
+    [CONSENT]: {
+      scopes: [],
+      resources: [],
+      audience: [],
+      remember_default: true,
+    },
   },
   csrf: 'csrf-1',
   brand: { font: 'inter', darkMode: 'disabled' },
@@ -50,8 +55,10 @@ beforeEach(() => {
   listeners = new AbortController();
   for (const target of [window, document]) {
     const add = target.addEventListener.bind(target);
-    vi.spyOn(target, 'addEventListener').mockImplementation(((type: string, listener: () => void) =>
-      add(type, listener, { signal: listeners.signal })) as never);
+    vi.spyOn(target, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: () => void
+    ) => add(type, listener, { signal: listeners.signal })) as never);
   }
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => page.hidden);
   vi.spyOn(document, 'hasFocus').mockImplementation(() => page.focus);

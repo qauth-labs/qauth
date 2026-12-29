@@ -2,7 +2,16 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   answerInteractionStep,
@@ -74,7 +83,9 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -103,11 +114,14 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
    * Set the realm's `sso_max_lifespan`, as an operator does in the database,
    * and drop the host cache so the next request reads the new row.
    */
-  async function setRealmLimit(app: FastifyInstance, seconds: number | null): Promise<void> {
-    await app.dbPool.query('UPDATE realms SET sso_max_lifespan = $1 WHERE name = $2', [
-      seconds,
-      E2E_REALM_NAME,
-    ]);
+  async function setRealmLimit(
+    app: FastifyInstance,
+    seconds: number | null
+  ): Promise<void> {
+    await app.dbPool.query(
+      'UPDATE realms SET sso_max_lifespan = $1 WHERE name = $2',
+      [seconds, E2E_REALM_NAME]
+    );
     app.realmHostCache.clear();
   }
 
@@ -145,7 +159,12 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
         provisionedByOperator: true,
       });
       if (opts.remembered === true) {
-        await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+        await app.repositories.oauthConsents.upsertGrant(
+          realm.id,
+          userId,
+          client.id,
+          SCOPES
+        );
       }
     }
     const jar = await signInWithPassword(app, EMAIL);
@@ -181,15 +200,26 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
   async function stepOf(
     app: FastifyInstance,
     cookie: string,
-    { response, verifier }: { response: LightMyRequestResponse; verifier: string }
+    {
+      response,
+      verifier,
+    }: { response: LightMyRequestResponse; verifier: string }
   ): Promise<StartedConsent> {
     const jar = new CookieJar();
     jar.absorb(cookie.split('; '));
     jar.absorb(response.headers['set-cookie']);
-    const interactionId = interactionIdOf(response, 'the authorization request');
+    const interactionId = interactionIdOf(
+      response,
+      'the authorization request'
+    );
     const view = await readInteractionStep(app, interactionId);
     expect(view.step).toBe(CONSENT);
-    return { browser: { jar, interactionId }, view, params: view.params[CONSENT] ?? {}, verifier };
+    return {
+      browser: { jar, interactionId },
+      view,
+      params: view.params[CONSENT] ?? {},
+      verifier,
+    };
   }
 
   /** Authorize `clientId` and return the consent step it starts. */
@@ -258,8 +288,14 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
    * The stored `remembered` of an agent's code (#916), whose row also says the
    * approval was given to an agent (`agent_client`).
    */
-  async function rememberedOf(app: FastifyInstance, code: string): Promise<boolean> {
-    const { rows } = await app.dbPool.query<{ remembered: boolean; agent_client: boolean }>(
+  async function rememberedOf(
+    app: FastifyInstance,
+    code: string
+  ): Promise<boolean> {
+    const { rows } = await app.dbPool.query<{
+      remembered: boolean;
+      agent_client: boolean;
+    }>(
       'SELECT remembered, agent_client FROM authorization_codes WHERE code = $1',
       [code]
     );
@@ -272,7 +308,10 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     app: FastifyInstance,
     clientId: string
   ): Promise<{ scopes: string[]; grantedAt: string }[]> {
-    const { rows } = await app.dbPool.query<{ scopes: string[]; granted_at: string }>(
+    const { rows } = await app.dbPool.query<{
+      scopes: string[];
+      granted_at: string;
+    }>(
       `SELECT c.scopes, c.granted_at FROM oauth_consents c
        JOIN oauth_clients o ON o.id = c.oauth_client_id
        WHERE o.client_id = $1 AND c.revoked_at IS NULL`,
@@ -284,7 +323,10 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     }));
   }
 
-  async function codesOf(app: FastifyInstance, clientId: string): Promise<number> {
+  async function codesOf(
+    app: FastifyInstance,
+    clientId: string
+  ): Promise<number> {
     const { rows } = await app.dbPool.query<{ count: string }>(
       `SELECT count(*) AS count FROM authorization_codes c
        JOIN oauth_clients o ON o.id = c.oauth_client_id WHERE o.client_id = $1`,
@@ -303,11 +345,15 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     // `max_lifespan` the agent keeps working until the person revokes it.
     const agent = await consentStep(app, cookie, AGENT_ID);
     expect(agent.params['agent']).toEqual({});
-    expect(agent.view).toMatchObject({ client: { declaredName: 'Release Bot' } });
+    expect(agent.view).toMatchObject({
+      client: { declaredName: 'Release Bot' },
+    });
 
     const notAgent = await consentStep(app, cookie, APP_ID);
     expect(notAgent.params).not.toHaveProperty('agent');
-    expect(notAgent.view).toMatchObject({ client: { declaredName: 'Notes App' } });
+    expect(notAgent.view).toMatchObject({
+      client: { declaredName: 'Notes App' },
+    });
   });
 
   it('names the realm’s sso_max_lifespan, and the agent’s family ends that long after the sign-in (#552)', async () => {
@@ -341,8 +387,10 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
       code_verifier: limited.verifier,
     });
     expect(exchange.statusCode).toBe(200);
-    const refreshToken = (exchange.json() as { refresh_token?: string }).refresh_token;
-    if (refreshToken === undefined) throw new Error('the exchange issued no refresh token');
+    const refreshToken = (exchange.json() as { refresh_token?: string })
+      .refresh_token;
+    if (refreshToken === undefined)
+      throw new Error('the exchange issued no refresh token');
 
     // The family ends an hour after the sign-in, as the step said, not an hour
     // after its own start: the earlier of its start plus the limit and its
@@ -369,7 +417,9 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     );
     expect(Number(defined(family).signed_in_at)).toBe(signedInAt);
     expect(familyCreatedAt).toBeGreaterThanOrEqual(signedInAt + 30 * MINUTE);
-    expect(Number(defined(family).family_session_expires_at)).toBe(signedInAt + 60 * MINUTE);
+    expect(Number(defined(family).family_session_expires_at)).toBe(
+      signedInAt + 60 * MINUTE
+    );
     expect(familyEnd).toBe(signedInAt + 60 * MINUTE);
 
     // Before the end the agent refreshes; past it, invalid_grant, although
@@ -417,7 +467,9 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     await setRealmLimit(app, null);
     const cookie = await signedInUser(app, { remembered: true });
 
-    const { response } = await authorize(app, cookie, AGENT_ID, { prompt: 'none' });
+    const { response } = await authorize(app, cookie, AGENT_ID, {
+      prompt: 'none',
+    });
     expect(response.statusCode).toBe(302);
     const location = new URL(response.headers['location'] as string);
     expect(`${location.origin}${location.pathname}`).toBe(REDIRECT_URI);
@@ -430,7 +482,9 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     // from its stored consent.
     const control = await authorize(app, cookie, APP_ID, { prompt: 'none' });
     expect(
-      new URL(control.response.headers['location'] as string).searchParams.get('code')
+      new URL(control.response.headers['location'] as string).searchParams.get(
+        'code'
+      )
     ).not.toBeNull();
   });
 
@@ -470,7 +524,9 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     const cookie = await signedInUser(app, { remembered: true });
 
     const before = await consentsOf(app, AGENT_ID);
-    expect(before.map((consent) => consent.scopes)).toEqual([[...SCOPES].sort()]);
+    expect(before.map((consent) => consent.scopes)).toEqual([
+      [...SCOPES].sort(),
+    ]);
 
     // The stored consent does not stand in for the box left unticked.
     const unticked = await consentStep(app, cookie, AGENT_ID);
@@ -478,16 +534,18 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
     const once = await allow(app, unticked, false);
     expect(await rememberedOf(app, once)).toBe(false);
     expect(await consentsOf(app, AGENT_ID)).toEqual(before);
-    expect(await exchange(app, once, unticked.verifier)).not.toHaveProperty('refresh_token');
+    expect(await exchange(app, once, unticked.verifier)).not.toHaveProperty(
+      'refresh_token'
+    );
 
     // Ticked, as it starts: the code is remembered, the consent stays one
     // row, and the exchange issues a refresh token.
     const ticked = await consentStep(app, cookie, AGENT_ID);
     const kept = await allow(app, ticked);
     expect(await rememberedOf(app, kept)).toBe(true);
-    expect((await consentsOf(app, AGENT_ID)).map((consent) => consent.scopes)).toEqual([
-      [...SCOPES].sort(),
-    ]);
+    expect(
+      (await consentsOf(app, AGENT_ID)).map((consent) => consent.scopes)
+    ).toEqual([[...SCOPES].sort()]);
     const tokens = await exchange(app, kept, ticked.verifier);
     expect(tokens['refresh_token']).toEqual(expect.any(String));
   });
@@ -495,7 +553,9 @@ describe('the consent step for an AI agent client (#845, real containers)', () =
   it('puts nothing the client declared in the agent member', async () => {
     const app = server();
     await setRealmLimit(app, null);
-    const cookie = await signedInUser(app, { agentName: '<script>alert(1)</script> & "Bot"' });
+    const cookie = await signedInUser(app, {
+      agentName: '<script>alert(1)</script> & "Bot"',
+    });
 
     const { params } = await consentStep(app, cookie, AGENT_ID);
     expect(params['agent']).toEqual({});

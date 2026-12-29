@@ -2,7 +2,10 @@ import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
 import { accountCredentialRefusal } from '../../helpers/account-validity';
-import { grantCoversRealm, grantedPermissionIds } from '../../helpers/admin-authority';
+import {
+  grantCoversRealm,
+  grantedPermissionIds,
+} from '../../helpers/admin-authority';
 import { mergePatchLeafPaths } from '../../helpers/admin-classification';
 import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
 import { effectivePermissions } from '../../helpers/admin-roles';
@@ -91,13 +94,19 @@ function mandatorySetPatch(
   const leaves = mergePatchLeafPaths(body);
   // A body that replaces the whole document, or the `admin` group (`null`
   // or `{}`), may empty the set: judged as emptying it.
-  if (leaves.includes('') || leaves.includes('/admin')) return { after: [], onlyTheSet: false };
+  if (leaves.includes('') || leaves.includes('/admin'))
+    return { after: [], onlyTheSet: false };
   if (!leaves.includes(MANDATORY_SET_POINTER)) return null;
   const admin = (body as { admin?: unknown }).admin as Record<string, unknown>;
   const value = admin['twoAdminMandatoryOperations'];
   const after =
-    Array.isArray(value) && value.every((id) => typeof id === 'string') ? (value as string[]) : [];
-  return { after, onlyTheSet: leaves.every((leaf) => leaf === MANDATORY_SET_POINTER) };
+    Array.isArray(value) && value.every((id) => typeof id === 'string')
+      ? (value as string[])
+      : [];
+  return {
+    after,
+    onlyTheSet: leaves.every((leaf) => leaf === MANDATORY_SET_POINTER),
+  };
 }
 
 /**
@@ -121,8 +130,8 @@ function protectsItself({
   }
   return (
     operation.id === UPSTREAM_PROVIDER_OPERATION_IDS.update &&
-    (body as { readonly unlinkCredentials?: unknown } | null | undefined)?.unlinkCredentials ===
-      true
+    (body as { readonly unlinkCredentials?: unknown } | null | undefined)
+      ?.unlinkCredentials === true
   );
 }
 
@@ -150,19 +159,22 @@ export interface ApprovalsRequiredInput {
  * a new key in place as a rotation does (#1510): a realm that wants two admins
  * for any of these gets two for the one that does more.
  */
-const BULK_OPERATIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [ID_JAG_SUBJECT_OPERATION_IDS.applyImport]: Object.freeze([ID_JAG_SUBJECT_OPERATION_IDS.create]),
-  [REALM_SESSION_OPERATION_IDS.revokeAll]: Object.freeze([
-    ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
-    CLIENT_OPERATION_IDS.sessionsRevokeAll,
-  ]),
-  [KEY_OPERATION_IDS.retire]: Object.freeze([
-    KEY_OPERATION_IDS.rotate,
-    REALM_SESSION_OPERATION_IDS.revokeAll,
-    ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
-    CLIENT_OPERATION_IDS.sessionsRevokeAll,
-  ]),
-});
+const BULK_OPERATIONS: Readonly<Record<string, readonly string[]>> =
+  Object.freeze({
+    [ID_JAG_SUBJECT_OPERATION_IDS.applyImport]: Object.freeze([
+      ID_JAG_SUBJECT_OPERATION_IDS.create,
+    ]),
+    [REALM_SESSION_OPERATION_IDS.revokeAll]: Object.freeze([
+      ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
+      CLIENT_OPERATION_IDS.sessionsRevokeAll,
+    ]),
+    [KEY_OPERATION_IDS.retire]: Object.freeze([
+      KEY_OPERATION_IDS.rotate,
+      REALM_SESSION_OPERATION_IDS.revokeAll,
+      ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll,
+      CLIENT_OPERATION_IDS.sessionsRevokeAll,
+    ]),
+  });
 
 /**
  * How many approvals one request of `operation` needs on a realm whose
@@ -190,7 +202,10 @@ export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
     }
   }
   if (mandatory.includes(operation.id)) return 2;
-  if ((BULK_OPERATIONS[operation.id] ?? []).some((id) => mandatory.includes(id))) return 2;
+  if (
+    (BULK_OPERATIONS[operation.id] ?? []).some((id) => mandatory.includes(id))
+  )
+    return 2;
   if (mandatory.length > 0 && protectsItself(input)) return 2;
   return 1;
 }
@@ -216,8 +231,13 @@ export function isOperatorRealmOperation(operationId: string): boolean {
 }
 
 /** The requirement of `approvalsRequired` approvals. */
-export function approvalRequirementOf(approvalsRequired: 1 | 2): ApprovalRequirement {
-  return { approvalsRequired, twoAdmin: approvalsRequired > 1 ? 'mandatory' : 'recommended' };
+export function approvalRequirementOf(
+  approvalsRequired: 1 | 2
+): ApprovalRequirement {
+  return {
+    approvalsRequired,
+    twoAdmin: approvalsRequired > 1 ? 'mandatory' : 'recommended',
+  };
 }
 
 /**
@@ -229,7 +249,8 @@ export function mandatoryOperationsOf(
   fastify: Pick<FastifyInstance, 'policyStore'>,
   realm: RealmRow
 ): readonly string[] {
-  return fastify.policyStore.ofRealm(realm).policies.admin.twoAdminMandatoryOperations;
+  return fastify.policyStore.ofRealm(realm).policies.admin
+    .twoAdminMandatoryOperations;
 }
 
 /** What one request of `operation` on `realm` needs ({@link approvalsRequiredFor}). */
@@ -300,7 +321,9 @@ export async function operationApprovalRequirement(
   if (!input.realm.isOperator || !protectsItself(input)) {
     return own;
   }
-  for (const record of await fastify.repositories.realms.listPolicyRecords(tx)) {
+  for (const record of await fastify.repositories.realms.listPolicyRecords(
+    tx
+  )) {
     if (record.realmId === input.realm.id) continue;
     let mandatory: readonly string[];
     try {
@@ -398,10 +421,12 @@ export function approverRefusal(
     return 'requester';
   }
   // Rule 2: the right to approve came from a grant made before the request.
-  const live = (grant: ApproverGrantRecord) => grant.revokedAt === null || grant.revokedAt > now;
+  const live = (grant: ApproverGrantRecord) =>
+    grant.revokedAt === null || grant.revokedAt > now;
   if (
     !approver.grants.some(
-      (grant) => grant.givesApprove && live(grant) && grant.createdAt < request.createdAt
+      (grant) =>
+        grant.givesApprove && live(grant) && grant.createdAt < request.createdAt
     )
   ) {
     return 'no-approval-right';
@@ -410,15 +435,22 @@ export function approverRefusal(
   // opened, to now.
   const opened = request.createdAt - TWO_ADMIN_WINDOW_MS;
   if (approver.createdAt > opened) return 'new-account';
-  if (approver.grants.some((grant) => grant.createdAt > opened)) return 'new-grant';
-  if (approver.grants.some((grant) => live(grant) && grant.lastSecurityChangeAt > opened)) {
+  if (approver.grants.some((grant) => grant.createdAt > opened))
+    return 'new-grant';
+  if (
+    approver.grants.some(
+      (grant) => live(grant) && grant.lastSecurityChangeAt > opened
+    )
+  ) {
     return 'security-change';
   }
   // Rule 4.
-  if (approver.credential?.registeredToRequester === true) return 'requester-credential';
+  if (approver.credential?.registeredToRequester === true)
+    return 'requester-credential';
   // Rule 4, kept for every approval a request gathers: one passkey on two
   // approver accounts is one person, whichever of them files.
-  if (approver.credential?.sharedWithAnEarlierApprover === true) return 'approver-credential';
+  if (approver.credential?.sharedWithAnEarlierApprover === true)
+    return 'approver-credential';
   return null;
 }
 
@@ -446,7 +478,10 @@ export async function sharedWithAnEarlierApprover(
 ): Promise<boolean> {
   for (const given of approvals) {
     if (given.credentialId === credentialId) return true;
-    const account = { realmId: given.approverRealmId, accountId: given.approverId };
+    const account = {
+      realmId: given.approverRealmId,
+      accountId: given.approverId,
+    };
     if (await factor.isRegisteredTo(credentialId, account, read)) return true;
   }
   return false;
@@ -478,15 +513,18 @@ export function grantGivesApprove(
   // (#694): it never holds the permissions such a request needs.
   if (
     !accountRealm.isOperator &&
-    (targetRealm.isOperator || (operationId !== undefined && isOperatorRealmOperation(operationId)))
+    (targetRealm.isOperator ||
+      (operationId !== undefined && isOperatorRealmOperation(operationId)))
   ) {
     return false;
   }
   return (
     grantCoversRealm(live, accountRealm, targetRealm.id) &&
-    effectivePermissions(grantedPermissionIds(live), ADMIN_SCOPE_LIST, PERMISSION_REGISTRY).has(
-      APPROVE_PERMISSION
-    )
+    effectivePermissions(
+      grantedPermissionIds(live),
+      ADMIN_SCOPE_LIST,
+      PERMISSION_REGISTRY
+    ).has(APPROVE_PERMISSION)
   );
 }
 
@@ -499,10 +537,15 @@ export function grantGivesApprove(
  * when the account approves nothing however long it waits: a service account
  * (rule 1), or one no live grant gives `approvals.approve` (rule 2). Pure.
  */
-export function approvesFromOf(approver: ApproverRecord, now: number): number | null {
+export function approvesFromOf(
+  approver: ApproverRecord,
+  now: number
+): number | null {
   if (approver.kind !== 'human') return null;
-  const live = (grant: ApproverGrantRecord) => grant.revokedAt === null || grant.revokedAt > now;
-  if (!approver.grants.some((grant) => grant.givesApprove && live(grant))) return null;
+  const live = (grant: ApproverGrantRecord) =>
+    grant.revokedAt === null || grant.revokedAt > now;
+  if (!approver.grants.some((grant) => grant.givesApprove && live(grant)))
+    return null;
   let latest = approver.createdAt;
   for (const grant of approver.grants) {
     latest = Math.max(latest, grant.createdAt);
@@ -541,26 +584,50 @@ export async function anApproverWithdrew(
   for (const given of approval.approvals) {
     const { approverRealmId, approverId, approvedAt } = given;
     if (given.factor === WEBAUTHN_APPROVAL_FACTOR) {
-      const passkeys = await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
-        approverRealmId,
-        approverId,
-        WEBAUTHN_PROVIDER_TYPE,
-        tx
-      );
+      const passkeys =
+        await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
+          approverRealmId,
+          approverId,
+          WEBAUTHN_PROVIDER_TYPE,
+          tx
+        );
       const stands = passkeys.some(
-        (row) => row.externalSub === given.credentialId && row.disabledAt === null
+        (row) =>
+          row.externalSub === given.credentialId && row.disabledAt === null
       );
       if (!stands) return true;
     }
-    if (approverRealmId === approval.requesterRealmId && approverId === approval.requesterId) {
+    if (
+      approverRealmId === approval.requesterRealmId &&
+      approverId === approval.requesterId
+    ) {
       continue;
     }
-    const realm = await fastify.repositories.realms.findById(approverRealmId, tx);
+    const realm = await fastify.repositories.realms.findById(
+      approverRealmId,
+      tx
+    );
     if (realm === undefined || !realm.enabled) return true;
-    const user = await fastify.repositories.users.findById(approverRealmId, approverId, tx);
-    if (user === undefined || accountCredentialRefusal(user, approvedAt) !== null) return true;
-    const live = await fastify.repositories.adminGrants.listLive(approverRealmId, approverId, tx);
-    if (!live.some((grant) => grantGivesApprove(grant, realm, targetRealm, operationId))) {
+    const user = await fastify.repositories.users.findById(
+      approverRealmId,
+      approverId,
+      tx
+    );
+    if (
+      user === undefined ||
+      accountCredentialRefusal(user, approvedAt) !== null
+    )
+      return true;
+    const live = await fastify.repositories.adminGrants.listLive(
+      approverRealmId,
+      approverId,
+      tx
+    );
+    if (
+      !live.some((grant) =>
+        grantGivesApprove(grant, realm, targetRealm, operationId)
+      )
+    ) {
       return true;
     }
   }
@@ -575,7 +642,10 @@ type StoredGrant = Awaited<
 /** {@link ApproverRecord} of an account, from its rows. */
 export function approverRecord(
   account: ApprovalAccount & { readonly createdAt: number },
-  grants: readonly Pick<StoredGrant, 'id' | 'createdAt' | 'revokedAt' | 'lastSecurityChangeAt'>[],
+  grants: readonly Pick<
+    StoredGrant,
+    'id' | 'createdAt' | 'revokedAt' | 'lastSecurityChangeAt'
+  >[],
   approveGrantIds: ReadonlySet<string>,
   credential: ApproverRecord['credential'] = null
 ): ApproverRecord {
@@ -595,7 +665,9 @@ export function approverRecord(
 }
 
 /** A transaction of the repositories, or none. */
-type Transaction = Parameters<FastifyInstance['repositories']['adminGrants']['listByUser']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['adminGrants']['listByUser']
+>[2];
 
 /** An approver's record, and who created it, as the engine reads them. */
 export interface LoadedApprover {
@@ -631,14 +703,28 @@ export async function loadApprover(
   const { tx } = options;
   const { repositories } = fastify;
   const accountRealm = await repositories.realms.findById(account.realmId, tx);
-  const user = await repositories.users.findById(account.realmId, account.accountId, tx);
+  const user = await repositories.users.findById(
+    account.realmId,
+    account.accountId,
+    tx
+  );
   if (accountRealm === undefined || user === undefined) return undefined;
-  const grants = await repositories.adminGrants.listByUser(account.realmId, account.accountId, tx);
-  const live = await repositories.adminGrants.listLive(account.realmId, account.accountId, tx);
+  const grants = await repositories.adminGrants.listByUser(
+    account.realmId,
+    account.accountId,
+    tx
+  );
+  const live = await repositories.adminGrants.listLive(
+    account.realmId,
+    account.accountId,
+    tx
+  );
   const approving = live.filter((grant) =>
     grantGivesApprove(grant, accountRealm, targetRealm, options.operationId)
   );
-  const covering = live.filter((grant) => grantCoversRealm(grant, accountRealm, targetRealm.id));
+  const covering = live.filter((grant) =>
+    grantCoversRealm(grant, accountRealm, targetRealm.id)
+  );
   // `listLive` reads oldest first.
   const source = approving[0] ?? covering[0];
   return {

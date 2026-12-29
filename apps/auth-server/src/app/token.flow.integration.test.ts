@@ -6,7 +6,16 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance } from 'fastify';
 import { decodeJwt } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   CLIENT_ASSERTION_TYPE,
@@ -41,7 +50,12 @@ import { httpAnswer } from '../testing/http-answer';
 const { id, walk } = flowWalks('core/token');
 const mappers = flowWalks('core/token-mappers');
 /** What the flow's main story leaves open, as in the binding's scenarios: nothing of it is wrong. */
-const OPEN = { secret: 'matches', assertion: 'good', credentials: 'issuable', refresh: 'active' };
+const OPEN = {
+  secret: 'matches',
+  assertion: 'good',
+  credentials: 'issuable',
+  refresh: 'active',
+};
 const ADMIN_API = 'urn:qauth:aud:admin:v1-rc.0';
 const REDIRECT_URI = 'https://web.example/callback';
 const WEB = 'flow-web';
@@ -57,7 +71,10 @@ function before<T extends object>(
   method: keyof T & string,
   change: () => Promise<unknown>
 ): void {
-  const methods = owner as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const methods = owner as unknown as Record<
+    string,
+    (...args: unknown[]) => Promise<unknown>
+  >;
   const original = defined(methods[method]).bind(owner);
   vi.spyOn(methods, method).mockImplementationOnce(async (...args) => {
     await change();
@@ -130,7 +147,10 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         enabled: true,
         requirePkce: true,
       });
-      await oauthConsents.upsertGrant(realm.id, userId, web.id, ['openid', 'profile']);
+      await oauthConsents.upsertGrant(realm.id, userId, web.id, [
+        'openid',
+        'profile',
+      ]);
       await oauthClients.create({
         realmId: realm.id,
         clientId: POST,
@@ -159,7 +179,8 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     });
   }
 
-  const sql = (text: string, values: unknown[] = []) => app.dbPool.query(text, values);
+  const sql = (text: string, values: unknown[] = []) =>
+    app.dbPool.query(text, values);
 
   interface Code {
     readonly client?: string;
@@ -240,7 +261,10 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
     return httpAnswer(response);
   }
 
-  const redeem = (code: string, client: Record<string, string> = { client_id: WEB }) =>
+  const redeem = (
+    code: string,
+    client: Record<string, string> = { client_id: WEB }
+  ) =>
     post({
       grant_type: 'authorization_code',
       code,
@@ -256,7 +280,8 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
   });
 
   const codeIsSpent = async (code: string) =>
-    (await sql('SELECT used FROM authorization_codes WHERE code = $1', [code])).rows[0]?.used;
+    (await sql('SELECT used FROM authorization_codes WHERE code = $1', [code]))
+      .rows[0]?.used;
   const tokenIsRevoked = async (token: string) =>
     (
       await sql('SELECT revoked FROM refresh_tokens WHERE token_hash = $1', [
@@ -319,7 +344,11 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
 
       await walk(
         {
-          given: { ...OPEN, method: 'assertion', assertion: 'storeUnavailable' },
+          given: {
+            ...OPEN,
+            method: 'assertion',
+            assertion: 'storeUnavailable',
+          },
           events: ['REDEEM_CODE'],
           ends: 'invalid_client.assertion_store_unavailable',
         },
@@ -343,7 +372,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           ends: 'temporarily_unavailable.client_secret_queue',
         },
         async () => {
-          const busy = Array.from({ length: 40 }, () => app.passwordHasher.hashPassword('busy'));
+          const busy = Array.from({ length: 40 }, () =>
+            app.passwordHasher.hashPassword('busy')
+          );
           const answer = await post({
             grant_type: 'client_credentials',
             client_id: POST,
@@ -365,7 +396,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         'SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint WHERE conname = $1',
         [constraint]
       );
-      await sql(`ALTER TABLE authorization_codes DROP CONSTRAINT ${constraint}`);
+      await sql(
+        `ALTER TABLE authorization_codes DROP CONSTRAINT ${constraint}`
+      );
 
       try {
         await walk(
@@ -376,7 +409,10 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           },
           async () => {
             const { authorizationCodes } = app.repositories;
-            const original = authorizationCodes.findByCodeIncludingUsed.bind(authorizationCodes);
+            const original =
+              authorizationCodes.findByCodeIncludingUsed.bind(
+                authorizationCodes
+              );
             const reads = vi
               .spyOn(authorizationCodes, 'findByCodeIncludingUsed')
               .mockImplementationOnce(async (...args) => {
@@ -458,7 +494,11 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
 
       await walk(
         {
-          given: { ...OPEN, method: 'assertion', credentials: 'notAdminAudience' },
+          given: {
+            ...OPEN,
+            method: 'assertion',
+            credentials: 'notAdminAudience',
+          },
           events: ['REQUEST_CLIENT_TOKEN'],
           ends: 'invalid_target.service_account_audience',
         },
@@ -484,19 +524,26 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         ends: 'invalid_scope.admin_without_passkey',
         code: { scopes: ['qauth:admin:read'], resources: [] },
       },
-    ])('refuses $what to a sign-in that did not use the passkey', async (given) => {
-      await makeAdmin();
-      const code = await codeOf({ client: ADMIN, amr: ['pwd'], ...given.code });
+    ])(
+      'refuses $what to a sign-in that did not use the passkey',
+      async (given) => {
+        await makeAdmin();
+        const code = await codeOf({
+          client: ADMIN,
+          amr: ['pwd'],
+          ...given.code,
+        });
 
-      await walk(
-        {
-          given: { ...OPEN, method: 'assertion', issuance: given.issuance },
-          events: ['REDEEM_CODE'],
-          ends: given.ends,
-        },
-        async () => redeem(code, await assertionOf(ADMIN))
-      );
-    });
+        await walk(
+          {
+            given: { ...OPEN, method: 'assertion', issuance: given.issuance },
+            events: ['REDEEM_CODE'],
+            ends: given.ends,
+          },
+          async () => redeem(code, await assertionOf(ADMIN))
+        );
+      }
+    );
 
     describe('when the signer fails', () => {
       /** What the server signs an access token through: the signer itself is a frozen object. */
@@ -507,34 +554,46 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
 
       it.for([
         { fails: 'FAIL.busy', ends: 'temporarily_unavailable.signer_busy' },
-        { fails: 'FAIL.unreachable', ends: 'temporarily_unavailable.signer_unreachable' },
+        {
+          fails: 'FAIL.unreachable',
+          ends: 'temporarily_unavailable.signer_unreachable',
+        },
         { fails: 'FAIL.server', ends: 'server_error.signing' },
       ])('answers $ends and spends no code', async ({ fails, ends }) => {
         // The classes of the booted server, whose modules the boot loaded anew.
-        const errors = await vi.importActual<typeof SharedErrors>('@qauth-labs/shared-errors');
+        const errors = await vi.importActual<typeof SharedErrors>(
+          '@qauth-labs/shared-errors'
+        );
         const code = await codeOf();
         // What the SLH-DSA pool, the client of the signer service and a signer without a key throw.
         const error =
           fails === 'FAIL.busy'
             ? new errors.PqcHbsSigningBusyError()
             : fails === 'FAIL.unreachable'
-              ? new errors.TemporarilyUnavailableError(3, { reason: 'signer_unreachable' })
+              ? new errors.TemporarilyUnavailableError(3, {
+                  reason: 'signer_unreachable',
+                })
               : new Error('the signer cannot sign');
 
-        await walk({ given: OPEN, events: ['REDEEM_CODE', fails], ends }, async () => {
-          const sign = signerFails(error);
-          const answer = await redeem(code);
-          expect(sign.flatMap(({ mock }) => mock.calls)).toHaveLength(1);
-          expect(await codeIsSpent(code)).toBe(false);
-          return answer;
-        });
+        await walk(
+          { given: OPEN, events: ['REDEEM_CODE', fails], ends },
+          async () => {
+            const sign = signerFails(error);
+            const answer = await redeem(code);
+            expect(sign.flatMap(({ mock }) => mock.calls)).toHaveLength(1);
+            expect(await codeIsSpent(code)).toBe(false);
+            return answer;
+          }
+        );
       });
     });
 
     describe(`${mappers.id}, a store that a token's mappers are read from fails`, () => {
       const ROLE = 'flow-editor';
       const roleClaim = ({ body }: Awaited<ReturnType<typeof post>>) =>
-        decodeJwt((body as { access_token: string }).access_token)['flow_roles'];
+        decodeJwt((body as { access_token: string }).access_token)[
+          'flow_roles'
+        ];
       const asItself = () =>
         post({
           grant_type: 'client_credentials',
@@ -559,7 +618,11 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
             WHERE o.realm_id = $1 AND o.name = $2`,
           [...name, POST]
         );
-        const mapper = { type: 'role', claim: ['flow_roles'], tokens: ['access_token'] };
+        const mapper = {
+          type: 'role',
+          claim: ['flow_roles'],
+          tokens: ['access_token'],
+        };
         await sql(
           `INSERT INTO token_mappers (realm_id, oauth_client_id, name, definition)
            SELECT realm_id, id, 'flow', $3 FROM oauth_clients WHERE realm_id = $1 AND client_id = $2`,
@@ -568,7 +631,10 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
       }
 
       /** What the token endpoint answers while a table is under another name. */
-      async function without(table: string, ask: () => ReturnType<typeof post>) {
+      async function without(
+        table: string,
+        ask: () => ReturnType<typeof post>
+      ) {
         await sql(`ALTER TABLE ${table} RENAME TO flow_test_away`);
         try {
           return await ask();
@@ -589,33 +655,49 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
             ends: 'server_error.store',
           },
           async () => {
-            expect(await without('oauth_client_roles', asItself)).toMatchObject(FAILED);
+            expect(await without('oauth_client_roles', asItself)).toMatchObject(
+              FAILED
+            );
             expect(roleClaim(await asItself())).toEqual([ROLE]);
           }
         );
       });
 
       it.for([
-        { store: 'the mappers', table: 'token_mappers', events: ['CLAIMS', 'FAIL.server'] },
+        {
+          store: 'the mappers',
+          table: 'token_mappers',
+          events: ['CLAIMS', 'FAIL.server'],
+        },
         {
           store: 'the groups of the account',
           table: 'group_members',
           events: ['CLAIMS', 'DONE', 'FAIL.server'],
         },
-      ])('spends no code when $store cannot be read', async ({ table, events }) => {
-        const code = await codeOf();
-        if (table === 'group_members') {
-          // A client with no mapper is not held up by it: only the mapper reads the table.
-          expect((await without(table, async () => redeem(await codeOf()))).status).toBe(200);
-        }
-        await mapRoleFor(WEB);
+      ])(
+        'spends no code when $store cannot be read',
+        async ({ table, events }) => {
+          const code = await codeOf();
+          if (table === 'group_members') {
+            // A client with no mapper is not held up by it: only the mapper reads the table.
+            expect(
+              (await without(table, async () => redeem(await codeOf()))).status
+            ).toBe(200);
+          }
+          await mapRoleFor(WEB);
 
-        await mappers.walk({ events, ends: 'server_error.store' }, async () => {
-          expect(await without(table, () => redeem(code))).toMatchObject(FAILED);
-          expect(await codeIsSpent(code)).toBe(false);
-          expect(roleClaim(await redeem(code))).toEqual([ROLE]);
-        });
-      });
+          await mappers.walk(
+            { events, ends: 'server_error.store' },
+            async () => {
+              expect(await without(table, () => redeem(code))).toMatchObject(
+                FAILED
+              );
+              expect(await codeIsSpent(code)).toBe(false);
+              expect(roleClaim(await redeem(code))).toEqual([ROLE]);
+            }
+          );
+        }
+      );
     });
 
     it('treats a code another request spends first as used twice', async () => {
@@ -629,10 +711,10 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
         },
         async () => {
           before(app.repositories.authorizationCodes, 'markUsed', () =>
-            sql('UPDATE authorization_codes SET used = true, used_at = $2 WHERE code = $1', [
-              code,
-              Date.now(),
-            ])
+            sql(
+              'UPDATE authorization_codes SET used = true, used_at = $2 WHERE code = $1',
+              [code, Date.now()]
+            )
           );
           return redeem(code);
         }
@@ -643,9 +725,15 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
       const code = await codeOf();
 
       await walk(
-        { given: OPEN, events: ['REDEEM_CODE', 'DONE', 'FAIL.server'], ends: 'server_error.store' },
+        {
+          given: OPEN,
+          events: ['REDEEM_CODE', 'DONE', 'FAIL.server'],
+          ends: 'server_error.store',
+        },
         async () => {
-          const answer = await whileUpdatesFail('authorization_codes', () => redeem(code));
+          const answer = await whileUpdatesFail('authorization_codes', () =>
+            redeem(code)
+          );
           expect(await codeIsSpent(code)).toBe(false);
           return answer;
         }
@@ -664,7 +752,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           ends: 'server_error.store',
         },
         async () => {
-          const answer = await whileUpdatesFail('refresh_tokens', () => redeem(code));
+          const answer = await whileUpdatesFail('refresh_tokens', () =>
+            redeem(code)
+          );
           expect(await tokenIsRevoked(first.body.refresh_token)).toBe(false);
           return answer;
         }
@@ -703,7 +793,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           ends: 'server_error.store',
         },
         async () => {
-          const answer = await whileUpdatesFail('refresh_tokens', () => refresh(token));
+          const answer = await whileUpdatesFail('refresh_tokens', () =>
+            refresh(token)
+          );
           expect(await tokenIsRevoked(token)).toBe(false);
           return answer;
         }
@@ -722,7 +814,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           ends: 'server_error.store',
         },
         async () => {
-          const answer = await whileUpdatesFail('refresh_tokens', () => refresh(token));
+          const answer = await whileUpdatesFail('refresh_tokens', () =>
+            refresh(token)
+          );
           expect(await tokenIsRevoked(first.body.refresh_token)).toBe(false);
           return answer;
         }
@@ -739,7 +833,9 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
           ends: 'server_error.store',
         },
         async () => {
-          const answer = await whileUpdatesFail('refresh_tokens', () => refresh(token));
+          const answer = await whileUpdatesFail('refresh_tokens', () =>
+            refresh(token)
+          );
           expect(await tokenIsRevoked(token)).toBe(false);
           return answer;
         }
@@ -795,7 +891,11 @@ describe(`${id}, a client is refused what the server cannot vouch for`, () => {
 
       await walk(
         {
-          given: { ...OPEN, method: 'assertion', issuance: 'adminAudienceDpopOff' },
+          given: {
+            ...OPEN,
+            method: 'assertion',
+            issuance: 'adminAudienceDpopOff',
+          },
           events: ['REDEEM_CODE'],
           ends: 'invalid_target.admin_token_without_dpop',
         },

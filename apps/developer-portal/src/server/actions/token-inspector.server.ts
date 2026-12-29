@@ -9,7 +9,9 @@ import { readAccessToken } from './session.server';
  * or that the developer's session is over, which the page answers by sending
  * them to sign in.
  */
-export type InspectionAnswer = TokenInspectorAnswer | { readonly kind: 'unauthenticated' };
+export type InspectionAnswer =
+  | TokenInspectorAnswer
+  | { readonly kind: 'unauthenticated' };
 
 /**
  * Server-only half of the token inspector (#607): the developer's access

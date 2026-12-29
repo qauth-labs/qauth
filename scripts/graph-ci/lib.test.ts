@@ -19,22 +19,34 @@ import {
 
 const ROOT = join(import.meta.dirname, '../..');
 
-const report = (flows: object) => JSON.stringify({ schema: 'delurio-coverage/0', flows });
+const report = (flows: object) =>
+  JSON.stringify({ schema: 'delurio-coverage/0', flows });
 
 describe('flowsOfReport', () => {
   it('names the flows of a report', () => {
     const reached = { states: ['idle'], transitions: [] };
 
-    expect(flowsOfReport(report({ one: reached, two: reached }))).toEqual(['one', 'two']);
+    expect(flowsOfReport(report({ one: reached, two: reached }))).toEqual([
+      'one',
+      'two',
+    ]);
   });
 
   it.each([
     ['an empty file', '', 'empty'],
-    ['a cut-off file', report({ one: { states: [], transitions: [] } }).slice(0, -5), 'JSON'],
+    [
+      'a cut-off file',
+      report({ one: { states: [], transitions: [] } }).slice(0, -5),
+      'JSON',
+    ],
     ['another file', '{"flows":{}}', 'schema'],
     ['null', 'null', 'schema'],
     ['a report that names no flow', report({}), 'names no flow'],
-    ['a flow without its lists', report({ one: { states: ['idle'] } }), 'for one'],
+    [
+      'a flow without its lists',
+      report({ one: { states: ['idle'] } }),
+      'for one',
+    ],
   ])('refuses %s', (_label, text, why) => {
     expect(() => flowsOfReport(text)).toThrow(why);
   });
@@ -49,7 +61,10 @@ describe('missingFlows', () => {
   ];
 
   it('names a bound flow no report of its own replay names, and no unbound one', () => {
-    const reported = { http: new Set(['core.a', 'ui.c']), browser: new Set<string>() };
+    const reported = {
+      http: new Set(['core.a', 'ui.c']),
+      browser: new Set<string>(),
+    };
 
     expect(missingFlows(flows, reported)).toEqual([
       'core.b has a binding, and no report of the http replay names it',
@@ -84,7 +99,12 @@ describe('readCoverage', () => {
           'transition pending|DONE|0',
         ],
       },
-      { id: 'ui.c', states: [0, 1], transitions: [0, 0], notReached: ['state shown'] },
+      {
+        id: 'ui.c',
+        states: [0, 1],
+        transitions: [0, 0],
+        notReached: ['state shown'],
+      },
     ]);
   });
 });
@@ -106,7 +126,9 @@ describe('summaryOf', () => {
       '| `core.b` | HTTP | 1 / 3 | 0 / 2 |',
       '| `ui.c` | none yet | 0 / 1 | 0 / 0 |',
     ]);
-    expect(summary).toContain('reached 3 of 6 states and 1 of 3 transitions. 1 of 3 flows');
+    expect(summary).toContain(
+      'reached 3 of 6 states and 1 of 3 transitions. 1 of 3 flows'
+    );
     expect(summary).toContain('- `transition pending|DONE|0`');
     expect(summary).not.toContain('- `state shown`');
     expect(summary).not.toContain('skipped');
@@ -137,7 +159,11 @@ describe('summaryOf', () => {
 });
 
 describe('changedGraphs', () => {
-  const graphs = ['graphs/domain', 'graphs/flows/core/token', 'graphs/nav/console'];
+  const graphs = [
+    'graphs/domain',
+    'graphs/flows/core/token',
+    'graphs/nav/console',
+  ];
   const changed = (...files: string[]) =>
     changedGraphs(files, (folder: string) => graphs.includes(folder));
 
@@ -155,7 +181,11 @@ describe('changedGraphs', () => {
 
   it('takes no binding, and no file that is in no graph', () => {
     expect(
-      changed('graphs/flows/core/token/binding.yaml', 'graphs/README.md', 'graphs/kits/a/kit.yaml')
+      changed(
+        'graphs/flows/core/token/binding.yaml',
+        'graphs/README.md',
+        'graphs/kits/a/kit.yaml'
+      )
     ).toEqual([]);
   });
 });
@@ -172,7 +202,9 @@ describe('shortened', () => {
 
 describe('graphs:verify', () => {
   type Input = string | { externalDependencies: string[] };
-  const { targets } = JSON.parse(readFileSync(join(ROOT, 'graphs/project.json'), 'utf8')) as {
+  const { targets } = JSON.parse(
+    readFileSync(join(ROOT, 'graphs/project.json'), 'utf8')
+  ) as {
     targets: Record<string, { inputs?: Input[]; dependsOn?: string[] }>;
   };
   const inputsOf = (target: string) =>
@@ -194,7 +226,9 @@ describe('graphs:verify', () => {
     expect(inputsOf(check)).not.toHaveLength(0);
     // The whole of graphs/ holds its folders.
     const missing = inputsOf(check).filter(
-      (input) => !input.startsWith('{projectRoot}/') && !inputsOf('verify').includes(input)
+      (input) =>
+        !input.startsWith('{projectRoot}/') &&
+        !inputsOf('verify').includes(input)
     );
     expect(missing).toEqual([]);
     expect(inputsOf('verify')).toContain('{projectRoot}/**/*');
@@ -205,13 +239,20 @@ describe('the wire-suite job', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   const vars = (flow: string) =>
     (
-      readYaml(readFileSync(join(ROOT, `graphs/flows/core/${flow}/binding.yaml`), 'utf8')) as {
+      readYaml(
+        readFileSync(
+          join(ROOT, `graphs/flows/core/${flow}/binding.yaml`),
+          'utf8'
+        )
+      ) as {
         vars: Record<string, string | number>;
       }
     ).vars;
 
   it('starts the server with the limits the walks spend', () => {
-    expect(ci).toContain(` -e TOKEN_RATE_LIMIT=${vars('token')['tokenRateLimit']} `);
+    expect(ci).toContain(
+      ` -e TOKEN_RATE_LIMIT=${vars('token')['tokenRateLimit']} `
+    );
     expect(ci).toContain(
       ` -e REGISTER_CLIENT_RATE_LIMIT=${vars('registration-dcr')['registerRateLimit']} `
     );

@@ -66,9 +66,14 @@ const PROFILE_SCOPE_CLAIMS = [
 ] as const;
 
 /** The profile-scope claims a claim set carries, keyed by name. */
-function profileClaimsOf(claims: Record<string, unknown>): Record<string, unknown> {
+function profileClaimsOf(
+  claims: Record<string, unknown>
+): Record<string, unknown> {
   return Object.fromEntries(
-    PROFILE_SCOPE_CLAIMS.filter((claim) => claim in claims).map((claim) => [claim, claims[claim]])
+    PROFILE_SCOPE_CLAIMS.filter((claim) => claim in claims).map((claim) => [
+      claim,
+      claims[claim],
+    ])
   );
 }
 
@@ -106,8 +111,11 @@ describe('ID token profile claims follow the profile scope (#755, real container
    * `/oauth/authorize` mints a code without the consent screen (the screen is
    * not what this suite is about).
    */
-  async function withDeployment<T>(body: (deployment: Deployment) => Promise<T>): Promise<T> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+  async function withDeployment<T>(
+    body: (deployment: Deployment) => Promise<T>
+  ): Promise<T> {
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     let booted: BootedAuthServer | undefined;
     try {
       booted = await bootAuthServer(baseEnvironment(infra, jwt));
@@ -134,7 +142,12 @@ describe('ID token profile claims follow the profile scope (#755, real container
         firstName: 'Ada',
         lastName: 'Lovelace',
       });
-      await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, CLIENT_SCOPES);
+      await app.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        CLIENT_SCOPES
+      );
 
       const jar = await signInWithPassword(app, EMAIL);
       return await body({ app, jar });
@@ -152,7 +165,10 @@ describe('ID token profile claims follow the profile scope (#755, real container
   async function issueAndReadUserinfo(
     { app, jar }: Deployment,
     scopes: readonly string[]
-  ): Promise<{ idToken: Record<string, unknown>; userinfo: Record<string, unknown> }> {
+  ): Promise<{
+    idToken: Record<string, unknown>;
+    userinfo: Record<string, unknown>;
+  }> {
     const pkce = pkcePair();
     const authorize = await app.inject({
       method: 'GET',
@@ -169,9 +185,11 @@ describe('ID token profile claims follow the profile scope (#755, real container
     });
     expect(authorize.statusCode).toBe(302);
     const location = authorize.headers['location'];
-    if (typeof location !== 'string') throw new Error('authorize did not redirect');
+    if (typeof location !== 'string')
+      throw new Error('authorize did not redirect');
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
 
     const token = await app.inject({
       method: 'POST',
@@ -186,7 +204,11 @@ describe('ID token profile claims follow the profile scope (#755, real container
       }).toString(),
     });
     expect(token.statusCode).toBe(200);
-    const body = token.json() as { access_token?: string; id_token?: string; scope?: string };
+    const body = token.json() as {
+      access_token?: string;
+      id_token?: string;
+      scope?: string;
+    };
     expect(body.scope).toBe(scopes.join(' '));
     if (typeof body.id_token !== 'string') {
       throw new Error(`token response carried no id_token: ${token.body}`);
@@ -214,7 +236,10 @@ describe('ID token profile claims follow the profile scope (#755, real container
       // Absent, not null or empty: the key itself is missing.
       expect('name' in openidOnly.idToken).toBe(false);
 
-      const withProfile = await issueAndReadUserinfo(deployment, ['openid', 'profile']);
+      const withProfile = await issueAndReadUserinfo(deployment, [
+        'openid',
+        'profile',
+      ]);
       expect(withProfile.idToken['name']).toBe('Ada Lovelace');
     });
   });
@@ -227,7 +252,10 @@ describe('ID token profile claims follow the profile scope (#755, real container
         ['openid', 'profile'],
         ['openid', 'email', 'profile'],
       ]) {
-        const { idToken, userinfo } = await issueAndReadUserinfo(deployment, scopes);
+        const { idToken, userinfo } = await issueAndReadUserinfo(
+          deployment,
+          scopes
+        );
 
         expect(profileClaimsOf(idToken), `scope "${scopes.join(' ')}"`).toEqual(
           profileClaimsOf(userinfo)

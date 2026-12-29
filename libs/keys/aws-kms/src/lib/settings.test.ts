@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { readAwsKmsSettings } from './settings';
 
-const ARN = 'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+const ARN =
+  'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
 
 function read(env: Record<string, string>, warnings: KekWarning[] = []) {
   return readAwsKmsSettings(env, (warning) => warnings.push(warning));
@@ -22,8 +23,13 @@ function refusal(env: Record<string, string>): InvalidConfigurationError {
 
 describe('readAwsKmsSettings', () => {
   it('reads the key ARN and takes the region from it', () => {
-    expect(read({ KEK_AWS_KMS_KEY_ID: ARN })).toEqual({ keyArn: ARN, region: 'eu-central-1' });
-    expect(read({ KEK_AWS_KMS_KEY_ID: ` ${ARN} `, KEK_AWS_REGION: 'eu-central-1' })).toEqual({
+    expect(read({ KEK_AWS_KMS_KEY_ID: ARN })).toEqual({
+      keyArn: ARN,
+      region: 'eu-central-1',
+    });
+    expect(
+      read({ KEK_AWS_KMS_KEY_ID: ` ${ARN} `, KEK_AWS_REGION: 'eu-central-1' })
+    ).toEqual({
       keyArn: ARN,
       region: 'eu-central-1',
     });
@@ -42,13 +48,21 @@ describe('readAwsKmsSettings', () => {
     expect(read({ KEK_AWS_KMS_KEY_ID: keyArn }).keyArn).toBe(keyArn);
   });
 
-  it.each<Record<string, string>>([{}, { KEK_AWS_KMS_KEY_ID: '' }, { KEK_AWS_KMS_KEY_ID: '   ' }])(
+  it.each<Record<string, string>>([
+    {},
+    { KEK_AWS_KMS_KEY_ID: '' },
+    { KEK_AWS_KMS_KEY_ID: '   ' },
+  ])(
     'stops with a message naming KEK_AWS_KMS_KEY_ID when it is missing (%j)',
     (env) => {
       const error = refusal(env);
 
-      expect(error.message).toContain('KEK_PROVIDER=aws-kms needs KEK_AWS_KMS_KEY_ID');
-      expect(error.message).toContain('key ARN of the symmetric encryption KMS key');
+      expect(error.message).toContain(
+        'KEK_PROVIDER=aws-kms needs KEK_AWS_KMS_KEY_ID'
+      );
+      expect(error.message).toContain(
+        'key ARN of the symmetric encryption KMS key'
+      );
       expect(error.details).toEqual({ variable: 'KEK_AWS_KMS_KEY_ID' });
     }
   );
@@ -66,7 +80,10 @@ describe('readAwsKmsSettings', () => {
   it.each([
     ['a bare key ID', '0987dcba-09ba-87dc-65fe-0987654321ba'],
     ['the ARN of another service', 'arn:aws:s3:::bucket'],
-    ['a key ARN with a malformed key ID', 'arn:aws:kms:eu-central-1:111122223333:key/not-a-key'],
+    [
+      'a key ARN with a malformed key ID',
+      'arn:aws:kms:eu-central-1:111122223333:key/not-a-key',
+    ],
     [
       'a key ARN with a short account',
       'arn:aws:kms:eu-central-1:1111:key/1234abcd-12ab-34cd-56ef-1234567890ab',
@@ -79,7 +96,10 @@ describe('readAwsKmsSettings', () => {
   });
 
   it('refuses a KEK_AWS_REGION that is not the region of the key ARN', () => {
-    const error = refusal({ KEK_AWS_KMS_KEY_ID: ARN, KEK_AWS_REGION: 'us-east-1' });
+    const error = refusal({
+      KEK_AWS_KMS_KEY_ID: ARN,
+      KEK_AWS_REGION: 'us-east-1',
+    });
 
     expect(error.message).toContain('names another region than the key ARN');
     expect(error.details).toEqual({
@@ -90,7 +110,9 @@ describe('readAwsKmsSettings', () => {
   });
 
   it('refuses a KEK_AWS_REGION that is not a region code', () => {
-    expect(refusal({ KEK_AWS_KMS_KEY_ID: ARN, KEK_AWS_REGION: 'Frankfurt' }).details).toEqual({
+    expect(
+      refusal({ KEK_AWS_KMS_KEY_ID: ARN, KEK_AWS_REGION: 'Frankfurt' }).details
+    ).toEqual({
       variable: 'KEK_AWS_REGION',
       value: 'Frankfurt',
     });
@@ -125,8 +147,15 @@ describe('readAwsKmsSettings', () => {
       warnings
     );
 
-    expect(warnings.map((warning) => warning.variable)).toEqual(['KEK', 'KEK_PREVIOUS_PATH']);
-    expect(warnings[0]?.message).toContain('KEK_PROVIDER=aws-kms does not read it');
-    expect(warnings.map((warning) => warning.message).join('\n')).not.toContain('a-kek');
+    expect(warnings.map((warning) => warning.variable)).toEqual([
+      'KEK',
+      'KEK_PREVIOUS_PATH',
+    ]);
+    expect(warnings[0]?.message).toContain(
+      'KEK_PROVIDER=aws-kms does not read it'
+    );
+    expect(warnings.map((warning) => warning.message).join('\n')).not.toContain(
+      'a-kek'
+    );
   });
 });

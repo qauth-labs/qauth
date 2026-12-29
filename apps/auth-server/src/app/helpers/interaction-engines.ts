@@ -34,28 +34,48 @@ import { accountPoliciesOf } from './account-policies';
 import { authSessionRoundOf, endUserAuthSessions } from './auth-session';
 import { actionRoundOf, asksForSetUp } from './authorization-actions';
 import type { BackgroundTasks } from './background-tasks';
-import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
+import {
+  createServerBotChallenge,
+  registrationChallengeRequired,
+} from './bot-challenge';
 import { endBrowserSessions } from './browser-session';
 import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
-import { type CodeMail, createEngineMailer, type EngineMailer } from './engine-mail';
+import {
+  type CodeMail,
+  createEngineMailer,
+  type EngineMailer,
+} from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
 import { firstPartyFlowAllowed } from './first-party-gate';
 import type { InteractionDecision, InteractionState } from './interaction';
 import { InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
-import { eventClientIdOfEngineClient, MAILED_PASS_ENGINE_CLIENT_ID } from './interaction-record';
-import { createServerPasskeyAccounts, createServerPasskeys } from './passkey-sign-in';
+import {
+  eventClientIdOfEngineClient,
+  MAILED_PASS_ENGINE_CLIENT_ID,
+} from './interaction-record';
+import {
+  createServerPasskeyAccounts,
+  createServerPasskeys,
+} from './passkey-sign-in';
 import {
   createServerEmailCodeDigest,
   createServerLadderParts,
   passwordFailureClearing,
 } from './password-attempts';
-import { endSignInsInProgress, resetAllowed, signInNotBefore } from './password-reset';
+import {
+  endSignInsInProgress,
+  resetAllowed,
+  signInNotBefore,
+} from './password-reset';
 import { createServerAccountProfiles } from './profile-step';
 import { realmOffersRegistration, registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
-import { createServerPasswordRehash, createServerPasswordUpdates } from './server-passwords';
+import {
+  createServerPasswordRehash,
+  createServerPasswordUpdates,
+} from './server-passwords';
 import { signInPolicyReaderOf } from './sign-in-policy';
 import { noteRoundStart } from './sign-in-round-start';
 import { createServerUnclaimedAccounts } from './unclaimed-accounts';
@@ -74,10 +94,14 @@ import { emitUserEvent, type EventTransaction } from './user-events';
 export const ENGINE_UNAVAILABLE_RETRY_SECONDS = 5;
 
 /** The round the engine's `request` hook reads (ADR-017 Decision 4, rule 4). */
-export type RequestCheckRound = Parameters<NonNullable<SignInHooks['request']>>[0];
+export type RequestCheckRound = Parameters<
+  NonNullable<SignInHooks['request']>
+>[0];
 
 /** What the `request` hook answers for a round. */
-export type RequestCheckVerdict = Awaited<ReturnType<NonNullable<SignInHooks['request']>>>;
+export type RequestCheckVerdict = Awaited<
+  ReturnType<NonNullable<SignInHooks['request']>>
+>;
 
 /**
  * The request checks of one round of the authorization challenge endpoint
@@ -117,13 +141,19 @@ export interface InteractionEngines {
    * The capped sender of email codes (PRO-14, #637), bound to one request:
    * counted on the request's address, or on `source`'s.
    */
-  readonly sendCode: (request: FastifyRequest, source?: CodeSendSource) => EmailCodeSender;
+  readonly sendCode: (
+    request: FastifyRequest,
+    source?: CodeSendSource
+  ) => EmailCodeSender;
   /**
    * Give `request`'s rounds the request checks their `request` hook answers
    * with (#665). Only the `fipa` engines read them; a round of those engines
    * with none is refused as a store failure, closed.
    */
-  readonly checkRequest: (request: FastifyRequest, checks: RoundRequestChecks) => void;
+  readonly checkRequest: (
+    request: FastifyRequest,
+    checks: RoundRequestChecks
+  ) => void;
   /**
    * Run `rounds` (the engine's rounds for one request) as that request's
    * (#640): a registration they complete records its `user.registered` event,
@@ -131,7 +161,10 @@ export interface InteractionEngines {
    * id, address and user agent. A registration or a reset outside it fails,
    * closed: its transaction rolls back.
    */
-  readonly forRequest: <T>(request: FastifyRequest, rounds: () => Promise<T>) => Promise<T>;
+  readonly forRequest: <T>(
+    request: FastifyRequest,
+    rounds: () => Promise<T>
+  ) => Promise<T>;
   /**
    * The accounts' recovery codes (#649), which the engines redeem and show
    * once. The account API's regeneration runs over ports of its own (#1109,
@@ -149,7 +182,10 @@ export interface InteractionEngines {
    * after the commit as a reset round's. Run it inside {@link forRequest},
    * as a round is: its event reads the request there.
    */
-  readonly linkResets: Pick<RepositoryAccountResets<EventTransaction>, 'resetThroughLink'>;
+  readonly linkResets: Pick<
+    RepositoryAccountResets<EventTransaction>,
+    'resetThroughLink'
+  >;
 }
 
 /**
@@ -168,7 +204,9 @@ const roundRequestChecks = new WeakMap<FastifyRequest, RoundRequestChecks>();
  * The mail a code goes out in, by what the engine decided for the address: a
  * registration's (#640), or a reset's (#642).
  */
-export function codeMailOf(mail: Parameters<EmailCodeSender>[0]): CodeMail | undefined {
+export function codeMailOf(
+  mail: Parameters<EmailCodeSender>[0]
+): CodeMail | undefined {
   // An address a reset may not change (no account, no password, a disabled
   // user): counted as any other, mailed nothing (ADR-017 Decision 8).
   if (mail.reset === 'withheld') return undefined;
@@ -210,7 +248,8 @@ function engineCodeSender(
 ): EmailCodeSender {
   return async (mail) => {
     const realm = requestRealm(request);
-    if (mail.realmId !== realm.id) throw new Error('an email code for another realm');
+    if (mail.realmId !== realm.id)
+      throw new Error('an email code for another realm');
     const codeMail = codeMailOf(mail);
     const outcome = await mailer.sendCode(request, {
       realm,
@@ -218,11 +257,18 @@ function engineCodeSender(
       ...(codeMail === undefined ? {} : { mail: codeMail }),
       flow: mail.purpose === 'recovery' ? 'reset' : 'register',
       afterFirstFactor: mail.afterFirstFactor,
-      ...(source.endUserIp === undefined ? {} : { endUserIp: source.endUserIp }),
-      ...(source.fipaClientId === undefined ? {} : { fipaClientId: source.fipaClientId }),
+      ...(source.endUserIp === undefined
+        ? {}
+        : { endUserIp: source.endUserIp }),
+      ...(source.fipaClientId === undefined
+        ? {}
+        : { fipaClientId: source.fipaClientId }),
       ...(source.pass === undefined
         ? {}
-        : { passHash: source.pass.hash, passAddressHmac: source.pass.addressHmac }),
+        : {
+            passHash: source.pass.hash,
+            passAddressHmac: source.pass.addressHmac,
+          }),
     });
     return outcome.kind === 'capped'
       ? { kind: 'capped', retryAfterSeconds: outcome.retryAfterSeconds }
@@ -304,11 +350,16 @@ function engineCodeSender(
  */
 export function createInteractionEngines(
   fastify: FastifyInstance,
-  options: { readonly tasks?: BackgroundTasks; readonly transport?: EngineTransport } = {}
+  options: {
+    readonly tasks?: BackgroundTasks;
+    readonly transport?: EngineTransport;
+  } = {}
 ): InteractionEngines {
   const fipa = options.transport === 'fipa';
   const mailer = createEngineMailer(fastify, options.tasks);
-  const ladder = createServerLadderParts(fastify, { notices: mailer.passwordDisabledNotices });
+  const ladder = createServerLadderParts(fastify, {
+    notices: mailer.passwordDisabledNotices,
+  });
   // The round limits (#636): the end-user IP's and its bucket's. The
   // Interaction API's client is not authenticated, so no client row; the
   // FiPA endpoint's is (ADR-017 Decision 7).
@@ -319,7 +370,9 @@ export function createInteractionEngines(
     // password-disabled notice counts it (engine-mail.ts); elsewhere a test
     // reads its codes off the mock.
     deliverable: (realmId: string) =>
-      fastify.emailService.canSend(realmId, { mockSends: env.NODE_ENV !== 'production' }),
+      fastify.emailService.canSend(realmId, {
+        mockSends: env.NODE_ENV !== 'production',
+      }),
     digest: createServerEmailCodeDigest(fastify),
     addresses: createRepositoryAddressVerifier(
       {
@@ -333,7 +386,8 @@ export function createInteractionEngines(
   };
   const realmOf = async (realmId: string) => {
     const realm = await fastify.repositories.realms.findById(realmId);
-    if (realm === undefined) throw new Error('a password update for a realm that does not exist');
+    if (realm === undefined)
+      throw new Error('a password update for a realm that does not exist');
     return realm;
   };
   // The bot challenge (#643): the deployment's provider, built once; the
@@ -341,7 +395,8 @@ export function createInteractionEngines(
   const captcha = createCaptchaStep(
     createServerBotChallenge(fastify, async (realmId) => {
       const realm = await fastify.repositories.realms.findById(realmId);
-      if (realm === undefined) throw new Error('a bot challenge for a realm that does not exist');
+      if (realm === undefined)
+        throw new Error('a bot challenge for a realm that does not exist');
       return realm;
     })
   );
@@ -376,13 +431,19 @@ export function createInteractionEngines(
       realmId,
       clientId,
       userId,
-    }: { readonly realmId: string; readonly clientId: string; readonly userId: string },
+    }: {
+      readonly realmId: string;
+      readonly clientId: string;
+      readonly userId: string;
+    },
     tx: EventTransaction,
     method: 'password' | 'passkey'
   ): Promise<void> => {
     const request = roundRequests.getStore();
     if (request === undefined) {
-      throw new Error('an account registered outside the request that asked for it');
+      throw new Error(
+        'an account registered outside the request that asked for it'
+      );
     }
     await emitUserEvent(
       request,
@@ -411,9 +472,15 @@ export function createInteractionEngines(
           // The start a mailed pass carries (#637; ADR-017 Decision 5): on
           // the hosted pages, for no client, while the realm offers sign-up.
           if (clientId === MAILED_PASS_ENGINE_CLIENT_ID) {
-            return !fipa && realmOffersRegistration(accountPoliciesOf(fastify, realm));
+            return (
+              !fipa &&
+              realmOffersRegistration(accountPoliciesOf(fastify, realm))
+            );
           }
-          const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+          const client = await fastify.repositories.oauthClients.findByClientId(
+            realmId,
+            clientId
+          );
           // The FiPA endpoint (ADR-017 Decision 8): the realm's sign-up
           // switch and the client's first-party `flows`; the hosted pages
           // play no part.
@@ -427,7 +494,10 @@ export function createInteractionEngines(
         challengeRequired: async ({ realmId, clientId }) => {
           const realm = await fastify.repositories.realms.findById(realmId);
           if (realm === undefined) return true;
-          const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+          const client = await fastify.repositories.oauthClients.findByClientId(
+            realmId,
+            clientId
+          );
           return registrationChallengeRequired(
             fastify.policyStore.ofRealm(realm).policies.botChallenge,
             client
@@ -454,17 +524,25 @@ export function createInteractionEngines(
         // The start a mailed pass carries (#637; ADR-017 Decision 5): on the
         // hosted pages, for no client.
         if (clientId === MAILED_PASS_ENGINE_CLIENT_ID) return !fipa;
-        const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+        const client = await fastify.repositories.oauthClients.findByClientId(
+          realmId,
+          clientId
+        );
         // The FiPA endpoint (ADR-017 Decision 8): the client's first-party
         // `flows` list `reset`.
-        return fipa ? firstPartyFlowAllowed(client, 'reset') : resetAllowed(client);
+        return fipa
+          ? firstPartyFlowAllowed(client, 'reset')
+          : resetAllowed(client);
       },
       hash: (password) => fastify.passwordHasher.hashPassword(password),
-      verify: (hash, password) => fastify.passwordHasher.verifyPassword(hash, password),
+      verify: (hash, password) =>
+        fastify.passwordHasher.verifyPassword(hash, password),
       recorded: async ({ realmId, clientId, userId }, tx) => {
         const request = roundRequests.getStore();
         if (request === undefined) {
-          throw new Error('a password reset outside the request that asked for it');
+          throw new Error(
+            'a password reset outside the request that asked for it'
+          );
         }
         // The reset's event commits with the new password (ADR-019 Decision 8).
         await emitUserEvent(
@@ -477,7 +555,8 @@ export function createInteractionEngines(
             userId,
             // A reset through a link (#1388) ran for no client, nor did the
             // start a mailed pass carries (#637).
-            clientId: clientId === null ? null : eventClientIdOfEngineClient(clientId),
+            clientId:
+              clientId === null ? null : eventClientIdOfEngineClient(clientId),
             actor: 'user',
           }
         );
@@ -506,13 +585,19 @@ export function createInteractionEngines(
         );
         // The reset's own time is from before its commit. A sign-in that came in
         // between proved the old password: this cutoff, from after it, ends it.
-        await after('sign_ins_in_progress', () => endSignInsInProgress(fastify, realmId, userId));
+        await after('sign_ins_in_progress', () =>
+          endSignInsInProgress(fastify, realmId, userId)
+        );
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
         );
         // Before this reset's own code is minted, which it would end.
         await after('opened_meanwhile', () =>
-          sweepAfterSessionsEnded(fastify, userId, RESET_REFRESH_REVOCATION_REASON)
+          sweepAfterSessionsEnded(
+            fastify,
+            userId,
+            RESET_REFRESH_REVOCATION_REASON
+          )
         );
         // Every live auth_session of the account but the one this round
         // runs on, if any (ADR-017 Decision 8, #647).
@@ -525,7 +610,10 @@ export function createInteractionEngines(
         await after('failure_ladder', async () =>
           ladder.ladder.reset({
             realmId,
-            identifierHmac: await ladder.identifierDigest({ realmId, identifier }),
+            identifierHmac: await ladder.identifierDigest({
+              realmId,
+              identifier,
+            }),
             factor: 'password',
           })
         );
@@ -550,7 +638,10 @@ export function createInteractionEngines(
   // for it, and without one the round ends.
   const passkeys =
     fastify.passkeySignIn === true
-      ? createServerPasskeys(fastify, { mailer, requestOf: () => roundRequests.getStore() })
+      ? createServerPasskeys(fastify, {
+          mailer,
+          requestOf: () => roundRequests.getStore(),
+        })
       : undefined;
   // A registration by passkey alone, with no address (#655), while passkeys
   // are on: the same gate and challenge as a password registration.
@@ -568,10 +659,14 @@ export function createInteractionEngines(
    * for the round's request. None is a fault of the endpoint, refused closed
    * as a store the round needs.
    */
-  const fipaRequestChecks = async (round: RequestCheckRound): Promise<RequestCheckVerdict> => {
+  const fipaRequestChecks = async (
+    round: RequestCheckRound
+  ): Promise<RequestCheckVerdict> => {
     const request = roundRequests.getStore();
-    const checks = request === undefined ? undefined : roundRequestChecks.get(request);
-    if (checks === undefined) throw new Error('a FiPA round without its request checks');
+    const checks =
+      request === undefined ? undefined : roundRequestChecks.get(request);
+    if (checks === undefined)
+      throw new Error('a FiPA round without its request checks');
     return checks(round);
   };
   const profiles = createServerAccountProfiles(fastify, {
@@ -589,7 +684,10 @@ export function createInteractionEngines(
         fastify.log,
         { hardActionArmed: ladder.hardActionArmed }
       ),
-      passwords: createArgon2PasswordVerifier(fastify.passwordHasher, fastify.log),
+      passwords: createArgon2PasswordVerifier(
+        fastify.passwordHasher,
+        fastify.log
+      ),
       // The realm's `signIn` group (#696, #1504), read on every round.
       policy: signInPolicyReaderOf(fastify),
       identifierDigest: ladder.identifierDigest,
@@ -602,7 +700,11 @@ export function createInteractionEngines(
       // and `complete_profile` once the person answered (#1506).
       requiredActions: {
         clear: async ({ realmId, userId, action }) => {
-          await fastify.repositories.userRequiredActions.remove(realmId, userId, action);
+          await fastify.repositories.userRequiredActions.remove(
+            realmId,
+            userId,
+            action
+          );
         },
       },
       // The person's profile details (#1506), asked for last.
@@ -621,19 +723,27 @@ export function createInteractionEngines(
         notBefore: ({ realmId, userId, ownChange }) =>
           signInNotBefore(fastify, realmId, userId, ownChange),
       },
-      hooks: { ladder: ladder.ladder, limits, ...(fipa ? { request: fipaRequestChecks } : {}) },
+      hooks: {
+        ladder: ladder.ladder,
+        limits,
+        ...(fipa ? { request: fipaRequestChecks } : {}),
+      },
       steps: [captcha],
       ...(passkeys === undefined ? {} : { passkeys }),
       totp,
       passwordHardAction: ladder.hardAction,
       passwordRehash,
       onUnavailable: (error) =>
-        fastify.log.error({ err: error, port: error.port }, 'sign-in engine store unavailable'),
+        fastify.log.error(
+          { err: error, port: error.port },
+          'sign-in engine store unavailable'
+        ),
     });
   const verified = build(true);
   const unverified = build(false);
   return {
-    of: (requireVerifiedAccount) => (requireVerifiedAccount ? verified : unverified),
+    of: (requireVerifiedAccount) =>
+      requireVerifiedAccount ? verified : unverified,
     sendCode: (request, source) => engineCodeSender(mailer, request, source),
     checkRequest: (request, checks) => {
       roundRequestChecks.set(request, checks);
@@ -657,7 +767,9 @@ export function createInteractionEngines(
  * registration finds no first factor it may offer and ends with the engine's
  * `redirect`, and the person signs in to that account instead.
  */
-export const MAILED_PASS_REGISTRATION_STEPS: NonNullable<RoundContext['serves']> = Object.freeze([
+export const MAILED_PASS_REGISTRATION_STEPS: NonNullable<
+  RoundContext['serves']
+> = Object.freeze([
   'identifier',
   'email_code',
   'new_password',
@@ -700,24 +812,32 @@ export function requestRoundFlagsOf(
   }
   // The authorization request, when the interaction is for one; an account
   // interaction (#844) is for no client.
-  const authorization = state.purpose === 'authorization' ? state.request : undefined;
+  const authorization =
+    state.purpose === 'authorization' ? state.request : undefined;
   // A set-up the request asks for (`qauth_action`, #1108): a fresh sign-in
   // and the factor it binds; nobody registers.
   const setUp = asksForSetUp(authorization);
   return {
     // `prompt=create` (#640): the engine's rounds are a registration's; a
     // sign-in to link an upstream account (#670) registers nobody.
-    ...(authorization?.prompt === 'create' && !linking ? { flow: 'register' as const } : {}),
+    ...(authorization?.prompt === 'create' && !linking
+      ? { flow: 'register' as const }
+      : {}),
     // The person may switch between a sign-in and a registration (#1079):
     // on an authorization request's interaction, never on one that links an
     // upstream account (#670), whatever state the link is in.
-    ...(authorization !== undefined && !linking && state.upstreamLink === undefined && !setUp
+    ...(authorization !== undefined &&
+    !linking &&
+    state.upstreamLink === undefined &&
+    !setUp
       ? { switchFlows: true }
       : {}),
     // `prompt=login` and `max_age` ask for a fresh sign-in, which a password
     // reset never is (#642; ADR-017 Decision 8): no reset is offered. A
     // sign-in to link an upstream account (#670) is always a fresh one.
-    ...(authorization?.prompt === 'login' || authorization?.max_age !== undefined || linking
+    ...(authorization?.prompt === 'login' ||
+    authorization?.max_age !== undefined ||
+    linking
       ? { freshSignIn: true }
       : {}),
     // A sign-in to link an upstream account (#670) offers the realm's other
@@ -757,7 +877,10 @@ export function decisionOf(
       };
     }
     case 'complete':
-      if (result.signIn.registered === true || result.signIn.recovered === true) {
+      if (
+        result.signIn.registered === true ||
+        result.signIn.recovered === true
+      ) {
         // A registration (#640; ADR-017 Decisions 8 and 10): the account
         // exists, verified, and nobody signed in. Or a password reset (#642):
         // the mailbox, not a factor, proved the account. Either way the
@@ -769,7 +892,8 @@ export function decisionOf(
         return {
           kind: 'registered',
           userId: result.signIn.subject,
-          sessionEpoch: result.signIn.recovered === true ? result.signIn.epoch : 0,
+          sessionEpoch:
+            result.signIn.recovered === true ? result.signIn.epoch : 0,
         };
       }
       // The sign-in is done: the interaction finishes with it, under a new
@@ -790,15 +914,21 @@ export function decisionOf(
           issuedAt: receivedAt,
           // A recovery code in place of a lost factor, which no `amr` value
           // says (#663): the session records it.
-          ...(result.signIn.recoveryCode === true ? { recoveryCodeUsed: true } : {}),
+          ...(result.signIn.recoveryCode === true
+            ? { recoveryCodeUsed: true }
+            : {}),
           // The account's new credentials it bound or proved (#1064), which
           // a removal while they are new ends the session with.
           ...(result.signIn.newCredentials === undefined ||
           result.signIn.newCredentials.length === 0
             ? {}
             : { newCredentialIds: [...result.signIn.newCredentials] }),
-          ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
-          ...(result.signIn.silent === true ? { silentSignIn: true as const } : {}),
+          ...(result.signIn.upstream === undefined
+            ? {}
+            : { upstream: result.signIn.upstream }),
+          ...(result.signIn.silent === true
+            ? { silentSignIn: true as const }
+            : {}),
           ...(result.signIn.ownPasswordChange === undefined
             ? {}
             : { ownPasswordChange: result.signIn.ownPasswordChange }),
@@ -814,9 +944,12 @@ export function decisionOf(
           reply.header('Retry-After', String(result.retryAfterSeconds));
           throw new TooManyRequestsError('The sign-in is throttled.');
         case 'unavailable':
-          throw new TemporarilyUnavailableError(ENGINE_UNAVAILABLE_RETRY_SECONDS, {
-            reason: 'sign-in engine store unavailable',
-          });
+          throw new TemporarilyUnavailableError(
+            ENGINE_UNAVAILABLE_RETRY_SECONDS,
+            {
+              reason: 'sign-in engine store unavailable',
+            }
+          );
         case 'invalid_answer':
           throw new InvalidAnswerError('the engine refused the answer');
         case 'request_refused':
@@ -834,7 +967,9 @@ export function decisionOf(
         default:
           // `transaction_ended` again after a fresh start, or a request check
           // this transport does not register: an engine fault.
-          throw new Error(`the sign-in engine refused a round: ${result.reason}`);
+          throw new Error(
+            `the sign-in engine refused a round: ${result.reason}`
+          );
       }
     case 'redirect':
       // The Interaction API serves every step and registers no request check,

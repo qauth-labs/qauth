@@ -34,7 +34,9 @@ function makesAccounts(
   alias: string,
   within: readonly string[] = []
 ): boolean | undefined {
-  const flow = realm.authenticationFlows?.find((candidate) => candidate.alias === alias);
+  const flow = realm.authenticationFlows?.find(
+    (candidate) => candidate.alias === alias
+  );
   if (flow === undefined || within.includes(alias)) return undefined;
   return (flow.authenticationExecutions ?? []).some(
     ({ authenticator, flowAlias, requirement }) =>
@@ -64,7 +66,9 @@ function firstSignInRule(
 ): AccessRule | undefined {
   const name = 'firstBrokerLoginFlowAlias';
   const flow =
-    filled(firstBrokerLoginFlowAlias) ?? filled(realm.firstBrokerLoginFlow) ?? FIRST_SIGN_IN;
+    filled(firstBrokerLoginFlowAlias) ??
+    filled(realm.firstBrokerLoginFlow) ??
+    FIRST_SIGN_IN;
   if (!isBuiltInFlow(realm, flow)) {
     return {
       name,

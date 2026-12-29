@@ -19,7 +19,9 @@ import { profileFieldsOf } from './user-profile';
  * part of the account API, whose database user reads no mapper.
  */
 
-type Transaction = Parameters<FastifyInstance['repositories']['userAttributes']['upsertMany']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['userAttributes']['upsertMany']
+>[2];
 
 /** One attribute row, as the attribute repository writes it. */
 type AttributeRow = Parameters<
@@ -33,11 +35,16 @@ export async function profileSchemaOf(
   tx?: Transaction
 ): Promise<(attribute: string, value: string) => boolean> {
   const fields = new Map(
-    (await profileFieldsOf(server, realmId, tx)).map((field) => [field.name, field])
+    (await profileFieldsOf(server, realmId, tx)).map((field) => [
+      field.name,
+      field,
+    ])
   );
   return (attribute, value) => {
     const field = fields.get(attribute);
-    return field !== undefined && profileValueProblem(field, value) === undefined;
+    return (
+      field !== undefined && profileValueProblem(field, value) === undefined
+    );
   };
 }
 

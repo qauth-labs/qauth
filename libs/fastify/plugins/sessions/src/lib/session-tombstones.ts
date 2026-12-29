@@ -50,7 +50,8 @@ export async function tombstoneEndedSessions(
 ): Promise<number> {
   if (sessions.length === 0) return 0;
   const cache = createRedisSessionCache(redis);
-  const ttlMs = 2 * (options.cacheTtlSeconds ?? DEFAULT_SESSION_CACHE_TTL_SECONDS) * 1000;
+  const ttlMs =
+    2 * (options.cacheTtlSeconds ?? DEFAULT_SESSION_CACHE_TTL_SECONDS) * 1000;
   const timeoutMs = options.timeoutMs ?? DEFAULT_SESSION_CACHE_TIMEOUT_MS;
   const written = await Promise.all(
     sessions.map(({ realmId, sid }) =>
@@ -67,7 +68,10 @@ export async function tombstoneEndedSessions(
 function bounded<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The session cache did not answer')), timeoutMs);
+    timer = setTimeout(
+      () => reject(new Error('The session cache did not answer')),
+      timeoutMs
+    );
   });
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }

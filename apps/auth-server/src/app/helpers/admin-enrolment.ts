@@ -18,7 +18,10 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { resolveRpId } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import {
+  ceremonyErrorPageOf,
+  ceremonyErrorPageUrl,
+} from './ceremony-error-page';
 import type { EngineMailer } from './engine-mail';
 import { html, render } from './html';
 import {
@@ -33,7 +36,10 @@ import type {
 } from './interaction-record';
 import { passkeyAuthenticatorOf } from './new-factors';
 import { storePasskeyEnrolment } from './passkey-enrolment';
-import { createRedisWebAuthnChallenges, relyingPartyNameOf } from './passkey-sign-in';
+import {
+  createRedisWebAuthnChallenges,
+  relyingPartyNameOf,
+} from './passkey-sign-in';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { tellAccount } from './security-notice';
@@ -91,12 +97,21 @@ export const ADMIN_ENROLMENT_STEP = stepUrn('admin_enrolment');
 export const ADMIN_ENROLMENT_STATUS_PATH = '/auth/admin-enrolment/status';
 
 /** How an admin enrolment ended, as its status page tells it. */
-export const ADMIN_ENROLMENT_RESULTS = ['enrolled', 'cancelled', 'refused'] as const;
+export const ADMIN_ENROLMENT_RESULTS = [
+  'enrolled',
+  'cancelled',
+  'refused',
+] as const;
 
 export type AdminEnrolmentResult = (typeof ADMIN_ENROLMENT_RESULTS)[number];
 
 /** Why a start was refused: logged, never answered. */
-type StartRefusal = 'passkeys_off' | 'malformed' | 'not_redeemable' | 'account' | 'realm';
+type StartRefusal =
+  | 'passkeys_off'
+  | 'malformed'
+  | 'not_redeemable'
+  | 'account'
+  | 'realm';
 
 /** What {@link startAdminEnrolment} did. */
 export type AdminEnrolmentStart =
@@ -109,7 +124,9 @@ export type AdminEnrolmentStart =
  */
 class AdminEnrolmentSpentError extends Error {
   constructor() {
-    super('the admin enrolment was spent or expired before the passkey was stored');
+    super(
+      'the admin enrolment was spent or expired before the passkey was stored'
+    );
     this.name = 'AdminEnrolmentSpentError';
   }
 }
@@ -131,7 +148,10 @@ function spentReasonOf(error: unknown): string | undefined {
   if (code === '23514' && constraint === 'admin_enrolments_use_once') {
     return "the admin enrolment expired by the database's clock before the passkey was stored";
   }
-  if (code === '23503' && constraint === 'user_credentials_user_id_users_id_fk') {
+  if (
+    code === '23503' &&
+    constraint === 'user_credentials_user_id_users_id_fk'
+  ) {
     return 'the admin enrolment’s account was deleted before the passkey was stored';
   }
   return undefined;
@@ -143,14 +163,21 @@ export function adminAccountNameOf(handle: string): string {
 }
 
 /** The WebAuthn provider's transaction of an enrolment's ceremony: the realm and the ceremony key. */
-function transactionOf(realmId: string, request: AdminEnrolmentRequest): string {
+function transactionOf(
+  realmId: string,
+  request: AdminEnrolmentRequest
+): string {
   return `${realmId}:admin-enrolment:${request.ceremony}`;
 }
 
 /** The realm row, read now: the RP ID lock its first passkey took may be newer than the request's. */
-async function currentRealm(fastify: FastifyInstance, realmId: string): Promise<RealmRow> {
+async function currentRealm(
+  fastify: FastifyInstance,
+  realmId: string
+): Promise<RealmRow> {
   const realm = await fastify.repositories.realms.findById(realmId);
-  if (realm === undefined) throw new Error('an admin enrolment for a realm that does not exist');
+  if (realm === undefined)
+    throw new Error('an admin enrolment for a realm that does not exist');
   return realm;
 }
 
@@ -188,9 +215,14 @@ async function beginCeremony(
         options: {
           challenge: started.challenge,
           rp: started.rp,
-          pubKeyCredParams: started.pubKeyCredParams.map((param) => ({ ...param })),
+          pubKeyCredParams: started.pubKeyCredParams.map((param) => ({
+            ...param,
+          })),
           timeout: started.timeout,
-          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+          authenticatorSelection: {
+            residentKey: 'required',
+            userVerification: 'required',
+          },
           attestation: 'none',
         },
       },
@@ -202,7 +234,9 @@ async function beginCeremony(
 }
 
 /** The enrolment's WebAuthn provider, over Redis. */
-export function adminEnrolmentProvider(fastify: FastifyInstance): WebAuthnProvider {
+export function adminEnrolmentProvider(
+  fastify: FastifyInstance
+): WebAuthnProvider {
   return createPasskeyProvider(createRedisWebAuthnChallenges(fastify));
 }
 
@@ -220,7 +254,10 @@ export async function startAdminEnrolment(
   provider: WebAuthnProvider = adminEnrolmentProvider(fastify)
 ): Promise<AdminEnrolmentStart> {
   const refused = (reason: StartRefusal): AdminEnrolmentStart => {
-    request.log.info({ adminEnrolmentRefused: reason }, 'an admin enrolment start was refused');
+    request.log.info(
+      { adminEnrolmentRefused: reason },
+      'an admin enrolment start was refused'
+    );
     return { kind: 'refused' };
   };
   // An account whose one credential is a passkey could not sign in while
@@ -244,7 +281,10 @@ export async function startAdminEnrolment(
     Date.now()
   );
   if (enrolment === undefined) return refused('not_redeemable');
-  const user = await fastify.repositories.users.findById(realmId, enrolment.userId);
+  const user = await fastify.repositories.users.findById(
+    realmId,
+    enrolment.userId
+  );
   if (user === undefined || !user.enabled) return refused('account');
   const realm = await fastify.repositories.realms.findById(realmId);
   if (realm === undefined || !realm.enabled) return refused('realm');
@@ -308,8 +348,17 @@ export async function decideAdminEnrolment(
   const held = state.request;
   const realm = await currentRealm(fastify, requestRealm(request).id);
   const again = async (reason: string): Promise<InteractionDecision> => {
-    request.log.info({ realmId: realm.id, reason }, 'an admin enrolment passkey was refused');
-    const ceremony = await beginCeremony(fastify, provider, realm, held, 'invalid_credentials');
+    request.log.info(
+      { realmId: realm.id, reason },
+      'an admin enrolment passkey was refused'
+    );
+    const ceremony = await beginCeremony(
+      fastify,
+      provider,
+      realm,
+      held,
+      'invalid_credentials'
+    );
     return { kind: 'step', step: ceremony.step, personal: ceremony.personal };
   };
 
@@ -352,17 +401,25 @@ export async function decideAdminEnrolment(
           // The account may have been disabled since the start, as an
           // operator does with an account whose URL leaked: it gets no
           // passkey, and its enrolment stays as it is.
-          const account = await fastify.repositories.users.findById(realm.id, held.userId, tx);
-          if (account === undefined || !account.enabled) throw new AdminEnrolmentSpentError();
-          const redeemed = await fastify.repositories.adminEnrolments.redeemEnrolment(
+          const account = await fastify.repositories.users.findById(
             realm.id,
-            held.enrolmentId,
             held.userId,
-            Date.now(),
             tx
           );
+          if (account === undefined || !account.enabled)
+            throw new AdminEnrolmentSpentError();
+          const redeemed =
+            await fastify.repositories.adminEnrolments.redeemEnrolment(
+              realm.id,
+              held.enrolmentId,
+              held.userId,
+              Date.now(),
+              tx
+            );
           if (redeemed === undefined) throw new AdminEnrolmentSpentError();
-          const data = webauthnCredentialDataSchema.safeParse(credential.credentialData);
+          const data = webauthnCredentialDataSchema.safeParse(
+            credential.credentialData
+          );
           // Also the two-admin rule's record of a changed credential (#521):
           // the account cannot approve for 7 days.
           await emitUserEvent(
@@ -371,7 +428,9 @@ export async function decideAdminEnrolment(
             {
               type: 'passkey',
               credentialId: credential.id,
-              ...(data.success ? { authenticator: passkeyAuthenticatorOf(data.data) } : {}),
+              ...(data.success
+                ? { authenticator: passkeyAuthenticatorOf(data.data) }
+                : {}),
             },
             { tx, realmId: realm.id, userId: held.userId, actor: 'user' }
           );
@@ -393,7 +452,8 @@ export async function decideAdminEnrolment(
     }
     // The realm holds the credential id already, or its RP ID changed under
     // the ceremony: nothing was written, and another ceremony may succeed.
-    if (error instanceof UniqueConstraintError) return again('credential-exists');
+    if (error instanceof UniqueConstraintError)
+      return again('credential-exists');
     if (error instanceof BadRequestError) return again('rp-id-changed');
     throw error;
   }
@@ -425,11 +485,16 @@ export function adminEnrolmentEndUrl(
           enrolled: result === 'enrolled',
         });
   }
-  return buildRealmUrl(realm, `${ADMIN_ENROLMENT_STATUS_PATH}?result=${result}`);
+  return buildRealmUrl(
+    realm,
+    `${ADMIN_ENROLMENT_STATUS_PATH}?result=${result}`
+  );
 }
 
 /** What the auth server's own page says, by how the enrolment ended. */
-const PAGES: Readonly<Record<AdminEnrolmentResult, { title: string; text: string }>> = {
+const PAGES: Readonly<
+  Record<AdminEnrolmentResult, { title: string; text: string }>
+> = {
   enrolled: {
     title: 'Your passkey is registered',
     text: 'Your admin account signs in with this passkey from now on. It has no password. It can approve another admin’s request only after 7 days.',
@@ -490,7 +555,10 @@ export function sendAdminEnrolmentRefused(
   if (errorPage !== null) {
     reply.header('Cache-Control', 'no-store');
     reply.header('Referrer-Policy', 'no-referrer');
-    return reply.redirect(ceremonyErrorPageUrl(request, errorPage, 'admin_enrolment_refused'), 303);
+    return reply.redirect(
+      ceremonyErrorPageUrl(request, errorPage, 'admin_enrolment_refused'),
+      303
+    );
   }
   return sendEnrolmentPage(reply, 'refused', 400);
 }
@@ -509,7 +577,8 @@ export function answerAdminEnrolmentStatus(
   result: unknown
 ): FastifyReply {
   const ending: AdminEnrolmentResult =
-    typeof result === 'string' && (ADMIN_ENROLMENT_RESULTS as readonly string[]).includes(result)
+    typeof result === 'string' &&
+    (ADMIN_ENROLMENT_RESULTS as readonly string[]).includes(result)
       ? (result as AdminEnrolmentResult)
       : 'refused';
   if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {

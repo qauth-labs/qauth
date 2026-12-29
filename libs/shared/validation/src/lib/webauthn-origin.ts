@@ -56,7 +56,11 @@ export class InvalidWebAuthnOriginError extends Error {
   readonly reason: InvalidWebAuthnOriginReason;
   readonly input: string;
 
-  constructor(reason: InvalidWebAuthnOriginReason, message: string, input: string) {
+  constructor(
+    reason: InvalidWebAuthnOriginReason,
+    message: string,
+    input: string
+  ) {
     super(message);
     this.name = 'InvalidWebAuthnOriginError';
     this.reason = reason;
@@ -69,7 +73,8 @@ export class InvalidWebAuthnOriginError extends Error {
 }
 
 /** `localhost` or a name under it (RFC 6761 §6.3). */
-const isLocalhost = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost');
+const isLocalhost = (host: string): boolean =>
+  host === 'localhost' || host.endsWith('.localhost');
 
 /**
  * Normalise a WebAuthn origin to the form a browser writes in
@@ -125,7 +130,11 @@ export function normaliseWebAuthnOrigin(input: string): string {
   try {
     url = new URL(input);
   } catch {
-    throw new InvalidWebAuthnOriginError('malformed', 'WebAuthn origin is not a URL', input);
+    throw new InvalidWebAuthnOriginError(
+      'malformed',
+      'WebAuthn origin is not a URL',
+      input
+    );
   }
 
   // A browser writes an origin with no path, not even `/`, so neither may this.
@@ -158,7 +167,10 @@ export function normaliseWebAuthnOrigin(input: string): string {
     );
   }
 
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocalhost(host))) {
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && isLocalhost(host))
+  ) {
     throw new InvalidWebAuthnOriginError(
       'scheme',
       'WebAuthn origin must use https; plain http is for localhost only',
@@ -166,7 +178,9 @@ export function normaliseWebAuthnOrigin(input: string): string {
     );
   }
 
-  return url.port === '' ? `${url.protocol}//${host}` : `${url.protocol}//${host}:${url.port}`;
+  return url.port === ''
+    ? `${url.protocol}//${host}`
+    : `${url.protocol}//${host}:${url.port}`;
 }
 
 /** Whether `origin` is an Android app origin (`android:apk-key-hash:…`). */

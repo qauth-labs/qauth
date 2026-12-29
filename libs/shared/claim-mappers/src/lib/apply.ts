@@ -79,7 +79,9 @@ export interface MapperOutput {
 /** Whether any of `mappers` reads the account's roles or groups. */
 export function readsAccess(mappers: readonly StoredTokenMapper[]): boolean {
   return mappers.some((mapper) => {
-    const type = isJsonObject(mapper.definition) ? mapper.definition['type'] : undefined;
+    const type = isJsonObject(mapper.definition)
+      ? mapper.definition['type']
+      : undefined;
     return type === 'role' || type === 'group';
   });
 }
@@ -88,10 +90,15 @@ export function readsAccess(mappers: readonly StoredTokenMapper[]): boolean {
 function valueOf(mapper: ClaimMapper, subject: MapperSubject): unknown {
   switch (mapper.type) {
     case 'attribute':
-      return applyClaimTransform(subject.attribute(mapper.attribute), mapper.transform);
+      return applyClaimTransform(
+        subject.attribute(mapper.attribute),
+        mapper.transform
+      );
     case 'role': {
       const names =
-        mapper.client === undefined ? subject.realmRoles() : subject.clientRoles(mapper.client);
+        mapper.client === undefined
+          ? subject.realmRoles()
+          : subject.clientRoles(mapper.client);
       return names.length > 0 ? [...new Set(names)].sort() : undefined;
     }
     case 'group': {
@@ -124,7 +131,11 @@ function join(existing: unknown[], incoming: readonly unknown[]): void {
  * Write `value` at `path` in `claims` if nothing is there, or join two lists:
  * whether it was written.
  */
-function writeAt(claims: Record<string, unknown>, path: ClaimPath, value: unknown): boolean {
+function writeAt(
+  claims: Record<string, unknown>,
+  path: ClaimPath,
+  value: unknown
+): boolean {
   if (isReservedClaim(path[0] as string)) return false;
   let node = claims;
   for (const name of path.slice(0, -1)) {
@@ -155,10 +166,9 @@ export function applyTokenMappers(
   subject: MapperSubject,
   context: TokenMapperContext
 ): MapperOutput {
-  const claims = Object.fromEntries(TOKEN_TARGETS.map((target) => [target, {}])) as Record<
-    TokenTarget,
-    Record<string, unknown>
-  >;
+  const claims = Object.fromEntries(
+    TOKEN_TARGETS.map((target) => [target, {}])
+  ) as Record<TokenTarget, Record<string, unknown>>;
   const audiences: string[] = [];
   const skipped: SkippedMapper[] = [];
 

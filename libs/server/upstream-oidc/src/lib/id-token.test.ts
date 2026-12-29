@@ -3,7 +3,11 @@ import { createHmac } from 'node:crypto';
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { type IdTokenExpectations, type IdTokenKeys, validateIdToken } from './id-token';
+import {
+  type IdTokenExpectations,
+  type IdTokenKeys,
+  validateIdToken,
+} from './id-token';
 import { verificationCandidates } from './jwks';
 
 /**
@@ -28,7 +32,12 @@ let otherKeyPair: Awaited<ReturnType<typeof generateKeyPair>>;
 
 beforeAll(async () => {
   keyPair = await generateKeyPair('ES256', { extractable: true });
-  publicJwk = { ...(await exportJWK(keyPair.publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' };
+  publicJwk = {
+    ...(await exportJWK(keyPair.publicKey)),
+    kid: 'k1',
+    alg: 'ES256',
+    use: 'sig',
+  };
   otherKeyPair = await generateKeyPair('ES256', { extractable: true });
 });
 
@@ -36,7 +45,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function claims(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function claims(
+  overrides: Record<string, unknown> = {}
+): Record<string, unknown> {
   const now = Math.floor(Date.now() / 1000);
   const all: Record<string, unknown> = {
     iss: ISSUER,
@@ -47,7 +58,8 @@ function claims(overrides: Record<string, unknown> = {}): Record<string, unknown
     nonce: NONCE,
     ...overrides,
   };
-  for (const [name, value] of Object.entries(all)) if (value === undefined) delete all[name];
+  for (const [name, value] of Object.entries(all))
+    if (value === undefined) delete all[name];
   return all;
 }
 
@@ -56,23 +68,28 @@ function sign(
   header: Record<string, unknown> = {},
   key = keyPair.privateKey
 ): Promise<string> {
-  return new SignJWT(payload).setProtectedHeader({ alg: 'ES256', kid: 'k1', ...header }).sign(key);
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: 'ES256', kid: 'k1', ...header })
+    .sign(key);
 }
 
 /** The provider's key set, as the JWKS cache would select from it. */
 const keys: IdTokenKeys = async (algorithm, kid) =>
   verificationCandidates([publicJwk], algorithm, kid);
 
-const base64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const base64url = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 describe('validateIdToken', () => {
   it('returns the claims of a token that passes every check', async () => {
     const token = await sign(claims({ email: 'ada@example.com' }));
-    await expect(validateIdToken(token, EXPECTED, keys)).resolves.toMatchObject({
-      iss: ISSUER,
-      sub: 'user-1',
-      email: 'ada@example.com',
-    });
+    await expect(validateIdToken(token, EXPECTED, keys)).resolves.toMatchObject(
+      {
+        iss: ISSUER,
+        sub: 'user-1',
+        email: 'ada@example.com',
+      }
+    );
   });
 
   it.each([
@@ -105,12 +122,18 @@ describe('validateIdToken', () => {
   });
 
   it('takes more audiences when azp is the client id', async () => {
-    const token = await sign(claims({ aud: [CLIENT_ID, 'other'], azp: CLIENT_ID }));
-    await expect(validateIdToken(token, EXPECTED, keys)).resolves.toMatchObject({ azp: CLIENT_ID });
+    const token = await sign(
+      claims({ aud: [CLIENT_ID, 'other'], azp: CLIENT_ID })
+    );
+    await expect(validateIdToken(token, EXPECTED, keys)).resolves.toMatchObject(
+      { azp: CLIENT_ID }
+    );
   });
 
   it('takes a token issued within the clock tolerance', async () => {
-    const token = await sign(claims({ iat: Math.floor(Date.now() / 1000) + 10 }));
+    const token = await sign(
+      claims({ iat: Math.floor(Date.now() / 1000) + 10 })
+    );
     await expect(validateIdToken(token, EXPECTED, keys)).resolves.toBeDefined();
   });
 
@@ -124,22 +147,33 @@ describe('validateIdToken', () => {
   it('refuses alg none, without looking a key up', async () => {
     const lookup = vi.fn<IdTokenKeys>(keys);
     const unsigned = `${base64url({ alg: 'none' })}.${base64url(claims())}.`;
-    await expect(validateIdToken(unsigned, EXPECTED, lookup)).rejects.toThrow(/algorithm/);
+    await expect(validateIdToken(unsigned, EXPECTED, lookup)).rejects.toThrow(
+      /algorithm/
+    );
     expect(lookup).not.toHaveBeenCalled();
   });
 
   it('refuses an HS256 token MACed with the client secret, without looking a key up', async () => {
     const lookup = vi.fn<IdTokenKeys>(keys);
     const input = `${base64url({ alg: 'HS256', kid: 'k1' })}.${base64url(claims())}`;
-    const mac = createHmac('sha256', 'the-client-secret').update(input).digest('base64url');
-    await expect(validateIdToken(`${input}.${mac}`, EXPECTED, lookup)).rejects.toThrow(/algorithm/);
+    const mac = createHmac('sha256', 'the-client-secret')
+      .update(input)
+      .digest('base64url');
+    await expect(
+      validateIdToken(`${input}.${mac}`, EXPECTED, lookup)
+    ).rejects.toThrow(/algorithm/);
     expect(lookup).not.toHaveBeenCalled();
     // HS256 is not even a value the expectations can hold.
     await expect(
       validateIdToken(
         `${input}.${mac}`,
         { ...EXPECTED, algorithms: ['HS256' as never] },
-        async () => [{ kty: 'oct', k: Buffer.from('the-client-secret').toString('base64url') }]
+        async () => [
+          {
+            kty: 'oct',
+            k: Buffer.from('the-client-secret').toString('base64url'),
+          },
+        ]
       )
     ).rejects.toThrow();
   });
@@ -151,7 +185,11 @@ describe('validateIdToken', () => {
       const header = { alg, kid: 'k1' };
       const token = `${base64url(header)}.${base64url(claims())}.${alg === 'none' ? '' : 'c2ln'}`;
       await expect(
-        validateIdToken(token, { ...EXPECTED, algorithms: [alg as never, 'ES256'] }, lookup)
+        validateIdToken(
+          token,
+          { ...EXPECTED, algorithms: [alg as never, 'ES256'] },
+          lookup
+        )
       ).rejects.toThrow(/algorithm/);
       expect(lookup).not.toHaveBeenCalled();
     }
@@ -166,16 +204,24 @@ describe('validateIdToken', () => {
 
   it('refuses a token signed by a key the provider does not publish', async () => {
     const token = await sign(claims(), {}, otherKeyPair.privateKey);
-    await expect(validateIdToken(token, EXPECTED, keys)).rejects.toThrow(/signature/);
+    await expect(validateIdToken(token, EXPECTED, keys)).rejects.toThrow(
+      /signature/
+    );
   });
 
   it('refuses a token whose kid names no published key', async () => {
     const token = await sign(claims(), { kid: 'unknown' });
-    await expect(validateIdToken(token, EXPECTED, keys)).rejects.toThrow(/no key/);
+    await expect(validateIdToken(token, EXPECTED, keys)).rejects.toThrow(
+      /no key/
+    );
   });
 
   it('tries each fitting key when the token names no kid', async () => {
-    const other = { ...(await exportJWK(otherKeyPair.publicKey)), kid: 'k0', alg: 'ES256' };
+    const other = {
+      ...(await exportJWK(otherKeyPair.publicKey)),
+      kid: 'k0',
+      alg: 'ES256',
+    };
     const token = await new SignJWT(claims())
       .setProtectedHeader({ alg: 'ES256' })
       .sign(keyPair.privateKey);
@@ -190,13 +236,17 @@ describe('validateIdToken', () => {
     const token = await sign(claims());
     const [header, , signature] = token.split('.');
     const forged = `${header}.${base64url(claims({ sub: 'admin' }))}.${signature}`;
-    await expect(validateIdToken(forged, EXPECTED, keys)).rejects.toThrow(/signature/);
+    await expect(validateIdToken(forged, EXPECTED, keys)).rejects.toThrow(
+      /signature/
+    );
   });
 
   it.each([undefined, '', 'not-a-jwt', 'a.b', 'x'.repeat(17 * 1024)])(
     'refuses %j as a token',
     async (token) => {
-      await expect(validateIdToken(token, EXPECTED, keys)).rejects.toMatchObject({
+      await expect(
+        validateIdToken(token, EXPECTED, keys)
+      ).rejects.toMatchObject({
         reason: 'invalid_response',
       });
     }

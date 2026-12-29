@@ -29,7 +29,10 @@ import { accountTextOverrides } from '../../helpers/text-overrides';
  * renders, from its server's one address, so in the global bucket everybody's
  * page views together would spend what the pages' own calls have.
  */
-export const TEXT_OVERRIDES_RATE_LIMIT = { max: 1000, timeWindowMs: 60_000 } as const;
+export const TEXT_OVERRIDES_RATE_LIMIT = {
+  max: 1000,
+  timeWindowMs: 60_000,
+} as const;
 
 /** The texts, as the contract's `TextOverrides` states them. */
 const textOverridesSchema = z.strictObject({
@@ -47,7 +50,9 @@ const textOverridesSchema = z.strictObject({
     }),
 });
 
-export function registerAccountTextOverrideRoutes(fastify: FastifyInstance): void {
+export function registerAccountTextOverrideRoutes(
+  fastify: FastifyInstance
+): void {
   const read = accountOperation({
     operationId: 'account.textOverrides.get',
     operationClass: 'read',
@@ -80,7 +85,11 @@ export function registerAccountTextOverrideRoutes(fastify: FastifyInstance): voi
       const snapshot = await fastify.policyStore.get(requestRealm(request).id);
       if (snapshot === undefined)
         throw new Error('the realm of the request has no policies to read');
-      return { overrides: accountTextOverrides(snapshot.policies.localization.overrides) };
+      return {
+        overrides: accountTextOverrides(
+          snapshot.policies.localization.overrides
+        ),
+      };
     },
   });
 }

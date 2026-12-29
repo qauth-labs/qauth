@@ -2,9 +2,17 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  calculateJwkThumbprint,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ADMIN_LISTENER_ENVIRONMENT } from '../testing/admin-dpop';
@@ -83,7 +91,9 @@ interface AdminSdkModule {
 }
 
 async function loadAdminSdk(): Promise<AdminSdkModule> {
-  const entry = pathToFileURL(join(REPO_ROOT, 'libs', 'sdk', 'admin', 'src', 'index.ts')).href;
+  const entry = pathToFileURL(
+    join(REPO_ROOT, 'libs', 'sdk', 'admin', 'src', 'index.ts')
+  ).href;
   return (await import(/* @vite-ignore */ entry)) as AdminSdkModule;
 }
 
@@ -93,7 +103,8 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return address.port;
 }
 
@@ -152,7 +163,8 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     factor = createTestApprovalFactor();
   });
 
@@ -191,7 +203,9 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
       scopes: ['openid', 'profile'],
       tokenEndpointAuthMethod: 'client_secret_basic',
       provisionedByOperator: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   /**
@@ -205,7 +219,9 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
     name = 'ci-admin-sdk'
   ): Promise<{ clientId: string; privateKey: JWK }> {
     const operator = await operatorRealm();
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
     const created = await app().repositories.serviceAccounts.create({
       realmId: operator.id,
       name,
@@ -221,7 +237,11 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
     });
     return {
       clientId: name,
-      privateKey: { ...(await exportJWK(privateKey)), alg: 'ES256', kid: 'sa-1' },
+      privateKey: {
+        ...(await exportJWK(privateKey)),
+        alg: 'ES256',
+        kid: 'sa-1',
+      },
     };
   }
 
@@ -229,7 +249,10 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
   async function humanApprover(realmId: string) {
     const operator = await operatorRealm();
     const accountId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId: accountId,
@@ -249,8 +272,17 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
     approver: { realmId: string; accountId: string }
   ) {
     const engine = await import('./admin/approvals/engine');
-    const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
-    const { challenge } = await engine.startApproval(app(), factor.factor, decision);
+    const decision = {
+      realmId,
+      approvalId,
+      approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(
+      app(),
+      factor.factor,
+      decision
+    );
     return engine.completeApproval(app(), factor.factor, {
       ...decision,
       response: factor.answer(challenge, approver),
@@ -258,8 +290,16 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
   }
 
   /** A client of the SDK for the service account, and every request it sends. */
-  function adminClient(account: { clientId: string; privateKey: JWK }, scopes: string[]) {
-    const sent: { url: string; headers: Headers; status: number; body: string }[] = [];
+  function adminClient(
+    account: { clientId: string; privateKey: JWK },
+    scopes: string[]
+  ) {
+    const sent: {
+      url: string;
+      headers: Headers;
+      status: number;
+      body: string;
+    }[] = [];
     const client = sdk.createAdminClient({
       baseUrl: adminUrl,
       auth: {
@@ -304,11 +344,14 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
     });
     expect(listed).toMatchObject({ kind: 'done', status: 200 });
     const items = (listed.data as { items: { id: string }[] }).items;
-    expect(items.map((item) => item.id)).toEqual(expect.arrayContaining([operator.id, realm.id]));
+    expect(items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([operator.id, realm.id])
+    );
 
     // The token endpoint answered a DPoP token, bound to the key that signs the proofs.
     const tokenCall = sent.find(
-      (call) => call.url.startsWith(issuer) && !call.url.includes('/.well-known/')
+      (call) =>
+        call.url.startsWith(issuer) && !call.url.includes('/.well-known/')
     );
     expect(tokenCall?.status).toBe(200);
     const answer = JSON.parse(tokenCall?.body ?? '{}') as {
@@ -318,14 +361,18 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
     expect(answer.token_type).toBe('DPoP');
     const adminCall = sent.find((call) => call.url.startsWith(adminUrl));
     expect(adminCall?.status).toBe(200);
-    expect(adminCall?.headers.get('authorization')).toBe(`DPoP ${answer.access_token}`);
+    expect(adminCall?.headers.get('authorization')).toBe(
+      `DPoP ${answer.access_token}`
+    );
     const proofHeader = JSON.parse(
       Buffer.from(
         (adminCall?.headers.get('dpop') ?? '').split('.')[0] ?? '',
         'base64url'
       ).toString()
     ) as { jwk: JWK };
-    const claims = decodeJwtClaims(answer.access_token) as { cnf?: { jkt?: string } };
+    const claims = decodeJwtClaims(answer.access_token) as {
+      cnf?: { jkt?: string };
+    };
     expect(claims.cnf?.jkt).toBe(await calculateJwkThumbprint(proofHeader.jwk));
   });
 
@@ -360,8 +407,12 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
           : entry
       ),
     };
-    const plan = (await client.realms.imports.plan({ path, body: { mode: 'dry-run', file } }))
-      .data as { digest: string; approvalRequired: boolean };
+    const plan = (
+      await client.realms.imports.plan({
+        path,
+        body: { mode: 'dry-run', file },
+      })
+    ).data as { digest: string; approvalRequired: boolean };
     expect(plan.approvalRequired).toBe(true);
 
     const outcome = await client.realms.imports.apply(
@@ -378,25 +429,39 @@ describe('@qauth-labs/admin against a running server (#669, real containers)', (
       status: 'pending',
       approvalUrl: expect.stringContaining(approvalId),
     });
-    expect(await approvalsOf(realm.id)).toEqual([{ id: approvalId, status: 'pending' }]);
-    const before = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
-    expect(before?.redirectUris).toEqual(['https://portal.example.com/callback']);
+    expect(await approvalsOf(realm.id)).toEqual([
+      { id: approvalId, status: 'pending' },
+    ]);
+    const before = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
+    expect(before?.redirectUris).toEqual([
+      'https://portal.example.com/callback',
+    ]);
 
     const waiting = client.waitForApproval(approvalId, {
       realmId: realm.id,
       intervalMs: 50,
       timeoutMs: 60_000,
     });
-    expect((await approve(realm.id, approvalId, approver)).status).toBe('approved');
+    expect((await approve(realm.id, approvalId, approver)).status).toBe(
+      'approved'
+    );
     expect(await waiting).toMatchObject({ id: approvalId, status: 'approved' });
 
     const applied = await outcome.retry?.();
     expect(applied).toMatchObject({ kind: 'done', status: 200 });
-    const after = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    const after = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
     expect(after?.redirectUris).toEqual([
       'https://portal.example.com/callback',
       'https://portal.example.com/other',
     ]);
-    expect(await approvalsOf(realm.id)).toEqual([{ id: approvalId, status: 'consumed' }]);
+    expect(await approvalsOf(realm.id)).toEqual([
+      { id: approvalId, status: 'consumed' },
+    ]);
   });
 });

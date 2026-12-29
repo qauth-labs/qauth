@@ -43,7 +43,10 @@ export interface SmtpJob {
   readonly options: SMTPConnectionOptions;
   /** The login, sent once the session is set up when the server offers AUTH. */
   readonly auth?: { readonly user: string; readonly pass: string };
-  readonly envelope: { readonly from: string | false; readonly to: readonly string[] };
+  readonly envelope: {
+    readonly from: string | false;
+    readonly to: readonly string[];
+  };
   /** The composed message, base64. */
   readonly message: string;
 }
@@ -69,7 +72,11 @@ const MAX_ADDRESSES = 64;
 function groupOf(socket: unknown): string | undefined {
   const secured = socket as {
     readonly pending?: boolean;
-    getEphemeralKeyInfo?(): { name?: string; type?: string; size?: number } | null;
+    getEphemeralKeyInfo?(): {
+      name?: string;
+      type?: string;
+      size?: number;
+    } | null;
   };
   if (secured.pending === true) return undefined;
   const info = secured.getEphemeralKeyInfo?.();
@@ -81,7 +88,8 @@ function groupOf(socket: unknown): string | undefined {
 
 function applyTlsSetup(setup: SmtpTlsSetup): void {
   // OpenSSL reads these when it first loads its store, after this.
-  if (setup.certFile !== undefined) process.env['SSL_CERT_FILE'] = setup.certFile;
+  if (setup.certFile !== undefined)
+    process.env['SSL_CERT_FILE'] = setup.certFile;
   if (setup.certDir !== undefined) process.env['SSL_CERT_DIR'] = setup.certDir;
   if (setup.ca.length > 0) tls.setDefaultCACertificates([...setup.ca]);
   tls.DEFAULT_CIPHERS = setup.ciphers;
@@ -90,7 +98,10 @@ function applyTlsSetup(setup: SmtpTlsSetup): void {
 }
 
 /** Send one mail; `onSession` gets the socket once TLS is up, STARTTLS included. */
-function send(job: SmtpJob, onSession: (socket: unknown) => void): Promise<void> {
+function send(
+  job: SmtpJob,
+  onSession: (socket: unknown) => void
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const connection = new SMTPConnection(job.options);
     const finish = (error?: Error | null): void => {
@@ -166,7 +177,13 @@ function runSmtpProcess(): void {
     });
   };
   const failed = (error: unknown): void =>
-    reply({ type: 'failed', message: error instanceof Error ? error.message : 'failed' }, true);
+    reply(
+      {
+        type: 'failed',
+        message: error instanceof Error ? error.message : 'failed',
+      },
+      true
+    );
 
   const handle = async (request: SmtpRequest): Promise<void> => {
     if (request.type === 'lookup') {
@@ -189,7 +206,11 @@ function runSmtpProcess(): void {
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk: string) => {
     pending += chunk;
-    for (let end = pending.indexOf('\n'); end !== -1; end = pending.indexOf('\n')) {
+    for (
+      let end = pending.indexOf('\n');
+      end !== -1;
+      end = pending.indexOf('\n')
+    ) {
       const line = pending.slice(0, end);
       pending = pending.slice(end + 1);
       handle(JSON.parse(line) as SmtpRequest).catch(failed);

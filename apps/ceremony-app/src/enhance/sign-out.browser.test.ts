@@ -34,7 +34,9 @@ function run(personal: unknown): void {
       const request = new Request(new URL(input, 'http://realm.test'), init);
       calls.push(request);
       const response =
-        personal === undefined ? new Response('{}', { status: 403 }) : Response.json(personal);
+        personal === undefined
+          ? new Response('{}', { status: 403 })
+          : Response.json(personal);
       const json = response.json.bind(response);
       response.json = () => {
         const body = json();
@@ -52,8 +54,10 @@ const settle = async () => {
   await read;
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
-const line = () => document.querySelector('[data-personal-line]') as HTMLElement;
-const allAccounts = () => document.querySelector('[data-all-accounts]') as HTMLElement;
+const line = () =>
+  document.querySelector('[data-personal-line]') as HTMLElement;
+const allAccounts = () =>
+  document.querySelector('[data-all-accounts]') as HTMLElement;
 
 beforeEach(() => {
   window.history.replaceState(null, '', `/ui/interaction/${ID}`);
@@ -88,7 +92,9 @@ describe('the sign-out script (#708)', () => {
     run({
       step: LOGOUT_CONFIRM,
       data: {
-        [LOGOUT_CONFIRM]: { accounts: [{ identifier: 'alice@example.com', current: true }] },
+        [LOGOUT_CONFIRM]: {
+          accounts: [{ identifier: 'alice@example.com', current: true }],
+        },
       },
     });
     await settle();
@@ -99,7 +105,11 @@ describe('the sign-out script (#708)', () => {
   it('writes the identifier as text, never as markup', async () => {
     run({
       step: LOGOUT_CONFIRM,
-      data: { [LOGOUT_CONFIRM]: { accounts: [{ identifier: '<img src=x>', current: true }] } },
+      data: {
+        [LOGOUT_CONFIRM]: {
+          accounts: [{ identifier: '<img src=x>', current: true }],
+        },
+      },
     });
     await settle();
     expect(document.querySelector('img')).toBeNull();

@@ -42,7 +42,9 @@ describe('migration 0074 (the two-admin rule records a security change)', () => 
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0073', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0073_auth_method_plugin_assertion_client'
@@ -60,15 +62,17 @@ describe('migration 0074 (the two-admin rule records a security change)', () => 
     expect(revoke).toBe(
       'REVOKE ALL ON FUNCTION "admin_grants_record_security_change"(uuid, uuid) FROM PUBLIC;'
     );
-    expect(statements.join('\n')).not.toMatch(/\b(ALTER|DROP|DELETE|INSERT|TRUNCATE|GRANT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(ALTER|DROP|DELETE|INSERT|TRUNCATE|GRANT)\b/
+    );
   });
 
   it("moves last_security_change_at alone, forward only, on the live grants of the realm's account", () => {
     const fn = statements[0] ?? '';
     const assignments = /\bSET\s+("[\s\S]*?)\bWHERE\b/.exec(fn)?.[1] ?? '';
-    expect([...assignments.matchAll(/"([a-z_]+)" =/g)].map((match) => match[1])).toEqual([
-      'last_security_change_at',
-    ]);
+    expect(
+      [...assignments.matchAll(/"([a-z_]+)" =/g)].map((match) => match[1])
+    ).toEqual(['last_security_change_at']);
     // The database's time, never one the caller names, and never back.
     expect(assignments).toContain(
       'greatest(EXTRACT(EPOCH FROM NOW())::bigint * 1000, g."last_security_change_at")'

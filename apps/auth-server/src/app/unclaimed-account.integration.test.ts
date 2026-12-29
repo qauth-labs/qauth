@@ -74,7 +74,8 @@ const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
 /** The new password: long and unusual, so the realm's policy takes it. */
 const NEW_PASSWORD_VALUE = 'Copper-Heron-Lattice-Orchard-81';
 const UNCLAIMED_ENDED = 'urn:qauth:event:user.unclaimed_ended:v1-rc.0';
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 
 /** A mail the engine sent: its template, and its code if it carries one. */
 interface SentMail {
@@ -110,8 +111,14 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     const { app } = booted;
     const { emailService } = app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      const code = 'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      const code =
+        'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
       mails.set(to, [
         ...(mails.get(to) ?? []),
         { template: mail.template, ...(code === undefined ? {} : { code }) },
@@ -141,7 +148,8 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   /** Whether the realm allows sign-up, through the policy store, its host cache dropped. */
   async function realmAllowsSignUp(allowed: boolean): Promise<void> {
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await server().policyStore.update(
       realmId,
       { accounts: { allowSignUp: allowed } },
@@ -197,7 +205,10 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       subject: user,
       data: { method: 'password' },
     });
-    const [row] = await query<{ data: Record<string, unknown>; primary: boolean }>(
+    const [row] = await query<{
+      data: Record<string, unknown>;
+      primary: boolean;
+    }>(
       `SELECT credential_data AS data, is_primary AS primary
          FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1`,
       [email]
@@ -229,7 +240,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   }
 
   /** A relying party of the realm, with a back-channel logout URI if one is given. */
-  async function relyingParty(uri: string | null): Promise<{ id: string; clientId: string }> {
+  async function relyingParty(
+    uri: string | null
+  ): Promise<{ id: string; clientId: string }> {
     const clientId = `rp-${randomUUID()}`;
     const [row] = await query<{ id: string }>(
       `INSERT INTO oauth_clients
@@ -266,10 +279,10 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     const notified = await relyingParty('https://rp.example/backchannel');
     const silent = await relyingParty(null);
     for (const client of [notified, silent]) {
-      await query('INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)', [
-        session.sid,
-        client.id,
-      ]);
+      await query(
+        'INSERT INTO session_clients (session_id, oauth_client_id) VALUES ($1, $2)',
+        [session.sid, client.id]
+      );
     }
     await query(
       `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id, scopes)
@@ -310,7 +323,8 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
         state: 'unclaimed-state',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -319,7 +333,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   function interactionIdOf(response: LightMyRequestResponse): string {
@@ -357,7 +373,10 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   /** Wait until `count` mails went to `to`, and return the last. */
   async function mailed(to: string, count = 1): Promise<SentMail> {
     const deadline = performance.now() + 5_000;
-    while ((mails.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (mails.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const sent = mails.get(to) ?? [];
@@ -378,7 +397,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     if (!location.startsWith(REDIRECT_URI)) {
       const consentId = interactionIdOf(response);
       expect((await read(consentId)).step).toBe(CONSENT);
-      location = leavePageTarget(await answer(jar, consentId, CONSENT, { decision: 'allow' }));
+      location = leavePageTarget(
+        await answer(jar, consentId, CONSENT, { decision: 'allow' })
+      );
     }
     const code = new URL(location).searchParams.get('code');
     if (code === null) throw new Error(`no code at ${location}`);
@@ -395,7 +416,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       }).toString(),
     });
     expect(exchanged.statusCode, exchanged.body).toBe(200);
-    const claims = decodeJwtClaims(exchanged.json<{ id_token: string }>().id_token);
+    const claims = decodeJwtClaims(
+      exchanged.json<{ id_token: string }>().id_token
+    );
     return String(claims['sub']);
   }
 
@@ -403,13 +426,18 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   async function endEvents(): Promise<
     { subject_id: string; actor_id: string; data: Record<string, unknown> }[]
   > {
-    return query('SELECT subject_id, actor_id, data FROM events WHERE type = $1 ORDER BY seq', [
-      UNCLAIMED_ENDED,
-    ]);
+    return query(
+      'SELECT subject_id, actor_id, data FROM events WHERE type = $1 ORDER BY seq',
+      [UNCLAIMED_ENDED]
+    );
   }
 
   /** What proves the new account is the address's own and nothing of the old one. */
-  async function expectNewAccount(oldId: string, email: string, sub: string): Promise<void> {
+  async function expectNewAccount(
+    oldId: string,
+    email: string,
+    sub: string
+  ): Promise<void> {
     expect(sub).not.toBe(oldId);
     // Every row of the old user is gone, but its audit record: the events,
     // which keep its id (`audit_logs`, read-only since #458, is the database
@@ -423,10 +451,13 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       refresh_tokens: 0,
       oauth_clients: 0,
     });
-    expect(await query('SELECT 1 FROM api_keys WHERE developer_id = $1', [oldId])).toHaveLength(0);
-    const audit = await query<{ type: string }>('SELECT type FROM events WHERE subject_id = $1', [
-      oldId,
-    ]);
+    expect(
+      await query('SELECT 1 FROM api_keys WHERE developer_id = $1', [oldId])
+    ).toHaveLength(0);
+    const audit = await query<{ type: string }>(
+      'SELECT type FROM events WHERE subject_id = $1',
+      [oldId]
+    );
     expect(audit.map((event) => event.type)).toEqual(
       expect.arrayContaining([
         'urn:qauth:event:user.registered:v1-rc.0',
@@ -441,7 +472,11 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     expect(ended?.actor_id).toBe(sub);
     expect(ended?.data['successor']).toBe(sub);
     // The new account: the address's verified password, and nothing else.
-    const credentials = await query<{ provider_type: string; external_sub: string; data: unknown }>(
+    const credentials = await query<{
+      provider_type: string;
+      external_sub: string;
+      data: unknown;
+    }>(
       `SELECT provider_type, external_sub, credential_data AS data
          FROM user_credentials WHERE user_id = $1`,
       [sub]
@@ -496,19 +531,29 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     const asked = await read(id);
     expect(asked.step).toBe(NEW_PASSWORD);
     expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
-    const done = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const done = await answer(jar, id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     expect(jar.header() ?? '').not.toContain('qauth_session');
     expect((await holdings(oldId))['users']).toBe(0);
     // A back-channel logout for the old sub is queued for the app with a
     // back-channel logout URI, and none for the app without one.
-    const notices = await query<{ client_id: string; data: Record<string, unknown> }>(
+    const notices = await query<{
+      client_id: string;
+      data: Record<string, unknown>;
+    }>(
       'SELECT client_id, data FROM events WHERE type = $1 AND subject_id = $2',
       [CLIENT_SESSION_ENDED, oldId]
     );
     expect(notices).toEqual([
-      { client_id: notified.clientId, data: { sid, reason: 'account_disabled' } },
+      {
+        client_id: notified.clientId,
+        data: { sid, reason: 'account_disabled' },
+      },
     ]);
-    expect(notices.map((notice) => notice.client_id)).not.toContain(silent.clientId);
+    expect(notices.map((notice) => notice.client_id)).not.toContain(
+      silent.clientId
+    );
     // The client it owned is deleted, with an event.
     expect(
       await query(
@@ -524,17 +569,19 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
 
   it('ends it with the new password after the code of a registration of its address, and registers it under a new sub', async () => {
     await realmAllowsSignUp(true);
-    await query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      clientRowId,
-      JSON.stringify(['register']),
-    ]);
+    await query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [clientRowId, JSON.stringify(['register'])]
+    );
     const email = `register-${randomUUID()}@example.test`;
     const oldId = await unclaimedAccount(email);
     await furnish(oldId);
 
     const jar = new CookieJar();
     const pkce = pkcePair();
-    const id = interactionIdOf(await authorize(jar, { prompt: 'create' }, pkce.challenge));
+    const id = interactionIdOf(
+      await authorize(jar, { prompt: 'create' }, pkce.challenge)
+    );
     await answer(jar, id, IDENTIFIER, { login_hint: email });
     // The mail a new address gets: the account is unclaimed.
     const sent = await mailed(email);
@@ -542,7 +589,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     await answer(jar, id, EMAIL_CODE, { otp: sent.code ?? '' });
     expect((await read(id)).step).toBe(NEW_PASSWORD);
     expect((await holdings(oldId))['users']).toBe(1);
-    const done = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const done = await answer(jar, id, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
 
     const sub = await subjectOf(jar, done, pkce.verifier);
     await expectNewAccount(oldId, email, sub);
@@ -551,14 +600,18 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
 
   it('never ends an account a wallet created, whose later password is not its primary credential', async () => {
     await realmAllowsSignUp(true);
-    await query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      clientRowId,
-      JSON.stringify(['register']),
-    ]);
+    await query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [clientRowId, JSON.stringify(['register'])]
+    );
     const email = `wallet-${randomUUID()}@example.test`;
     const wallet = await server().repositories.users.create(
       { realmId },
-      { providerType: 'wallet', externalSub: `did:jwk:${randomUUID()}`, credentialData: {} }
+      {
+        providerType: 'wallet',
+        externalSub: `did:jwk:${randomUUID()}`,
+        credentialData: {},
+      }
     );
     await query(
       `INSERT INTO user_credentials (realm_id, user_id, provider_type, external_sub, credential_data)
@@ -574,7 +627,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     await answer(jar, id, EMAIL_CODE, { otp: sent.code ?? '' });
     // Its owner is helped to sign in; nothing is ended or created.
     expect((await read(id)).step).toBe(PASSWORD);
-    expect(await query('SELECT 1 FROM users WHERE id = $1', [wallet.id])).toHaveLength(1);
+    expect(
+      await query('SELECT 1 FROM users WHERE id = $1', [wallet.id])
+    ).toHaveLength(1);
     expect(
       await query(
         "SELECT 1 FROM user_credentials WHERE user_id = $1 AND provider_type = 'wallet'",

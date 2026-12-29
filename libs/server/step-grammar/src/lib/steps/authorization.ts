@@ -28,7 +28,8 @@ import { accountIdentifier, identifierPersonal } from './shared';
 const SCOPE_TOKEN_PATTERN = '^[!#-;=?-\\[\\]-~]+$';
 
 /** RFC 8628 §6.1: eight characters of the base-20 consonant alphabet, shown as `XXXX-XXXX`. */
-const USER_CODE_PATTERN = '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
+const USER_CODE_PATTERN =
+  '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
 
 export const consent = defineStep({
   name: 'consent',
@@ -45,9 +46,9 @@ export const consent = defineStep({
           280,
           'The consent text for this scope in the interaction’s locale, else English: a registered protected resource’s own text for a scope it defines, otherwise the text the realm’s scope catalog holds. Absent when there is none: the screen shows the scope value.'
         ).optional(),
-        sensitive: z
-          .boolean()
-          .meta({ description: 'Whether the realm flagged the scope as sensitive.' }),
+        sensitive: z.boolean().meta({
+          description: 'Whether the realm flagged the scope as sensitive.',
+        }),
         dangerous: z.boolean().meta({
           description:
             'Whether the scope is dangerous (`write:*`, `agent:admin`, `agent:exec`): it always needs consent and a fresh sign-in.',
@@ -88,9 +89,9 @@ export const consent = defineStep({
       },
       'Present when the client is an AI agent (ADR-014 §11, ADR-015 Decision 11): the screen says, in QAuth’s own words, that the app is an AI agent and how long it may keep working once allowed. Nothing in it comes from the client.'
     ).optional(),
-    remember_default: z
-      .boolean()
-      .meta({ description: 'Whether "remember this decision" starts checked.' }),
+    remember_default: z.boolean().meta({
+      description: 'Whether "remember this decision" starts checked.',
+    }),
   }),
   personal: identifierPersonal,
   answer: object({
@@ -108,12 +109,16 @@ export const deviceCode = defineStep({
   name: 'device_code',
   transports: ['interaction'],
   params: object({
-    length: integerEnum([8], 'How many characters the code has, without the dash.'),
+    length: integerEnum(
+      [8],
+      'How many characters the code has, without the dash.'
+    ),
   }),
   personal: EMPTY_OBJECT,
   answer: object({
     user_code: matching(z.string().min(1).max(32), '^[A-Za-z -]+$').meta({
-      description: 'The code as typed. The server ignores case, spaces and dashes (RFC 8628 §6.1).',
+      description:
+        'The code as typed. The server ignores case, spaces and dashes (RFC 8628 §6.1).',
     }),
   }),
   errors: ['invalid_user_code'],
@@ -125,7 +130,8 @@ export const deviceConfirm = defineStep({
   transports: ['interaction'],
   params: object({
     user_code: matching(z.string().min(9).max(9), USER_CODE_PATTERN).meta({
-      description: 'The code being confirmed, so the person can compare it with the device.',
+      description:
+        'The code being confirmed, so the person can compare it with the device.',
     }),
     requested_at: dateTime('When the device started the request.'),
   }),
@@ -134,10 +140,15 @@ export const deviceConfirm = defineStep({
       {
         country: matching(z.string().min(2).max(2), '^[A-Z]{2}$')
           .meta({
-            description: 'The ISO 3166-1 alpha-2 country of the requesting address.',
+            description:
+              'The ISO 3166-1 alpha-2 country of the requesting address.',
           })
           .optional(),
-        region: displayText('server', 64, 'The region of the requesting address.').optional(),
+        region: displayText(
+          'server',
+          64,
+          'The region of the requesting address.'
+        ).optional(),
       },
       'Where the requesting address is, approximately. Absent when the lookup knows nothing.'
     ).optional(),
@@ -162,7 +173,9 @@ export const deviceConfirm = defineStep({
       'The user agent the device declared, cut and stripped. The device chose it, so the screen marks it as declared.'
     ).optional(),
   }),
-  answer: object({ decision: closedEnum(['confirm', 'deny'], 'The decision.') }),
+  answer: object({
+    decision: closedEnum(['confirm', 'deny'], 'The decision.'),
+  }),
   errors: [],
   amr: [],
 });
@@ -175,9 +188,9 @@ export const logoutConfirm = defineStep({
     accounts: array(
       object({
         identifier: accountIdentifier,
-        current: z
-          .boolean()
-          .meta({ description: 'Whether this is the account the logout request is for.' }),
+        current: z.boolean().meta({
+          description: 'Whether this is the account the logout request is for.',
+        }),
       }),
       1,
       16,

@@ -32,7 +32,9 @@ const PBKDF2_DIGESTS = Object.freeze({
 export type Pbkdf2HashFormat = keyof typeof PBKDF2_DIGESTS;
 
 /** The PBKDF2 formats {@link readPbkdf2Hash} reads. */
-export const PBKDF2_HASH_FORMATS = Object.freeze(Object.keys(PBKDF2_DIGESTS) as Pbkdf2HashFormat[]);
+export const PBKDF2_HASH_FORMATS = Object.freeze(
+  Object.keys(PBKDF2_DIGESTS) as Pbkdf2HashFormat[]
+);
 
 /** What a stored PBKDF2 hash says. */
 export interface Pbkdf2Hash {
@@ -52,7 +54,9 @@ const PBKDF2_PHC =
 /** The bytes of unpadded base64, or `undefined` for text no encoder writes. */
 function base64Bytes(text: string): Buffer | undefined {
   const bytes = Buffer.from(text, 'base64');
-  return bytes.toString('base64').replace(/={1,2}$/, '') === text ? bytes : undefined;
+  return bytes.toString('base64').replace(/={1,2}$/, '') === text
+    ? bytes
+    : undefined;
 }
 
 /**
@@ -95,12 +99,22 @@ const derive = promisify(pbkdf2);
  * hash that then takes this one's place would be of a password its owner
  * never set.
  */
-export async function verifyPbkdf2(stored: Pbkdf2Hash, password: string): Promise<boolean> {
+export async function verifyPbkdf2(
+  stored: Pbkdf2Hash,
+  password: string
+): Promise<boolean> {
   // `padEnd` counts UTF-16 code units, as Java's `String.length()` does.
-  const input = stored.pad === undefined ? password : password.padEnd(stored.pad, '\0');
+  const input =
+    stored.pad === undefined ? password : password.padEnd(stored.pad, '\0');
   const { digest, bytes } = PBKDF2_DIGESTS[stored.format];
   const block = stored.hash.subarray(0, bytes);
-  const derived = await derive(input, stored.salt, stored.iterations, block.length, digest);
+  const derived = await derive(
+    input,
+    stored.salt,
+    stored.iterations,
+    block.length,
+    digest
+  );
   // Derived either way, so the refusal takes the time of any wrong password.
   return timingSafeEqual(derived, block) && !password.endsWith('\0');
 }

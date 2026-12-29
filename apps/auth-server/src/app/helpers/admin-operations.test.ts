@@ -2,13 +2,22 @@ import { createHash } from 'node:crypto';
 
 import { ADMIN_OPERATION_PATTERN } from '@qauth-labs/shared-events';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
+import {
+  SECURITY_EFFECTS,
+  type SecurityEffect,
+} from '@qauth-labs/shared-validation';
 import { describe, expect, it } from 'vitest';
 
 import { classifyClientPatch } from '../admin/clients/fields';
-import { classifyClientDisable, classifyClientSecretDelete } from '../admin/clients/operations';
+import {
+  classifyClientDisable,
+  classifyClientSecretDelete,
+} from '../admin/clients/operations';
 import type { AdminClient } from '../admin/clients/representation';
-import { classifyPolicyPatch, type RealmPolicyState } from '../admin/realms/operations';
+import {
+  classifyPolicyPatch,
+  type RealmPolicyState,
+} from '../admin/realms/operations';
 import {
   ADMIN_OPERATIONS,
   type AdminOperationDefinition,
@@ -110,14 +119,16 @@ describe('defineOperation: the static rule (#508)', () => {
       effects: ['administration'],
       permissions: ['realms.policies.security'],
     });
-    expect(defineOperation({ ...security, selfProtecting: true }).selfProtecting).toBe(true);
+    expect(
+      defineOperation({ ...security, selfProtecting: true }).selfProtecting
+    ).toBe(true);
     expect(defineOperation(security).selfProtecting).toBeUndefined();
     expect(() =>
       defineOperation({ ...security, selfProtecting: false as unknown as true })
     ).toThrow(/selfProtecting is true or absent/);
-    expect(() => defineOperation(readOperation({ selfProtecting: true }))).toThrow(
-      /only a security operation is self-protecting/
-    );
+    expect(() =>
+      defineOperation(readOperation({ selfProtecting: true }))
+    ).toThrow(/only a security operation is self-protecting/);
   });
 
   it('accepts a read, a write and a security operation', () => {
@@ -153,14 +164,16 @@ describe('defineOperation: the static rule (#508)', () => {
       permissions: ['realms.policies.write'],
     });
     expect(() => defineOperation(definition)).toThrow(OperationDefinitionError);
-    expect(() => defineOperation(definition)).toThrow(/is a security operation, not write/);
+    expect(() => defineOperation(definition)).toThrow(
+      /is a security operation, not write/
+    );
     expect(() => registry([definition])).toThrow(OperationDefinitionError);
   });
 
   it('refuses a read operation with an effect', () => {
-    expect(() => defineOperation(readOperation({ effects: ['import'] }))).toThrow(
-      /is a security operation, not read/
-    );
+    expect(() =>
+      defineOperation(readOperation({ effects: ['import'] }))
+    ).toThrow(/is a security operation, not read/);
   });
 
   // Acceptance criterion: an operation with class security and no effect
@@ -172,26 +185,44 @@ describe('defineOperation: the static rule (#508)', () => {
       effects: [],
       permissions: ['realms.policies.security'],
     });
-    expect(() => defineOperation(definition)).toThrow(/names the effects that make it one/);
+    expect(() => defineOperation(definition)).toThrow(
+      /names the effects that make it one/
+    );
     expect(() => registry([definition])).toThrow(OperationDefinitionError);
   });
 
   it('refuses an unknown effect, a repeated effect and an effect list that is not a list', () => {
-    const security = { class: 'security' as const, permissions: ['realms.policies.security'] };
+    const security = {
+      class: 'security' as const,
+      permissions: ['realms.policies.security'],
+    };
     expect(() =>
       defineOperation(
-        readOperation({ ...security, effects: ['credential-paths' as SecurityEffect] })
+        readOperation({
+          ...security,
+          effects: ['credential-paths' as SecurityEffect],
+        })
       )
     ).toThrow(/is not an effect tag/);
     expect(() =>
-      defineOperation(readOperation({ ...security, effects: ['Key-Custody' as SecurityEffect] }))
+      defineOperation(
+        readOperation({
+          ...security,
+          effects: ['Key-Custody' as SecurityEffect],
+        })
+      )
     ).toThrow(/is not an effect tag/);
     expect(() =>
-      defineOperation(readOperation({ ...security, effects: ['import', 'import'] }))
+      defineOperation(
+        readOperation({ ...security, effects: ['import', 'import'] })
+      )
     ).toThrow(/listed twice/);
     expect(() =>
       defineOperation(
-        readOperation({ ...security, effects: 'import' as unknown as SecurityEffect[] })
+        readOperation({
+          ...security,
+          effects: 'import' as unknown as SecurityEffect[],
+        })
       )
     ).toThrow(/a list of effect tags/);
   });
@@ -210,22 +241,43 @@ describe('defineOperation: the static rule (#508)', () => {
       } as AdminOperationDefinition)
     ).toThrow(/unknown member effect/);
     expect(() =>
-      defineOperation({ ...readOperation(), [Symbol('x')]: true } as AdminOperationDefinition)
+      defineOperation({
+        ...readOperation(),
+        [Symbol('x')]: true,
+      } as AdminOperationDefinition)
     ).toThrow(/unknown member/);
   });
 
   it.each([
-    ['an id that is not <resource>.<verb>', { id: 'getWidget' }, /an id is <resource>.<verb>/],
+    [
+      'an id that is not <resource>.<verb>',
+      { id: 'getWidget' },
+      /an id is <resource>.<verb>/,
+    ],
     ['an unknown class', { class: 'admin' }, /the class must be one of/],
     ['no permission', { permissions: [] }, /non-empty list of permission ids/],
-    ['a malformed permission', { permissions: ['qauth:admin:read'] }, /list of permission ids/],
-    ['a repeated permission', { permissions: ['realms.read', 'realms.read'] }, /listed twice/],
+    [
+      'a malformed permission',
+      { permissions: ['qauth:admin:read'] },
+      /list of permission ids/,
+    ],
+    [
+      'a repeated permission',
+      { permissions: ['realms.read', 'realms.read'] },
+      /listed twice/,
+    ],
     ['an empty description', { description: '' }, /one line/],
     ['a two-line description', { description: 'Read.\nA widget.' }, /one line/],
-    ['a classify that is not a function', { classify: 'read' }, /classify is a function/],
+    [
+      'a classify that is not a function',
+      { classify: 'read' },
+      /classify is a function/,
+    ],
   ])('refuses %s', (_label, overrides, message) => {
     expect(() =>
-      defineOperation(readOperation(overrides as Partial<AdminOperationDefinition>))
+      defineOperation(
+        readOperation(overrides as Partial<AdminOperationDefinition>)
+      )
     ).toThrow(message);
   });
 
@@ -282,10 +334,14 @@ describe('defineOperation: the static rule (#508)', () => {
       classify: () => WRITE,
     };
     expect(() =>
-      defineOperation(readOperation({ ...classified, loadState: async () => ({}) }))
+      defineOperation(
+        readOperation({ ...classified, loadState: async () => ({}) })
+      )
     ).toThrow(/names the version of the state it read \(stateVersion\)/);
     expect(() =>
-      defineOperation(readOperation({ ...classified, stateVersion: () => 'v1' }))
+      defineOperation(
+        readOperation({ ...classified, stateVersion: () => 'v1' })
+      )
     ).toThrow(/stateVersion is read only with loadState/);
     expect(() =>
       defineOperation(
@@ -298,7 +354,11 @@ describe('defineOperation: the static rule (#508)', () => {
     ).toThrow(/stateVersion is a function/);
     expect(
       defineOperation(
-        readOperation({ ...classified, loadState: async () => ({}), stateVersion: () => 'v1' })
+        readOperation({
+          ...classified,
+          loadState: async () => ({}),
+          stateVersion: () => 'v1',
+        })
       ).stateVersion
     ).toBeTypeOf('function');
   });
@@ -318,8 +378,12 @@ describe('defineOperation: the static rule (#508)', () => {
       'class',
       { get: () => (++reads > 5 ? 'write' : 'security'), enumerable: true }
     ) as AdminOperationDefinition;
-    expect(() => defineOperation(shifty)).toThrow(/class is a value, not an accessor/);
-    expect(() => createOperationRegistry([shifty])).toThrow(/class is a value, not an accessor/);
+    expect(() => defineOperation(shifty)).toThrow(
+      /class is a value, not an accessor/
+    );
+    expect(() => createOperationRegistry([shifty])).toThrow(
+      /class is a value, not an accessor/
+    );
   });
 
   it('refuses a permission list with a hole', () => {
@@ -339,7 +403,9 @@ describe('defineOperation: the static rule (#508)', () => {
 });
 
 describe('defineOperation: secret members (#984)', () => {
-  const securityOperation = (overrides: Partial<AdminOperationDefinition> = {}) =>
+  const securityOperation = (
+    overrides: Partial<AdminOperationDefinition> = {}
+  ) =>
     readOperation({
       id: 'widgets.credentials.update',
       class: 'security',
@@ -350,9 +416,15 @@ describe('defineOperation: secret members (#984)', () => {
 
   it('takes the members of the body a security operation takes only sealed, frozen', () => {
     const operation = defineOperation(
-      securityOperation({ secretMembers: ['/password', '/secrets/*', '/keys/*/private~1key'] })
+      securityOperation({
+        secretMembers: ['/password', '/secrets/*', '/keys/*/private~1key'],
+      })
     );
-    expect(operation.secretMembers).toEqual(['/password', '/secrets/*', '/keys/*/private~1key']);
+    expect(operation.secretMembers).toEqual([
+      '/password',
+      '/secrets/*',
+      '/keys/*/private~1key',
+    ]);
     expect(Object.isFrozen(operation.secretMembers)).toBe(true);
     // Leaving the member out declares none.
     expect(defineOperation(securityOperation()).secretMembers).toBeUndefined();
@@ -360,7 +432,9 @@ describe('defineOperation: secret members (#984)', () => {
 
   it('copies the list it checked, so a later change to it changes nothing', () => {
     const members = ['/password'];
-    const operation = defineOperation(securityOperation({ secretMembers: members }));
+    const operation = defineOperation(
+      securityOperation({ secretMembers: members })
+    );
     members.push('/other');
     expect(operation.secretMembers).toEqual(['/password']);
   });
@@ -377,23 +451,27 @@ describe('defineOperation: secret members (#984)', () => {
   ])('refuses %s', (_label, secretMembers) => {
     expect(() =>
       defineOperation(
-        securityOperation({ secretMembers: secretMembers as unknown as readonly string[] })
+        securityOperation({
+          secretMembers: secretMembers as unknown as readonly string[],
+        })
       )
     ).toThrow(/secretMembers is a non-empty list of members of the body/);
   });
 
   it('refuses a member listed twice', () => {
     expect(() =>
-      defineOperation(securityOperation({ secretMembers: ['/password', '/password'] }))
+      defineOperation(
+        securityOperation({ secretMembers: ['/password', '/password'] })
+      )
     ).toThrow(/a secret member is listed twice/);
   });
 
   // Only an approval binds a request by a digest a guess can be tested
   // against, and only a security operation is approved.
   it('refuses secret members on an operation that is no security operation', () => {
-    expect(() => defineOperation(readOperation({ secretMembers: ['/password'] }))).toThrow(
-      /only a security operation declares secret members/
-    );
+    expect(() =>
+      defineOperation(readOperation({ secretMembers: ['/password'] }))
+    ).toThrow(/only a security operation declares secret members/);
     expect(() =>
       createOperationRegistry(
         [
@@ -410,14 +488,19 @@ describe('defineOperation: secret members (#984)', () => {
   });
 
   it('declares the plugin, plugin key, policy and upstream provider secrets in the server registry', () => {
-    expect(OPERATION_REGISTRY.get('plugins.update')?.secretMembers).toEqual(['/secrets/*']);
-    expect(OPERATION_REGISTRY.get('plugins.keys.import')?.secretMembers).toEqual(['/privateKey']);
-    expect(OPERATION_REGISTRY.get('realms.policies.update')?.secretMembers).toEqual([
-      '/mail/smtp/password',
-      '/mail/resend/apiKey',
+    expect(OPERATION_REGISTRY.get('plugins.update')?.secretMembers).toEqual([
+      '/secrets/*',
     ]);
+    expect(
+      OPERATION_REGISTRY.get('plugins.keys.import')?.secretMembers
+    ).toEqual(['/privateKey']);
+    expect(
+      OPERATION_REGISTRY.get('realms.policies.update')?.secretMembers
+    ).toEqual(['/mail/smtp/password', '/mail/resend/apiKey']);
     for (const id of ['upstreamProviders.create', 'upstreamProviders.update']) {
-      expect(OPERATION_REGISTRY.get(id)?.secretMembers).toEqual(['/clientSecret']);
+      expect(OPERATION_REGISTRY.get(id)?.secretMembers).toEqual([
+        '/clientSecret',
+      ]);
     }
     expect(
       OPERATION_REGISTRY.all
@@ -445,7 +528,10 @@ describe('the operation ids in an admin event (#713)', () => {
 
 describe('createOperationRegistry (#508)', () => {
   it('looks operations up by exact id', () => {
-    const operations = registry([readOperation(), readOperation({ id: 'widgets.list' })]);
+    const operations = registry([
+      readOperation(),
+      readOperation({ id: 'widgets.list' }),
+    ]);
     expect(operations.all.map((operation) => operation.id)).toEqual([
       'widgets.get',
       'widgets.list',
@@ -456,16 +542,21 @@ describe('createOperationRegistry (#508)', () => {
   });
 
   it('refuses an id defined twice, or twice in different case', () => {
-    expect(() => registry([readOperation(), readOperation()])).toThrow(/defined twice/);
+    expect(() => registry([readOperation(), readOperation()])).toThrow(
+      /defined twice/
+    );
     expect(() =>
-      registry([readOperation({ id: 'widgets.getOne' }), readOperation({ id: 'widgets.getone' })])
+      registry([
+        readOperation({ id: 'widgets.getOne' }),
+        readOperation({ id: 'widgets.getone' }),
+      ])
     ).toThrow(/differ only in case/);
   });
 
   it('refuses a permission the catalog cannot grant: unknown or retired', () => {
-    expect(() => registry([readOperation({ permissions: ['widgets.read'] })])).toThrow(
-      /not a grantable permission/
-    );
+    expect(() =>
+      registry([readOperation({ permissions: ['widgets.read'] })])
+    ).toThrow(/not a grantable permission/);
     const permissions = createPermissionRegistry([
       ...PERMISSION_REGISTRY.all,
       definePermission({
@@ -477,10 +568,13 @@ describe('createOperationRegistry (#508)', () => {
       }),
     ]);
     expect(() =>
-      createOperationRegistry([readOperation({ permissions: ['widgets.read'] })], {
-        permissions,
-        reserved: NO_RESERVATIONS,
-      })
+      createOperationRegistry(
+        [readOperation({ permissions: ['widgets.read'] })],
+        {
+          permissions,
+          reserved: NO_RESERVATIONS,
+        }
+      )
     ).toThrow(/not a grantable permission/);
   });
 
@@ -508,7 +602,11 @@ describe('createOperationRegistry (#508)', () => {
       ])
     ).toThrow(/the strictest class among its permissions is security/);
     expect(() =>
-      registry([readOperation({ permissions: ['realms.read', 'realms.policies.write'] })])
+      registry([
+        readOperation({
+          permissions: ['realms.read', 'realms.policies.write'],
+        }),
+      ])
     ).toThrow(/the strictest class among its permissions is write/);
   });
 
@@ -531,11 +629,14 @@ describe('createOperationRegistry (#508)', () => {
       });
 
     it('accepts a reserved id registered with its effects, or more', () => {
-      expect(registry([rotate({})], reserved).get('widgets.rotate')).toBeDefined();
       expect(
-        registry([rotate({ effects: ['token-content', 'key-custody', 'import'] })], reserved).get(
-          'widgets.rotate'
-        )
+        registry([rotate({})], reserved).get('widgets.rotate')
+      ).toBeDefined();
+      expect(
+        registry(
+          [rotate({ effects: ['token-content', 'key-custody', 'import'] })],
+          reserved
+        ).get('widgets.rotate')
       ).toBeDefined();
     });
 
@@ -548,36 +649,62 @@ describe('createOperationRegistry (#508)', () => {
         /"widgets\.rotate" is reserved as self-protecting \(a test\)/
       );
       expect(
-        registry([rotate({ selfProtecting: true })], guarded).get('widgets.rotate')?.selfProtecting
+        registry([rotate({ selfProtecting: true })], guarded).get(
+          'widgets.rotate'
+        )?.selfProtecting
       ).toBe(true);
       // An operation may protect the rule where its entry does not ask it to.
       expect(
-        registry([rotate({ selfProtecting: true })], reserved).get('widgets.rotate')?.selfProtecting
+        registry([rotate({ selfProtecting: true })], reserved).get(
+          'widgets.rotate'
+        )?.selfProtecting
       ).toBe(true);
       expect(() =>
         registry(
           [rotate({})],
-          [{ ...defined(reserved[0]), selfProtecting: false as unknown as true }]
+          [
+            {
+              ...defined(reserved[0]),
+              selfProtecting: false as unknown as true,
+            },
+          ]
         )
       ).toThrow(/selfProtecting is true or absent/);
     });
 
     // Acceptance criterion: registering a reserved id with a weaker effect fails.
     it('refuses a reserved id registered with a weaker effect', () => {
-      expect(() => registry([rotate({ effects: ['key-custody'] })], reserved)).toThrow(
+      expect(() =>
+        registry([rotate({ effects: ['key-custody'] })], reserved)
+      ).toThrow(
         /reserved as a security operation with the effects key-custody, token-content \(a test\)/
       );
-      expect(() => registry([rotate({ effects: ['import'] })], reserved)).toThrow(
-        OperationDefinitionError
-      );
+      expect(() =>
+        registry([rotate({ effects: ['import'] })], reserved)
+      ).toThrow(OperationDefinitionError);
       expect(() =>
         registry(
-          [rotate({ class: 'write', effects: [], permissions: ['realms.policies.write'] })],
+          [
+            rotate({
+              class: 'write',
+              effects: [],
+              permissions: ['realms.policies.write'],
+            }),
+          ],
           reserved
         )
       ).toThrow(/it is registered as write with no effect/);
       expect(() =>
-        registry([rotate({ class: 'read', effects: [], permissions: ['realms.read'] })], reserved)
+        registry(
+          [
+            rotate({
+              class: 'read',
+              effects: [],
+              permissions: ['realms.read'],
+            }),
+          ],
+          reserved
+        )
       ).toThrow(/it is registered as read with no effect/);
     });
 
@@ -605,7 +732,13 @@ describe('createOperationRegistry (#508)', () => {
       expect(
         registry(
           [meeting],
-          [{ ...defined(reserved[0]), requestDependent: true, vectors: [KEYS_CASE] }]
+          [
+            {
+              ...defined(reserved[0]),
+              requestDependent: true,
+              vectors: [KEYS_CASE],
+            },
+          ]
         ).get('widgets.rotate')
       ).toBeDefined();
     });
@@ -613,7 +746,11 @@ describe('createOperationRegistry (#508)', () => {
     // M2: a request-dependent reservation keeps its security cases.
     it('refuses a classify that gives a reserved case less than it needs', () => {
       const table = [
-        { ...defined(reserved[0]), requestDependent: true as const, vectors: [KEYS_CASE] },
+        {
+          ...defined(reserved[0]),
+          requestDependent: true as const,
+          vectors: [KEYS_CASE],
+        },
       ];
       const answering = (classification: Classification) =>
         rotate({
@@ -634,13 +771,18 @@ describe('createOperationRegistry (#508)', () => {
           ],
           table
         )
-      ).toThrow(/gives the reserved case "replaces the keys" security with token-content/);
+      ).toThrow(
+        /gives the reserved case "replaces the keys" security with token-content/
+      );
       // A case classify fails closed on tests nothing: it is in another shape.
       expect(() =>
         registry(
           [
             rotate({
-              permissions: ['realms.policies.write', 'realms.policies.security'],
+              permissions: [
+                'realms.policies.write',
+                'realms.policies.security',
+              ],
               classify: () => {
                 throw new UnknownFieldError('/keys');
               },
@@ -648,7 +790,9 @@ describe('createOperationRegistry (#508)', () => {
           ],
           table
         )
-      ).toThrow(/classify fails closed \(unknown-field\) on the reserved case "replaces the keys"/);
+      ).toThrow(
+        /classify fails closed \(unknown-field\) on the reserved case "replaces the keys"/
+      );
     });
 
     // Ids that differ only in case are one id everywhere else in the registry.
@@ -674,7 +818,9 @@ describe('createOperationRegistry (#508)', () => {
             permissions: ['realms.policies.write'],
           }),
         ])
-      ).toThrow(/differs only in case from the reserved id "upstreamProviders.create"/);
+      ).toThrow(
+        /differs only in case from the reserved id "upstreamProviders.create"/
+      );
     });
 
     it('applies the server table by default', () => {
@@ -689,12 +835,16 @@ describe('createOperationRegistry (#508)', () => {
       ).toThrow(/realms.policies.update" is reserved as a security operation/);
       expect(() =>
         createOperationRegistry(
-          [patchOperation(() => WRITE) as AdminOperationDefinition].map((operation) => ({
-            ...operation,
-            id: 'realms.policies.update',
-          }))
+          [patchOperation(() => WRITE) as AdminOperationDefinition].map(
+            (operation) => ({
+              ...operation,
+              id: 'realms.policies.update',
+            })
+          )
         )
-      ).toThrow(/credential-path, token-content, posture-loosening, administration/);
+      ).toThrow(
+        /credential-path, token-content, posture-loosening, administration/
+      );
     });
 
     it('refuses a malformed table', () => {
@@ -710,7 +860,13 @@ describe('createOperationRegistry (#508)', () => {
         [{ ...entry, requestDependent: false } as unknown as ReservedOperation],
         // A request-dependent entry lists cases; no other entry does.
         [{ ...entry, requestDependent: true } as ReservedOperation],
-        [{ ...entry, requestDependent: true, vectors: [] } as ReservedOperation],
+        [
+          {
+            ...entry,
+            requestDependent: true,
+            vectors: [],
+          } as ReservedOperation,
+        ],
         [{ ...entry, vectors: [KEYS_CASE] }],
         [
           {
@@ -764,7 +920,9 @@ describe('the server registry and reserved table (#508)', () => {
   // #521: the operations that guard the two-admin rule.
   it('reserves the self-protecting operations', () => {
     expect(
-      RESERVED_OPERATIONS.filter((entry) => entry.selfProtecting).map((entry) => entry.id)
+      RESERVED_OPERATIONS.filter((entry) => entry.selfProtecting).map(
+        (entry) => entry.id
+      )
     ).toEqual([
       'upstreamProviders.delete',
       'admins.create',
@@ -776,7 +934,9 @@ describe('the server registry and reserved table (#508)', () => {
       'realms.imports.apply',
     ]);
     expect(
-      RESERVED_OPERATIONS.find((entry) => entry.id === 'admins.credentials.update')?.effects
+      RESERVED_OPERATIONS.find(
+        (entry) => entry.id === 'admins.credentials.update'
+      )?.effects
     ).toEqual(['administration', 'credential-path']);
     // A `users.*` operation that changes what an account signs in with
     // refuses an admin: the admin path is the self-protecting one.
@@ -788,15 +948,17 @@ describe('the server registry and reserved table (#508)', () => {
       'users.credentials.create',
       'users.idJagSubjects.create',
     ]) {
-      expect(RESERVED_OPERATIONS.find((entry) => entry.id === id)?.description).toContain(
-        'refuses an account that holds a live admin grant'
-      );
+      expect(
+        RESERVED_OPERATIONS.find((entry) => entry.id === id)?.description
+      ).toContain('refuses an account that holds a live admin grant');
     }
   });
 
   it('lets only request-dependent reserved operations classify', () => {
     expect(
-      RESERVED_OPERATIONS.filter((entry) => entry.requestDependent).map((entry) => entry.id)
+      RESERVED_OPERATIONS.filter((entry) => entry.requestDependent).map(
+        (entry) => entry.id
+      )
     ).toEqual([
       'realms.policies.update',
       'clients.update',
@@ -808,7 +970,12 @@ describe('the server registry and reserved table (#508)', () => {
     const policies = defineOperation({
       id: 'realms.policies.update',
       class: 'security',
-      effects: ['credential-path', 'token-content', 'posture-loosening', 'administration'],
+      effects: [
+        'credential-path',
+        'token-content',
+        'posture-loosening',
+        'administration',
+      ],
       permissions: ['realms.policies.write', 'realms.policies.security'],
       description: "Change a realm's policies.",
       classify: () => WRITE,
@@ -827,12 +994,18 @@ describe('the server registry and reserved table (#508)', () => {
           classify: () => WRITE,
         }),
       ])
-    ).toThrow(/keys.rotate" is reserved as a security operation on every request/);
+    ).toThrow(
+      /keys.rotate" is reserved as a security operation on every request/
+    );
   });
 
   it('reserves at least one operation id for every effect', () => {
-    const covered = new Set(RESERVED_OPERATIONS.flatMap((entry) => entry.effects));
-    expect(SECURITY_EFFECTS.filter((effect) => !covered.has(effect))).toEqual([]);
+    const covered = new Set(
+      RESERVED_OPERATIONS.flatMap((entry) => entry.effects)
+    );
+    expect(SECURITY_EFFECTS.filter((effect) => !covered.has(effect))).toEqual(
+      []
+    );
   });
 
   it('reserves no id of an operation the API conventions treat as a read', () => {
@@ -849,13 +1022,17 @@ describe('the server registry and reserved table (#508)', () => {
       const operation = OPERATION_REGISTRY.get(entry.id);
       if (operation === undefined) continue;
       expect(operation.class, entry.id).toBe('security');
-      expect(operation.effects, entry.id).toEqual(expect.arrayContaining([...entry.effects]));
+      expect(operation.effects, entry.id).toEqual(
+        expect.arrayContaining([...entry.effects])
+      );
     }
   });
 
   it('keeps every registered operation within the static rule', () => {
     for (const operation of OPERATION_REGISTRY.all) {
-      expect(operation.class === 'security', operation.id).toBe(operation.effects.length > 0);
+      expect(operation.class === 'security', operation.id).toBe(
+        operation.effects.length > 0
+      );
     }
   });
 });
@@ -863,7 +1040,11 @@ describe('the server registry and reserved table (#508)', () => {
 describe('classifyRequest (#508)', () => {
   it('gives an operation without classify its declaration', () => {
     const operation = defineOperation(readOperation());
-    const classification = classifyRequest(registry([operation]), operation, input());
+    const classification = classifyRequest(
+      registry([operation]),
+      operation,
+      input()
+    );
     expect(classification).toEqual({
       operationId: 'widgets.get',
       class: 'read',
@@ -882,7 +1063,11 @@ describe('classifyRequest (#508)', () => {
       effects: ['posture-loosening', 'credential-path', 'posture-loosening'],
       permissions: ['realms.policies.security', 'realms.policies.write'],
     }));
-    const classification = classifyRequest(registry([operation]), operation, input());
+    const classification = classifyRequest(
+      registry([operation]),
+      operation,
+      input()
+    );
     expect(classification).toEqual({
       operationId: 'widgets.policies.update',
       class: 'security',
@@ -898,7 +1083,9 @@ describe('classifyRequest (#508)', () => {
 
   it('lets a request need less than the declaration: a write-only patch', () => {
     const operation = patchOperation(() => WRITE);
-    expect(classifyRequest(registry([operation]), operation, input())).toMatchObject({
+    expect(
+      classifyRequest(registry([operation]), operation, input())
+    ).toMatchObject({
       ...WRITE,
       failedClosed: null,
     });
@@ -925,7 +1112,9 @@ describe('classifyRequest (#508)', () => {
     const throwsValue = patchOperation(() => {
       throw 'not an error';
     });
-    expect(classifyRequest(registry([throwsValue]), throwsValue, input())).toMatchObject({
+    expect(
+      classifyRequest(registry([throwsValue]), throwsValue, input())
+    ).toMatchObject({
       class: 'security',
       failedClosed: 'threw',
     });
@@ -934,10 +1123,22 @@ describe('classifyRequest (#508)', () => {
   it.each([
     ['an unknown member', { ...WRITE, approved: true }, 'unknown-field'],
     ['a symbol member', { ...WRITE, [Symbol('x')]: 1 }, 'unknown-field'],
-    ['an unknown effect', { ...SECURITY, effects: ['credentials'] }, 'unknown-effect'],
-    ['an effect that is not a string', { ...SECURITY, effects: [1] }, 'unknown-effect'],
+    [
+      'an unknown effect',
+      { ...SECURITY, effects: ['credentials'] },
+      'unknown-effect',
+    ],
+    [
+      'an effect that is not a string',
+      { ...SECURITY, effects: [1] },
+      'unknown-effect',
+    ],
     ['an unknown class', { ...WRITE, class: 'none' }, 'unknown-class'],
-    ['an unknown permission', { ...WRITE, permissions: ['widgets.write'] }, 'unknown-permission'],
+    [
+      'an unknown permission',
+      { ...WRITE, permissions: ['widgets.write'] },
+      'unknown-permission',
+    ],
     [
       'a permission the operation does not declare',
       { ...WRITE, class: 'read', permissions: ['realms.read'] },
@@ -950,18 +1151,33 @@ describe('classifyRequest (#508)', () => {
     ],
     [
       'a write class with a security permission',
-      { ...WRITE, permissions: ['realms.policies.write', 'realms.policies.security'] },
+      {
+        ...WRITE,
+        permissions: ['realms.policies.write', 'realms.policies.security'],
+      },
       'inconsistent',
     ],
-    ['a write class with an effect', { ...WRITE, effects: ['credential-path'] }, 'inconsistent'],
-    ['a security class with no effect', { ...SECURITY, effects: [] }, 'inconsistent'],
+    [
+      'a write class with an effect',
+      { ...WRITE, effects: ['credential-path'] },
+      'inconsistent',
+    ],
+    [
+      'a security class with no effect',
+      { ...SECURITY, effects: [] },
+      'inconsistent',
+    ],
     [
       'a security class with only a write permission',
       { ...SECURITY, permissions: ['realms.policies.write'] },
       'inconsistent',
     ],
     ['no permission', { ...WRITE, permissions: [] }, 'malformed'],
-    ['no class', { effects: [], permissions: ['realms.policies.write'] }, 'malformed'],
+    [
+      'no class',
+      { effects: [], permissions: ['realms.policies.write'] },
+      'malformed',
+    ],
     ['effects that are not a list', { ...WRITE, effects: 'none' }, 'malformed'],
     ['null', null, 'malformed'],
     ['a list', [WRITE], 'malformed'],
@@ -985,16 +1201,24 @@ describe('classifyRequest (#508)', () => {
       permissions = ['realms.policies.write'];
     }
     const instance = patchOperation(() => new Result() as Classification);
-    expect(classifyRequest(registry([instance]), instance, input()).failedClosed).toBe('malformed');
+    expect(
+      classifyRequest(registry([instance]), instance, input()).failedClosed
+    ).toBe('malformed');
 
     const accessor = patchOperation(
       () =>
-        Object.defineProperty({ effects: [], permissions: ['realms.policies.write'] }, 'class', {
-          get: () => 'write',
-          enumerable: true,
-        }) as unknown as Classification
+        Object.defineProperty(
+          { effects: [], permissions: ['realms.policies.write'] },
+          'class',
+          {
+            get: () => 'write',
+            enumerable: true,
+          }
+        ) as unknown as Classification
     );
-    expect(classifyRequest(registry([accessor]), accessor, input()).failedClosed).toBe('malformed');
+    expect(
+      classifyRequest(registry([accessor]), accessor, input()).failedClosed
+    ).toBe('malformed');
 
     const proxy = patchOperation(
       () =>
@@ -1004,7 +1228,9 @@ describe('classifyRequest (#508)', () => {
           },
         })
     );
-    expect(classifyRequest(registry([proxy]), proxy, input()).failedClosed).toBe('malformed');
+    expect(
+      classifyRequest(registry([proxy]), proxy, input()).failedClosed
+    ).toBe('malformed');
   });
 
   it('fails closed, without throwing, when classify throws a value whose members throw', () => {
@@ -1018,20 +1244,24 @@ describe('classifyRequest (#508)', () => {
         }
       );
     });
-    expect(classifyRequest(registry([operation]), operation, input()).failedClosed).toBe('threw');
+    expect(
+      classifyRequest(registry([operation]), operation, input()).failedClosed
+    ).toBe('threw');
   });
 
   it('fails closed on a classify that returns a promise, without an unhandled rejection', async () => {
     const operation = patchOperation(
       () => Promise.reject(new Error('later')) as unknown as Classification
     );
-    expect(classifyRequest(registry([operation]), operation, input()).failedClosed).toBe(
-      'not-synchronous'
+    expect(
+      classifyRequest(registry([operation]), operation, input()).failedClosed
+    ).toBe('not-synchronous');
+    const resolved = patchOperation(
+      () => Promise.resolve(WRITE) as unknown as Classification
     );
-    const resolved = patchOperation(() => Promise.resolve(WRITE) as unknown as Classification);
-    expect(classifyRequest(registry([resolved]), resolved, input()).failedClosed).toBe(
-      'not-synchronous'
-    );
+    expect(
+      classifyRequest(registry([resolved]), resolved, input()).failedClosed
+    ).toBe('not-synchronous');
     await new Promise((resolve) => setImmediate(resolve));
   });
 
@@ -1053,7 +1283,9 @@ describe('classifyRequest (#508)', () => {
       (request.body as typeof body).password.minScore = 4;
       return WRITE;
     });
-    expect(classifyRequest(registry([writer]), writer, input(body), state)).toMatchObject({
+    expect(
+      classifyRequest(registry([writer]), writer, input(body), state)
+    ).toMatchObject({
       class: 'security',
       failedClosed: 'threw',
     });
@@ -1063,8 +1295,9 @@ describe('classifyRequest (#508)', () => {
   it('fails closed when the state cannot be copied', () => {
     const operation = patchOperation(() => WRITE);
     expect(
-      classifyRequest(registry([operation]), operation, input(), { load: () => undefined })
-        .failedClosed
+      classifyRequest(registry([operation]), operation, input(), {
+        load: () => undefined,
+      }).failedClosed
     ).toBe('uncloneable-input');
   });
 
@@ -1073,7 +1306,11 @@ describe('classifyRequest (#508)', () => {
       request.body instanceof Uint8Array ? WRITE : SECURITY
     );
     expect(
-      classifyRequest(registry([operation]), operation, input(Buffer.from('realm file')))
+      classifyRequest(
+        registry([operation]),
+        operation,
+        input(Buffer.from('realm file'))
+      )
     ).toMatchObject({ class: 'write', failedClosed: null });
   });
 });
@@ -1083,7 +1320,11 @@ describe('classifyByField (#508)', () => {
   const leafPaths = (request: ClassifyInput): string[] => {
     const paths: string[] = [];
     const walk = (value: unknown, prefix: string) => {
-      if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      if (
+        typeof value === 'object' &&
+        value !== null &&
+        !Array.isArray(value)
+      ) {
         for (const [key, child] of Object.entries(value))
           walk(child, prefix ? `${prefix}.${key}` : key);
       } else {
@@ -1100,7 +1341,8 @@ describe('classifyByField (#508)', () => {
         'tokens.accessTokenLifespanSeconds': WRITE,
         // Security only when the change loosens the policy.
         'password.minScore': (request, state) =>
-          (request.body as { password: { minScore: number } }).password.minScore < state.minScore
+          (request.body as { password: { minScore: number } }).password
+            .minScore < state.minScore
             ? SECURITY
             : WRITE,
         'posture.maxEnvironmentLaxity': {
@@ -1117,17 +1359,25 @@ describe('classifyByField (#508)', () => {
     classifyRequest(operations, operation, input(body), { minScore: 2 });
 
   it('classifies each known field, and merges a mixed change', () => {
-    expect(classify({ tokens: { accessTokenLifespanSeconds: 600 } })).toMatchObject({
+    expect(
+      classify({ tokens: { accessTokenLifespanSeconds: 600 } })
+    ).toMatchObject({
       ...WRITE,
       failedClosed: null,
     });
-    expect(classify({ password: { minScore: 3 } })).toMatchObject({ ...WRITE, failedClosed: null });
+    expect(classify({ password: { minScore: 3 } })).toMatchObject({
+      ...WRITE,
+      failedClosed: null,
+    });
     expect(classify({ password: { minScore: 1 } })).toMatchObject({
       ...SECURITY,
       failedClosed: null,
     });
     expect(
-      classify({ tokens: { accessTokenLifespanSeconds: 600 }, password: { minScore: 1 } })
+      classify({
+        tokens: { accessTokenLifespanSeconds: 600 },
+        password: { minScore: 1 },
+      })
     ).toMatchObject({
       class: 'security',
       effects: ['credential-path'],
@@ -1167,9 +1417,9 @@ describe('classifyByField (#508)', () => {
         unchanged: WRITE,
       })
     );
-    expect(classifyRequest(registry([broken]), broken, input()).failedClosed).toBe(
-      'unknown-effect'
-    );
+    expect(
+      classifyRequest(registry([broken]), broken, input()).failedClosed
+    ).toBe('unknown-effect');
   });
 
   it('recognizes an UnknownFieldError of any copy of the module', () => {
@@ -1179,9 +1429,9 @@ describe('classifyByField (#508)', () => {
     const operation2 = patchOperation(() => {
       throw foreign;
     });
-    expect(classifyRequest(registry([operation2]), operation2, input()).failedClosed).toBe(
-      'unknown-field'
-    );
+    expect(
+      classifyRequest(registry([operation2]), operation2, input()).failedClosed
+    ).toBe('unknown-field');
     expect(new UnknownFieldError('a.b').field).toBe('a.b');
   });
 });
@@ -1193,24 +1443,33 @@ describe('mergeClassifications (#508)', () => {
       effects: ['credential-path'],
       permissions: ['realms.policies.write', 'realms.policies.security'],
     });
-    expect(mergeClassifications([])).toEqual({ class: 'read', effects: [], permissions: [] });
+    expect(mergeClassifications([])).toEqual({
+      class: 'read',
+      effects: [],
+      permissions: [],
+    });
   });
 });
 
 describe('operationSchemaExtensions (#508)', () => {
   it('gives a read operation its id, class and permission', () => {
-    expect(operationSchemaExtensions(defineOperation(readOperation()))).toEqual({
-      operationId: 'widgets.get',
-      'x-qauth-class': 'read',
-      'x-qauth-permission': 'realms.read',
-    });
+    expect(operationSchemaExtensions(defineOperation(readOperation()))).toEqual(
+      {
+        operationId: 'widgets.get',
+        'x-qauth-class': 'read',
+        'x-qauth-permission': 'realms.read',
+      }
+    );
   });
 
   it('gives a security operation its effects and the two-admin marker, and a permission list', () => {
     expect(operationSchemaExtensions(patchOperation(() => WRITE))).toEqual({
       operationId: 'widgets.policies.update',
       'x-qauth-class': 'security',
-      'x-qauth-permission': ['realms.policies.write', 'realms.policies.security'],
+      'x-qauth-permission': [
+        'realms.policies.write',
+        'realms.policies.security',
+      ],
       'x-qauth-effects': ['credential-path', 'posture-loosening'],
       'x-qauth-two-admin': 'recommended',
     });
@@ -1235,7 +1494,12 @@ const REQUEST_DEPENDENT_PERMISSIONS = [
 const DECLARED_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   // clients.read: a client update answers the client it changes (#632).
   // admins.security: a change of a client that obtains admin tokens.
-  'clients.update': ['clients.write', 'clients.security', 'clients.read', 'admins.security'],
+  'clients.update': [
+    'clients.write',
+    'clients.security',
+    'clients.read',
+    'admins.security',
+  ],
   'clients.disable': ['clients.write', 'clients.security'],
   'clients.secrets.delete': ['clients.write', 'clients.security'],
 };
@@ -1247,24 +1511,37 @@ const CORRECT_CLASSIFY: Record<string, AdminOperationDefinition['classify']> = {
     classifyPolicyPatch(request, state as RealmPolicyState),
   // The shipped classify (#632): every field by the client field table, on
   // the patched client.
-  'clients.update': (request, state) => classifyClientPatch(request, state as AdminClient),
+  'clients.update': (request, state) =>
+    classifyClientPatch(request, state as AdminClient),
   // The shipped classify (#632): administration for a client that obtains
   // admin tokens.
-  'clients.disable': (_request, state) => classifyClientDisable(state as AdminClient),
+  'clients.disable': (_request, state) =>
+    classifyClientDisable(state as AdminClient),
   // The shipped classify (#606): a retirement is classified as a suspension.
-  'clients.secrets.delete': (_request, state) => classifyClientSecretDelete(state as AdminClient),
+  'clients.secrets.delete': (_request, state) =>
+    classifyClientSecretDelete(state as AdminClient),
   // An import is a security operation as soon as its file differs from the
   // realm in anything but the display name.
   'realms.imports.apply': (request, state) => {
     const content = (value: unknown) =>
-      JSON.stringify({ ...(value as Record<string, unknown>), displayName: undefined });
-    return content(request.body) === content(state) ? WRITE : securityWith('import');
+      JSON.stringify({
+        ...(value as Record<string, unknown>),
+        displayName: undefined,
+      });
+    return content(request.body) === content(state)
+      ? WRITE
+      : securityWith('import');
   },
 };
 
 /** The request-dependent entry `id` registered with `classify`. */
-function requestDependentOperation(id: string, classify: AdminOperationDefinition['classify']) {
-  const entry = RESERVED_OPERATIONS.find((candidate) => candidate.id === id) as ReservedOperation;
+function requestDependentOperation(
+  id: string,
+  classify: AdminOperationDefinition['classify']
+) {
+  const entry = RESERVED_OPERATIONS.find(
+    (candidate) => candidate.id === id
+  ) as ReservedOperation;
   return defineOperation({
     id,
     class: 'security',
@@ -1303,9 +1580,13 @@ describe('permissions only some requests need', () => {
       ['clients.write'],
       ['clients.security', 'admins.security'],
     ]) {
-      expect(() => conditional({ conditionalPermissions })).toThrow(/never all/);
+      expect(() => conditional({ conditionalPermissions })).toThrow(
+        /never all/
+      );
     }
-    expect(() => conditional({ classify: undefined })).toThrow(/needs classify and loadState/);
+    expect(() => conditional({ classify: undefined })).toThrow(
+      /needs classify and loadState/
+    );
   });
 
   it('are not asked of an approval filed for the operation, whose state read refuses it', () => {
@@ -1319,13 +1600,17 @@ describe('permissions only some requests need', () => {
       });
       expect(permissions, id).toContain('clients.security');
       expect(permissions, id).not.toContain('admins.security');
-      expect(OPERATION_REGISTRY.get(id)?.permissions, id).toContain('admins.security');
+      expect(OPERATION_REGISTRY.get(id)?.permissions, id).toContain(
+        'admins.security'
+      );
     }
   });
 });
 
 describe('the reserved security cases (#508)', () => {
-  const requestDependent = RESERVED_OPERATIONS.filter((entry) => entry.requestDependent);
+  const requestDependent = RESERVED_OPERATIONS.filter(
+    (entry) => entry.requestDependent
+  );
 
   it('gives every request-dependent entry cases, and a correct classify meets them', () => {
     expect(Object.keys(CORRECT_CLASSIFY).sort()).toEqual(
@@ -1333,8 +1618,14 @@ describe('the reserved security cases (#508)', () => {
     );
     for (const entry of requestDependent) {
       expect(entry.vectors?.length ?? 0, entry.id).toBeGreaterThan(0);
-      const operation = requestDependentOperation(entry.id, CORRECT_CLASSIFY[entry.id]);
-      expect(createOperationRegistry([operation]).get(entry.id), entry.id).toBeDefined();
+      const operation = requestDependentOperation(
+        entry.id,
+        CORRECT_CLASSIFY[entry.id]
+      );
+      expect(
+        createOperationRegistry([operation]).get(entry.id),
+        entry.id
+      ).toBeDefined();
     }
   });
 
@@ -1345,19 +1636,26 @@ describe('the reserved security cases (#508)', () => {
       const write: Classification = {
         class: 'write',
         effects: [],
-        permissions: [entry.id.startsWith('clients.') ? 'clients.write' : 'realms.policies.write'],
+        permissions: [
+          entry.id.startsWith('clients.')
+            ? 'clients.write'
+            : 'realms.policies.write',
+        ],
       };
       expect(
-        () => createOperationRegistry([requestDependentOperation(entry.id, () => write)]),
+        () =>
+          createOperationRegistry([
+            requestDependentOperation(entry.id, () => write),
+          ]),
         entry.id
       ).toThrow(/classify gives the reserved case ".+" write with no effect/);
     }
   });
 
   it('covers the client cases the security review named', () => {
-    const names = RESERVED_OPERATIONS.find((entry) => entry.id === 'clients.update')?.vectors?.map(
-      (vector) => vector.name
-    );
+    const names = RESERVED_OPERATIONS.find(
+      (entry) => entry.id === 'clients.update'
+    )?.vectors?.map((vector) => vector.name);
     expect(names).toEqual(
       expect.arrayContaining([
         'adds a redirect URI',
@@ -1394,22 +1692,34 @@ describe('the reserved security cases (#508)', () => {
         { method: 'PATCH', params: {}, query: {}, body },
         state
       ).class;
-    expect(classOf({ tokens: { accessTokenLifespanSeconds: 3600 } })).toBe('security');
-    expect(classOf({ tokens: { accessTokenLifespanSeconds: 300 } })).toBe('write');
-    expect(classOf({ tokens: { refreshTokenLifespanSeconds: 7_776_000 } })).toBe('security');
-    expect(classOf({ tokens: { refreshTokenLifespanSeconds: 3600 } })).toBe('write');
-    expect(entry?.description).toMatch(/lengthening a lifetime or the rotation interval/);
+    expect(classOf({ tokens: { accessTokenLifespanSeconds: 3600 } })).toBe(
+      'security'
+    );
+    expect(classOf({ tokens: { accessTokenLifespanSeconds: 300 } })).toBe(
+      'write'
+    );
+    expect(
+      classOf({ tokens: { refreshTokenLifespanSeconds: 7_776_000 } })
+    ).toBe('security');
+    expect(classOf({ tokens: { refreshTokenLifespanSeconds: 3600 } })).toBe(
+      'write'
+    );
+    expect(entry?.description).toMatch(
+      /lengthening a lifetime or the rotation interval/
+    );
   });
 
   // M3: the operations the security review found missing.
   it('reserves roles, groups, admin-set credentials and client secret rotation', () => {
-    const effectsOf = (id: string) => RESERVED_OPERATIONS.find((entry) => entry.id === id)?.effects;
+    const effectsOf = (id: string) =>
+      RESERVED_OPERATIONS.find((entry) => entry.id === id)?.effects;
     // Creating a role is a write (#1324): a role no account holds asserts
     // nothing in a token. Changing, deleting and assigning one are not.
     expect(effectsOf('roles.create')).toBeUndefined();
-    expect(ADMIN_OPERATIONS.find((operation) => operation.id === 'roles.create')?.class).toBe(
-      'write'
-    );
+    expect(
+      ADMIN_OPERATIONS.find((operation) => operation.id === 'roles.create')
+        ?.class
+    ).toBe('write');
     for (const id of [
       'roles.update',
       'roles.delete',
@@ -1429,7 +1739,11 @@ describe('the reserved security cases (#508)', () => {
     ]) {
       expect(effectsOf(id), id).toEqual(['token-content']);
     }
-    for (const id of ['users.password.set', 'users.passkeys.create', 'users.credentials.create']) {
+    for (const id of [
+      'users.password.set',
+      'users.passkeys.create',
+      'users.credentials.create',
+    ]) {
       expect(effectsOf(id), id).toEqual(['credential-path']);
     }
   });
@@ -1477,9 +1791,9 @@ describe('mergePatchLeafPaths (#508)', () => {
         undefined
       );
     expect(classify({ lifespan: 1 }).failedClosed).toBeNull();
-    expect(classify({ lifespan: 1, password: { minLength: 1 } }).failedClosed).toBe(
-      'unknown-field'
-    );
+    expect(
+      classify({ lifespan: 1, password: { minLength: 1 } }).failedClosed
+    ).toBe('unknown-field');
   });
 });
 
@@ -1497,11 +1811,20 @@ describe('the state version and If-Match (#508)', () => {
     });
 
   it('reads an entity-tag opaque value, and refuses anything else', () => {
-    expect(operationStateVersion(versioned(() => 'r7') as never, {})).toBe('r7');
-    for (const bad of ['', 'has space', 'has"quote', 'x'.repeat(257), 7, undefined]) {
-      expect(() => operationStateVersion(versioned(() => bad) as never, {})).toThrow(
-        /not an entity-tag's opaque value/
-      );
+    expect(operationStateVersion(versioned(() => 'r7') as never, {})).toBe(
+      'r7'
+    );
+    for (const bad of [
+      '',
+      'has space',
+      'has"quote',
+      'x'.repeat(257),
+      7,
+      undefined,
+    ]) {
+      expect(() =>
+        operationStateVersion(versioned(() => bad) as never, {})
+      ).toThrow(/not an entity-tag's opaque value/);
     }
     expect(() => operationStateVersion(readOperation() as never, {})).toThrow(
       /names no stateVersion/
@@ -1512,18 +1835,27 @@ describe('the state version and If-Match (#508)', () => {
     const operation = versioned(() => 'r7');
     const input = { method: 'PATCH', params: {}, query: {}, body: {} };
     const permissions = { permissions: PERMISSION_REGISTRY };
-    expect(classifyRequest(permissions, operation as never, input, {}, 'r7').stateVersion).toBe(
-      'r7'
-    );
+    expect(
+      classifyRequest(permissions, operation as never, input, {}, 'r7')
+        .stateVersion
+    ).toBe('r7');
     const throwing = defineOperation({
       ...operation,
       classify: () => {
         throw new Error('broken');
       },
     });
-    const failed = classifyRequest(permissions, throwing as never, input, {}, 'r7');
+    const failed = classifyRequest(
+      permissions,
+      throwing as never,
+      input,
+      {},
+      'r7'
+    );
     expect([failed.failedClosed, failed.stateVersion]).toEqual(['threw', 'r7']);
-    expect(classifyRequest(permissions, readOperation() as never, input).stateVersion).toBeNull();
+    expect(
+      classifyRequest(permissions, readOperation() as never, input).stateVersion
+    ).toBeNull();
   });
 
   it.each([
@@ -1555,14 +1887,17 @@ describe('the state version and If-Match (#508)', () => {
 });
 
 describe('bodyDigestOf (#508)', () => {
-  const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('base64url');
+  const digest = (bytes: Uint8Array) =>
+    createHash('sha256').update(bytes).digest('base64url');
 
   it('digests a binary body, whatever view holds it', () => {
     const bytes = new Uint8Array([1, 2, 3, 4, 5]);
     expect(bodyDigestOf(Buffer.from(bytes))).toBe(digest(bytes));
     expect(bodyDigestOf(bytes.buffer)).toBe(digest(bytes));
     // A view of part of a larger buffer digests its own bytes only.
-    expect(bodyDigestOf(new DataView(bytes.buffer, 1, 3))).toBe(digest(bytes.subarray(1, 4)));
+    expect(bodyDigestOf(new DataView(bytes.buffer, 1, 3))).toBe(
+      digest(bytes.subarray(1, 4))
+    );
   });
 
   it('gives null for any other body', () => {

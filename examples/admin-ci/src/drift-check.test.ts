@@ -20,7 +20,10 @@ const change = (
   }) as AdminSchemas.AdminImportChange;
 
 /** A stand-in for the admin client: answers one plan and records the request. */
-function planning(changes: AdminSchemas.AdminImportChange[], warnings: string[] = []) {
+function planning(
+  changes: AdminSchemas.AdminImportChange[],
+  warnings: string[] = []
+) {
   const requests: unknown[] = [];
   const client = {
     realms: {
@@ -49,7 +52,9 @@ describe('describeChange', () => {
 
   it('names a policy by its path, and a whole item without one', () => {
     expect(
-      describeChange(change({ section: 'policies', key: null, path: 'password.minScore' }))
+      describeChange(
+        change({ section: 'policies', key: null, path: 'password.minScore' })
+      )
     ).toBe('update policies password.minScore');
     expect(describeChange(change({ op: 'delete', key: 'old', path: '' }))).toBe(
       'delete clients/old'
@@ -63,9 +68,17 @@ describe('checkRealmDrift', () => {
     const file = { format: 'urn:qauth:realm-file:v1-rc.0', realm: 'master' };
     const report = await checkRealmDrift({ client, realmId: 'realm-1', file });
     expect(requests).toEqual([
-      { path: { realmId: 'realm-1' }, body: { mode: 'dry-run', file, prune: true } },
+      {
+        path: { realmId: 'realm-1' },
+        body: { mode: 'dry-run', file, prune: true },
+      },
     ]);
-    expect(report).toEqual({ inSync: true, digest: 'sha-digest', differences: [], warnings: [] });
+    expect(report).toEqual({
+      inSync: true,
+      digest: 'sha-digest',
+      differences: [],
+      warnings: [],
+    });
   });
 
   it('reports each difference of a plan that has changes', async () => {
@@ -73,9 +86,16 @@ describe('checkRealmDrift', () => {
       [change({}), change({ op: 'create', key: 'new', path: '' })],
       ['a warning']
     );
-    const report = await checkRealmDrift({ client, realmId: 'realm-1', file: {} });
+    const report = await checkRealmDrift({
+      client,
+      realmId: 'realm-1',
+      file: {},
+    });
     expect(report.inSync).toBe(false);
-    expect(report.differences).toEqual(['update clients/web redirect_uris', 'create clients/new']);
+    expect(report.differences).toEqual([
+      'update clients/web redirect_uris',
+      'create clients/new',
+    ]);
     expect(report.warnings).toEqual(['a warning']);
   });
 });

@@ -22,7 +22,10 @@ interface ResultWords {
  * reads as a refusal, which is what a page may say about anything that is not
  * a success.
  */
-function resultWords(t: Translator['t'], { purpose, outcome }: WalletResultParams): ResultWords {
+function resultWords(
+  t: Translator['t'],
+  { purpose, outcome }: WalletResultParams
+): ResultWords {
   const link = purpose === 'link';
   switch (outcome) {
     case 'signed_in':
@@ -95,7 +98,10 @@ const DONE: ReadonlySet<string> = new Set(['signed_in', 'linked', 'rebound']);
  * no other step beside it, so it can be cancelled: when the new session has
  * ended since, the answer is refused, and only a cancel leads on.
  */
-export function WalletResultScreen({ interactionId, interaction }: ScreenProps) {
+export function WalletResultScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   const params = interaction.params[WALLET_RESULT_STEP];
   // The registry shows no screen for a read without the step's params.
@@ -104,7 +110,9 @@ export function WalletResultScreen({ interactionId, interaction }: ScreenProps) 
   return (
     <div className="flex flex-col gap-6">
       <Heading level={1}>{heading}</Heading>
-      <Alert variant={DONE.has(params.outcome) ? 'success' : 'error'}>{message}</Alert>
+      <Alert variant={DONE.has(params.outcome) ? 'success' : 'error'}>
+        {message}
+      </Alert>
       <StepForm
         interactionId={interactionId}
         interaction={interaction}
@@ -116,7 +124,11 @@ export function WalletResultScreen({ interactionId, interaction }: ScreenProps) 
         <Button type="submit">{next}</Button>
       </StepForm>
       {offers(interaction.alternatives, SIGN_IN_STEP) ? (
-        <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={SIGN_IN_STEP}
+        >
           {t('ceremony.wallet.result.password')}
         </PathForm>
       ) : null}

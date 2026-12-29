@@ -72,7 +72,12 @@ export function ConfirmDialog({
       onClose={onCancel}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={pending}
+          >
             {t('ui.confirm-dialog.cancel')}
           </Button>
           <Button

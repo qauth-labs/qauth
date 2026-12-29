@@ -68,7 +68,9 @@ const FIPA_WITHOUT_PASSKEY: readonly StepName[] = FIPA_STEP_NAMES.filter(
   (step) => step !== 'webauthn_get'
 );
 /** The hosted pages' steps but the bot challenge. */
-const HOSTED: readonly StepName[] = STEP_NAMES.filter((step) => step !== 'captcha');
+const HOSTED: readonly StepName[] = STEP_NAMES.filter(
+  (step) => step !== 'captcha'
+);
 
 function manualClock(start = T0): Clock & { advance(ms: number): void } {
   let now = start;
@@ -84,8 +86,14 @@ function manualClock(start = T0): Clock & { advance(ms: number): void } {
 }
 
 /** An account with a password and a passkey; `disabled` disables the passkey. */
-const passkeyAccount = (disabled = false, overrides: Partial<FakeAccount> = {}) =>
-  passwordAccount(USER, PASSWORD, { others: [{ type: 'passkey', disabled }], ...overrides });
+const passkeyAccount = (
+  disabled = false,
+  overrides: Partial<FakeAccount> = {}
+) =>
+  passwordAccount(USER, PASSWORD, {
+    others: [{ type: 'passkey', disabled }],
+    ...overrides,
+  });
 
 interface Built {
   readonly engine: ReturnType<typeof createSignInEngine>;
@@ -110,13 +118,23 @@ function build(
       [IDENTIFIER, account],
       [
         OTHER_IDENTIFIER,
-        passwordAccount(OTHER_USER, PASSWORD, { others: [{ type: 'passkey', disabled: false }] }),
+        passwordAccount(OTHER_USER, PASSWORD, {
+          others: [{ type: 'passkey', disabled: false }],
+        }),
       ],
     ])
   );
   const holds = account.others.some((factor) => factor.type === 'passkey');
   const passkeys = createMemoryPasskeys([
-    ...(holds ? [{ id: PASSKEY, userId: USER, disabled: options.disabledPasskey ?? false }] : []),
+    ...(holds
+      ? [
+          {
+            id: PASSKEY,
+            userId: USER,
+            disabled: options.disabledPasskey ?? false,
+          },
+        ]
+      : []),
     { id: OTHER_PASSKEY, userId: OTHER_USER, disabled: false },
   ]);
   // A bound passkey shows in the account the directory reads.
@@ -142,17 +160,28 @@ function build(
     emailCodes: {
       digest: fakeEmailCodeDigest,
       addresses: new FakeAddresses(directory),
-      ...(deliverable === undefined ? {} : { deliverable: async () => deliverable }),
+      ...(deliverable === undefined
+        ? {}
+        : { deliverable: async () => deliverable }),
     },
     recoveryCodes: codes,
     passkeys,
     clock,
     ...deps,
   });
-  return { engine, directory, passkeys, codes, sender: new FakeCodeSender(), clock };
+  return {
+    engine,
+    directory,
+    passkeys,
+    codes,
+    sender: new FakeCodeSender(),
+    clock,
+  };
 }
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
   const audit = recordingAudit();
@@ -179,7 +208,8 @@ const namedNew = (result: RoundResult): unknown =>
 
 /** The transaction a result keeps; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
@@ -192,29 +222,52 @@ function offerOf(result: RoundResult): StepOffer {
 /** The params `step` was offered with in `result`. */
 function paramsOf(result: RoundResult, step: StepName): unknown {
   const offer = offerOf(result);
-  const offered = [offer.current, ...offer.alternatives].find((entry) => entry.step === step);
+  const offered = [offer.current, ...offer.alternatives].find(
+    (entry) => entry.step === step
+  );
   if (offered === undefined) throw new Error(`${step} was not offered`);
   return offered.params;
 }
 
-const assertion = (result: RoundResult, credential = PASSKEY, userVerified = true) =>
+const assertion = (
+  result: RoundResult,
+  credential = PASSKEY,
+  userVerified = true
+) =>
   answer('webauthn_get', {
-    webauthn_response: fakeAssertion(credential, paramsOf(result, 'webauthn_get'), {
-      userVerified,
-    }),
+    webauthn_response: fakeAssertion(
+      credential,
+      paramsOf(result, 'webauthn_get'),
+      {
+        userVerified,
+      }
+    ),
   });
 
 /** Round 0 with the login_hint, then the password. */
-async function signInWithPassword(built: Built, ctx: Ctx): Promise<RoundResult> {
-  const first = await built.engine.advance(null, null, { ...ctx, loginHint: IDENTIFIER });
-  return built.engine.advance(kept(first), answer('password', { password: PASSWORD }), ctx);
+async function signInWithPassword(
+  built: Built,
+  ctx: Ctx
+): Promise<RoundResult> {
+  const first = await built.engine.advance(null, null, {
+    ...ctx,
+    loginHint: IDENTIFIER,
+  });
+  return built.engine.advance(
+    kept(first),
+    answer('password', { password: PASSWORD }),
+    ctx
+  );
 }
 
 /**
  * The realm's `passkeys.offerAfterSignIn` (#1083) on `built`'s port: each
  * read is recorded, and answers what `verdict` gives then.
  */
-function realmOffer(built: Built, verdict: () => unknown): { realmId: string; clientId: string }[] {
+function realmOffer(
+  built: Built,
+  verdict: () => unknown
+): { realmId: string; clientId: string }[] {
   const reads: { realmId: string; clientId: string }[] = [];
   built.passkeys.offerAfterSignIn = async (input) => {
     reads.push({ ...input });
@@ -245,7 +298,11 @@ describe('passkey-first', () => {
           params: { rpId: 'auth.example.com', userVerification: 'required' },
         },
         // The hosted pages offer a recovery code to every account (#655).
-        alternatives: [{ step: 'password' }, { step: 'identifier' }, { step: 'recovery_code' }],
+        alternatives: [
+          { step: 'password' },
+          { step: 'identifier' },
+          { step: 'recovery_code' },
+        ],
         required: false,
       },
       personal: {},
@@ -264,7 +321,9 @@ describe('passkey-first', () => {
       kind: 'step',
       offer: {
         current: { step: 'password', params: {} },
-        alternatives: [{ step: 'webauthn_get', params: { userVerification: 'required' } }],
+        alternatives: [
+          { step: 'webauthn_get', params: { userVerification: 'required' } },
+        ],
       },
       personal: { identifier: IDENTIFIER },
     });
@@ -284,7 +343,9 @@ describe('passkey-first', () => {
       const b = await without.engine.advance(null, null, ctx(without));
       expect(withoutChallenges(a)).toEqual(withoutChallenges(b));
       // A wrong password: the same answer again.
-      const wrong = answer('password', { password: 'not the password at all, no' });
+      const wrong = answer('password', {
+        password: 'not the password at all, no',
+      });
       const c = await holder.engine.advance(kept(a), wrong, ctx(holder));
       const d = await without.engine.advance(kept(b), wrong, ctx(without));
       expect(withoutChallenges(c)).toEqual(withoutChallenges(d));
@@ -310,10 +371,14 @@ describe('passkey-first', () => {
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
     const again = await built.engine.advance(kept(first), null, ctx);
-    expect(paramsOf(again, 'webauthn_get')).toEqual(paramsOf(first, 'webauthn_get'));
+    expect(paramsOf(again, 'webauthn_get')).toEqual(
+      paramsOf(first, 'webauthn_get')
+    );
     built.clock.advance(4 * MINUTE);
     const later = await built.engine.advance(kept(again), null, ctx);
-    expect(paramsOf(later, 'webauthn_get')).not.toEqual(paramsOf(first, 'webauthn_get'));
+    expect(paramsOf(later, 'webauthn_get')).not.toEqual(
+      paramsOf(first, 'webauthn_get')
+    );
     expect(built.passkeys.calls).toEqual(['startAssertion', 'startAssertion']);
   });
 });
@@ -342,7 +407,11 @@ describe('a passkey assertion', () => {
         authTime: expect.any(Number),
       },
     });
-    expect(ctx.records).toContainEqual({ outcome: 'passed', step: 'webauthn_get', userId: USER });
+    expect(ctx.records).toContainEqual({
+      outcome: 'passed',
+      step: 'webauthn_get',
+      userId: USER,
+    });
   });
 
   it('goes on with the account’s identifier: an address not proved yet gets its code, not a redirect', async () => {
@@ -364,12 +433,20 @@ describe('a passkey assertion', () => {
     const built = build();
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    const refused = await built.engine.advance(kept(first), assertion(first, PASSKEY, false), ctx);
+    const refused = await built.engine.advance(
+      kept(first),
+      assertion(first, PASSKEY, false),
+      ctx
+    );
     expect(refused).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'webauthn_get', error: 'invalid_credentials' } },
+      offer: {
+        current: { step: 'webauthn_get', error: 'invalid_credentials' },
+      },
     });
-    expect(paramsOf(refused, 'webauthn_get')).not.toEqual(paramsOf(first, 'webauthn_get'));
+    expect(paramsOf(refused, 'webauthn_get')).not.toEqual(
+      paramsOf(first, 'webauthn_get')
+    );
     expect(kept(refused).subject).toBeUndefined();
     expect(ctx.records.at(-1)).toEqual({
       outcome: 'refused',
@@ -383,10 +460,16 @@ describe('a passkey assertion', () => {
     built.passkeys.forceUserVerified = false;
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    const refused = await built.engine.advance(kept(first), assertion(first), ctx);
+    const refused = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
     expect(refused).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'webauthn_get', error: 'invalid_credentials' } },
+      offer: {
+        current: { step: 'webauthn_get', error: 'invalid_credentials' },
+      },
     });
     expect(kept(refused).verified).toEqual([]);
   });
@@ -398,7 +481,10 @@ describe('a passkey assertion', () => {
     const replayed = assertion(first, PASSKEY, false);
     const refused = await built.engine.advance(kept(first), replayed, ctx);
     const valid = answer('webauthn_get', {
-      webauthn_response: fakeAssertion(PASSKEY, paramsOf(first, 'webauthn_get')),
+      webauthn_response: fakeAssertion(
+        PASSKEY,
+        paramsOf(first, 'webauthn_get')
+      ),
     });
     const again = await built.engine.advance(kept(refused), valid, ctx);
     expect(offerOf(again).current).toMatchObject({
@@ -411,7 +497,11 @@ describe('a passkey assertion', () => {
     const built = build(passkeyAccount(false, { enabled: false }));
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    const refused = await built.engine.advance(kept(first), assertion(first), ctx);
+    const refused = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
     expect(offerOf(refused).current).toMatchObject({
       step: 'webauthn_get',
       error: 'invalid_credentials',
@@ -431,14 +521,21 @@ describe('a passkey assertion', () => {
     const built = build();
     const ctx = { ...context(built), loginHint: IDENTIFIER };
     const first = await built.engine.advance(null, null, ctx);
-    const ended = await built.engine.advance(kept(first), assertion(first, OTHER_PASSKEY), ctx);
+    const ended = await built.engine.advance(
+      kept(first),
+      assertion(first, OTHER_PASSKEY),
+      ctx
+    );
     expect(ended).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
       transaction: null,
       cause: 'subject_mismatch',
     });
-    expect(ctx.records.at(-1)).toMatchObject({ outcome: 'ended', reason: 'subject_mismatch' });
+    expect(ctx.records.at(-1)).toMatchObject({
+      outcome: 'ended',
+      reason: 'subject_mismatch',
+    });
   });
 
   it('with the login_hint’s account signs in with ["pop","mfa"]', async () => {
@@ -446,7 +543,9 @@ describe('a passkey assertion', () => {
     const ctx = { ...context(built), loginHint: IDENTIFIER };
     await built.codes
       .replace({ realmId: REALM, userId: USER })
-      .then((set) => built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId }));
+      .then((set) =>
+        built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId })
+      );
     const first = await built.engine.advance(null, null, ctx);
     const done = await built.engine.advance(kept(first), assertion(first), ctx);
     expect(done).toMatchObject({
@@ -474,13 +573,23 @@ describe('the downgrade rule', () => {
     const built = build();
     await built.codes
       .replace({ realmId: REALM, userId: USER })
-      .then((set) => built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId }));
+      .then((set) =>
+        built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId })
+      );
     const ctx = context(built);
     const afterPassword = await signInWithPassword(built, ctx);
-    const done = await built.engine.advance(kept(afterPassword), assertion(afterPassword), ctx);
+    const done = await built.engine.advance(
+      kept(afterPassword),
+      assertion(afterPassword),
+      ctx
+    );
     expect(done).toMatchObject({
       kind: 'complete',
-      signIn: { subject: USER, identifier: IDENTIFIER, amr: ['pwd', 'pop', 'mfa'] },
+      signIn: {
+        subject: USER,
+        identifier: IDENTIFIER,
+        amr: ['pwd', 'pop', 'mfa'],
+      },
     });
   });
 
@@ -493,7 +602,10 @@ describe('the downgrade rule', () => {
       assertion(afterPassword, OTHER_PASSKEY),
       ctx
     );
-    expect(ended).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    expect(ended).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
   });
 
   it('counts a disabled passkey as bound: the password alone never completes', async () => {
@@ -514,7 +626,11 @@ describe('the downgrade rule', () => {
     const built = build(account, { disabledPasskey: true });
     const result = await signInWithPassword(built, context(built));
     // No step can meet it, and the account holds no recovery code: a redirect.
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 
   it('offers a recovery code in place of a disabled passkey on the hosted pages', async () => {
@@ -533,7 +649,11 @@ describe('the downgrade rule', () => {
       built,
       context(built, { serves: FIPA_WITHOUT_PASSKEY })
     );
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     // The step it could not serve is redirect_to_web on its wire.
     const mapper = createFipaMapper(FIPA_SERVES_ALL);
     const offer: StepOffer = {
@@ -553,12 +673,18 @@ describe('the downgrade rule', () => {
         newAuthSession: () => 'a'.repeat(43),
         interactionTypesSupported: [STEP_URNS.password],
       })
-    ).toEqual({ status: 403, body: { error: 'redirect_to_web', iss: 'https://auth.example.com' } });
+    ).toEqual({
+      status: 403,
+      body: { error: 'redirect_to_web', iss: 'https://auth.example.com' },
+    });
   });
 
   it('asks a FiPA client that listed webauthn_get for the passkey', async () => {
     const built = build();
-    const result = await signInWithPassword(built, context(built, { serves: FIPA_SERVES }));
+    const result = await signInWithPassword(
+      built,
+      context(built, { serves: FIPA_SERVES })
+    );
     expect(offerOf(result).current.step).toBe('webauthn_get');
   });
 
@@ -586,7 +712,10 @@ describe('the passkey enrolment', () => {
           params: {
             optional: true,
             options: {
-              authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+              authenticatorSelection: {
+                residentKey: 'required',
+                userVerification: 'required',
+              },
               attestation: 'none',
             },
           },
@@ -599,17 +728,30 @@ describe('the passkey enrolment', () => {
         excludeCredentials: [],
       },
     });
-    const declined = await built.engine.advance(kept(offered), answer('webauthn_create', {}), ctx);
-    expect(declined).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
-    expect(built.passkeys.calls).toEqual(['startAssertion', 'startRegistration']);
+    const declined = await built.engine.advance(
+      kept(offered),
+      answer('webauthn_create', {}),
+      ctx
+    );
+    expect(declined).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd'] },
+    });
+    expect(built.passkeys.calls).toEqual([
+      'startAssertion',
+      'startRegistration',
+    ]);
   });
 
   it('is skipped, and the sign-in completes, when its registration cannot start', async () => {
     const reported: unknown[] = [];
-    const built = build(passwordOnly(), { onUnavailable: (error) => reported.push(error) });
-    (built.passkeys as { startRegistration: unknown }).startRegistration = async () => {
-      throw new Error('challenge store down');
-    };
+    const built = build(passwordOnly(), {
+      onUnavailable: (error) => reported.push(error),
+    });
+    (built.passkeys as { startRegistration: unknown }).startRegistration =
+      async () => {
+        throw new Error('challenge store down');
+      };
     const ctx = context(built);
 
     const done = await signInWithPassword(built, ctx);
@@ -620,7 +762,9 @@ describe('the passkey enrolment', () => {
 
   it('keeps today’s offer by default: a port with no word from the realm, or a realm that keeps it (#1083)', async () => {
     const silent = build(passwordOnly());
-    expect(offerOf(await signInWithPassword(silent, context(silent))).current).toMatchObject({
+    expect(
+      offerOf(await signInWithPassword(silent, context(silent))).current
+    ).toMatchObject({
       step: 'webauthn_create',
       params: { optional: true },
     });
@@ -639,10 +783,15 @@ describe('the passkey enrolment', () => {
     const reads = realmOffer(built, () => false);
     const ctx = context(built);
     const done = await signInWithPassword(built, ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     expect(built.passkeys.calls).not.toContain('startRegistration');
     expect(reads).toHaveLength(1);
-    expect(ctx.records.map((record) => record.step)).not.toContain('webauthn_create');
+    expect(ctx.records.map((record) => record.step)).not.toContain(
+      'webauthn_create'
+    );
   });
 
   it('binds nothing from an offer made before the realm turned it off (#1083)', async () => {
@@ -656,7 +805,10 @@ describe('the passkey enrolment', () => {
     const done = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
@@ -688,10 +840,15 @@ describe('the passkey enrolment', () => {
       () => undefined,
     ]) {
       const reported: unknown[] = [];
-      const built = build(passwordOnly(), { onUnavailable: (error) => reported.push(error) });
+      const built = build(passwordOnly(), {
+        onUnavailable: (error) => reported.push(error),
+      });
       realmOffer(built, verdict);
       const done = await signInWithPassword(built, context(built));
-      expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
+      expect(done).toMatchObject({
+        kind: 'complete',
+        signIn: { amr: ['pwd'] },
+      });
       expect(built.passkeys.calls).not.toContain('startRegistration');
       expect(reported).toEqual([expect.objectContaining({ port: 'passkeys' })]);
     }
@@ -706,12 +863,17 @@ describe('the passkey enrolment', () => {
     const coded = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
     expect(built.sender.sent).toEqual([]);
-    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+    });
     expect(built.passkeys.notices).toEqual([{ realmId: REALM, userId: USER }]);
     expect(ctx.records).toContainEqual({
       outcome: 'passed',
@@ -726,7 +888,10 @@ describe('the passkey enrolment', () => {
       ctx
     );
     // The new passkey adds no amr value: the password's alone.
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
   });
 
   it('keeps the name the answer gives the new passkey (#652), and none when it gives none', async () => {
@@ -736,7 +901,10 @@ describe('the passkey enrolment', () => {
     await named.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
         nickname: 'Work laptop',
       }),
       ctx
@@ -752,11 +920,16 @@ describe('the passkey enrolment', () => {
     await unnamed.engine.advance(
       kept(again),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(again, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(again, 'webauthn_create')
+        ),
       }),
       unnamedCtx
     );
-    expect(unnamed.passkeys.passkeys.get('credential-new')).not.toHaveProperty('nickname');
+    expect(unnamed.passkeys.passkeys.get('credential-new')).not.toHaveProperty(
+      'nickname'
+    );
   });
 
   it('offers no passkey to an unclaimed account: the account decides, never a channel', async () => {
@@ -765,7 +938,10 @@ describe('the passkey enrolment', () => {
     });
     const ctx = context(noMail);
     const done = await signInWithPassword(noMail, ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     expect(noMail.passkeys.calls).not.toContain('startRegistration');
     expect(noMail.sender.sent).toEqual([]);
   });
@@ -785,7 +961,10 @@ describe('the passkey enrolment', () => {
     const bound = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
@@ -801,7 +980,10 @@ describe('the passkey enrolment', () => {
     const done = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
@@ -830,20 +1012,32 @@ describe('the passkey enrolment', () => {
       step: 'webauthn_create',
       error: 'invalid_credentials',
     });
-    expect(paramsOf(refused, 'webauthn_create')).not.toEqual(paramsOf(offered, 'webauthn_create'));
+    expect(paramsOf(refused, 'webauthn_create')).not.toEqual(
+      paramsOf(offered, 'webauthn_create')
+    );
   });
 
   it('is not offered where the first set cannot be shown, nor to a passkey sign-in', async () => {
     const fipa = build(passwordOnly());
-    const result = await signInWithPassword(fipa, context(fipa, { serves: FIPA_SERVES }));
-    expect(result).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
+    const result = await signInWithPassword(
+      fipa,
+      context(fipa, { serves: FIPA_SERVES })
+    );
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd'] },
+    });
     const built = build();
     await built.codes
       .replace({ realmId: REALM, userId: USER })
-      .then((set) => built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId }));
+      .then((set) =>
+        built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId })
+      );
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    expect(await built.engine.advance(kept(first), assertion(first), ctx)).toMatchObject({
+    expect(
+      await built.engine.advance(kept(first), assertion(first), ctx)
+    ).toMatchObject({
       kind: 'complete',
     });
     expect(built.passkeys.calls).not.toContain('startRegistration');
@@ -857,7 +1051,10 @@ describe('the passkey enrolment', () => {
     const ended = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
@@ -877,7 +1074,10 @@ describe('the passkey enrolment', () => {
     const ended = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
@@ -901,12 +1101,18 @@ describe('the held ceremony', () => {
     const built = build();
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    const stored = JSON.parse(JSON.stringify(kept(first))) as Record<string, unknown>;
+    const stored = JSON.parse(JSON.stringify(kept(first))) as Record<
+      string,
+      unknown
+    >;
     expect(readSignInTransaction(stored)?.ceremony).toMatchObject({
       step: 'webauthn_get',
       startedAt: T0,
     });
-    const broken = { ...stored, ceremony: { ...(stored['ceremony'] as object), key: 'short' } };
+    const broken = {
+      ...stored,
+      ceremony: { ...(stored['ceremony'] as object), key: 'short' },
+    };
     expect(readSignInTransaction(broken)).toBeNull();
     // A registration ceremony before any factor is no state the engine writes.
     const early = {
@@ -921,7 +1127,11 @@ describe('the passkey the person asked for (#844)', () => {
   /** A passkey account whose first set of recovery codes is saved. */
   const withSavedSet = async (built: Built) => {
     const set = await built.codes.replace({ realmId: REALM, userId: USER });
-    await built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
+    await built.codes.confirm({
+      realmId: REALM,
+      userId: USER,
+      setId: set.setId,
+    });
   };
 
   it('adds a second passkey after the downgrade rule, with no mailed code and no new set', async () => {
@@ -931,21 +1141,32 @@ describe('the passkey the person asked for (#844)', () => {
     const afterPassword = await signInWithPassword(built, ctx);
     // The strongest bound factor first: the passkey the account holds.
     expect(offerOf(afterPassword).current.step).toBe('webauthn_get');
-    const offered = await built.engine.advance(kept(afterPassword), assertion(afterPassword), ctx);
+    const offered = await built.engine.advance(
+      kept(afterPassword),
+      assertion(afterPassword),
+      ctx
+    );
     expect(offered).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'webauthn_create', params: { optional: true } } },
+      offer: {
+        current: { step: 'webauthn_create', params: { optional: true } },
+      },
       personal: { user: { name: IDENTIFIER } },
     });
     const sent = built.sender.sent.length;
     const done = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
-    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+    });
     expect(built.sender.sent).toHaveLength(sent);
     expect(done).toMatchObject({
       kind: 'complete',
@@ -958,8 +1179,15 @@ describe('the passkey the person asked for (#844)', () => {
     await withSavedSet(built);
     const ctx = context(built);
     const afterPassword = await signInWithPassword(built, ctx);
-    const done = await built.engine.advance(kept(afterPassword), assertion(afterPassword), ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'pop', 'mfa'] } });
+    const done = await built.engine.advance(
+      kept(afterPassword),
+      assertion(afterPassword),
+      ctx
+    );
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'pop', 'mfa'] },
+    });
     expect(built.passkeys.calls).not.toContain('startRegistration');
   });
 
@@ -968,10 +1196,21 @@ describe('the passkey the person asked for (#844)', () => {
     await withSavedSet(built);
     const ctx = context(built, { enrol: 'passkey' });
     const afterPassword = await signInWithPassword(built, ctx);
-    const offered = await built.engine.advance(kept(afterPassword), assertion(afterPassword), ctx);
-    const declined = await built.engine.advance(kept(offered), answer('webauthn_create', {}), ctx);
+    const offered = await built.engine.advance(
+      kept(afterPassword),
+      assertion(afterPassword),
+      ctx
+    );
+    const declined = await built.engine.advance(
+      kept(offered),
+      answer('webauthn_create', {}),
+      ctx
+    );
     expect(declined).toMatchObject({ kind: 'complete' });
-    expect([...built.passkeys.passkeys.keys()]).toEqual([PASSKEY, OTHER_PASSKEY]);
+    expect([...built.passkeys.passkeys.keys()]).toEqual([
+      PASSKEY,
+      OTHER_PASSKEY,
+    ]);
   });
 
   it('runs while the realm turns the offer off, and never reads it (#1083)', async () => {
@@ -981,16 +1220,23 @@ describe('the passkey the person asked for (#844)', () => {
     const offered = await signInWithPassword(built, ctx);
     expect(offered).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'webauthn_create', params: { optional: true } } },
+      offer: {
+        current: { step: 'webauthn_create', params: { optional: true } },
+      },
     });
     await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
-    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+    });
     expect(reads).toEqual([]);
   });
 
@@ -1001,7 +1247,10 @@ describe('the passkey the person asked for (#844)', () => {
     const held = [...built.passkeys.passkeys.keys()];
     const ctx = context(built, { enrol: 'passkey' });
     const done = await signInWithPassword(built, ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     expect(built.passkeys.calls).not.toContain('startRegistration');
     expect([...built.passkeys.passkeys.keys()]).toEqual(held);
     expect(built.sender.sent).toEqual([]);
@@ -1014,13 +1263,20 @@ describe('the passkey the person asked for (#844)', () => {
     const registered = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          paramsOf(offered, 'webauthn_create')
+        ),
       }),
       ctx
     );
-    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+    expect(built.passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+    });
     expect(built.sender.sent).toEqual([]);
-    expect(registered).not.toMatchObject({ offer: { current: { step: 'email_code' } } });
+    expect(registered).not.toMatchObject({
+      offer: { current: { step: 'email_code' } },
+    });
   });
 });
 
@@ -1068,11 +1324,18 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
   /** The account's first set of recovery codes, saved. */
   const withSavedSet = async (built: Built) => {
     const set = await built.codes.replace({ realmId: REALM, userId: USER });
-    await built.codes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
+    await built.codes.confirm({
+      realmId: REALM,
+      userId: USER,
+      setId: set.setId,
+    });
   };
   const registration = (result: RoundResult, id = 'credential-new') =>
     answer('webauthn_create', {
-      webauthn_response: fakeRegistration(id, paramsOf(result, 'webauthn_create')),
+      webauthn_response: fakeRegistration(
+        id,
+        paramsOf(result, 'webauthn_create')
+      ),
     });
 
   it('is new: the port is told, and the sign-in names it', async () => {
@@ -1080,11 +1343,19 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     naming(built);
     const ctx = context(built);
     const offered = await signInWithPassword(built, ctx);
-    const coded = await built.engine.advance(kept(offered), registration(offered), ctx);
-    expect(built.passkeys.bindings).toEqual([{ id: 'credential-new', isNew: true }]);
+    const coded = await built.engine.advance(
+      kept(offered),
+      registration(offered),
+      ctx
+    );
+    expect(built.passkeys.bindings).toEqual([
+      { id: 'credential-new', isNew: true },
+    ]);
     // The stored form keeps the new credential, and reads back.
     expect(kept(coded).newCredentials).toEqual(['credential-new']);
-    expect(readSignInTransaction(JSON.parse(JSON.stringify(kept(coded))))).toEqual(kept(coded));
+    expect(
+      readSignInTransaction(JSON.parse(JSON.stringify(kept(coded))))
+    ).toEqual(kept(coded));
     const done = await built.engine.advance(
       kept(coded),
       answer('recovery_codes', { acknowledged: true }),
@@ -1092,7 +1363,11 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     );
     expect(done).toMatchObject({
       kind: 'complete',
-      signIn: { subject: USER, amr: ['pwd'], newCredentials: ['credential-new'] },
+      signIn: {
+        subject: USER,
+        amr: ['pwd'],
+        newCredentials: ['credential-new'],
+      },
     });
   });
 
@@ -1103,10 +1378,23 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     const ctx = context(built, { enrol: 'passkey' });
     const afterPassword = await signInWithPassword(built, ctx);
     expect(offerOf(afterPassword).current.step).toBe('webauthn_get');
-    const offered = await built.engine.advance(kept(afterPassword), assertion(afterPassword), ctx);
-    const done = await built.engine.advance(kept(offered), registration(offered), ctx);
-    expect(built.passkeys.bindings).toEqual([{ id: 'credential-new', isNew: false }]);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'pop', 'mfa'] } });
+    const offered = await built.engine.advance(
+      kept(afterPassword),
+      assertion(afterPassword),
+      ctx
+    );
+    const done = await built.engine.advance(
+      kept(offered),
+      registration(offered),
+      ctx
+    );
+    expect(built.passkeys.bindings).toEqual([
+      { id: 'credential-new', isNew: false },
+    ]);
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'pop', 'mfa'] },
+    });
     expect(namedNew(done)).toBeUndefined();
   });
 
@@ -1114,7 +1402,10 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     const built = build(accountWithPasskey(T0 + WINDOW));
     naming(built);
     const done = await signInWithPassword(built, context(built));
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     expect(namedNew(done)).toBeUndefined();
   });
 
@@ -1137,12 +1428,24 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     await withSavedSet(built);
     const ctx = context(built, { enrol: 'passkey' });
     const first = await built.engine.advance(null, null, ctx);
-    const offered = await built.engine.advance(kept(first), assertion(first), ctx);
-    const done = await built.engine.advance(kept(offered), registration(offered), ctx);
-    expect(built.passkeys.bindings).toEqual([{ id: 'credential-new', isNew: true }]);
+    const offered = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
+    const done = await built.engine.advance(
+      kept(offered),
+      registration(offered),
+      ctx
+    );
+    expect(built.passkeys.bindings).toEqual([
+      { id: 'credential-new', isNew: true },
+    ]);
     expect(done).toMatchObject({
       kind: 'complete',
-      signIn: { newCredentials: expect.arrayContaining([PASSKEY, 'credential-new']) },
+      signIn: {
+        newCredentials: expect.arrayContaining([PASSKEY, 'credential-new']),
+      },
     });
   });
 
@@ -1152,7 +1455,11 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     await withSavedSet(built);
     const ctx = context(built, { enrol: 'passkey' });
     const first = await built.engine.advance(null, null, ctx);
-    const offered = await built.engine.advance(kept(first), assertion(first), ctx);
+    const offered = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
     expect(offerOf(offered).current.step).toBe('webauthn_create');
     // Removed meanwhile, as the account page removes a new one: what the
     // transaction proved is gone, so a passkey it binds is new.
@@ -1163,7 +1470,9 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
       others: current.others.filter((factor) => factor.type !== 'passkey'),
     });
     await built.engine.advance(kept(offered), registration(offered), ctx);
-    expect(built.passkeys.bindings).toEqual([{ id: 'credential-new', isNew: true }]);
+    expect(built.passkeys.bindings).toEqual([
+      { id: 'credential-new', isNew: true },
+    ]);
   });
 
   it('counts in full once the window is over: the password alone no longer completes', async () => {
@@ -1185,27 +1494,49 @@ describe('a passkey bound after a password-only sign-in (#1064)', () => {
     await withSavedSet(built);
     const ctx = context(built, { enrol: 'passkey' });
     const first = await built.engine.advance(null, null, ctx);
-    const offered = await built.engine.advance(kept(first), assertion(first), ctx);
+    const offered = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
     await built.engine.advance(kept(offered), registration(offered), ctx);
-    expect(built.passkeys.bindings).toEqual([{ id: 'credential-new', isNew: false }]);
+    expect(built.passkeys.bindings).toEqual([
+      { id: 'credential-new', isNew: false },
+    ]);
   });
 
   it('is refused from a stored transaction that names too many, or names one with no subject', async () => {
     const built = build();
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    const anonymous = JSON.parse(JSON.stringify(kept(first))) as Record<string, unknown>;
+    const anonymous = JSON.parse(JSON.stringify(kept(first))) as Record<
+      string,
+      unknown
+    >;
     expect(readSignInTransaction(anonymous)).not.toBeNull();
-    expect(readSignInTransaction({ ...anonymous, newCredentials: ['a'] })).toBeNull();
-    expect(readSignInTransaction({ ...anonymous, passkeyCredential: 'a' })).toBeNull();
+    expect(
+      readSignInTransaction({ ...anonymous, newCredentials: ['a'] })
+    ).toBeNull();
+    expect(
+      readSignInTransaction({ ...anonymous, passkeyCredential: 'a' })
+    ).toBeNull();
     const signedIn = JSON.parse(
       JSON.stringify(kept(await signInWithPassword(built, ctx)))
     ) as Record<string, unknown>;
-    expect(readSignInTransaction({ ...signedIn, newCredentials: ['a', 'b'] })).not.toBeNull();
     expect(
-      readSignInTransaction({ ...signedIn, newCredentials: ['a', 'b', 'c', 'd', 'e'] })
+      readSignInTransaction({ ...signedIn, newCredentials: ['a', 'b'] })
+    ).not.toBeNull();
+    expect(
+      readSignInTransaction({
+        ...signedIn,
+        newCredentials: ['a', 'b', 'c', 'd', 'e'],
+      })
     ).toBeNull();
-    expect(readSignInTransaction({ ...signedIn, newCredentials: [] })).toBeNull();
-    expect(readSignInTransaction({ ...signedIn, passkeyCredential: 'x'.repeat(65) })).toBeNull();
+    expect(
+      readSignInTransaction({ ...signedIn, newCredentials: [] })
+    ).toBeNull();
+    expect(
+      readSignInTransaction({ ...signedIn, passkeyCredential: 'x'.repeat(65) })
+    ).toBeNull();
   });
 });

@@ -12,7 +12,12 @@ describe('form controls on the server', () => {
   it('Input in a FormField: label, value and error', () => {
     const html = renderToString(
       <FormField label="Email" htmlFor="email" error="Enter an email address.">
-        <Input id="email" name="email" defaultValue="ada@example.com" aria-invalid="true" />
+        <Input
+          id="email"
+          name="email"
+          defaultValue="ada@example.com"
+          aria-invalid="true"
+        />
       </FormField>
     );
     expect(html).toContain('<label');
@@ -27,13 +32,22 @@ describe('form controls on the server', () => {
     ['Switch', Switch, ' role="switch"'],
   ] as const)('%s: label, checked state and error', (_, Toggle, role) => {
     const html = renderToString(
-      <Toggle name="remember" value="yes" defaultChecked error="Choose whether to remember it.">
+      <Toggle
+        name="remember"
+        value="yes"
+        defaultChecked
+        error="Choose whether to remember it."
+      >
         Remember this device
       </Toggle>
     );
     expect(html).toContain('Remember this device');
-    expect(html).toMatch(new RegExp(`<input [^>]*type="checkbox"[^>]*${role}[^>]*>`));
-    expect(html).toMatch(/<input [^>]*name="remember"[^>]*checked=""[^>]*value="yes"/);
+    expect(html).toMatch(
+      new RegExp(`<input [^>]*type="checkbox"[^>]*${role}[^>]*>`)
+    );
+    expect(html).toMatch(
+      /<input [^>]*name="remember"[^>]*checked=""[^>]*value="yes"/
+    );
     expect(html).toContain('aria-invalid="true"');
     expect(html).toContain('Choose whether to remember it.');
   });
@@ -59,7 +73,9 @@ describe('form controls on the server', () => {
       />
     );
     expect(html).toContain('>Language</span>');
-    expect(html).toMatch(/<button [^>]*aria-haspopup="listbox"[^>]*>.*Japanese.*<\/button>/);
+    expect(html).toMatch(
+      /<button [^>]*aria-haspopup="listbox"[^>]*>.*Japanese.*<\/button>/
+    );
     expect(html).toContain('<option value="ja" selected="">Japanese</option>');
     expect(html).toContain('Choose a language.');
     expect(html).toContain('data-invalid="true"');

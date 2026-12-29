@@ -41,14 +41,17 @@ export interface PolicySchemaUpgrade {
    * any stored document. A stored document holds no secret field, so an
    * upgrade cannot move one.
    */
-  readonly upgrade: (document: Record<string, unknown>) => Record<string, unknown>;
+  readonly upgrade: (
+    document: Record<string, unknown>
+  ) => Record<string, unknown>;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&
   value !== null &&
   !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
 
 /** The brute-force fields 1-rc.1 bounds, and their bounds: a day, whatever a later version says. */
 const BRUTE_FORCE_BOUNDS: readonly (readonly [string, number])[] = [
@@ -72,7 +75,8 @@ export const BRUTE_FORCE_BOUND_UPGRADE: PolicySchemaUpgrade = Object.freeze({
     if (!isPlainObject(group)) return document;
     for (const [name, bound] of BRUTE_FORCE_BOUNDS) {
       const value = group[name];
-      if (typeof value === 'number' && Number.isFinite(value) && value > bound) group[name] = bound;
+      if (typeof value === 'number' && Number.isFinite(value) && value > bound)
+        group[name] = bound;
     }
     return document;
   },
@@ -94,17 +98,22 @@ export const BRUTE_FORCE_BOUND_UPGRADE: PolicySchemaUpgrade = Object.freeze({
  * value the schema refuses, are left as they are: the path stays, and the
  * refused value is still refused.
  */
-export const CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE: PolicySchemaUpgrade = Object.freeze({
-  from: '1-rc.1',
-  to: '1-rc.2',
-  upgrade(document: Record<string, unknown>): Record<string, unknown> {
-    const group = document['ceremonyApp'];
-    if (isPlainObject(group) && Object.hasOwn(group, 'errorPage') && group['errorPage'] === null) {
-      delete group['errorPage'];
-    }
-    return document;
-  },
-});
+export const CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE: PolicySchemaUpgrade =
+  Object.freeze({
+    from: '1-rc.1',
+    to: '1-rc.2',
+    upgrade(document: Record<string, unknown>): Record<string, unknown> {
+      const group = document['ceremonyApp'];
+      if (
+        isPlainObject(group) &&
+        Object.hasOwn(group, 'errorPage') &&
+        group['errorPage'] === null
+      ) {
+        delete group['errorPage'];
+      }
+      return document;
+    },
+  });
 
 /**
  * 1-rc.2 to 1-rc.3 (#526): an entry of `admin.workloadIssuers` is no longer
@@ -117,33 +126,44 @@ export const CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE: PolicySchemaUpgrade = Object.
  * is not a string, are left as they are, so one the schema refuses is still
  * refused.
  */
-export const WORKLOAD_ISSUER_ENTRIES_UPGRADE: PolicySchemaUpgrade = Object.freeze({
-  from: '1-rc.2',
-  to: '1-rc.3',
-  upgrade(document: Record<string, unknown>): Record<string, unknown> {
-    const group = document['admin'];
-    if (!isPlainObject(group)) return document;
-    const issuers = group['workloadIssuers'];
-    if (Array.isArray(issuers)) {
-      group['workloadIssuers'] = issuers.filter((entry) => typeof entry !== 'string');
-    }
-    return document;
-  },
-});
+export const WORKLOAD_ISSUER_ENTRIES_UPGRADE: PolicySchemaUpgrade =
+  Object.freeze({
+    from: '1-rc.2',
+    to: '1-rc.3',
+    upgrade(document: Record<string, unknown>): Record<string, unknown> {
+      const group = document['admin'];
+      if (!isPlainObject(group)) return document;
+      const issuers = group['workloadIssuers'];
+      if (Array.isArray(issuers)) {
+        group['workloadIssuers'] = issuers.filter(
+          (entry) => typeof entry !== 'string'
+        );
+      }
+      return document;
+    },
+  });
 
 /**
  * A brute-force floor, field by field: the strict end a stored value is raised
  * or lowered to. Higher is stricter for the window and the lockout, lower for
  * the attempts.
  */
-type BruteForceFloor = readonly (readonly [string, 'at-least' | 'at-most', number])[];
+type BruteForceFloor = readonly (readonly [
+  string,
+  'at-least' | 'at-most',
+  number,
+])[];
 
 /** Move each stored number of `group` that is past `floor` to it, and leave any other value. */
-function raiseToFloor(group: Record<string, unknown>, floor: BruteForceFloor): void {
+function raiseToFloor(
+  group: Record<string, unknown>,
+  floor: BruteForceFloor
+): void {
   for (const [name, side, bound] of floor) {
     const value = group[name];
     if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-    if (side === 'at-least' ? value < bound : value > bound) group[name] = bound;
+    if (side === 'at-least' ? value < bound : value > bound)
+      group[name] = bound;
   }
 }
 
@@ -214,7 +234,8 @@ export const DISPLAY_NAME_FIELD_UPGRADE: PolicySchemaUpgrade = Object.freeze({
   upgrade(document: Record<string, unknown>): Record<string, unknown> {
     const group = document['userProfile'];
     if (group === undefined) document['userProfile'] = { fields: [] };
-    else if (isPlainObject(group) && !Object.hasOwn(group, 'fields')) group['fields'] = [];
+    else if (isPlainObject(group) && !Object.hasOwn(group, 'fields'))
+      group['fields'] = [];
     return document;
   },
 });
@@ -286,10 +307,13 @@ export const PROTECTED_MESSAGES_UPGRADE: PolicySchemaUpgrade = Object.freeze({
     for (const [locale, messages] of Object.entries(overrides)) {
       if (!isPlainObject(messages)) continue;
       const taken = Object.keys(messages).filter((key) =>
-        NEWLY_PROTECTED_MESSAGES.some((name) => key === name || key.startsWith(`${name}.`))
+        NEWLY_PROTECTED_MESSAGES.some(
+          (name) => key === name || key.startsWith(`${name}.`)
+        )
       );
       for (const key of taken) delete messages[key];
-      if (taken.length > 0 && Object.keys(messages).length === 0) delete overrides[locale];
+      if (taken.length > 0 && Object.keys(messages).length === 0)
+        delete overrides[locale];
     }
     return document;
   },
@@ -301,16 +325,17 @@ export const PROTECTED_MESSAGES_UPGRADE: PolicySchemaUpgrade = Object.freeze({
  * that changes `REALM_POLICY_SCHEMA_VERSION` appends its upgrade here, and the
  * contract test holds it to that.
  */
-export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] = Object.freeze([
-  BRUTE_FORCE_BOUND_UPGRADE,
-  CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
-  WORKLOAD_ISSUER_ENTRIES_UPGRADE,
-  BRUTE_FORCE_FLOOR_UPGRADE,
-  STEP_UP_WINDOW_FLOOR_UPGRADE,
-  DISPLAY_NAME_FIELD_UPGRADE,
-  PASSWORD_LADDER_UPGRADE,
-  PROTECTED_MESSAGES_UPGRADE,
-]);
+export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] =
+  Object.freeze([
+    BRUTE_FORCE_BOUND_UPGRADE,
+    CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
+    WORKLOAD_ISSUER_ENTRIES_UPGRADE,
+    BRUTE_FORCE_FLOOR_UPGRADE,
+    STEP_UP_WINDOW_FLOOR_UPGRADE,
+    DISPLAY_NAME_FIELD_UPGRADE,
+    PASSWORD_LADDER_UPGRADE,
+    PROTECTED_MESSAGES_UPGRADE,
+  ]);
 
 /**
  * The upgrades that lead from each older version to `target`, in the order
@@ -333,10 +358,14 @@ export function upgradePathsTo(
       );
     }
     if (typeof upgrade.upgrade !== 'function') {
-      throw new PolicyDefinitionError(`The upgrade from ${from} has no upgrade function`);
+      throw new PolicyDefinitionError(
+        `The upgrade from ${from} has no upgrade function`
+      );
     }
     if (compareSchemaVersions(from, to) >= 0) {
-      throw new PolicyDefinitionError(`The upgrade from ${from} to ${to} does not go forward`);
+      throw new PolicyDefinitionError(
+        `The upgrade from ${from} to ${to} does not go forward`
+      );
     }
     if (compareSchemaVersions(to, target) > 0) {
       throw new PolicyDefinitionError(
@@ -344,7 +373,9 @@ export function upgradePathsTo(
       );
     }
     if (byFrom.has(from)) {
-      throw new PolicyDefinitionError(`Two upgrades of the realm policies go from ${from}`);
+      throw new PolicyDefinitionError(
+        `Two upgrades of the realm policies go from ${from}`
+      );
     }
     byFrom.set(from, Object.freeze({ ...upgrade }));
   }

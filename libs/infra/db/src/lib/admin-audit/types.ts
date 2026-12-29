@@ -3,7 +3,13 @@
  */
 
 /** A JSON value, as `jsonb` stores it. */
-export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | JsonObject;
 
 /** A JSON object. */
 export type JsonObject = { [member: string]: JsonValue };

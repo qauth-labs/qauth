@@ -28,7 +28,11 @@ import type {
   ValidatedToken,
   ValidationMode,
 } from '../types.js';
-import { checkedActors, DEFAULT_MAX_ACT_DEPTH, type DelegationPolicy } from './act-chain.js';
+import {
+  checkedActors,
+  DEFAULT_MAX_ACT_DEPTH,
+  type DelegationPolicy,
+} from './act-chain.js';
 import { challengeForError, type DpopChallengeOptions } from './challenge.js';
 import { DpopProofVerifier, dpopRequestUrl } from './dpop-proof.js';
 import {
@@ -38,8 +42,15 @@ import {
   ResourceGuardConfigError,
   type ResourceGuardError,
 } from './errors.js';
-import { resolveIntrospectionCacheMaxAge, TokenIntrospection } from './introspection-validator.js';
-import { JwksCache, type JwksCacheTiming, resolveJwksCacheTiming } from './jwks-cache.js';
+import {
+  resolveIntrospectionCacheMaxAge,
+  TokenIntrospection,
+} from './introspection-validator.js';
+import {
+  JwksCache,
+  type JwksCacheTiming,
+  resolveJwksCacheTiming,
+} from './jwks-cache.js';
 import {
   AccessTokenVerifier,
   type TokenClaims,
@@ -61,7 +72,10 @@ import {
   SignatureCheckCache,
   signaturesOf,
 } from './pqc.js';
-import { presentedPqcSignatureField, signatureOfPqcSignatureField } from './pqc-signature-field.js';
+import {
+  presentedPqcSignatureField,
+  signatureOfPqcSignatureField,
+} from './pqc-signature-field.js';
 import { PqcSignatureReference } from './pqc-signature-reference.js';
 import { hasRequiredScopes, missingScopes } from './scope.js';
 import {
@@ -70,7 +84,10 @@ import {
   type SecurityEventPushResponse,
   SecurityEventReceiver,
 } from './security-events.js';
-import { BINDING_MISMATCH_REASON, boundThumbprint } from './sender-constraint.js';
+import {
+  BINDING_MISMATCH_REASON,
+  boundThumbprint,
+} from './sender-constraint.js';
 
 function stripTrailingSlash(value: string): string {
   return value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value;
@@ -107,7 +124,10 @@ function actCarriedBy(token: string): unknown {
 }
 
 /** Whether two lists name the same actors, in the same order. */
-function sameActors(a: readonly TokenActor[], b: readonly TokenActor[]): boolean {
+function sameActors(
+  a: readonly TokenActor[],
+  b: readonly TokenActor[]
+): boolean {
   return (
     a.length === b.length &&
     a.every((actor, i) => actor.sub === b[i]?.sub && actor.iss === b[i]?.iss)
@@ -120,7 +140,11 @@ function sameActors(a: readonly TokenActor[], b: readonly TokenActor[]): boolean
  * `jwt` mode only. `scheme` decides which binding the token may have.
  */
 interface TokenValidator {
-  validate(token: string, request: AuthenticateRequest, scheme: Scheme): Promise<AdmittedToken>;
+  validate(
+    token: string,
+    request: AuthenticateRequest,
+    scheme: Scheme
+  ): Promise<AdmittedToken>;
 }
 
 /** `Bearer` plus the spaces after it; anchored, one quantifier, so matching is linear. */
@@ -148,7 +172,8 @@ const BEARER_SCHEME_UNSUPPORTED =
   'The Bearer authorization scheme is not accepted; this resource requires DPoP-bound tokens';
 
 /** Why a token's introspection answer names another delegation chain than the token. */
-const ACT_MISMATCH_REASON = 'introspection reports another delegation chain than the token carries';
+const ACT_MISMATCH_REASON =
+  'introspection reports another delegation chain than the token carries';
 
 /**
  * The credential after `scheme` in an `Authorization` value, or `null`. The
@@ -158,7 +183,10 @@ const ACT_MISMATCH_REASON = 'introspection reports another delegation chain than
  * `/^Bearer[ ]+(.+)$/i`: that pattern backtracks polynomially when many spaces
  * precede a line terminator.
  */
-function credentialAfter(scheme: RegExp, authorization: string | undefined | null): string | null {
+function credentialAfter(
+  scheme: RegExp,
+  authorization: string | undefined | null
+): string | null {
   if (!authorization) {
     return null;
   }
@@ -181,7 +209,11 @@ function credentialAfter(scheme: RegExp, authorization: string | undefined | nul
  * The algorithms of a QAuth realm's `event_signing` keys, the guard's default
  * `securityEvents.allowedAlgorithms`: EdDSA, RS256 and, since #1245, ES384.
  */
-export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'RS256', 'ES384']);
+export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze([
+  'EdDSA',
+  'RS256',
+  'ES384',
+]);
 
 /**
  * Extract a bearer token from an `Authorization` header value (RFC 6750 §2.1).
@@ -193,7 +225,9 @@ export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA',
  * precede a line terminator, and this function is exported for callers that
  * may not have an HTTP parser's header rules in front of it.
  */
-export function extractBearerToken(authorization: string | undefined | null): string | null {
+export function extractBearerToken(
+  authorization: string | undefined | null
+): string | null {
   return credentialAfter(BEARER_SCHEME, authorization);
 }
 
@@ -248,7 +282,10 @@ export class ResourceGuard {
     this.resource = stripTrailingSlash(config.resource);
     this.authorizationServer = stripTrailingSlash(config.authorizationServer);
     this.requiredScopes = config.requiredScopes ?? [];
-    this.scopesSupported = resolveScopesSupported(config.scopesSupported, this.requiredScopes);
+    this.scopesSupported = resolveScopesSupported(
+      config.scopesSupported,
+      this.requiredScopes
+    );
     this.validationMode = config.validationMode ?? 'jwt';
     this.logger = config.logger ?? console;
 
@@ -265,12 +302,16 @@ export class ResourceGuard {
       }
     );
     if (config.deniedKids !== undefined && !Array.isArray(config.deniedKids)) {
-      throw new ResourceGuardConfigError('`deniedKids` must be an array of kid strings');
+      throw new ResourceGuardConfigError(
+        '`deniedKids` must be an array of kid strings'
+      );
     }
     try {
       this.denylist = new KidDenylist(config.deniedKids ?? []);
     } catch {
-      throw new ResourceGuardConfigError('`deniedKids` must hold non-empty strings');
+      throw new ResourceGuardConfigError(
+        '`deniedKids` must hold non-empty strings'
+      );
     }
     this.pqcReference = new PqcSignatureReference({
       issuer: this.authorizationServer,
@@ -296,7 +337,8 @@ export class ResourceGuard {
     this.metadata = buildProtectedResourceMetadata({
       resource: this.resource,
       authorizationServer: this.authorizationServer,
-      scopesSupported: this.scopesSupported.length > 0 ? [...this.scopesSupported] : undefined,
+      scopesSupported:
+        this.scopesSupported.length > 0 ? [...this.scopesSupported] : undefined,
       dpopSigningAlgValuesSupported: this.dpopVerifier
         ? [...this.dpopVerifier.algorithms]
         : undefined,
@@ -316,7 +358,11 @@ export class ResourceGuard {
     scheme: Scheme,
     tokenType?: unknown
   ): { jkt: string | undefined; actors: TokenActor[] } {
-    const jkt = boundThumbprint({ cnf: claims.raw['cnf'], tokenType }, this.dpopMode, scheme);
+    const jkt = boundThumbprint(
+      { cnf: claims.raw['cnf'], tokenType },
+      this.dpopMode,
+      scheme
+    );
     return { jkt, actors: checkedActors(claims.raw['act'], this.delegation) };
   }
 
@@ -371,10 +417,16 @@ export class ResourceGuard {
     if (answer.jkt !== own.jkt) {
       throw new InvalidTokenError(BINDING_MISMATCH_REASON);
     }
-    if (claims.raw['act'] !== undefined && !sameActors(answer.actors, own.actors)) {
+    if (
+      claims.raw['act'] !== undefined &&
+      !sameActors(answer.actors, own.actors)
+    ) {
       throw new InvalidTokenError(ACT_MISMATCH_REASON);
     }
-    return { jkt: answer.jkt, actors: own.act === undefined ? answer.actors : own.actors };
+    return {
+      jkt: answer.jkt,
+      actors: own.act === undefined ? answer.actors : own.actors,
+    };
   }
 
   private buildValidator(config: ResourceGuardConfig): TokenValidator {
@@ -385,7 +437,10 @@ export class ResourceGuard {
           'introspection mode requires `introspectionClient` credentials (RFC 7662 client auth)'
         );
       }
-      const introspection = this.buildIntrospection(config, config.introspectionClient);
+      const introspection = this.buildIntrospection(
+        config,
+        config.introspectionClient
+      );
       // Verify locally BEFORE introspecting. The AS only ever reports a token
       // active after verifying it as a JWT it signed, so a bearer the JWKS
       // cannot verify can never be active and is refused here without an
@@ -459,12 +514,18 @@ export class ResourceGuard {
             const claims = await introspection.claims(token);
             return { claims, ...this.admitAnswerAlone(token, claims, scheme) };
           }
-          const own = { ...this.admit(verified.token, scheme), act: verified.token.raw['act'] };
+          const own = {
+            ...this.admit(verified.token, scheme),
+            act: verified.token.raw['act'],
+          };
           // A plain ML-DSA token (#1241) is post-quantum-signed itself: no
           // detached signature applies to it, and the policy is met.
           if (verified.plainMlDsa) {
             const admitted = await introspectAdmitted(token, scheme, own);
-            return { ...admitted, claims: { ...admitted.claims, pqcVerified: true } };
+            return {
+              ...admitted,
+              claims: { ...admitted.claims, pqcVerified: true },
+            };
           }
           // Steps the header alone decides come first, so a token they refuse
           // spends no introspection call.
@@ -474,19 +535,32 @@ export class ResourceGuard {
           if (assertion === null) {
             return admitted;
           }
-          await checkDetachedSignatures(pqc, checks, token, assertion, verified.token.expiresAt, {
-            fetch: async () => {
-              const lasting = carriesSignatures(introspected.raw, assertion.hbs !== undefined);
-              // An answer that lacks a signature is not kept either (#750):
-              // the next request asks the AS again rather than reading the
-              // same gap from the cache.
-              if (!lasting) {
-                await introspection.forget(token, true);
-              }
-              return { transport: introspected.raw, lasting };
-            },
-          });
-          return { ...admitted, claims: { ...introspected, pqcVerified: true } };
+          await checkDetachedSignatures(
+            pqc,
+            checks,
+            token,
+            assertion,
+            verified.token.expiresAt,
+            {
+              fetch: async () => {
+                const lasting = carriesSignatures(
+                  introspected.raw,
+                  assertion.hbs !== undefined
+                );
+                // An answer that lacks a signature is not kept either (#750):
+                // the next request asks the AS again rather than reading the
+                // same gap from the cache.
+                if (!lasting) {
+                  await introspection.forget(token, true);
+                }
+                return { transport: introspected.raw, lasting };
+              },
+            }
+          );
+          return {
+            ...admitted,
+            claims: { ...introspected, pqcVerified: true },
+          };
         },
       };
     }
@@ -558,8 +632,15 @@ export class ResourceGuard {
         const verified = await local.verify(token);
         // Binding and chain first, as before #667 the binding was: a token
         // they refuse fetches no signature.
-        const admitted = { claims: verified.token, ...this.admit(verified.token, scheme) };
-        const own = { jkt: admitted.jkt, actors: admitted.actors, act: verified.token.raw['act'] };
+        const admitted = {
+          claims: verified.token,
+          ...this.admit(verified.token, scheme),
+        };
+        const own = {
+          jkt: admitted.jkt,
+          actors: admitted.actors,
+          act: verified.token.raw['act'],
+        };
         // A plain ML-DSA token (#1241) verified with its ML-DSA key: no
         // detached signature applies to it, and it meets every mode.
         if (verified.plainMlDsa) {
@@ -570,15 +651,31 @@ export class ResourceGuard {
           return admitted;
         }
         const field = presentedPqcSignatureField(request.pqcSignature);
-        await checkDetachedSignatures(pqc, checks, token, assertion, verified.token.expiresAt, {
-          presented:
-            field === undefined
-              ? undefined
-              : { pqc_signature: signatureOfPqcSignatureField(field) },
-          fetch: (digest) =>
-            fetchSignatures(token, digest, assertion.hbs !== undefined, scheme, own),
-        });
-        return { ...admitted, claims: { ...verified.token, pqcVerified: true } };
+        await checkDetachedSignatures(
+          pqc,
+          checks,
+          token,
+          assertion,
+          verified.token.expiresAt,
+          {
+            presented:
+              field === undefined
+                ? undefined
+                : { pqc_signature: signatureOfPqcSignatureField(field) },
+            fetch: (digest) =>
+              fetchSignatures(
+                token,
+                digest,
+                assertion.hbs !== undefined,
+                scheme,
+                own
+              ),
+          }
+        );
+        return {
+          ...admitted,
+          claims: { ...verified.token, pqcVerified: true },
+        };
       },
     };
   }
@@ -588,7 +685,9 @@ export class ResourceGuard {
     client: IntrospectionClientCredentials
   ): TokenIntrospection {
     return new TokenIntrospection({
-      endpoint: config.introspectionEndpoint ?? `${this.authorizationServer}/oauth/introspect`,
+      endpoint:
+        config.introspectionEndpoint ??
+        `${this.authorizationServer}/oauth/introspect`,
       audience: this.resource,
       client,
       fetch: config.fetch,
@@ -600,16 +699,20 @@ export class ResourceGuard {
     });
   }
 
-  private buildAccessTokenVerifier(config: ResourceGuardConfig): AccessTokenVerifier {
+  private buildAccessTokenVerifier(
+    config: ResourceGuardConfig
+  ): AccessTokenVerifier {
     return new AccessTokenVerifier({
-      jwksUri: config.jwksUri ?? `${this.authorizationServer}/.well-known/jwks.json`,
+      jwksUri:
+        config.jwksUri ?? `${this.authorizationServer}/.well-known/jwks.json`,
       issuer: this.authorizationServer,
       audience: this.resource,
       allowedAlgorithms: config.allowedAlgorithms,
       // Checked against the rule above, under the config's own names.
       cacheTtlMs: this.jwksTiming.maxAgeMs,
       unknownKidCooldownMs: this.jwksTiming.unknownKidCooldownMs,
-      dangerouslyAllowJwksCacheAboveFiveMinutes: config.dangerouslyAllowJwksCacheAboveFiveMinutes,
+      dangerouslyAllowJwksCacheAboveFiveMinutes:
+        config.dangerouslyAllowJwksCacheAboveFiveMinutes,
       denylist: this.denylist,
       // #283 rollout switch. Default-off here mirrors the validator's own
       // default; a wrong `typ` is rejected either way.
@@ -619,8 +722,15 @@ export class ResourceGuard {
   }
 
   /** The post-quantum check over the classical check's key set, so one cache rule and one deny-list cover both keys. */
-  private buildPqcPolicy(mode: PqcMode | undefined, local: AccessTokenVerifier): PqcPolicy {
-    return new PqcPolicy({ configured: mode, jwks: local.jwks, logger: this.logger });
+  private buildPqcPolicy(
+    mode: PqcMode | undefined,
+    local: AccessTokenVerifier
+  ): PqcPolicy {
+    return new PqcPolicy({
+      configured: mode,
+      jwks: local.jwks,
+      logger: this.logger,
+    });
   }
 
   private buildSecurityEventReceiver(
@@ -635,13 +745,20 @@ export class ResourceGuard {
         "`securityEvents.audience` is required: the client_id of the stream receiver, which QAuth puts in every SET's aud"
       );
     }
-    if (events.authorizationHeader !== undefined && events.authorizationHeader.length === 0) {
-      throw new ResourceGuardConfigError('`securityEvents.authorizationHeader` must not be empty');
+    if (
+      events.authorizationHeader !== undefined &&
+      events.authorizationHeader.length === 0
+    ) {
+      throw new ResourceGuardConfigError(
+        '`securityEvents.authorizationHeader` must not be empty'
+      );
     }
     // The transmitter's keys, kept by the same rule and the same deny-list
     // as the token keys.
     const jwks = new JwksCache({
-      url: new URL(events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`).href,
+      url: new URL(
+        events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`
+      ).href,
       timing: this.jwksTiming,
       denylist: this.denylist,
       fetch: config.fetch,
@@ -717,7 +834,9 @@ export class ResourceGuard {
    *
    * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
    */
-  handleSecurityEventPush(request: SecurityEventPushRequest): Promise<SecurityEventPushResponse> {
+  handleSecurityEventPush(
+    request: SecurityEventPushRequest
+  ): Promise<SecurityEventPushResponse> {
     return this.requireSecurityEvents().handlePush(request);
   }
 
@@ -741,7 +860,9 @@ export class ResourceGuard {
         : {}),
       ...(this.metadata.dpop_signing_alg_values_supported
         ? {
-            dpop_signing_alg_values_supported: [...this.metadata.dpop_signing_alg_values_supported],
+            dpop_signing_alg_values_supported: [
+              ...this.metadata.dpop_signing_alg_values_supported,
+            ],
           }
         : {}),
     };
@@ -768,7 +889,11 @@ export class ResourceGuard {
    * `DPoP` challenge names the accepted proof algorithms in `algs` (§7.1).
    */
   challengeHeader(error: ResourceGuardError): string {
-    return challengeForError(error, this.getMetadataUrl(), this.dpopChallenge());
+    return challengeForError(
+      error,
+      this.getMetadataUrl(),
+      this.dpopChallenge()
+    );
   }
 
   private dpopChallenge(): DpopChallengeOptions | undefined {
@@ -823,7 +948,8 @@ export class ResourceGuard {
     request: AuthenticateRequest = {}
   ): Promise<ValidatedToken> {
     const bearer = extractBearerToken(authorization);
-    const dpop = bearer === null ? credentialAfter(DPOP_SCHEME, authorization) : null;
+    const dpop =
+      bearer === null ? credentialAfter(DPOP_SCHEME, authorization) : null;
     // A call that names its operation's scopes gets the FULL requirement for
     // THIS route (guard defaults plus the per-call step-up scopes) on the 401
     // challenge — #284. Same set the 403 step-up would advertise, so an
@@ -835,7 +961,11 @@ export class ResourceGuard {
     // scope, so this tells them in one round what the metadata would.
     // Without `scopesSupported` that is `requiredScopes`, as before.
     const challengeScopes = (): string[] =>
-      dedupe(scopes.length > 0 ? [...this.requiredScopes, ...scopes] : this.scopesSupported);
+      dedupe(
+        scopes.length > 0
+          ? [...this.requiredScopes, ...scopes]
+          : this.scopesSupported
+      );
     // A credential under a scheme the guard does not accept gets the same
     // bare challenge as no credential at all: RFC 6750 §3.1 gives no error
     // code to a request that "attempted using an unsupported authentication
@@ -886,7 +1016,10 @@ export class ResourceGuard {
     if (scheme === 'DPoP') {
       // `admit` refused an unbound token under this scheme, so `jkt` is set.
       const jkt = admitted.jkt as string;
-      const requestUrl = dpopRequestUrl(this.resourceOrigin as string, request.url as string);
+      const requestUrl = dpopRequestUrl(
+        this.resourceOrigin as string,
+        request.url as string
+      );
       // RFC 9449 §7.1: the proof is checked by §4.3, its `ath` against this
       // token and its key against the token's `cnf.jkt`; the guard grants
       // nothing unless every check passes.
@@ -924,9 +1057,13 @@ export class ResourceGuard {
     }
     // A DPoP-bound token came under the `DPoP` scheme, whose challenge carries
     // the step-up (RFC 9449 §7.1).
-    throw new InsufficientScopeError(required, missingScopes(token.scopes, required), {
-      scheme: token.cnf === undefined ? 'Bearer' : 'DPoP',
-    });
+    throw new InsufficientScopeError(
+      required,
+      missingScopes(token.scopes, required),
+      {
+        scheme: token.cnf === undefined ? 'Bearer' : 'DPoP',
+      }
+    );
   }
 }
 
@@ -939,10 +1076,16 @@ export class ResourceGuard {
 function resolveDpopMode(config: ResourceGuardConfig): DpopMode {
   const mode = config.dpop ?? 'off';
   if (mode !== 'off' && mode !== 'accept' && mode !== 'required') {
-    throw new ResourceGuardConfigError("`dpop` must be 'off', 'accept' or 'required'");
+    throw new ResourceGuardConfigError(
+      "`dpop` must be 'off', 'accept' or 'required'"
+    );
   }
   if (mode === 'off') {
-    for (const option of ['dpopAlgorithms', 'dpopReplayStore', 'dpopNonces'] as const) {
+    for (const option of [
+      'dpopAlgorithms',
+      'dpopReplayStore',
+      'dpopNonces',
+    ] as const) {
       if (config[option] !== undefined) {
         throw new ResourceGuardConfigError(
           `\`${option}\` configures DPoP proofs, which the guard checks only with \`dpop: 'accept'\` or \`'required'\``
@@ -959,14 +1102,20 @@ function resolveDpopMode(config: ResourceGuardConfig): DpopMode {
  * @throws {ResourceGuardConfigError} for a `maxActDepth` that is not a whole
  *   number from 1, or an `allowDelegation` that is not a boolean.
  */
-function resolveDelegationPolicy(config: ResourceGuardConfig): DelegationPolicy {
+function resolveDelegationPolicy(
+  config: ResourceGuardConfig
+): DelegationPolicy {
   const maxActDepth = config.maxActDepth ?? DEFAULT_MAX_ACT_DEPTH;
   if (!Number.isSafeInteger(maxActDepth) || maxActDepth < 1) {
-    throw new ResourceGuardConfigError('`maxActDepth` must be a whole number from 1');
+    throw new ResourceGuardConfigError(
+      '`maxActDepth` must be a whole number from 1'
+    );
   }
   const allowDelegation = config.allowDelegation ?? true;
   if (typeof allowDelegation !== 'boolean') {
-    throw new ResourceGuardConfigError('`allowDelegation` must be true or false');
+    throw new ResourceGuardConfigError(
+      '`allowDelegation` must be true or false'
+    );
   }
   return Object.freeze({ maxActDepth, allowDelegation });
 }
@@ -987,7 +1136,9 @@ function resourceOriginOf(resource: string): string {
     );
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new ResourceGuardConfigError('`dpop` needs `resource` to be an https URL');
+    throw new ResourceGuardConfigError(
+      '`dpop` needs `resource` to be an https URL'
+    );
   }
   return url.origin;
 }

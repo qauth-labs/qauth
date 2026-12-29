@@ -1,4 +1,8 @@
-import { I18nProvider, PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
+import {
+  I18nProvider,
+  PSEUDO_LOCALE,
+  translatorFor,
+} from '@qauth-labs/ui/i18n';
 import { holdNavigations } from '@qauth-labs/ui/testing';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -10,7 +14,11 @@ import type { ActionResult } from '../server/account-actions';
 import { FAKE_PROFILE } from '../testing/fake-profile';
 import type { ConsoleAddresses } from './addresses-data';
 import { ProfilePage } from './profile';
-import { type ConsoleProfile, consoleProfileOf, PREVIEW_NO_DETAILS } from './profile-data';
+import {
+  type ConsoleProfile,
+  consoleProfileOf,
+  PREVIEW_NO_DETAILS,
+} from './profile-data';
 
 /**
  * THE PERSON'S DETAILS AND GROUPS (#698) as the page runs them in a browser:
@@ -32,7 +40,9 @@ const saved = (values: Record<string, string | null>): ConsoleProfile => ({
   ...PROFILE,
   etag: '"second"',
   fields: PROFILE.fields.map((field) =>
-    Object.hasOwn(values, field.name) ? { ...field, value: values[field.name] ?? null } : field
+    Object.hasOwn(values, field.name)
+      ? { ...field, value: values[field.name] ?? null }
+      : field
   ),
 });
 const done = (profile: ConsoleProfile): ActionResult => ({
@@ -60,19 +70,33 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-const profilePage = (profile: ConsoleProfile = PROFILE, languages: readonly string[] = ['en']) => (
+const profilePage = (
+  profile: ConsoleProfile = PROFILE,
+  languages: readonly string[] = ['en']
+) => (
   <I18nProvider locale="en">
-    <ProfilePage profile={profile} addresses={ADDRESSES} languages={languages} csrf="check" />
+    <ProfilePage
+      profile={profile}
+      addresses={ADDRESSES}
+      languages={languages}
+      csrf="check"
+    />
   </I18nProvider>
 );
 
-async function renderProfile(profile?: ConsoleProfile, languages?: readonly string[]) {
+async function renderProfile(
+  profile?: ConsoleProfile,
+  languages?: readonly string[]
+) {
   await render(profilePage(profile, languages));
 }
 
-const block = (name: string) => document.querySelector<HTMLElement>(`[data-profile-${name}]`);
+const block = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-profile-${name}]`);
 const control = (name: string) => {
-  const found = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#profile-${name}`);
+  const found = document.querySelector<HTMLInputElement | HTMLSelectElement>(
+    `#profile-${name}`
+  );
   if (found === null) throw new Error(`the form has no control for ${name}`);
   return found;
 };
@@ -82,10 +106,13 @@ const unsaved = () => document.querySelector('[data-profile-unsaved]') !== null;
 const text = () => document.body.textContent;
 
 /** Put `value` in the text or date field of `name`, in place of what it holds. */
-const type = (name: string, value: string) => userEvent.fill(control(name), value);
+const type = (name: string, value: string) =>
+  userEvent.fill(control(name), value);
 
 const save = () =>
-  userEvent.click(page.getByRole('button', { name: en.t('account.profile.details.save') }));
+  userEvent.click(
+    page.getByRole('button', { name: en.t('account.profile.details.save') })
+  );
 
 /** Whether the browser would ask before the page goes. */
 function asksBeforeLeaving(): boolean {
@@ -98,11 +125,15 @@ describe('the form of the details', () => {
   it('has the control of each field’s type, its mark, its help text and its rule', async () => {
     await renderProfile();
     expect(
-      [...(block('details')?.querySelectorAll('input, select') ?? [])].map((element) => [
-        element.id,
-        element.tagName === 'SELECT' ? 'select' : element.getAttribute('type'),
-        element.getAttribute('aria-required'),
-      ])
+      [...(block('details')?.querySelectorAll('input, select') ?? [])].map(
+        (element) => [
+          element.id,
+          element.tagName === 'SELECT'
+            ? 'select'
+            : element.getAttribute('type'),
+          element.getAttribute('aria-required'),
+        ]
+      )
     ).toEqual([
       ['profile-nickname', 'text', 'true'],
       ['profile-pronunciation', 'text', null],
@@ -128,11 +159,15 @@ describe('the form of the details', () => {
     expect(document.querySelector('#profile-nickname-rule')?.textContent).toBe(
       en.t('account.profile.details.rule.up-to', { max: 40 })
     );
-    expect(document.querySelector('#profile-pronunciation-rule')?.textContent).toBe(
-      en.t('account.profile.details.rule.between', { min: 2, max: 60 })
-    );
+    expect(
+      document.querySelector('#profile-pronunciation-rule')?.textContent
+    ).toBe(en.t('account.profile.details.rule.between', { min: 2, max: 60 }));
     expect(control('birthdate').getAttribute('max')).toBe('2012-12-31');
-    expect([...control('office').querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+    expect(
+      [...control('office').querySelectorAll('option')].map(
+        (o) => o.textContent
+      )
+    ).toEqual([
       en.t('account.profile.details.choose'),
       'London',
       'Turin',
@@ -157,7 +192,9 @@ describe('the form of the details', () => {
     await type('website', 'example');
     await type('birthdate', '2030-01-01');
     await save();
-    await expect.poll(() => errorOf('website')).toBe(en.t('account.profile.details.refused.url'));
+    await expect
+      .poll(() => errorOf('website'))
+      .toBe(en.t('account.profile.details.refused.url'));
     expect(bodies).toEqual([]);
     expect(errorOf('birthdate')).toBe(
       en.t('account.profile.details.refused.day-between', {
@@ -171,7 +208,9 @@ describe('the form of the details', () => {
     );
     await expect.element(control('website')).toHaveFocus();
     expect(control('website').getAttribute('aria-invalid')).toBe('true');
-    expect(control('website').getAttribute('aria-describedby')).toBe('profile-website-error');
+    expect(control('website').getAttribute('aria-describedby')).toBe(
+      'profile-website-error'
+    );
     // Correcting it takes its message away.
     await type('website', 'https://example.com');
     await expect.poll(() => errorOf('website')).toBeUndefined();
@@ -198,7 +237,10 @@ describe('the form of the details', () => {
 
 describe('saving the details', () => {
   it('says there are unsaved changes, asks before the page goes, and neither once saved', async () => {
-    const bodies = answering(done(saved({ nickname: 'Countess' })), done(PROFILE));
+    const bodies = answering(
+      done(saved({ nickname: 'Countess' })),
+      done(PROFILE)
+    );
     await renderProfile();
     expect(unsaved()).toBe(false);
     expect(asksBeforeLeaving()).toBe(false);
@@ -222,11 +264,15 @@ describe('saving the details', () => {
     await expect.poll(asksBeforeLeaving).toBe(false);
     // The next change names the version the save answered.
     await type('website', '');
-    await expect.poll(text).not.toContain(en.t('account.profile.details.saved'));
+    await expect
+      .poll(text)
+      .not.toContain(en.t('account.profile.details.saved'));
     await save();
     await expect
       .poll(() => bodies[1])
-      .toMatchObject({ input: { etag: '"second"', fields: { website: null } } });
+      .toMatchObject({
+        input: { etag: '"second"', fields: { website: null } },
+      });
   });
 
   it('takes a change back to what it was as no change', async () => {
@@ -236,7 +282,9 @@ describe('saving the details', () => {
     await type('nickname', 'Ada');
     await expect.poll(unsaved).toBe(false);
     await save();
-    await expect.poll(text).toContain(en.t('account.profile.details.unchanged'));
+    await expect
+      .poll(text)
+      .toContain(en.t('account.profile.details.unchanged'));
     expect(bodies).toEqual([]);
   });
 
@@ -270,14 +318,18 @@ describe('saving the details', () => {
     await renderProfile();
     await type('nickname', 'Countess');
     await save();
-    await expect.poll(text).toContain(en.t('account.profile.details.conflict.title'));
+    await expect
+      .poll(text)
+      .toContain(en.t('account.profile.details.conflict.title'));
     const reload = page.getByRole('link', {
       name: en.t('account.profile.details.conflict.reload'),
     });
     await expect.element(reload).toHaveAttribute('href', '/profile');
     expect(asksBeforeLeaving()).toBe(true);
     await userEvent.click(reload);
-    await expect.poll(() => held).toEqual([{ type: 'replace', url: '/profile', formData: null }]);
+    await expect
+      .poll(() => held)
+      .toEqual([{ type: 'replace', url: '/profile', formData: null }]);
     expect(asksBeforeLeaving()).toBe(false);
   });
 
@@ -287,9 +339,13 @@ describe('saving the details', () => {
     await type('nickname', 'Countess');
     await save();
     await expect
-      .poll(() => document.querySelector('[data-profile-details] [role="alert"]'))
+      .poll(() =>
+        document.querySelector('[data-profile-details] [role="alert"]')
+      )
       .not.toBeNull();
-    expect(document.body.textContent).not.toContain(en.t('account.profile.details.saved'));
+    expect(document.body.textContent).not.toContain(
+      en.t('account.profile.details.saved')
+    );
     expect(unsaved()).toBe(true);
   });
 
@@ -313,15 +369,16 @@ describe('what the person does not change here', () => {
     await renderProfile();
     const fixed = block('fixed');
     expect(fixed?.querySelectorAll('input, select, button, a')).toHaveLength(0);
-    expect(fixed?.querySelector('[data-profile-value="department"]')?.textContent).toBe(
-      'Analytical engines'
-    );
-    expect(fixed?.querySelector('[data-profile-value="costCenter"]')?.textContent).toBe(
-      en.t('account.profile.fixed.none')
-    );
+    expect(
+      fixed?.querySelector('[data-profile-value="department"]')?.textContent
+    ).toBe('Analytical engines');
+    expect(
+      fixed?.querySelector('[data-profile-value="costCenter"]')?.textContent
+    ).toBe(en.t('account.profile.fixed.none'));
     expect(fixed?.textContent).toContain('Where your travel is booked to.');
     expect(
-      fixed?.querySelector('[data-profile-value="nationality"]')?.parentElement?.textContent
+      fixed?.querySelector('[data-profile-value="nationality"]')?.parentElement
+        ?.textContent
     ).toBe(`British${en.t('account.profile.fixed.verified')}`);
   });
 
@@ -331,31 +388,43 @@ describe('what the person does not change here', () => {
     ['a bare year, as it is stored', '1915', '1915'],
     ['a birth year left out, as it is stored', '0000-12-10', '0000-12-10'],
     ['a date in another order, as it is stored', '10.12.1915', '10.12.1915'],
-  ])('shows a date the person does not edit: %s', async (_case, value, shown) => {
-    await renderProfile({
-      ...PROFILE,
-      fields: PROFILE.fields.map((field) =>
-        field.name === 'birthdate' ? { ...field, editable: false, verified: true, value } : field
-      ),
-    });
-    expect(block('fixed')?.querySelector('[data-profile-value="birthdate"]')?.textContent).toBe(
-      shown
-    );
-  });
+  ])(
+    'shows a date the person does not edit: %s',
+    async (_case, value, shown) => {
+      await renderProfile({
+        ...PROFILE,
+        fields: PROFILE.fields.map((field) =>
+          field.name === 'birthdate'
+            ? { ...field, editable: false, verified: true, value }
+            : field
+        ),
+      });
+      expect(
+        block('fixed')?.querySelector('[data-profile-value="birthdate"]')
+          ?.textContent
+      ).toBe(shown);
+    }
+  );
 
   it('lists the groups by name, with no control', async () => {
     await renderProfile();
     const groups = block('groups');
-    expect([...(groups?.querySelectorAll('li') ?? [])].map((item) => item.textContent)).toEqual([
-      'Engineering',
-      'Reading group',
-    ]);
-    expect(groups?.querySelectorAll('input, select, button, a')).toHaveLength(0);
+    expect(
+      [...(groups?.querySelectorAll('li') ?? [])].map(
+        (item) => item.textContent
+      )
+    ).toEqual(['Engineering', 'Reading group']);
+    expect(groups?.querySelectorAll('input, select, button, a')).toHaveLength(
+      0
+    );
     expect(groups?.textContent).not.toContain('Only the first');
   });
 
   it('says it lists the first 200 when there may be more', async () => {
-    const many = Array.from({ length: 200 }, (_, at) => ({ id: `g${at}`, name: `Group ${at}` }));
+    const many = Array.from({ length: 200 }, (_, at) => ({
+      id: `g${at}`,
+      name: `Group ${at}`,
+    }));
     await renderProfile({ ...PROFILE, groups: many });
     expect(block('groups')?.textContent).toContain(
       en.t('account.profile.groups.first', { count: 200 })
@@ -377,7 +446,9 @@ describe('the language picker', () => {
     await renderProfile(PROFILE, ['en', PSEUDO_LOCALE]);
     const form = block('language')?.querySelector('form');
     expect(form?.getAttribute('action')).toBe('/actions/language');
-    expect(form?.querySelector<HTMLInputElement>('input[name="csrf"]')?.value).toBe('check');
+    expect(
+      form?.querySelector<HTMLInputElement>('input[name="csrf"]')?.value
+    ).toBe('check');
     expect(
       [...(form?.querySelectorAll('button') ?? [])].map((button) => [
         button.value,

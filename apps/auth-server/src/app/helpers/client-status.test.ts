@@ -17,6 +17,11 @@ describe('isClientUsable (ANT-2026-DR5XI3LV)', () => {
   });
 
   it('requires `enabled` to be strictly true', () => {
-    expect(isClientUsable({ enabled: 'true' as unknown as boolean, suspended: false })).toBe(false);
+    expect(
+      isClientUsable({
+        enabled: 'true' as unknown as boolean,
+        suspended: false,
+      })
+    ).toBe(false);
   });
 });

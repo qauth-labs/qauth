@@ -16,7 +16,11 @@ import { SIGNED_OUT_PATH } from './console-auth';
 import { requireSignedIn } from './console-data';
 import { currentRequest } from './request-context';
 
-export { SESSION_END_ACTION, SESSIONS_END_ALL_ACTION, SESSIONS_END_OTHERS_ACTION };
+export {
+  SESSION_END_ACTION,
+  SESSIONS_END_ALL_ACTION,
+  SESSIONS_END_OTHERS_ACTION,
+};
 
 /**
  * THE SESSIONS SECTION'S DATA AND ITS CHANGES (#688, ACC-06; ADR-017
@@ -53,7 +57,9 @@ export async function loadSessions(): Promise<ConsoleSessions> {
   }
   const sessions = sessionsOf(data, person.session.sid);
   if (sessions === undefined) {
-    throw new Error('the account API answered sessions the console cannot read');
+    throw new Error(
+      'the account API answered sessions the console cannot read'
+    );
   }
   return sessions;
 }
@@ -69,11 +75,17 @@ const MAX_PAGES = 10;
 async function tokenNamesSession(api: AccountApi): Promise<boolean> {
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const query: string = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`;
-    const { data } = await api.call('GET', `/sessions?limit=${SESSIONS_SHOWN}${query}`);
+    const query: string =
+      cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`;
+    const { data } = await api.call(
+      'GET',
+      `/sessions?limit=${SESSIONS_SHOWN}${query}`
+    );
     const sessions = sessionsOf(data);
     if (sessions === undefined) {
-      throw new Error('the account API answered sessions the console cannot read');
+      throw new Error(
+        'the account API answered sessions the console cannot read'
+      );
     }
     if (sessions.items.some((session) => session.current)) return true;
     const next = (data as { readonly nextCursor: unknown }).nextCursor;

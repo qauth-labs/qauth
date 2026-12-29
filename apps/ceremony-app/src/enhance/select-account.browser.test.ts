@@ -61,17 +61,32 @@ function run(...answers: Answer[]): void {
 
 const shown = () =>
   ['loading', 'failed', 'ended', 'list'].filter(
-    (part) => !(document.querySelector(`[data-chooser-${part}]`) as HTMLElement).hidden
+    (part) =>
+      !(document.querySelector(`[data-chooser-${part}]`) as HTMLElement).hidden
   );
 const open = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-chooser-open]')].map((el) => !el.hidden);
+  [...document.querySelectorAll<HTMLElement>('[data-chooser-open]')].map(
+    (el) => !el.hidden
+  );
 const rows = () => [...document.querySelectorAll('[data-chooser-list] > li')];
 
 const list = (...accounts: unknown[]) =>
-  Response.json({ step: SELECT_ACCOUNT, data: { [SELECT_ACCOUNT]: { accounts } } });
-const ALICE = { account: 'ref-alice', identifier: 'alice@example.com', current: true };
-const WORK = { account: 'ref-work', identifier: 'alice@work.example', current: false };
-const gone = () => Response.json({ code: 'interaction_expired' }, { status: 410 });
+  Response.json({
+    step: SELECT_ACCOUNT,
+    data: { [SELECT_ACCOUNT]: { accounts } },
+  });
+const ALICE = {
+  account: 'ref-alice',
+  identifier: 'alice@example.com',
+  current: true,
+};
+const WORK = {
+  account: 'ref-work',
+  identifier: 'alice@work.example',
+  current: false,
+};
+const gone = () =>
+  Response.json({ code: 'interaction_expired' }, { status: 410 });
 
 beforeEach(() => {
   window.history.replaceState(null, '', `/ui/interaction/${ID}`);
@@ -98,10 +113,16 @@ describe('the account chooser’s script (#658)', () => {
     expect(
       rows().map((row) => ({
         account: row.querySelector<HTMLInputElement>('[name="account"]')?.value,
-        text: row.querySelector('button')?.textContent?.replace(/\s+/g, ' ').trim(),
+        text: row
+          .querySelector('button')
+          ?.textContent?.replace(/\s+/g, ' ')
+          .trim(),
       }))
     ).toEqual([
-      { account: 'ref-alice', text: 'alice@example.com Signed in, last used on this browser' },
+      {
+        account: 'ref-alice',
+        text: 'alice@example.com Signed in, last used on this browser',
+      },
       { account: 'ref-work', text: 'alice@work.example Signed in' },
     ]);
     // Nothing is sent before a person presses a button.
@@ -133,15 +154,23 @@ describe('the account chooser’s script (#658)', () => {
   });
 
   it('goes on to the sign-in by itself when no account is left', async () => {
-    run(gone(), Response.json({ result: 'redirect', location: '/ui/interaction/next' }));
+    run(
+      gone(),
+      Response.json({ result: 'redirect', location: '/ui/interaction/next' })
+    );
     // In place of the chooser: Back must not return to a page that sends itself on.
     await expect
       .poll(() => held)
-      .toEqual([{ type: 'replace', url: '/ui/interaction/next', formData: null }]);
+      .toEqual([
+        { type: 'replace', url: '/ui/interaction/next', formData: null },
+      ]);
     expect(calls).toHaveLength(2);
     expect(calls[1]?.method).toBe('POST');
     expect(new URL(calls[1]?.url ?? '').pathname).toBe(ANSWER);
-    expect(await calls[1]?.json()).toEqual({ type: IDENTIFIER, csrf: 'csrf-1' });
+    expect(await calls[1]?.json()).toEqual({
+      type: IDENTIFIER,
+      csrf: 'csrf-1',
+    });
   });
 
   it('says the sign-in has ended, and offers nothing to press, when that is refused too', async () => {
@@ -156,14 +185,23 @@ describe('the account chooser’s script (#658)', () => {
     ['throttled', () => [new Response('{}', { status: 429 })]],
     ['unavailable', () => [new Response('', { status: 503 })]],
     ['unreachable', () => []],
-    ['of another step', () => [Response.json({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } })]],
-    ['ended, and its switch throttled', () => [gone(), new Response('{}', { status: 429 })]],
-  ])('says the list could not be loaded when the read is %s', async (_name, answers) => {
-    run(...answers());
-    await expect.poll(shown).toEqual(['failed']);
-    // "Use another account" still works.
-    expect(open()).toEqual([true, true]);
-    expect(rows()).toEqual([]);
-    expect(held).toEqual([]);
-  });
+    [
+      'of another step',
+      () => [Response.json({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } })],
+    ],
+    [
+      'ended, and its switch throttled',
+      () => [gone(), new Response('{}', { status: 429 })],
+    ],
+  ])(
+    'says the list could not be loaded when the read is %s',
+    async (_name, answers) => {
+      run(...answers());
+      await expect.poll(shown).toEqual(['failed']);
+      // "Use another account" still works.
+      expect(open()).toEqual([true, true]);
+      expect(rows()).toEqual([]);
+      expect(held).toEqual([]);
+    }
+  );
 });

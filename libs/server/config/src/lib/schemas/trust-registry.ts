@@ -122,17 +122,27 @@ const trustedIssuerSchema = z
  * the operator wrote and the server did not apply. A loud parse failure is the
  * only honest outcome; no realm is legitimately named any of these.
  */
-const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const PROTOTYPE_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /** The `{ realmName: issuers[] }` body, once the raw string has been JSON-parsed. */
 const perRealmAllowlistSchema = z.record(
   z
     .string()
     .min(1, 'Realm name must not be empty')
-    .max(MAX_REALM_NAME_LENGTH, `Realm name must be at most ${MAX_REALM_NAME_LENGTH} characters`),
+    .max(
+      MAX_REALM_NAME_LENGTH,
+      `Realm name must be at most ${MAX_REALM_NAME_LENGTH} characters`
+    ),
   z
     .array(trustedIssuerSchema)
-    .max(MAX_ISSUERS_PER_REALM, `A realm may trust at most ${MAX_ISSUERS_PER_REALM} issuers`)
+    .max(
+      MAX_ISSUERS_PER_REALM,
+      `A realm may trust at most ${MAX_ISSUERS_PER_REALM} issuers`
+    )
 );
 
 /**
@@ -144,7 +154,9 @@ const perRealmAllowlistSchema = z.record(
  * prototype chain and hand back `Object.prototype.constructor` in place of an
  * allowlist.
  */
-export type PerRealmIssuerAllowlist = Readonly<Record<string, readonly string[]>>;
+export type PerRealmIssuerAllowlist = Readonly<
+  Record<string, readonly string[]>
+>;
 
 /** No realm trusts any issuer — the value of an unset variable. */
 const EMPTY_ALLOWLIST: PerRealmIssuerAllowlist = Object.freeze(
@@ -196,7 +208,11 @@ function parseTrustedIssuers(
 
   // `z.record` rejects arrays and primitives, but not before its own message
   // ("expected record, received array") loses the shape hint operators need.
-  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+  if (
+    decoded === null ||
+    typeof decoded !== 'object' ||
+    Array.isArray(decoded)
+  ) {
     ctx.addIssue({
       code: 'custom',
       message:

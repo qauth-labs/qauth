@@ -27,6 +27,8 @@ let configured: PortalConfig | undefined;
 export function portalConfig(): PortalConfig {
   // Each variable by its name, as settings.ts does: the configuration registry's test
   // (libs/server/config) finds what the portal reads by these.
-  configured ??= readPortalConfig({ AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'] });
+  configured ??= readPortalConfig({
+    AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'],
+  });
   return configured;
 }

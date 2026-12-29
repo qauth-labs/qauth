@@ -53,13 +53,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Returns null when a required argument is missing or malformed, or an
  * unknown flag is given, so the caller prints the usage instead of guessing.
  */
-export function parseUserEnablementArgs(argv: readonly string[]): UserEnablementArgs | null {
+export function parseUserEnablementArgs(
+  argv: readonly string[]
+): UserEnablementArgs | null {
   let realm: string | undefined;
   let userId: string | undefined;
   let enable = false;
   for (const arg of argv.slice(2)) {
     if (arg.startsWith('--realm=')) realm = arg.slice('--realm='.length);
-    else if (arg.startsWith('--user-id=')) userId = arg.slice('--user-id='.length);
+    else if (arg.startsWith('--user-id='))
+      userId = arg.slice('--user-id='.length);
     else if (arg === '--enable') enable = true;
     else return null;
   }
@@ -142,7 +145,10 @@ export async function setUserEnabled(
     .from(users)
     .where(eq(users.id, result.userId))
     .limit(1);
-  return { ...result, notValidBefore: stored?.notValidBefore ?? result.notValidBefore };
+  return {
+    ...result,
+    notValidBefore: stored?.notValidBefore ?? result.notValidBefore,
+  };
 }
 
 async function changeEnablement(
@@ -194,7 +200,10 @@ async function changeEnablement(
           enabled: users.enabled,
           notValidBefore: users.notValidBefore,
         });
-      const updated = returnedRow(rows, 'user enablement: updating the account');
+      const updated = returnedRow(
+        rows,
+        'user enablement: updating the account'
+      );
 
       // The events commit with the change. The tool's database handle has a
       // schema generic of its own; at run time it is the same node-postgres
@@ -242,7 +251,11 @@ async function changeEnablement(
           data: { sid, reason: 'account_disabled' },
         });
       }
-      return { status: 'disabled' as const, ...updated, endedSessions: ended.length };
+      return {
+        status: 'disabled' as const,
+        ...updated,
+        endedSessions: ended.length,
+      };
     },
     { isolationLevel: 'read committed' }
   );

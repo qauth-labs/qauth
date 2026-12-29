@@ -1,9 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 
-import { emitUserEvent, type UserEventOptions } from '../../helpers/user-events';
+import {
+  emitUserEvent,
+  type UserEventOptions,
+} from '../../helpers/user-events';
 import { changeProfile } from '../../helpers/user-profile';
 import {
   accountStateVersion,
@@ -72,7 +78,13 @@ export async function lockedAccount(
   context: ChangeContext
 ): Promise<ReadAccount> {
   const { realmId, userId, tx } = context;
-  if (!(await request.server.repositories.users.lockForChange(realmId, userId, tx))) {
+  if (
+    !(await request.server.repositories.users.lockForChange(
+      realmId,
+      userId,
+      tx
+    ))
+  ) {
     throw new NotFoundError('User', userId);
   }
   const read = await readAccount(request.server, realmId, userId, tx);
@@ -170,10 +182,14 @@ export async function editAccount(
     change: patch.profile ?? {},
     tx,
   });
-  const firstName = patch.firstName === undefined ? before.state.firstName : patch.firstName;
-  const lastName = patch.lastName === undefined ? before.state.lastName : patch.lastName;
-  const namesChanged = firstName !== before.state.firstName || lastName !== before.state.lastName;
-  if (!namesChanged && profileChanged.length === 0) return { before, after: before };
+  const firstName =
+    patch.firstName === undefined ? before.state.firstName : patch.firstName;
+  const lastName =
+    patch.lastName === undefined ? before.state.lastName : patch.lastName;
+  const namesChanged =
+    firstName !== before.state.firstName || lastName !== before.state.lastName;
+  if (!namesChanged && profileChanged.length === 0)
+    return { before, after: before };
   if (
     namesChanged &&
     !(await request.server.repositories.users.updateProfile(
@@ -185,7 +201,10 @@ export async function editAccount(
   ) {
     throw new PreconditionFailedError({ operation: context.operation });
   }
-  return { before, after: await readAccount(request.server, realmId, userId, tx) };
+  return {
+    before,
+    after: await readAccount(request.server, realmId, userId, tx),
+  };
 }
 
 /**
@@ -206,11 +225,15 @@ export async function editAccount(
  */
 export async function switchAccount(
   request: FastifyRequest,
-  context: ChangeContext & { readonly enabled: boolean; readonly actor: AccountEventActor }
+  context: ChangeContext & {
+    readonly enabled: boolean;
+    readonly actor: AccountEventActor;
+  }
 ): Promise<AccountChange> {
   const before = await lockedAccount(request, context);
   refuseUnchangeableAccount(before.state, 'switch');
-  if (before.state.enabled === context.enabled) return { before, after: before };
+  if (before.state.enabled === context.enabled)
+    return { before, after: before };
   const { realmId, tx, enabled, actor } = context;
   const userId = before.state.userId;
   const { repositories } = request.server;
@@ -219,10 +242,19 @@ export async function switchAccount(
   }
   const events = { tx, realmId, userId, actor };
   if (enabled) {
-    await emitUserEvent(request, 'urn:qauth:event:user.enabled:v1-rc.0', {}, events);
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:user.enabled:v1-rc.0',
+      {},
+      events
+    );
   } else {
     await repositories.authorizationCodes.invalidateForUser(userId, tx);
-    await repositories.refreshTokens.revokeAllForUser(userId, DISABLED_ACCOUNT_REVOKE_REASON, tx);
+    await repositories.refreshTokens.revokeAllForUser(
+      userId,
+      DISABLED_ACCOUNT_REVOKE_REASON,
+      tx
+    );
     const ended = await repositories.sessions.revokeForUser(
       realmId,
       userId,
@@ -230,7 +262,12 @@ export async function switchAccount(
       {},
       tx
     );
-    await emitUserEvent(request, 'urn:qauth:event:user.disabled:v1-rc.0', {}, events);
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:user.disabled:v1-rc.0',
+      {},
+      events
+    );
     for (const { session } of ended) {
       await emitUserEvent(
         request,
@@ -240,5 +277,8 @@ export async function switchAccount(
       );
     }
   }
-  return { before, after: await readAccount(request.server, realmId, userId, tx) };
+  return {
+    before,
+    after: await readAccount(request.server, realmId, userId, tx),
+  };
 }

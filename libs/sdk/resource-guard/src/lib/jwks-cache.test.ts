@@ -1,9 +1,26 @@
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type { FetchLike } from '../types';
 import { InvalidTokenError, ResourceGuardConfigError } from './errors';
-import { JWKS_CACHE_MAX_AGE_MS, JWKS_UNKNOWN_KID_COOLDOWN_MS } from './jwks-cache';
+import {
+  JWKS_CACHE_MAX_AGE_MS,
+  JWKS_UNKNOWN_KID_COOLDOWN_MS,
+} from './jwks-cache';
 import { JwtValidator, type JwtValidatorOptions } from './jwt-validator';
 import { KidDenylist } from './kid-denylist';
 
@@ -33,10 +50,22 @@ async function signingKey(kid: string, alg = 'EdDSA'): Promise<SigningKey> {
 }
 
 /** An access token signed by `key`, naming it in `kid` unless `header` says otherwise. */
-async function tokenOf(key: SigningKey, header: Record<string, unknown> = {}): Promise<string> {
+async function tokenOf(
+  key: SigningKey,
+  header: Record<string, unknown> = {}
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({ sub: 'user-1', client_id: 'client-1', scope: 'mcp:read' })
-    .setProtectedHeader({ alg: key.alg, typ: 'at+jwt', kid: key.kid, ...header })
+  return new SignJWT({
+    sub: 'user-1',
+    client_id: 'client-1',
+    scope: 'mcp:read',
+  })
+    .setProtectedHeader({
+      alg: key.alg,
+      typ: 'at+jwt',
+      kid: key.kid,
+      ...header,
+    })
     .setIssuer(ISSUER)
     .setAudience(RESOURCE)
     .setIssuedAt(now)
@@ -152,12 +181,12 @@ describe('the JWKS cache rule', () => {
 
   it('refuses a cache lifetime above 5 minutes unless the loud option allows it', async () => {
     const endpoint = jwksEndpoint(k1);
-    expect(() => validatorFor(endpoint, { cacheTtlMs: 5 * 60 * SECOND + 1 })).toThrow(
-      ResourceGuardConfigError
-    );
-    expect(() => validatorFor(endpoint, { cacheTtlMs: 10 * 60 * SECOND })).toThrow(
-      /dangerouslyAllowJwksCacheAboveFiveMinutes/
-    );
+    expect(() =>
+      validatorFor(endpoint, { cacheTtlMs: 5 * 60 * SECOND + 1 })
+    ).toThrow(ResourceGuardConfigError);
+    expect(() =>
+      validatorFor(endpoint, { cacheTtlMs: 10 * 60 * SECOND })
+    ).toThrow(/dangerouslyAllowJwksCacheAboveFiveMinutes/);
 
     const validator = validatorFor(endpoint, {
       cacheTtlMs: 10 * 60 * SECOND,
@@ -177,10 +206,12 @@ describe('the JWKS cache rule', () => {
     'refuses %s as a cache lifetime or a cooldown',
     (value) => {
       const endpoint = jwksEndpoint(k1);
-      expect(() => validatorFor(endpoint, { cacheTtlMs: value })).toThrow(ResourceGuardConfigError);
-      expect(() => validatorFor(endpoint, { unknownKidCooldownMs: value })).toThrow(
+      expect(() => validatorFor(endpoint, { cacheTtlMs: value })).toThrow(
         ResourceGuardConfigError
       );
+      expect(() =>
+        validatorFor(endpoint, { unknownKidCooldownMs: value })
+      ).toThrow(ResourceGuardConfigError);
     }
   );
 
@@ -192,11 +223,15 @@ describe('the JWKS cache rule', () => {
 
     const unknown = await tokenOf(k2);
     at(60 * SECOND);
-    expect(await refusal(validator.validate(unknown))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(unknown))).toBe(
+      'no matching signing key'
+    );
     expect(endpoint.fetches).toBe(2);
 
     at(90 * SECOND);
-    expect(await refusal(validator.validate(unknown))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(unknown))).toBe(
+      'no matching signing key'
+    );
     expect(endpoint.fetches).toBe(2);
   });
 
@@ -207,11 +242,15 @@ describe('the JWKS cache rule', () => {
 
     // The first token finds the cache empty: one fetch, and no second one
     // for its unknown kid.
-    expect(await refusal(validator.validate(unknown))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(unknown))).toBe(
+      'no matching signing key'
+    );
     expect(endpoint.fetches).toBe(1);
 
     at(59 * SECOND);
-    expect(await refusal(validator.validate(unknown))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(unknown))).toBe(
+      'no matching signing key'
+    );
     expect(endpoint.fetches).toBe(1);
   });
 
@@ -222,13 +261,17 @@ describe('the JWKS cache rule', () => {
 
     endpoint.serve(k1, k2);
     at(60 * SECOND);
-    await expect(validator.validate(await tokenOf(k2))).resolves.toMatchObject({ sub: 'user-1' });
+    await expect(validator.validate(await tokenOf(k2))).resolves.toMatchObject({
+      sub: 'user-1',
+    });
     expect(endpoint.fetches).toBe(2);
   });
 
   it('lets the operator lower the unknown-kid cooldown', async () => {
     const endpoint = jwksEndpoint(k1);
-    const validator = validatorFor(endpoint, { unknownKidCooldownMs: 10 * SECOND });
+    const validator = validatorFor(endpoint, {
+      unknownKidCooldownMs: 10 * SECOND,
+    });
     await validator.validate(await tokenOf(k1));
     at(10 * SECOND);
     await refusal(validator.validate(await tokenOf(k2)));
@@ -248,7 +291,9 @@ describe('the JWKS cache rule', () => {
     expect(endpoint.fetches).toBe(1);
 
     at(5 * 60 * SECOND);
-    expect(await refusal(validator.validate(signedByK2))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(signedByK2))).toBe(
+      'no matching signing key'
+    );
     expect(endpoint.fetches).toBe(2);
     await expect(validator.validate(await tokenOf(k1))).resolves.toBeDefined();
   });
@@ -261,7 +306,9 @@ describe('the JWKS cache rule', () => {
 
     endpoint.failing = true;
     at(5 * 60 * SECOND);
-    const error = await validator.validate(token).catch((caught: unknown) => caught);
+    const error = await validator
+      .validate(token)
+      .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(InvalidTokenError);
     expect((error as InvalidTokenError).jwksUnavailable).toBe(true);
 
@@ -297,12 +344,16 @@ describe('the kid deny-list', () => {
     await validator.validate(token);
 
     denylist.deny(k1.kid);
-    expect(await refusal(validator.validate(token))).toBe('signing key is denied');
+    expect(await refusal(validator.validate(token))).toBe(
+      'signing key is denied'
+    );
     expect(endpoint.fetches).toBe(1);
 
     // A later fetch that still lists the key changes nothing.
     at(5 * 60 * SECOND);
-    expect(await refusal(validator.validate(token))).toBe('signing key is denied');
+    expect(await refusal(validator.validate(token))).toBe(
+      'signing key is denied'
+    );
   });
 
   it('drops a denied key from the cached set, so no token can reach it without its kid', async () => {
@@ -313,7 +364,9 @@ describe('the kid deny-list', () => {
     await validator.validate(kidless);
 
     denylist.deny(k1.kid);
-    expect(await refusal(validator.validate(kidless))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(kidless))).toBe(
+      'no matching signing key'
+    );
   });
 
   it('refuses a hybrid token whose ML-DSA key, named in pqc_kid, is denied', async () => {
@@ -321,7 +374,9 @@ describe('the kid deny-list', () => {
     const denylist = new KidDenylist(['pqc-key-1']);
     const validator = validatorFor(endpoint, { denylist });
     const hybrid = await tokenOf(k1, { pqc_kid: 'pqc-key-1' });
-    expect(await refusal(validator.validate(hybrid))).toBe('signing key is denied');
+    expect(await refusal(validator.validate(hybrid))).toBe(
+      'signing key is denied'
+    );
     expect(endpoint.fetches).toBe(0);
   });
 
@@ -341,7 +396,9 @@ describe('the kid deny-list', () => {
       };
       const validator = validatorFor(endpoint, { denylist, fetch });
       const hybrid = await tokenOf(k1, { pqc_kid: 'pqc-key-1' });
-      expect(await refusal(validator.validate(hybrid))).toBe('signing key is denied');
+      expect(await refusal(validator.validate(hybrid))).toBe(
+        'signing key is denied'
+      );
       expect(endpoint.fetches).toBe(1);
     }
   );
@@ -366,7 +423,10 @@ describe.skipIf(!mlDsaSupported)('the ML-DSA key (SDK-06)', () => {
     const pqc = await signingKey('pqc-key-1', 'ML-DSA-65');
     const endpoint = jwksEndpoint(k1, pqc);
     const denylist = new KidDenylist();
-    const validator = validatorFor(endpoint, { denylist, allowedAlgorithms: ['ML-DSA-65'] });
+    const validator = validatorFor(endpoint, {
+      denylist,
+      allowedAlgorithms: ['ML-DSA-65'],
+    });
     const token = await tokenOf(pqc);
 
     await validator.validate(token);
@@ -376,12 +436,16 @@ describe.skipIf(!mlDsaSupported)('the ML-DSA key (SDK-06)', () => {
 
     endpoint.serve(k1);
     at(10 * 60 * SECOND);
-    expect(await refusal(validator.validate(token))).toBe('no matching signing key');
+    expect(await refusal(validator.validate(token))).toBe(
+      'no matching signing key'
+    );
 
     endpoint.serve(k1, pqc);
     at(11 * 60 * SECOND);
     await validator.validate(token);
     denylist.deny(pqc.kid);
-    expect(await refusal(validator.validate(token))).toBe('signing key is denied');
+    expect(await refusal(validator.validate(token))).toBe(
+      'signing key is denied'
+    );
   });
 });

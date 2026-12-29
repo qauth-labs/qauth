@@ -99,8 +99,18 @@ const SCOPE_VALUE = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]{1,128}$/;
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 const DISPLAY_TEXT =
   /^[^<>\p{C}\p{Z}\u115F\u1160\u3164\uFFA0](?:[^<>\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0]*[^<>\p{C}\p{Z}\u115F\u1160\u3164\uFFA0])?$/u;
-const STATUSES: readonly string[] = ['pending', 'approved', 'rejected', 'disabled'];
-const ALGORITHMS: readonly string[] = ['RS256', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+const STATUSES: readonly string[] = [
+  'pending',
+  'approved',
+  'rejected',
+  'disabled',
+];
+const ALGORITHMS: readonly string[] = [
+  'RS256',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 const MAX_SCOPES = 64;
 const MAX_LOCALES = 16;
 const MAX_TEXT = 280;
@@ -116,24 +126,41 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
 
 /** The approval page's title of a resource server operation, or `undefined`. */
 export function resourceServersTitleOf(operation: string): string | undefined {
-  return Object.hasOwn(SECURITY_TITLES, operation) ? SECURITY_TITLES[operation] : undefined;
+  return Object.hasOwn(SECURITY_TITLES, operation)
+    ? SECURITY_TITLES[operation]
+    : undefined;
 }
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0007' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0007',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const missing = () => problem(404, 'not_found', 'Not Found');
 const badRequest = () => problem(400, 'invalid_request', 'Bad Request');
-const unprocessable = () => problem(422, 'unprocessable_content', 'Unprocessable Content');
+const unprocessable = () =>
+  problem(422, 'unprocessable_content', 'Unprocessable Content');
 
 /** Whether `scope` is one of QAuth's own, in any case. */
 function ownScope(scope: string): boolean {
@@ -147,7 +174,8 @@ function ownScope(scope: string): boolean {
 
 /** A consent text by locale, as the admin API takes one: English among them. */
 function textOk(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const entries = Object.entries(value as Record<string, unknown>);
   return (
     Object.hasOwn(value, 'en') &&
@@ -165,16 +193,29 @@ function textOk(value: unknown): boolean {
 
 /** The scopes, as the admin API takes them: one at least, each a scope it takes, each once. */
 function scopesOk(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SCOPES) return false;
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_SCOPES)
+    return false;
   const seen = new Set<string>();
   return value.every((entry) => {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return false;
-    const { scope, text, sensitive, ...rest } = entry as Record<string, unknown>;
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+      return false;
+    const { scope, text, sensitive, ...rest } = entry as Record<
+      string,
+      unknown
+    >;
     if (Object.keys(rest).length > 0) return false;
-    if (typeof scope !== 'string' || !SCOPE_VALUE.test(scope) || ownScope(scope)) return false;
+    if (
+      typeof scope !== 'string' ||
+      !SCOPE_VALUE.test(scope) ||
+      ownScope(scope)
+    )
+      return false;
     if (seen.has(scope)) return false;
     seen.add(scope);
-    return textOk(text) && (sensitive === undefined || typeof sensitive === 'boolean');
+    return (
+      textOk(text) &&
+      (sensitive === undefined || typeof sensitive === 'boolean')
+    );
   });
 }
 
@@ -187,7 +228,10 @@ function clientsOk(value: unknown): boolean {
     value.length <= MAX_CLIENTS &&
     new Set(value).size === value.length &&
     value.every(
-      (entry) => typeof entry === 'string' && entry.length >= 1 && entry.length <= MAX_CLIENT_ID
+      (entry) =>
+        typeof entry === 'string' &&
+        entry.length >= 1 &&
+        entry.length <= MAX_CLIENT_ID
     )
   );
 }
@@ -197,18 +241,26 @@ const canonicalScopes = (scopes: readonly FakeScope[]) =>
   JSON.stringify(
     scopes.map((entry) => ({
       scope: entry.scope,
-      text: Object.entries(entry.text).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      text: Object.entries(entry.text).sort(([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0
+      ),
       sensitive: entry.sensitive,
     }))
   );
 
 /** Whether two consent texts hold the same text in the same locales. */
-const sameText = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
+const sameText = (
+  a: Readonly<Record<string, string>>,
+  b: Readonly<Record<string, string>>
+) =>
   Object.keys(a).length === Object.keys(b).length &&
   Object.entries(a).every(([locale, text]) => b[locale] === text);
 
 /** Which way a change of the scopes moves, as the admin API's `scopesDirection` rates it. */
-function scopesDirection(before: readonly FakeScope[], after: readonly FakeScope[]): string {
+function scopesDirection(
+  before: readonly FakeScope[],
+  after: readonly FakeScope[]
+): string {
   const was = new Map(before.map((entry) => [entry.scope, entry]));
   const now = new Set(after.map((entry) => entry.scope));
   let tightened = false;
@@ -228,10 +280,13 @@ function clientsDirection(
   before: FakeResourceServer['clients'],
   after: FakeResourceServer['clients']
 ): string {
-  if (before === 'any_client') return after === 'any_client' ? 'neutral' : 'tightening';
+  if (before === 'any_client')
+    return after === 'any_client' ? 'neutral' : 'tightening';
   if (after === 'any_client') return 'loosening';
   if (after.some((clientId) => !before.includes(clientId))) return 'loosening';
-  return before.some((clientId) => !after.includes(clientId)) ? 'tightening' : 'neutral';
+  return before.some((clientId) => !after.includes(clientId))
+    ? 'tightening'
+    : 'neutral';
 }
 
 /** Which way a change of the status moves, as the admin API's `statusDirection` rates it. */
@@ -245,7 +300,12 @@ function statusDirection(before: FakeStatus, after: FakeStatus): string {
 export function createFakeResourceServers(
   options: FakeResourceServersOptions
 ): FakeResourceServers {
-  const { operatorRealmId, tenantRealmId, operatorDevelopers, tenantDeveloper } = options;
+  const {
+    operatorRealmId,
+    tenantRealmId,
+    operatorDevelopers,
+    tenantDeveloper,
+  } = options;
   const [firstDeveloper, secondDeveloper] = operatorDevelopers;
   const servers: FakeResourceServer[] = [
     {
@@ -258,7 +318,11 @@ export function createFakeResourceServers(
           text: { en: 'Read your notes', de: 'Ihre Notizen lesen' },
           sensitive: false,
         },
-        { scope: 'notes:delete', text: { en: 'Delete your notes' }, sensitive: true },
+        {
+          scope: 'notes:delete',
+          text: { en: 'Delete your notes' },
+          sensitive: true,
+        },
       ],
       clients: 'any_client',
       accessTokenSigningAlg: null,
@@ -273,7 +337,13 @@ export function createFakeResourceServers(
       id: CALENDAR_SERVER_ID,
       realmId: operatorRealmId,
       resource: 'https://calendar.example.com/api',
-      scopes: [{ scope: 'calendar:read', text: { en: 'See your calendar' }, sensitive: false }],
+      scopes: [
+        {
+          scope: 'calendar:read',
+          text: { en: 'See your calendar' },
+          sensitive: false,
+        },
+      ],
       clients: ['docs-app'],
       accessTokenSigningAlg: 'RS256',
       name: 'Calendar API',
@@ -287,7 +357,13 @@ export function createFakeResourceServers(
       id: FILES_SERVER_ID,
       realmId: operatorRealmId,
       resource: 'https://files.example.com/mcp',
-      scopes: [{ scope: 'files:read', text: { en: 'Read your files' }, sensitive: false }],
+      scopes: [
+        {
+          scope: 'files:read',
+          text: { en: 'Read your files' },
+          sensitive: false,
+        },
+      ],
       clients: 'any_client',
       accessTokenSigningAlg: null,
       name: null,
@@ -301,7 +377,13 @@ export function createFakeResourceServers(
       id: TASKS_SERVER_ID,
       realmId: operatorRealmId,
       resource: 'https://tasks.example.com/mcp',
-      scopes: [{ scope: 'tasks:write', text: { en: 'Change your tasks' }, sensitive: true }],
+      scopes: [
+        {
+          scope: 'tasks:write',
+          text: { en: 'Change your tasks' },
+          sensitive: true,
+        },
+      ],
       clients: ['docs-app'],
       accessTokenSigningAlg: null,
       name: 'Tasks',
@@ -315,7 +397,13 @@ export function createFakeResourceServers(
       id: REPORTS_SERVER_ID,
       realmId: tenantRealmId,
       resource: 'https://reports.acme.example/mcp',
-      scopes: [{ scope: 'reports:export', text: { en: 'Export your reports' }, sensitive: true }],
+      scopes: [
+        {
+          scope: 'reports:export',
+          text: { en: 'Export your reports' },
+          sensitive: true,
+        },
+      ],
       clients: ['acme-portal'],
       accessTokenSigningAlg: null,
       name: 'Reports MCP',
@@ -329,7 +417,13 @@ export function createFakeResourceServers(
       id: INVOICES_SERVER_ID,
       realmId: tenantRealmId,
       resource: 'https://invoices.acme.example/mcp',
-      scopes: [{ scope: 'invoices:list', text: { en: 'List your invoices' }, sensitive: false }],
+      scopes: [
+        {
+          scope: 'invoices:list',
+          text: { en: 'List your invoices' },
+          sensitive: false,
+        },
+      ],
       clients: 'any_client',
       accessTokenSigningAlg: null,
       name: 'Invoices MCP',
@@ -342,12 +436,16 @@ export function createFakeResourceServers(
   ];
   const sent: FakeReviewNotice[] = [];
 
-  const serverEtag = (held: FakeResourceServer) => `"resource-server-${held.id}-${held.version}"`;
+  const serverEtag = (held: FakeResourceServer) =>
+    `"resource-server-${held.id}-${held.version}"`;
   function serverView(held: FakeResourceServer): Record<string, unknown> {
     return {
       id: held.id,
       resource: held.resource,
-      scopes: held.scopes.map((entry) => ({ ...entry, text: { ...entry.text } })),
+      scopes: held.scopes.map((entry) => ({
+        ...entry,
+        text: { ...entry.text },
+      })),
       clients: held.clients === 'any_client' ? 'any_client' : [...held.clients],
       accessTokenSigningAlg: held.accessTokenSigningAlg,
       name: held.name,
@@ -360,9 +458,13 @@ export function createFakeResourceServers(
   }
 
   /** What `If-Match` names of a resource server: a refusal, or `undefined` when it is its ETag. */
-  function versionRefusal(headers: Headers, held: FakeResourceServer): Response | undefined {
+  function versionRefusal(
+    headers: Headers,
+    held: FakeResourceServer
+  ): Response | undefined {
     const value = headers.get('if-match');
-    if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
+    if (value === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
     if (value !== serverEtag(held))
       return problem(412, 'precondition_failed', 'Precondition Failed');
     return undefined;
@@ -373,7 +475,8 @@ export function createFakeResourceServers(
    * the indicator, which never changes (422).
    */
   function patchRefusal(body: unknown): Response | undefined {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) return badRequest();
+    if (typeof body !== 'object' || body === null || Array.isArray(body))
+      return badRequest();
     const patch = body as Record<string, unknown>;
     const known = new Set([
       'resource',
@@ -383,7 +486,8 @@ export function createFakeResourceServers(
       'name',
       'status',
     ]);
-    if (Object.keys(patch).some((member) => !known.has(member))) return badRequest();
+    if (Object.keys(patch).some((member) => !known.has(member)))
+      return badRequest();
     const shapeOk =
       (patch['scopes'] === undefined || scopesOk(patch['scopes'])) &&
       (patch['clients'] === undefined || clientsOk(patch['clients'])) &&
@@ -395,28 +499,40 @@ export function createFakeResourceServers(
         (typeof patch['name'] === 'string' &&
           patch['name'].length <= MAX_NAME &&
           DISPLAY_TEXT.test(patch['name']))) &&
-      (patch['status'] === undefined || STATUSES.includes(patch['status'] as string));
+      (patch['status'] === undefined ||
+        STATUSES.includes(patch['status'] as string));
     if (!shapeOk) return badRequest();
     return patch['resource'] === undefined ? undefined : unprocessable();
   }
 
   /** What a patch would store. */
   function patched(held: FakeResourceServer, patch: Record<string, unknown>) {
-    const scopes = (patch['scopes'] as FakeScope[] | undefined)?.map((entry) => ({
-      scope: entry.scope,
-      text: { ...entry.text },
-      sensitive: entry.sensitive === true,
-    }));
-    const clients = patch['clients'] as FakeResourceServer['clients'] | undefined;
+    const scopes = (patch['scopes'] as FakeScope[] | undefined)?.map(
+      (entry) => ({
+        scope: entry.scope,
+        text: { ...entry.text },
+        sensitive: entry.sensitive === true,
+      })
+    );
+    const clients = patch['clients'] as
+      | FakeResourceServer['clients']
+      | undefined;
     return {
       scopes: scopes ?? held.scopes,
       clients:
-        clients === undefined ? held.clients : clients === 'any_client' ? clients : [...clients],
+        clients === undefined
+          ? held.clients
+          : clients === 'any_client'
+            ? clients
+            : [...clients],
       accessTokenSigningAlg:
         patch['accessTokenSigningAlg'] === undefined
           ? held.accessTokenSigningAlg
           : (patch['accessTokenSigningAlg'] as string | null),
-      name: patch['name'] === undefined ? held.name : (patch['name'] as string | null),
+      name:
+        patch['name'] === undefined
+          ? held.name
+          : (patch['name'] as string | null),
       status: (patch['status'] as FakeStatus | undefined) ?? held.status,
     };
   }
@@ -431,7 +547,10 @@ export function createFakeResourceServers(
   ): AdministrationRoute | undefined {
     const [resource, id, sub] = rest;
     if (resource !== 'resource-servers') return undefined;
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -460,7 +579,9 @@ export function createFakeResourceServers(
         return json(200, {
           items: servers
             .filter(
-              (entry) => entry.realmId === realmId && (status === null || entry.status === status)
+              (entry) =>
+                entry.realmId === realmId &&
+                (status === null || entry.status === status)
             )
             .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
             .map(serverView),
@@ -469,10 +590,14 @@ export function createFakeResourceServers(
       });
     }
     if (id === undefined) return undefined;
-    const held = servers.find((entry) => entry.id === id && entry.realmId === realmId);
+    const held = servers.find(
+      (entry) => entry.id === id && entry.realmId === realmId
+    );
     if (sub === undefined && method === 'GET') {
       return read('resourceServers.get', () =>
-        held === undefined ? missing() : json(200, serverView(held), { etag: serverEtag(held) })
+        held === undefined
+          ? missing()
+          : json(200, serverView(held), { etag: serverEtag(held) })
       );
     }
     if (sub === 'preview' && method === 'POST') {
@@ -481,7 +606,12 @@ export function createFakeResourceServers(
         const refused = patchRefusal(body);
         if (refused !== undefined) return refused;
         const after = patched(held, body as Record<string, unknown>);
-        const change = (path: string, before: unknown, value: unknown, direction: string) => ({
+        const change = (
+          path: string,
+          before: unknown,
+          value: unknown,
+          direction: string
+        ) => ({
           path,
           before,
           after: value,
@@ -496,12 +626,22 @@ export function createFakeResourceServers(
         const changes: Record<string, unknown>[] = [];
         if (held.status !== after.status) {
           changes.push(
-            change('status', held.status, after.status, statusDirection(held.status, after.status))
+            change(
+              'status',
+              held.status,
+              after.status,
+              statusDirection(held.status, after.status)
+            )
           );
         }
         if (canonicalScopes(held.scopes) !== canonicalScopes(after.scopes)) {
           changes.push(
-            change('scopes', held.scopes, after.scopes, scopesDirection(held.scopes, after.scopes))
+            change(
+              'scopes',
+              held.scopes,
+              after.scopes,
+              scopesDirection(held.scopes, after.scopes)
+            )
           );
         }
         if (JSON.stringify(held.clients) !== JSON.stringify(after.clients)) {
@@ -546,47 +686,58 @@ export function createFakeResourceServers(
         if (refused !== undefined) return refused;
         return patchRefusal(body);
       };
-      return security('resourceServers.update', { resourceServerId: id }, check, () => {
-        const server = held as FakeResourceServer;
-        const after = patched(server, body as Record<string, unknown>);
-        const before = server.status;
-        const changed =
-          before !== after.status ||
-          canonicalScopes(server.scopes) !== canonicalScopes(after.scopes) ||
-          JSON.stringify(server.clients) !== JSON.stringify(after.clients) ||
-          server.accessTokenSigningAlg !== after.accessTokenSigningAlg ||
-          server.name !== after.name;
-        if (changed) {
-          server.scopes = after.scopes;
-          server.clients = after.clients;
-          server.accessTokenSigningAlg = after.accessTokenSigningAlg;
-          server.name = after.name;
-          server.status = after.status;
-          server.version += 1;
-          server.updatedAt = new Date().toISOString();
+      return security(
+        'resourceServers.update',
+        { resourceServerId: id },
+        check,
+        () => {
+          const server = held as FakeResourceServer;
+          const after = patched(server, body as Record<string, unknown>);
+          const before = server.status;
+          const changed =
+            before !== after.status ||
+            canonicalScopes(server.scopes) !== canonicalScopes(after.scopes) ||
+            JSON.stringify(server.clients) !== JSON.stringify(after.clients) ||
+            server.accessTokenSigningAlg !== after.accessTokenSigningAlg ||
+            server.name !== after.name;
+          if (changed) {
+            server.scopes = after.scopes;
+            server.clients = after.clients;
+            server.accessTokenSigningAlg = after.accessTokenSigningAlg;
+            server.name = after.name;
+            server.status = after.status;
+            server.version += 1;
+            server.updatedAt = new Date().toISOString();
+          }
+          // The admin API tells the developer once an admin approves or rejects theirs.
+          if (
+            server.owner !== null &&
+            before !== server.status &&
+            (server.status === 'approved' || server.status === 'rejected')
+          ) {
+            sent.push({
+              realmId,
+              resourceServerId: server.id,
+              owner: server.owner,
+              outcome: server.status,
+            });
+          }
+          return json(200, serverView(server), { etag: serverEtag(server) });
         }
-        // The admin API tells the developer once an admin approves or rejects theirs.
-        if (
-          server.owner !== null &&
-          before !== server.status &&
-          (server.status === 'approved' || server.status === 'rejected')
-        ) {
-          sent.push({
-            realmId,
-            resourceServerId: server.id,
-            owner: server.owner,
-            outcome: server.status,
-          });
-        }
-        return json(200, serverView(server), { etag: serverEtag(server) });
-      });
+      );
     }
     if (sub === undefined && method === 'DELETE') {
-      const check = () => (held === undefined ? missing() : versionRefusal(headers, held));
-      return security('resourceServers.delete', { resourceServerId: id }, check, () => {
-        servers.splice(servers.indexOf(held as FakeResourceServer), 1);
-        return new Response(null, { status: 204 });
-      });
+      const check = () =>
+        held === undefined ? missing() : versionRefusal(headers, held);
+      return security(
+        'resourceServers.delete',
+        { resourceServerId: id },
+        check,
+        () => {
+          servers.splice(servers.indexOf(held as FakeResourceServer), 1);
+          return new Response(null, { status: 204 });
+        }
+      );
     }
     return undefined;
   }
@@ -596,7 +747,9 @@ export function createFakeResourceServers(
     notices: () => [...sent],
     approved: (realmId) =>
       servers
-        .filter((server) => server.realmId === realmId && server.status === 'approved')
+        .filter(
+          (server) => server.realmId === realmId && server.status === 'approved'
+        )
         .map((server) => server.resource),
   };
 }

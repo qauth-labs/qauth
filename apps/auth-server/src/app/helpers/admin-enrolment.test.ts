@@ -5,7 +5,10 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { testPolicyStore, testSignInPolicy } from '../../testing/realm-policies';
+import {
+  testPolicyStore,
+  testSignInPolicy,
+} from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import {
   ADMIN_ENROLMENT_STEP,
@@ -46,7 +49,11 @@ const mailer = { sendUncounted: vi.fn() };
 function creationOptions(challenge: string) {
   return {
     rp: { id: 'auth.example.com', name: 'master' },
-    user: { id: HANDLE, name: adminAccountNameOf(HANDLE), displayName: adminAccountNameOf(HANDLE) },
+    user: {
+      id: HANDLE,
+      name: adminAccountNameOf(HANDLE),
+      displayName: adminAccountNameOf(HANDLE),
+    },
     challenge,
     pubKeyCredParams: [{ type: 'public-key', alg: -8 }],
     timeout: 300_000,
@@ -64,7 +71,9 @@ function creationOptions(challenge: string) {
 function fakeProvider() {
   let n = 0;
   return {
-    startRegistration: vi.fn(async () => creationOptions(`challenge-${(n += 1)}`)),
+    startRegistration: vi.fn(async () =>
+      creationOptions(`challenge-${(n += 1)}`)
+    ),
     finishRegistration: vi.fn(async () => ({
       externalSub: 'credential-id',
       rpId: 'auth.example.com',
@@ -100,16 +109,26 @@ function fakeServer(errorPage: string | null = null) {
       redeemEnrolment: vi.fn(async () => ({ id: ENROLMENT_ID }) as unknown),
     },
     userCredentials: {
-      create: vi.fn(async (input: Record<string, unknown>) => ({ id: CREDENTIAL_ID, ...input })),
+      create: vi.fn(async (input: Record<string, unknown>) => ({
+        id: CREDENTIAL_ID,
+        ...input,
+      })),
     },
     events: { emit: vi.fn(async () => 'event-id') },
     adminGrants: { recordSecurityChange: vi.fn(async () => 1) },
   };
   const fastify = {
     passkeySignIn: true,
-    policyStore: testPolicyStore({}, errorPage === null ? {} : { ceremonyApp: { errorPage } }),
+    policyStore: testPolicyStore(
+      {},
+      errorPage === null ? {} : { ceremonyApp: { errorPage } }
+    ),
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
+        work(TX)
+      ),
+    },
     repositories,
   };
   const request = {
@@ -131,7 +150,12 @@ function fakeServer(errorPage: string | null = null) {
 function stateOf() {
   return {
     purpose: 'admin_enrolment' as const,
-    request: { enrolmentId: ENROLMENT_ID, userId: USER_ID, ceremony: CEREMONY, userHandle: HANDLE },
+    request: {
+      enrolmentId: ENROLMENT_ID,
+      userId: USER_ID,
+      ceremony: CEREMONY,
+      userHandle: HANDLE,
+    },
     step: { name: ADMIN_ENROLMENT_STEP, params: {}, alternatives: [] },
     personal: {},
     transaction: { amr: [] },
@@ -155,7 +179,10 @@ function fakeReply() {
 beforeEach(() => {
   mailer.sendUncounted.mockReset();
   startAdminEnrolmentInteraction.mockReset();
-  startAdminEnrolmentInteraction.mockResolvedValue({ id: 'interaction-id', expiresAt: 1 });
+  startAdminEnrolmentInteraction.mockResolvedValue({
+    id: 'interaction-id',
+    expiresAt: 1,
+  });
 });
 
 describe('the admin enrolment step', () => {
@@ -184,9 +211,8 @@ describe('startAdminEnrolment (#621)', () => {
     );
     expect(repositories.adminEnrolments.redeemEnrolment).not.toHaveBeenCalled();
 
-    const [registration] = provider.startRegistration.mock.calls[0] as unknown as [
-      Record<string, unknown>,
-    ];
+    const [registration] = provider.startRegistration.mock
+      .calls[0] as unknown as [Record<string, unknown>];
     expect(registration).toMatchObject({
       purpose: 'sign-in',
       rp: { id: 'auth.example.com' },
@@ -197,7 +223,11 @@ describe('startAdminEnrolment (#621)', () => {
       unknown,
       {
         request: Record<string, string>;
-        step: { name: string; params: { options: Record<string, unknown> }; alternatives: [] };
+        step: {
+          name: string;
+          params: { options: Record<string, unknown> };
+          alternatives: [];
+        };
         personal: { user: { id: string } };
         expiresAt: number;
       },
@@ -210,7 +240,10 @@ describe('startAdminEnrolment (#621)', () => {
       'userId',
     ]);
     expect(JSON.stringify(input)).not.toContain(TOKEN);
-    expect(input.request).toMatchObject({ enrolmentId: ENROLMENT_ID, userId: USER_ID });
+    expect(input.request).toMatchObject({
+      enrolmentId: ENROLMENT_ID,
+      userId: USER_ID,
+    });
     expect(input.request['ceremony']).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(
       (registration as { transactionId: string }).transactionId.endsWith(
@@ -225,7 +258,10 @@ describe('startAdminEnrolment (#621)', () => {
       rp: { id: 'auth.example.com', name: 'master' },
       pubKeyCredParams: [{ type: 'public-key', alg: -8 }],
       timeout: 300_000,
-      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      authenticatorSelection: {
+        residentKey: 'required',
+        userVerification: 'required',
+      },
       attestation: 'none',
     });
     expect(input.personal.user.id).toBe(HANDLE);
@@ -249,7 +285,9 @@ describe('startAdminEnrolment (#621)', () => {
 
   it('refuses every start while the realm allows no passkey, and logs why (#1504)', async () => {
     const { fastify, request, repositories } = fakeServer();
-    fastify.signInPolicy = testSignInPolicy({ methods: ['password', 'upstream'] });
+    fastify.signInPolicy = testSignInPolicy({
+      methods: ['password', 'upstream'],
+    });
     expect(
       await startAdminEnrolment(
         fastify,
@@ -290,13 +328,24 @@ describe('startAdminEnrolment (#621)', () => {
       undefined as never
     );
     const disabled = fakeServer();
-    disabled.repositories.users.findById.mockResolvedValueOnce({ id: USER_ID, enabled: false });
+    disabled.repositories.users.findById.mockResolvedValueOnce({
+      id: USER_ID,
+      enabled: false,
+    });
     const missing = fakeServer();
-    missing.repositories.users.findById.mockResolvedValueOnce(undefined as never);
+    missing.repositories.users.findById.mockResolvedValueOnce(
+      undefined as never
+    );
     for (const { fastify, request } of [unredeemable, disabled, missing]) {
       const provider = fakeProvider();
       expect(
-        await startAdminEnrolment(fastify, request, {} as FastifyReply, TOKEN, provider as never)
+        await startAdminEnrolment(
+          fastify,
+          request,
+          {} as FastifyReply,
+          TOKEN,
+          provider as never
+        )
       ).toEqual({ kind: 'refused' });
       expect(provider.startRegistration).not.toHaveBeenCalled();
     }
@@ -327,7 +376,11 @@ describe('decideAdminEnrolment (#621)', () => {
     // Only a webauthn credential: no password, ever.
     expect(repositories.userCredentials.create).toHaveBeenCalledTimes(1);
     expect(repositories.userCredentials.create).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: USER_ID, realmId: REALM_ID, providerType: 'webauthn' }),
+      expect.objectContaining({
+        userId: USER_ID,
+        realmId: REALM_ID,
+        providerType: 'webauthn',
+      }),
       TX
     );
     expect(repositories.adminEnrolments.redeemEnrolment).toHaveBeenCalledWith(
@@ -361,7 +414,10 @@ describe('decideAdminEnrolment (#621)', () => {
       TX
     );
     // Whoever holds an address for the account is told (#693).
-    expect(repositories.users.ownContactAddress).toHaveBeenCalledWith(REALM_ID, USER_ID);
+    expect(repositories.users.ownContactAddress).toHaveBeenCalledWith(
+      REALM_ID,
+      USER_ID
+    );
     expect(mailer.sendUncounted).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: REALM_ID }),
       ADDRESS,
@@ -372,7 +428,9 @@ describe('decideAdminEnrolment (#621)', () => {
   it('shows the step again with invalid_credentials and a new ceremony for a refused registration', async () => {
     const { fastify, request, repositories } = fakeServer();
     const provider = fakeProvider();
-    provider.finishRegistration.mockRejectedValueOnce(new WebAuthnRejection('user-not-verified'));
+    provider.finishRegistration.mockRejectedValueOnce(
+      new WebAuthnRejection('user-not-verified')
+    );
     const answered = vi.fn();
     const decision = await decideAdminEnrolment(
       fastify,
@@ -418,13 +476,18 @@ describe('decideAdminEnrolment (#621)', () => {
       mailer,
       fakeProvider() as never
     );
-    expect(decision).toMatchObject({ kind: 'step', step: { error: 'invalid_credentials' } });
+    expect(decision).toMatchObject({
+      kind: 'step',
+      step: { error: 'invalid_credentials' },
+    });
     expect(repositories.adminEnrolments.redeemEnrolment).not.toHaveBeenCalled();
   });
 
   it('ends as refused, recording nothing, when the enrolment was spent or expired meanwhile', async () => {
     const { fastify, request, repositories } = fakeServer();
-    repositories.adminEnrolments.redeemEnrolment.mockResolvedValueOnce(undefined);
+    repositories.adminEnrolments.redeemEnrolment.mockResolvedValueOnce(
+      undefined
+    );
     const answered = vi.fn();
     const decision = await decideAdminEnrolment(
       fastify,
@@ -440,16 +503,20 @@ describe('decideAdminEnrolment (#621)', () => {
     expect(mailer.sendUncounted).not.toHaveBeenCalled();
     // The throw rolled the transaction back: no event was written in it.
     expect(repositories.events.emit).not.toHaveBeenCalled();
-    expect(repositories.adminGrants.recordSecurityChange).not.toHaveBeenCalled();
+    expect(
+      repositories.adminGrants.recordSecurityChange
+    ).not.toHaveBeenCalled();
   });
 
   it('ends as refused, storing nothing, when the account was disabled since the start', async () => {
     const { fastify, request, repositories } = fakeServer();
     // The start read it enabled; the passkey's transaction reads it disabled.
-    repositories.users.findById.mockImplementation(async (...args: unknown[]) => ({
-      id: USER_ID,
-      enabled: args[2] !== TX,
-    }));
+    repositories.users.findById.mockImplementation(
+      async (...args: unknown[]) => ({
+        id: USER_ID,
+        enabled: args[2] !== TX,
+      })
+    );
     const answered = vi.fn();
     const decision = await decideAdminEnrolment(
       fastify,
@@ -462,35 +529,57 @@ describe('decideAdminEnrolment (#621)', () => {
     );
     expect(decision).toEqual({ kind: 'finished' });
     expect(answered).toHaveBeenCalledWith('refused');
-    expect(repositories.users.findById).toHaveBeenCalledWith(REALM_ID, USER_ID, TX);
+    expect(repositories.users.findById).toHaveBeenCalledWith(
+      REALM_ID,
+      USER_ID,
+      TX
+    );
     expect(repositories.adminEnrolments.redeemEnrolment).not.toHaveBeenCalled();
     expect(repositories.events.emit).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['the trigger refuses by the database clock', '23514', 'admin_enrolments_use_once'],
-    ['the account was deleted', '23503', 'user_credentials_user_id_users_id_fk'],
-  ])('ends as refused, recording nothing, when %s', async (_label, code, constraint) => {
-    const { fastify, request, repositories } = fakeServer();
-    const refusal = Object.assign(new Error('refused by the database'), { code, constraint });
-    // As drizzle throws it: the driver's error as the cause.
-    const thrown = new Error('Failed query', { cause: refusal });
-    if (code === '23503') repositories.userCredentials.create.mockRejectedValueOnce(thrown);
-    else repositories.adminEnrolments.redeemEnrolment.mockRejectedValueOnce(thrown);
-    const answered = vi.fn();
-    const decision = await decideAdminEnrolment(
-      fastify,
-      request,
-      stateOf() as never,
-      '{}',
-      answered,
-      mailer,
-      fakeProvider() as never
-    );
-    expect(decision).toEqual({ kind: 'finished' });
-    expect(answered).toHaveBeenCalledWith('refused');
-    expect(repositories.events.emit).not.toHaveBeenCalled();
-  });
+    [
+      'the trigger refuses by the database clock',
+      '23514',
+      'admin_enrolments_use_once',
+    ],
+    [
+      'the account was deleted',
+      '23503',
+      'user_credentials_user_id_users_id_fk',
+    ],
+  ])(
+    'ends as refused, recording nothing, when %s',
+    async (_label, code, constraint) => {
+      const { fastify, request, repositories } = fakeServer();
+      const refusal = Object.assign(new Error('refused by the database'), {
+        code,
+        constraint,
+      });
+      // As drizzle throws it: the driver's error as the cause.
+      const thrown = new Error('Failed query', { cause: refusal });
+      if (code === '23503')
+        repositories.userCredentials.create.mockRejectedValueOnce(thrown);
+      else
+        repositories.adminEnrolments.redeemEnrolment.mockRejectedValueOnce(
+          thrown
+        );
+      const answered = vi.fn();
+      const decision = await decideAdminEnrolment(
+        fastify,
+        request,
+        stateOf() as never,
+        '{}',
+        answered,
+        mailer,
+        fakeProvider() as never
+      );
+      expect(decision).toEqual({ kind: 'finished' });
+      expect(answered).toHaveBeenCalledWith('refused');
+      expect(repositories.events.emit).not.toHaveBeenCalled();
+    }
+  );
 
   it('stores nothing once the realm turned passkeys off, and leaves the enrolment unspent (#1504)', async () => {
     const { fastify, request, repositories } = fakeServer();
@@ -580,7 +669,11 @@ describe('where an admin enrolment ends (#621)', () => {
   it('shows one refusal page for every refused start, or sends the browser to the error page', () => {
     const own = fakeServer();
     const reply = fakeReply();
-    sendAdminEnrolmentRefused(own.fastify, own.request, reply as unknown as FastifyReply);
+    sendAdminEnrolmentRefused(
+      own.fastify,
+      own.request,
+      reply as unknown as FastifyReply
+    );
     expect(reply.code).toHaveBeenCalledWith(400);
     expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
     expect(reply.header).toHaveBeenCalledWith('Referrer-Policy', 'no-referrer');
@@ -605,7 +698,12 @@ describe('where an admin enrolment ends (#621)', () => {
     const { fastify, request } = fakeServer();
     const pageOf = (result: unknown): string => {
       const reply = fakeReply();
-      answerAdminEnrolmentStatus(fastify, request, reply as unknown as FastifyReply, result);
+      answerAdminEnrolmentStatus(
+        fastify,
+        request,
+        reply as unknown as FastifyReply,
+        result
+      );
       expect(reply.code).toHaveBeenCalledWith(200);
       return String(reply.send.mock.calls[0]?.[0]);
     };

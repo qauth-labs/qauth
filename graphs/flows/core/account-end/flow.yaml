@@ -67,19 +67,19 @@ initial: idle
 states:
   idle:
     title: Wait for an account ceremony with no app to end
-    source: apps/auth-server/src/app/helpers/account-status.ts:25
+    source: apps/auth-server/src/app/helpers/account-status.ts:33
     on:
       END:
         target: readingResult
         say: >-
           the browser arrives from the ceremony's last answer, its cancel or the refusal of its link, or opens
           /interaction/v1-rc.0/account/status itself
-        source: apps/auth-server/src/app/routes/interaction-account.ts:23
+        source: apps/auth-server/src/app/routes/interaction-account.ts:29
 
   readingResult:
     title: Read how the ceremony ended
     description: A value that is none of the four results, or none at all, reads as closed.
-    source: apps/auth-server/src/app/helpers/account-status.ts:72
+    source: apps/auth-server/src/app/helpers/account-status.ts:84
     always:
       - guard: "result == 'signedIn' and errorPageNamed"
         target: error_page.signed_in
@@ -111,7 +111,7 @@ states:
     type: final
     title: Tell the person on the ceremony app's page that the browser is signed in
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    source: apps/auth-server/src/app/helpers/account-status.ts:92
     response:
       status: 303
       headers:
@@ -123,7 +123,7 @@ states:
     type: final
     title: Tell the person on the ceremony app's page that they are done
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    source: apps/auth-server/src/app/helpers/account-status.ts:92
     response:
       status: 303
       headers:
@@ -135,7 +135,7 @@ states:
     type: final
     title: Tell the person on the ceremony app's page that nothing was changed
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    source: apps/auth-server/src/app/helpers/account-status.ts:92
     response:
       status: 303
       headers:
@@ -147,7 +147,7 @@ states:
     type: final
     title: Tell the person on the ceremony app's page that the link can no longer be used
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:79
+    source: apps/auth-server/src/app/helpers/account-status.ts:92
     response:
       status: 303
       headers:
@@ -161,7 +161,7 @@ states:
     type: final
     title: Tell the person on the auth server's page that the browser is signed in
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    source: apps/auth-server/src/app/helpers/account-status.ts:95
     response:
       status: 200
       headers:
@@ -175,7 +175,7 @@ states:
     type: final
     title: Tell the person on the auth server's page that they are done
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    source: apps/auth-server/src/app/helpers/account-status.ts:95
     response:
       status: 200
       headers:
@@ -189,7 +189,7 @@ states:
     type: final
     title: Tell the person on the auth server's page that nothing was changed
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    source: apps/auth-server/src/app/helpers/account-status.ts:95
     response:
       status: 200
       headers:
@@ -203,7 +203,7 @@ states:
     type: final
     title: Tell the person on the auth server's page that the link can no longer be used
     redirect: never
-    source: apps/auth-server/src/app/helpers/account-status.ts:82
+    source: apps/auth-server/src/app/helpers/account-status.ts:95
     response:
       status: 200
       headers:
@@ -217,7 +217,7 @@ assertions:
   - id: an-unknown-result-claims-nothing
     never: "result == 'other' and state not in ['idle', 'readingResult', 'error_page.closed', 'status.closed']"
     say: 'A result the server does not know never reads as signed in, cancelled or refused'
-    source: apps/auth-server/src/app/helpers/account-status.ts:72
+    source: apps/auth-server/src/app/helpers/account-status.ts:84
   - id: the-error-page-only-where-the-realm-names-it
     never: >-
       (errorPageNamed and state in ['status.signed_in', 'status.closed', 'status.cancelled', 'status.refused']) or (not

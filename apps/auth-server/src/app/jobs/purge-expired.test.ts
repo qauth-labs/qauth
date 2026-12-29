@@ -14,7 +14,9 @@ function repositories() {
   return {
     authorizationCodes: { deleteExpired: vi.fn(async () => 2) },
     refreshTokens: { deleteExpired: vi.fn(async () => 3) },
-    emailVerificationTokens: { deleteExpired: vi.fn(async () => [{ id: 'a' }]) },
+    emailVerificationTokens: {
+      deleteExpired: vi.fn(async () => [{ id: 'a' }]),
+    },
     oid4vpRequestStates: { deleteExpired: vi.fn(async () => 4) },
     oauthClients: { deleteUnusedCimdClients: vi.fn(async () => 5) },
   };
@@ -22,12 +24,19 @@ function repositories() {
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn() };
-  return { signal, now: () => NOW, log: log as unknown as FastifyBaseLogger, info: log.info };
+  return {
+    signal,
+    now: () => NOW,
+    log: log as unknown as FastifyBaseLogger,
+    info: log.info,
+  };
 }
 
 describe('purge-expired', () => {
   it('runs hourly on the api role', () => {
-    const job = createPurgeExpiredJob(repositories() as unknown as PurgeExpiredRepositories);
+    const job = createPurgeExpiredJob(
+      repositories() as unknown as PurgeExpiredRepositories
+    );
 
     expect(job.name).toBe(PURGE_EXPIRED_JOB_NAME);
     expect(job.role).toBe('api');
@@ -36,7 +45,9 @@ describe('purge-expired', () => {
 
   it('deletes the expired rows and the unused CIMD clients, and logs how many', async () => {
     const repos = repositories();
-    const job = createPurgeExpiredJob(repos as unknown as PurgeExpiredRepositories);
+    const job = createPurgeExpiredJob(
+      repos as unknown as PurgeExpiredRepositories
+    );
     const ctx = context();
 
     await job.run(ctx);
@@ -46,9 +57,9 @@ describe('purge-expired', () => {
       expect(repository.deleteExpired).toHaveBeenCalledOnce();
     }
     // A CIMD client that obtained no token within a day.
-    expect(oauthClients.deleteUnusedCimdClients).toHaveBeenCalledExactlyOnceWith(
-      NOW - 24 * 60 * 60_000
-    );
+    expect(
+      oauthClients.deleteUnusedCimdClients
+    ).toHaveBeenCalledExactlyOnceWith(NOW - 24 * 60 * 60_000);
     expect(ctx.info).toHaveBeenCalledWith(
       {
         deleted: {
@@ -70,9 +81,13 @@ describe('purge-expired', () => {
       controller.abort(new Error('time limit'));
       return 0;
     });
-    const job = createPurgeExpiredJob(repos as unknown as PurgeExpiredRepositories);
+    const job = createPurgeExpiredJob(
+      repos as unknown as PurgeExpiredRepositories
+    );
 
-    await expect(job.run(context(controller.signal))).rejects.toThrow('time limit');
+    await expect(job.run(context(controller.signal))).rejects.toThrow(
+      'time limit'
+    );
 
     expect(repos.refreshTokens.deleteExpired).not.toHaveBeenCalled();
     expect(repos.emailVerificationTokens.deleteExpired).not.toHaveBeenCalled();

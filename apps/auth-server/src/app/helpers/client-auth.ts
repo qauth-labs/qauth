@@ -1,4 +1,7 @@
-import { InvalidClientError, InvalidScopeError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  InvalidScopeError,
+} from '@qauth-labs/shared-errors';
 import {
   ADMIN_API_AUDIENCE,
   type FirstPartyClientFields,
@@ -13,7 +16,11 @@ import { CLIENT_SECRET_MAX_LENGTH } from '../schemas/oauth';
 import { isSelfRegisteredClient, mayHoldAdminAudience } from './admin-audience';
 import { isAgentClient } from './client-resolution';
 import { systemClientId } from './oauth-client';
-import { type AgentMode, findExceedingAgentScopes, parseAgentMode } from './scope-modes';
+import {
+  type AgentMode,
+  findExceedingAgentScopes,
+  parseAgentMode,
+} from './scope-modes';
 
 export { mayHoldAdminAudience };
 
@@ -217,11 +224,18 @@ function parseBasicAuthHeader(
     const decoded = Buffer.from(encoded, 'base64').toString('utf8');
     const sep = decoded.indexOf(':');
     if (sep === -1) return null;
-    const clientId = decodeURIComponent(decoded.slice(0, sep).replace(/\+/g, ' '));
-    const clientSecret = decodeURIComponent(decoded.slice(sep + 1).replace(/\+/g, ' '));
+    const clientId = decodeURIComponent(
+      decoded.slice(0, sep).replace(/\+/g, ' ')
+    );
+    const clientSecret = decodeURIComponent(
+      decoded.slice(sep + 1).replace(/\+/g, ' ')
+    );
     if (!clientId || !clientSecret) return null;
     // The rules the body's `client_id` and `client_secret` have.
-    if (clientId.length > OAUTH_CLIENT_ID_MAX_LENGTH || !hasOnlyClientIdCharacters(clientId)) {
+    if (
+      clientId.length > OAUTH_CLIENT_ID_MAX_LENGTH ||
+      !hasOnlyClientIdCharacters(clientId)
+    ) {
       return null;
     }
     if (clientSecret.length > CLIENT_SECRET_MAX_LENGTH) return null;
@@ -369,7 +383,8 @@ export function withoutClientAuthenticationReason(
   endpoint: string,
   error: unknown
 ): unknown {
-  if (!(error instanceof InvalidClientError) || !error.errorDescription) return error;
+  if (!(error instanceof InvalidClientError) || !error.errorDescription)
+    return error;
   log.warn(
     { reqId: request.id, endpoint, reason: error.errorDescription },
     'client authentication refused'
@@ -384,7 +399,9 @@ export function withoutClientAuthenticationReason(
  * the authorization challenge endpoint's gate (#646) read a client through
  * it.
  */
-export function firstPartyFieldsOf(client: OAuthClientLike): FirstPartyClientFields | null {
+export function firstPartyFieldsOf(
+  client: OAuthClientLike
+): FirstPartyClientFields | null {
   const { developerId, dynamicRegisteredAt, tokenEndpointAuthMethod } = client;
   if (
     developerId === undefined ||
@@ -448,9 +465,15 @@ export function enforceAgentScopeCap(
   requestedScopes: readonly string[],
   agent: AgentScopeContext
 ): void {
-  const exceeding = findExceedingAgentScopes(requestedScopes, agent.isAgent, agent.maxAgentMode);
+  const exceeding = findExceedingAgentScopes(
+    requestedScopes,
+    agent.isAgent,
+    agent.maxAgentMode
+  );
   if (exceeding.length > 0) {
-    throw new InvalidScopeError(`${exceeding.join(' ')} exceeds the client's agent scope mode`);
+    throw new InvalidScopeError(
+      `${exceeding.join(' ')} exceeds the client's agent scope mode`
+    );
   }
 }
 
@@ -472,7 +495,9 @@ export function findExceedingAgentScopesForClient(
   requestedScopeString: string | undefined,
   client: { isAgent?: boolean; maxAgentMode?: string | null } | null | undefined
 ): string[] {
-  const requested = (requestedScopeString ?? '').split(/\s+/).filter((s) => s.length > 0);
+  const requested = (requestedScopeString ?? '')
+    .split(/\s+/)
+    .filter((s) => s.length > 0);
   const ctx = toAgentScopeContext(client);
   return findExceedingAgentScopes(requested, ctx.isAgent, ctx.maxAgentMode);
 }
@@ -503,7 +528,9 @@ export function validateScopes(
   }
   // De-duplicated, and checked against a Set: a repeated name is granted once,
   // and the check stays linear however many scopes the client holds.
-  const requested = [...new Set(requestedScopeString.split(/\s+/).filter((s) => s.length > 0))];
+  const requested = [
+    ...new Set(requestedScopeString.split(/\s+/).filter((s) => s.length > 0)),
+  ];
   // Deny-by-default agent-mode cap first: an agent-mode scope that the client
   // may not hold is rejected even if it also appears in the raw allowlist.
   if (agent) {
@@ -512,7 +539,9 @@ export function validateScopes(
   const allowed = new Set(allowedScopes);
   const disallowed = requested.filter((s) => !allowed.has(s));
   if (disallowed.length > 0) {
-    throw new InvalidScopeError(`${disallowed.join(' ')} not permitted for this client`);
+    throw new InvalidScopeError(
+      `${disallowed.join(' ')} not permitted for this client`
+    );
   }
   return requested;
 }
@@ -539,7 +568,10 @@ function audienceClaim(audience: readonly string[]): string | string[] {
  * (3) when the stored value is malformed (belt-and-braces beside the DB
  * CHECK constraint).
  */
-export function resolveAudience(client: OAuthClientLike, resource?: string[]): string | string[] {
+export function resolveAudience(
+  client: OAuthClientLike,
+  resource?: string[]
+): string | string[] {
   if (resource && resource.length > 0) {
     return audienceClaim(resource);
   }
@@ -570,7 +602,8 @@ export function resolveUserGrantAudience(
   client: OAuthClientLike,
   resource?: string[]
 ): string | string[] {
-  if (resource !== undefined && resource.length > 0) return resolveAudience(client, resource);
+  if (resource !== undefined && resource.length > 0)
+    return resolveAudience(client, resource);
   const audience = userGrantDefaultAudience(client);
   if (audience.length === 0) return client.clientId;
   return audienceClaim(audience);
@@ -606,7 +639,8 @@ export function listsAdminAudienceWithoutPrivateKey(
     'audience' | 'metadata' | 'dynamicRegisteredAt' | 'tokenEndpointAuthMethod'
   >
 ): boolean {
-  if (mayHoldAdminAudience(client) || isSelfRegisteredClient(client)) return false;
+  if (mayHoldAdminAudience(client) || isSelfRegisteredClient(client))
+    return false;
   const parsed = audienceSchema.safeParse(client.audience);
   return parsed.success && parsed.data.includes(ADMIN_API_AUDIENCE);
 }
@@ -645,5 +679,7 @@ export function unlistedReservedAudiences(
     : audienceSchema.safeParse(client.audience);
   const listed = new Set(parsed?.success ? parsed.data : []);
   if (!mayHoldAdminAudience(client)) listed.delete(ADMIN_API_AUDIENCE);
-  return [aud].flat().filter((value) => isReservedAudience(value) && !listed.has(value));
+  return [aud]
+    .flat()
+    .filter((value) => isReservedAudience(value) && !listed.has(value));
 }

@@ -1,11 +1,20 @@
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { CLIENT_LOGO_MEDIA_TYPE, clientLogoPath } from '../../helpers/client-logo-path';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  CLIENT_LOGO_MEDIA_TYPE,
+  clientLogoPath,
+} from '../../helpers/client-logo-path';
 import { requestClassification } from '../../plugins/admin-operations';
 import type { ReencodedPng } from '../images/png-upload';
 import { pathIdSchema } from '../path-id';
@@ -22,7 +31,10 @@ import {
   CLIENT_LOGO_MAX_UPLOAD_BYTES,
   reencodedClientLogoAside,
 } from './logo-image';
-import { CLIENT_LOGO_OPERATION_IDS, NO_CLIENT_LOGO_VERSION } from './logo-operations';
+import {
+  CLIENT_LOGO_OPERATION_IDS,
+  NO_CLIENT_LOGO_VERSION,
+} from './logo-operations';
 import { readClientState, refuseDocumentClient } from './operations';
 
 /**
@@ -50,7 +62,8 @@ import { readClientState, refuseDocumentClient } from './operations';
 const LOGO_PATH = '/admin/v1-rc.0/realms/:realmId/clients/:clientId/logo';
 
 /** The base64 of the largest upload: four characters for every three bytes, padded. */
-const MAX_UPLOAD_BASE64_LENGTH = Math.ceil(CLIENT_LOGO_MAX_UPLOAD_BYTES / 3) * 4;
+const MAX_UPLOAD_BASE64_LENGTH =
+  Math.ceil(CLIENT_LOGO_MAX_UPLOAD_BYTES / 3) * 4;
 
 /**
  * The body limit of an upload: the base64 of the largest image, and 1 KiB
@@ -61,7 +74,10 @@ export const CLIENT_LOGO_UPLOAD_BODY_LIMIT = MAX_UPLOAD_BASE64_LENGTH + 1024;
 /** The entity a missing logo is named as. */
 const LOGO_ENTITY = 'Client logo';
 
-const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
+const clientParams = z.object({
+  realmId: pathIdSchema,
+  clientId: pathIdSchema,
+});
 
 /** What the API shows of a stored logo, without its bytes. */
 export const clientLogoSchema = z
@@ -80,7 +96,10 @@ export const clientLogoSchema = z
       .min(1)
       .max(CLIENT_LOGO_MAX_DIMENSION)
       .meta({ description: 'Its height, in pixels.' }),
-    size: z.int().min(1).meta({ description: 'The stored image’s length, in bytes.' }),
+    size: z
+      .int()
+      .min(1)
+      .meta({ description: 'The stored image’s length, in bytes.' }),
     sha256: z
       .string()
       .regex(/^[0-9a-f]{64}$/)
@@ -95,7 +114,9 @@ export const clientLogoSchema = z
 
 /** A logo with its bytes. */
 const clientLogoWithImageSchema = clientLogoSchema
-  .extend({ image: z.base64().meta({ description: 'The stored PNG, as base64.' }) })
+  .extend({
+    image: z.base64().meta({ description: 'The stored PNG, as base64.' }),
+  })
   .meta({ id: 'AdminClientLogoImage' });
 
 /** The body of an upload. */
@@ -118,19 +139,23 @@ const logoIfMatchHeaders = z.looseObject({
 /** A logo's `ETag`: its SHA-256, quoted. */
 const etagOf = (sha256: string) => `"${sha256}"`;
 
-const emptyBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminClientLogoDeleteRequest', description: 'No body, or an empty object.' });
+const emptyBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminClientLogoDeleteRequest',
+  description: 'No body, or an empty object.',
+});
 
 /** What the repository answers of a stored logo. */
 type StoredLogo = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['oauthClientLogos']['find']>>
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['oauthClientLogos']['find']>
+  >
 >;
 
 /** A stored logo as the API shows it. */
-function representation(clientId: string, logo: StoredLogo): z.infer<typeof clientLogoSchema> {
+function representation(
+  clientId: string,
+  logo: StoredLogo
+): z.infer<typeof clientLogoSchema> {
   return {
     mediaType: CLIENT_LOGO_MEDIA_TYPE,
     width: logo.width,
@@ -179,14 +204,19 @@ async function reencodeUpload(request: FastifyRequest): Promise<void> {
 }
 
 /** The client logo operations, by their key in {@link CLIENT_LOGO_OPERATION_IDS}. */
-type ClientLogoOperations = Record<keyof typeof CLIENT_LOGO_OPERATION_IDS, AdminOperation>;
+type ClientLogoOperations = Record<
+  keyof typeof CLIENT_LOGO_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none of
  * these routes, and the server's own registry holds them all.
  */
-function clientLogoOperations(fastify: FastifyInstance): ClientLogoOperations | undefined {
+function clientLogoOperations(
+  fastify: FastifyInstance
+): ClientLogoOperations | undefined {
   const entries = Object.entries(CLIENT_LOGO_OPERATION_IDS).map(
     ([key, id]) => [key, id, fastify.adminApi.registry.get(id)] as const
   );
@@ -205,7 +235,9 @@ function clientLogoOperations(fastify: FastifyInstance): ClientLogoOperations | 
 }
 
 /** Register the client logo routes behind the admin pipeline. */
-export async function clientLogoRoutes(fastify: FastifyInstance): Promise<void> {
+export async function clientLogoRoutes(
+  fastify: FastifyInstance
+): Promise<void> {
   const operations = clientLogoOperations(fastify);
   if (operations === undefined) return;
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
@@ -244,8 +276,13 @@ export async function clientLogoRoutes(fastify: FastifyInstance): Promise<void> 
       if (logo === undefined || image === undefined) {
         throw new NotFoundError(LOGO_ENTITY, clientId);
       }
-      reply.header('etag', etagOf(logo.sha256)).header('cache-control', 'no-store');
-      return { ...representation(clientId, logo), image: image.toString('base64') };
+      reply
+        .header('etag', etagOf(logo.sha256))
+        .header('cache-control', 'no-store');
+      return {
+        ...representation(clientId, logo),
+        image: image.toString('base64'),
+      };
     }
   );
 
@@ -262,7 +299,9 @@ export async function clientLogoRoutes(fastify: FastifyInstance): Promise<void> 
         ...common,
         summary: "Upload a client's logo",
         description: `Stores the client’s logo, replacing the one If-Match names: its ETag (the SHA-256, quoted), "none" when the client has none, or * for whatever is stored (428 without it, 412 when another is stored). The image is a PNG of at most ${CLIENT_LOGO_MAX_UPLOAD_BYTES} bytes, sent as base64 in a JSON body; the server checks its structure and CRCs, refuses a width or height outside 1 to ${CLIENT_LOGO_MAX_DIMENSION} before decoding it, and stores a PNG it re-encodes itself, 8-bit RGBA with no ancillary chunk. A body over the limit, or an image over ${CLIENT_LOGO_MAX_UPLOAD_BYTES} bytes, is 413; an image that is not a PNG, is malformed, is too large in pixels or re-encodes to more than 512 KiB is 422, naming /image. A write with clients.write: the logo shows on the client’s page in the admin console, and on no sign-in or consent screen. A CIMD client is 409, naming its document. The audit log records the logo's dimensions, size and SHA-256, never its bytes.`,
-        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 413, 415, 422, 428, 503],
+        'x-qauth-errors': [
+          400, 401, 403, 404, 409, 412, 413, 415, 422, 428, 503,
+        ],
         params: clientParams,
         headers: logoIfMatchHeaders,
         body: uploadBodySchema,
@@ -274,37 +313,56 @@ export async function clientLogoRoutes(fastify: FastifyInstance): Promise<void> 
       const { clientId } = request.params;
       const logo = reencoded.get(request);
       if (logo === undefined) {
-        throw new Error('An upload is stored only once its preHandler re-encoded it');
+        throw new Error(
+          'An upload is stored only once its preHandler re-encoded it'
+        );
       }
       reencoded.delete(request);
       const tx = adminTransaction(request);
-      const client = await readClientState(request.server, realmId, clientId, tx);
+      const client = await readClientState(
+        request.server,
+        realmId,
+        clientId,
+        tx
+      );
       refuseDocumentClient(client);
       const repository = request.server.repositories.oauthClientLogos;
       // The version the pipeline read and If-Match allowed: the write is
       // conditional on it, so a logo stored in between is 412. `*` asks for
       // no particular logo: the upload replaces whatever is stored then.
       const { stateVersion } = requestClassification(request);
-      if (stateVersion === null) throw new Error('An upload is classified against its logo');
+      if (stateVersion === null)
+        throw new Error('An upload is classified against its logo');
       const anyLogo = request.headers['if-match']?.trim() === '*';
-      const expectedSha256 = stateVersion === NO_CLIENT_LOGO_VERSION ? null : stateVersion;
+      const expectedSha256 =
+        stateVersion === NO_CLIENT_LOGO_VERSION ? null : stateVersion;
       const before = await repository.find(realmId, client.id, tx);
       if (!anyLogo && (before?.sha256 ?? null) !== expectedSha256) {
-        throw new PreconditionFailedError({ operation: CLIENT_LOGO_OPERATION_IDS.put });
+        throw new PreconditionFailedError({
+          operation: CLIENT_LOGO_OPERATION_IDS.put,
+        });
       }
       const stored = await repository.put(
         realmId,
         client.id,
-        { width: logo.width, height: logo.height, image: logo.image, sha256: logo.sha256 },
+        {
+          width: logo.width,
+          height: logo.height,
+          image: logo.image,
+          sha256: logo.sha256,
+        },
         anyLogo ? {} : { expectedSha256 },
         tx
       );
       if (stored === undefined) {
-        throw new PreconditionFailedError({ operation: CLIENT_LOGO_OPERATION_IDS.put });
+        throw new PreconditionFailedError({
+          operation: CLIENT_LOGO_OPERATION_IDS.put,
+        });
       }
       recordAdminChange(request, {
         change: {
-          before: before === undefined ? null : auditedClientLogo(client, before),
+          before:
+            before === undefined ? null : auditedClientLogo(client, before),
           after: auditedClientLogo(client, stored),
         },
         annotations: {},
@@ -327,14 +385,21 @@ export async function clientLogoRoutes(fastify: FastifyInstance): Promise<void> 
         'x-qauth-errors': [400, 401, 403, 404],
         params: clientParams,
         body: emptyBody,
-        response: { 204: z.null().meta({ description: 'The logo is deleted.' }) },
+        response: {
+          204: z.null().meta({ description: 'The logo is deleted.' }),
+        },
       },
     },
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const { clientId } = request.params;
       const tx = adminTransaction(request);
-      const client = await readClientState(request.server, realmId, clientId, tx);
+      const client = await readClientState(
+        request.server,
+        realmId,
+        clientId,
+        tx
+      );
       const deleted = await request.server.repositories.oauthClientLogos.delete(
         realmId,
         client.id,

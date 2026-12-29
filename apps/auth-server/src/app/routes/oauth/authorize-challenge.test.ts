@@ -9,7 +9,15 @@ import {
 } from '@qauth-labs/shared-errors';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 
 import {
   CLIENT_ASSERTION_TYPE,
@@ -34,9 +42,13 @@ import { firstPartyFlowAllowed } from '../../helpers/first-party-gate';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 vi.mock('../../helpers/timing', () => ({
@@ -46,11 +58,16 @@ vi.mock('../../helpers/timing', () => ({
 // The round itself (#665) has its own tests: here it answers what a test
 // sets, and records what the route handed it.
 const { roundsRun } = vi.hoisted(() => ({ roundsRun: vi.fn() }));
-vi.mock('../../helpers/authorization-challenge-round', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../helpers/authorization-challenge-round')>();
-  return { ...actual, createChallengeRounds: () => ({ run: roundsRun }) };
-});
+vi.mock(
+  '../../helpers/authorization-challenge-round',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../helpers/authorization-challenge-round')
+      >();
+    return { ...actual, createChallengeRounds: () => ({ run: roundsRun }) };
+  }
+);
 
 const { ENV } = vi.hoisted(() => ({
   ENV: {
@@ -93,8 +110,16 @@ interface RouteOptions {
   schema: Record<string, unknown>;
   preParsing: (request: unknown, reply: unknown) => Promise<unknown>;
   preValidation: (request: unknown, reply: unknown) => Promise<unknown>;
-  onError: (request: unknown, reply: unknown, error: unknown) => Promise<unknown>;
-  onSend: (request: unknown, reply: unknown, payload: string) => Promise<string>;
+  onError: (
+    request: unknown,
+    reply: unknown,
+    error: unknown
+  ) => Promise<unknown>;
+  onSend: (
+    request: unknown,
+    reply: unknown,
+    payload: string
+  ) => Promise<string>;
 }
 
 let key: ClientAssertionKey;
@@ -148,7 +173,11 @@ function createFastifyStub(client: unknown) {
   const written = new Map<string, string>();
   const fastify = {
     withTypeProvider: () => ({
-      post: (url: string, options: RouteOptions, handler: Registered['handler']): unknown => {
+      post: (
+        url: string,
+        options: RouteOptions,
+        handler: Registered['handler']
+      ): unknown => {
         registered.url = url;
         registered.options = options;
         registered.handler = handler;
@@ -206,7 +235,10 @@ function makeReply() {
   return reply;
 }
 
-function requestOf(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+function requestOf(
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {}
+) {
   return {
     body,
     headers: {
@@ -220,7 +252,10 @@ function requestOf(body: Record<string, unknown>, headers: Record<string, string
 }
 
 /** Run the route's request guard, its pre-validation guard, then its handler, as Fastify would. */
-async function run(registered: Registered, request: ReturnType<typeof requestOf>) {
+async function run(
+  registered: Registered,
+  request: ReturnType<typeof requestOf>
+) {
   const reply = makeReply();
   await registered.options.preParsing(request, reply);
   await registered.options.preValidation(request, reply);
@@ -290,7 +325,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     });
 
     expect(reply.statusCode).toBe(403);
-    expect(reply.body).toEqual({ error: 'insufficient_authorization', iss: ISSUER });
+    expect(reply.body).toEqual({
+      error: 'insufficient_authorization',
+      iss: ISSUER,
+    });
     expect(roundsRun).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -328,37 +366,46 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
   it.each([
     ['Origin', { origin: 'https://app.example.com' }],
     ['Sec-Fetch-Site', { 'sec-fetch-site': 'same-site' }],
-  ])('refuses a request that carries %s, and audits it', async (_name, headers) => {
-    const { fastify, registered } = createFastifyStub(backendClient());
-    await authorizeChallengeRoute(fastify);
+  ])(
+    'refuses a request that carries %s, and audits it',
+    async (_name, headers) => {
+      const { fastify, registered } = createFastifyStub(backendClient());
+      await authorizeChallengeRoute(fastify);
 
-    await expect(call(registered, await assertionBody(), headers)).rejects.toBeInstanceOf(
-      InvalidRequestError
-    );
-    expect(emitUserEventMock).toHaveBeenCalledWith(
-      expect.anything(),
-      'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
-      {
-        error: 'invalid_request',
-        reason: 'browser_origin',
-        ipSource: 'peer',
-        peerIp: '198.51.100.7',
-      },
-      expect.objectContaining({ realmId: REALM.id })
-    );
-  });
+      await expect(
+        call(registered, await assertionBody(), headers)
+      ).rejects.toBeInstanceOf(InvalidRequestError);
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+        {
+          error: 'invalid_request',
+          reason: 'browser_origin',
+          ipSource: 'peer',
+          peerIp: '198.51.100.7',
+        },
+        expect.objectContaining({ realmId: REALM.id })
+      );
+    }
+  );
 
   it.each([
     ['DPoP (while DPOP_ENABLED is off)', { dpop: 'eyJ.proof' }],
-    ['OAuth-Client-Attestation', { 'oauth-client-attestation': 'eyJ.attestation' }],
-    ['OAuth-Client-Attestation-PoP', { 'oauth-client-attestation-pop': 'eyJ.pop' }],
+    [
+      'OAuth-Client-Attestation',
+      { 'oauth-client-attestation': 'eyJ.attestation' },
+    ],
+    [
+      'OAuth-Client-Attestation-PoP',
+      { 'oauth-client-attestation-pop': 'eyJ.pop' },
+    ],
   ])('refuses a %s header it cannot bind', async (_name, headers) => {
     const { fastify, registered } = createFastifyStub(backendClient());
     await authorizeChallengeRoute(fastify);
 
-    await expect(call(registered, await assertionBody(), headers)).rejects.toBeInstanceOf(
-      InvalidRequestError
-    );
+    await expect(
+      call(registered, await assertionBody(), headers)
+    ).rejects.toBeInstanceOf(InvalidRequestError);
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
@@ -378,9 +425,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     if (headers['content-type'] === '')
       delete (request.headers as Record<string, string>)['content-type'];
 
-    await expect(registered.options.preParsing(request, makeReply())).rejects.toBeInstanceOf(
-      InvalidRequestError
-    );
+    await expect(
+      registered.options.preParsing(request, makeReply())
+    ).rejects.toBeInstanceOf(InvalidRequestError);
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
@@ -410,10 +457,15 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
     for (const body of [
       { client_id: cimdClientId },
-      { client_assertion_type: CLIENT_ASSERTION_TYPE, client_assertion: assertion },
+      {
+        client_assertion_type: CLIENT_ASSERTION_TYPE,
+        client_assertion: assertion,
+      },
     ]) {
       emitUserEventMock.mockClear();
-      await expect(call(registered, body)).rejects.toBeInstanceOf(UnauthorizedClientError);
+      await expect(call(registered, body)).rejects.toBeInstanceOf(
+        UnauthorizedClientError
+      );
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
@@ -422,10 +474,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         expect.not.objectContaining({ clientId: expect.anything() })
       );
     }
-    expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
-      REALM.id,
-      cimdClientId
-    );
+    expect(
+      fastify.repositories.oauthClients.findByClientId
+    ).toHaveBeenCalledWith(REALM.id, cimdClientId);
   });
 
   it('refuses a repeated parameter', async () => {
@@ -433,7 +484,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     await authorizeChallengeRoute(fastify);
 
     await expect(
-      call(registered, { ...(await assertionBody()), scope: ['openid', 'email'] })
+      call(registered, {
+        ...(await assertionBody()),
+        scope: ['openid', 'email'],
+      })
     ).rejects.toBeInstanceOf(InvalidRequestError);
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
@@ -452,7 +506,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         code: 'FST_ERR_VALIDATION',
       });
     const parserError = (statusCode: number, code: string) =>
-      Object.assign(new Error('The body could not be read'), { statusCode, code });
+      Object.assign(new Error('The body could not be read'), {
+        statusCode,
+        code,
+      });
 
     it.each([
       ['a parameter the schema refuses', validationError, 'invalid_parameter'],
@@ -466,28 +523,44 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         () => parserError(400, 'FST_ERR_CTP_INVALID_CONTENT_LENGTH'),
         'malformed_body',
       ],
-    ])('audits and counts %s as invalid_request', async (_name, makeError, reason) => {
-      const { fastify, registered } = createFastifyStub(backendClient());
-      await authorizeChallengeRoute(fastify);
+    ])(
+      'audits and counts %s as invalid_request',
+      async (_name, makeError, reason) => {
+        const { fastify, registered } = createFastifyStub(backendClient());
+        await authorizeChallengeRoute(fastify);
 
-      await registered.options.onError(requestOf({}), makeReply(), makeError());
+        await registered.options.onError(
+          requestOf({}),
+          makeReply(),
+          makeError()
+        );
 
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        expect.anything(),
-        'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
-        { error: 'invalid_request', reason, ipSource: 'peer', peerIp: '198.51.100.7' },
-        { realmId: REALM.id }
-      );
-      expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
-        step: 'initial',
-        outcome: 'invalid_request',
-      });
-    });
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+          {
+            error: 'invalid_request',
+            reason,
+            ipSource: 'peer',
+            peerIp: '198.51.100.7',
+          },
+          { realmId: REALM.id }
+        );
+        expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
+          step: 'initial',
+          outcome: 'invalid_request',
+        });
+      }
+    );
 
     it('does not audit again a refusal the route audited', async () => {
-      const { fastify, registered } = createFastifyStub(backendClient({ firstPartyProfile: null }));
+      const { fastify, registered } = createFastifyStub(
+        backendClient({ firstPartyProfile: null })
+      );
       await authorizeChallengeRoute(fastify);
-      const browser = requestOf(await assertionBody(), { origin: 'https://notes.example.com' });
+      const browser = requestOf(await assertionBody(), {
+        origin: 'https://notes.example.com',
+      });
       const refusedRequest: unknown = await registered.options
         .preParsing(browser, makeReply())
         .catch((error: unknown) => error);
@@ -510,10 +583,14 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     it.each([
       [
         "the rate limiter's 429",
-        () => Object.assign(new Error('Rate limit exceeded'), { statusCode: 429 }),
+        () =>
+          Object.assign(new Error('Rate limit exceeded'), { statusCode: 429 }),
       ],
       ['a server failure', () => new Error('The database is unreachable')],
-      ['an error the route did not raise as a refusal', () => new InvalidRequestError()],
+      [
+        'an error the route did not raise as a refusal',
+        () => new InvalidRequestError(),
+      ],
     ])('records nothing for %s', async (_name, makeError) => {
       const { fastify, registered } = createFastifyStub(backendClient());
       await authorizeChallengeRoute(fastify);
@@ -540,7 +617,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     it('logs an event it cannot write, and leaves the answer to the error handler', async () => {
       const { fastify, registered } = createFastifyStub(backendClient());
       await authorizeChallengeRoute(fastify);
-      emitUserEventMock.mockRejectedValueOnce(new Error('The event store is unreachable'));
+      emitUserEventMock.mockRejectedValueOnce(
+        new Error('The event store is unreachable')
+      );
       const request = { ...requestOf({}), log: { error: vi.fn() } };
 
       await expect(
@@ -564,22 +643,27 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
           }),
       ],
       ['a lifetime over 60 seconds', async () => assertionBody(undefined, 61)],
-    ])('refuses %s with invalid_client, and audits it', async (_case, fields) => {
-      const { fastify, registered } = createFastifyStub(backendClient());
-      await authorizeChallengeRoute(fastify);
+    ])(
+      'refuses %s with invalid_client, and audits it',
+      async (_case, fields) => {
+        const { fastify, registered } = createFastifyStub(backendClient());
+        await authorizeChallengeRoute(fastify);
 
-      await expect(call(registered, await fields())).rejects.toBeInstanceOf(InvalidClientError);
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        expect.anything(),
-        'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
-        expect.objectContaining({
-          error: 'invalid_client',
-          reason: 'client_authentication_failed',
-        }),
-        // The caller did not authenticate: no client is named.
-        expect.not.objectContaining({ clientId: expect.anything() })
-      );
-    });
+        await expect(call(registered, await fields())).rejects.toBeInstanceOf(
+          InvalidClientError
+        );
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+          expect.objectContaining({
+            error: 'invalid_client',
+            reason: 'client_authentication_failed',
+          }),
+          // The caller did not authenticate: no client is named.
+          expect.not.objectContaining({ clientId: expect.anything() })
+        );
+      }
+    );
 
     it('refuses a replayed jti', async () => {
       const { fastify, registered } = createFastifyStub(backendClient());
@@ -587,7 +671,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       const body = await assertionBody();
 
       await call(registered, body);
-      await expect(call(registered, body)).rejects.toBeInstanceOf(InvalidClientError);
+      await expect(call(registered, body)).rejects.toBeInstanceOf(
+        InvalidClientError
+      );
     });
 
     it('refuses an assertion without iat', async () => {
@@ -596,7 +682,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       const { SignJWT } = await import('jose');
       const now = Math.floor(Date.now() / 1000);
       const assertion = await new SignJWT({ qauth_end_user_ip: PUBLIC_IP })
-        .setProtectedHeader({ alg: 'ES256', kid: key.jwk.kid ?? 'client-key-1' })
+        .setProtectedHeader({
+          alg: 'ES256',
+          kid: key.jwk.kid ?? 'client-key-1',
+        })
         .setIssuer(BACKEND_ID)
         .setSubject(BACKEND_ID)
         .setAudience(ISSUER)
@@ -650,20 +739,32 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     ])(
       'refuses %s with unauthorized_client, and audits it',
       async (_case, overrides, body, reason) => {
-        const { fastify, registered } = createFastifyStub(backendClient(overrides));
+        const { fastify, registered } = createFastifyStub(
+          backendClient(overrides)
+        );
         await authorizeChallengeRoute(fastify);
 
-        await expect(call(registered, body)).rejects.toBeInstanceOf(UnauthorizedClientError);
+        await expect(call(registered, body)).rejects.toBeInstanceOf(
+          UnauthorizedClientError
+        );
         expect(emitUserEventMock).toHaveBeenCalledWith(
           expect.anything(),
           'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
-          expect.objectContaining({ error: 'unauthorized_client', reason, flow: 'login' }),
+          expect.objectContaining({
+            error: 'unauthorized_client',
+            reason,
+            flow: 'login',
+          }),
           expect.objectContaining({ clientId: BACKEND_ID })
         );
         // A public client proved nothing: it is not the event's actor.
-        const options = emitUserEventMock.mock.calls.at(-1)?.[3] as Record<string, unknown>;
+        const options = emitUserEventMock.mock.calls.at(-1)?.[3] as Record<
+          string,
+          unknown
+        >;
         expect(options['actor']).toBe(
-          (overrides as Record<string, unknown>)['tokenEndpointAuthMethod'] === 'none'
+          (overrides as Record<string, unknown>)['tokenEndpointAuthMethod'] ===
+            'none'
             ? undefined
             : 'client'
         );
@@ -672,13 +773,16 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
     it('refuses a web_redirect client that authenticates with its assertion', async () => {
       const { fastify, registered } = createFastifyStub(
-        backendClient({ firstPartyProfile: 'web_redirect', firstPartyPolicy: null })
+        backendClient({
+          firstPartyProfile: 'web_redirect',
+          firstPartyPolicy: null,
+        })
       );
       await authorizeChallengeRoute(fastify);
 
-      await expect(call(registered, await assertionBody())).rejects.toBeInstanceOf(
-        UnauthorizedClientError
-      );
+      await expect(
+        call(registered, await assertionBody())
+      ).rejects.toBeInstanceOf(UnauthorizedClientError);
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
@@ -691,7 +795,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     });
 
     it('checks no flow on a later round: its transaction runs the one round 0 started', async () => {
-      const client = backendClient({ firstPartyPolicy: { flows: ['register'] } });
+      const client = backendClient({
+        firstPartyPolicy: { flows: ['register'] },
+      });
       const { fastify, registered } = createFastifyStub(client);
       const memory = createMemoryInteractionRedis();
       (fastify as unknown as { redis: unknown }).redis = memory;
@@ -716,7 +822,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
       expect(roundsRun).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ taken: expect.objectContaining({ clientId: BACKEND_ID }) })
+        expect.objectContaining({
+          taken: expect.objectContaining({ clientId: BACKEND_ID }),
+        })
       );
     });
 
@@ -730,7 +838,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
-        expect.objectContaining({ reason: 'flow_not_allowed', flow: 'register' }),
+        expect.objectContaining({
+          reason: 'flow_not_allowed',
+          flow: 'register',
+        }),
         expect.anything()
       );
     });
@@ -741,13 +852,16 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       const { fastify, registered } = createFastifyStub(backendClient());
       await authorizeChallengeRoute(fastify);
 
-      await expect(call(registered, await assertionBody({}))).rejects.toBeInstanceOf(
-        InvalidRequestError
-      );
+      await expect(
+        call(registered, await assertionBody({}))
+      ).rejects.toBeInstanceOf(InvalidRequestError);
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
-        expect.objectContaining({ reason: 'end_user_ip_missing', ipSource: 'peer' }),
+        expect.objectContaining({
+          reason: 'end_user_ip_missing',
+          ipSource: 'peer',
+        }),
         expect.objectContaining({ clientId: BACKEND_ID })
       );
     });
@@ -757,7 +871,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       await authorizeChallengeRoute(fastify);
 
       await expect(
-        call(registered, await assertionBody({ qauth_end_user_ip: '192.168.1.20' }))
+        call(
+          registered,
+          await assertionBody({ qauth_end_user_ip: '192.168.1.20' })
+        )
       ).rejects.toBeInstanceOf(InvalidRequestError);
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
@@ -778,7 +895,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       });
       await authorizeChallengeRoute(fastify);
       const request = {
-        ...requestOf(await assertionBody({ qauth_end_user_ip: '::ffff:192.168.1.20' })),
+        ...requestOf(
+          await assertionBody({ qauth_end_user_ip: '::ffff:192.168.1.20' })
+        ),
         realm,
       };
       const reply = await run(registered, request);
@@ -786,22 +905,33 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       expect(reply.statusCode).toBe(403);
       expect(roundsRun).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ endUserIp: '192.168.1.20', environment: 'development' })
+        expect.objectContaining({
+          endUserIp: '192.168.1.20',
+          environment: 'development',
+        })
       );
     });
   });
 
   describe('the auth_session of a later round (#647, ADR-017 Decision 6)', () => {
-    const SESSION_REALM = testRealm({ id: '0199a000-0000-7000-8000-000000000001', issuer: ISSUER });
+    const SESSION_REALM = testRealm({
+      id: '0199a000-0000-7000-8000-000000000001',
+      issuer: ISSUER,
+    });
     const OTHER_ID = 'other-backend';
-    const SESSION_EVENT = 'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0';
+    const SESSION_EVENT =
+      'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0';
 
     /** The stub, with the in-memory Redis the auth_session store writes to. */
     function sessionStub(client: unknown = backendClient()) {
       const stub = createFastifyStub(client);
       const memory = createMemoryInteractionRedis();
       (stub.fastify as unknown as { redis: unknown }).redis = memory;
-      return { ...stub, memory, redis: memory as unknown as FastifyInstance['redis'] };
+      return {
+        ...stub,
+        memory,
+        redis: memory as unknown as FastifyInstance['redis'],
+      };
     }
 
     /** A request of the session realm, as Fastify hands it to the route. */
@@ -815,11 +945,16 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
     /** The audience of the session realm's assertions. */
     async function sessionAssertion(clientId = BACKEND_ID, ip = PUBLIC_IP) {
-      return clientAssertionFields(key, clientId, ISSUER, { extra: { qauth_end_user_ip: ip } });
+      return clientAssertionFields(key, clientId, ISSUER, {
+        extra: { qauth_end_user_ip: ip },
+      });
     }
 
     /** A transaction the backend holds, as a later round of #665 binds it. */
-    async function liveTransaction(redis: FastifyInstance['redis'], clientId = BACKEND_ID) {
+    async function liveTransaction(
+      redis: FastifyInstance['redis'],
+      clientId = BACKEND_ID
+    ) {
       return startAuthSession(redis, {
         realmId: SESSION_REALM.id,
         clientId,
@@ -831,7 +966,8 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     describe('the DPoP proof of a round (RFC 9449, FiPA draft-04 §9.5.1, §9.6.1, #716)', () => {
       const KEY_A = 'A'.repeat(43);
       const KEY_B = 'B'.repeat(43);
-      const REJECTED = 'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0';
+      const REJECTED =
+        'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0';
       const BOUND = { dpopBoundAccessTokens: true };
 
       /**
@@ -839,19 +975,31 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
        * request without a proof, and answers each proof as `verdict` says, a
        * thumbprint or a refusal.
        */
-      async function dpopStub(verdict: () => string, client: unknown = backendClient(BOUND)) {
+      async function dpopStub(
+        verdict: () => string,
+        client: unknown = backendClient(BOUND)
+      ) {
         const stub = sessionStub(client);
         const verifyRequest = vi.fn(async (request: FastifyRequest) => {
-          if (request.headers['dpop'] === undefined) throw new DpopProofError('missing-proof');
+          if (request.headers['dpop'] === undefined)
+            throw new DpopProofError('missing-proof');
           return { thumbprint: verdict(), nextNonce: 'next-1' };
         });
-        Object.assign(stub.fastify, { dpop: { algorithms: ['ES256'], verifyRequest } });
+        Object.assign(stub.fastify, {
+          dpop: { algorithms: ['ES256'], verifyRequest },
+        });
         await authorizeChallengeRoute(stub.fastify);
         return { ...stub, verifyRequest };
       }
 
-      async function proved(body: Record<string, unknown> = {}, proof: string | null = 'eyJ.p') {
-        const request = sessionRequest({ ...(await sessionAssertion()), ...body });
+      async function proved(
+        body: Record<string, unknown> = {},
+        proof: string | null = 'eyJ.p'
+      ) {
+        const request = sessionRequest({
+          ...(await sessionAssertion()),
+          ...body,
+        });
         if (proof !== null) Object.assign(request.headers, { dpop: proof });
         return request;
       }
@@ -863,7 +1011,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       }
 
       /** Start a transaction bound to `dpopJkt`, or to no key. */
-      function transactionOf(redis: FastifyInstance['redis'], dpopJkt?: string) {
+      function transactionOf(
+        redis: FastifyInstance['redis'],
+        dpopJkt?: string
+      ) {
         return startAuthSession(redis, {
           realmId: SESSION_REALM.id,
           clientId: BACKEND_ID,
@@ -894,31 +1045,42 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
           throw new DpopProofError('nonce-required', 'fresh-1');
         });
 
-        const refused = await run(registered, await proved()).catch((error: unknown) => error);
+        const refused = await run(registered, await proved()).catch(
+          (error: unknown) => error
+        );
 
         expect(refused).toBeInstanceOf(UseDpopNonceError);
         expect(refused).toMatchObject({ nonce: 'fresh-1' });
         expect(rejections()).toEqual([
-          expect.objectContaining({ error: 'use_dpop_nonce', reason: 'dpop_nonce_required' }),
+          expect.objectContaining({
+            error: 'use_dpop_nonce',
+            reason: 'dpop_nonce_required',
+          }),
         ]);
         expect(roundsRun).not.toHaveBeenCalled();
       });
 
       it('refuses a DPoP-bound client that sends no proof, and a proof that fails a check', async () => {
         const missing = await dpopStub(() => KEY_A);
-        await expect(run(missing.registered, await proved({}, null))).rejects.toBeInstanceOf(
-          InvalidDpopProofError
-        );
+        await expect(
+          run(missing.registered, await proved({}, null))
+        ).rejects.toBeInstanceOf(InvalidDpopProofError);
 
         const failed = await dpopStub(() => {
           throw new DpopProofError('signature');
         });
-        await expect(run(failed.registered, await proved())).rejects.toBeInstanceOf(
-          InvalidDpopProofError
-        );
+        await expect(
+          run(failed.registered, await proved())
+        ).rejects.toBeInstanceOf(InvalidDpopProofError);
         expect(rejections()).toEqual([
-          expect.objectContaining({ error: 'invalid_dpop_proof', reason: 'dpop_missing_proof' }),
-          expect.objectContaining({ error: 'invalid_dpop_proof', reason: 'dpop_proof_refused' }),
+          expect.objectContaining({
+            error: 'invalid_dpop_proof',
+            reason: 'dpop_missing_proof',
+          }),
+          expect.objectContaining({
+            error: 'invalid_dpop_proof',
+            reason: 'dpop_proof_refused',
+          }),
         ]);
         expect(roundsRun).not.toHaveBeenCalled();
       });
@@ -961,7 +1123,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         await expect(
           run(registered, await proved({ auth_session: owner.handle }))
         ).rejects.toBeInstanceOf(InvalidDpopProofError);
-        expect(rejections()).toEqual([expect.objectContaining({ reason: 'dpop_key_mismatch' })]);
+        expect(rejections()).toEqual([
+          expect.objectContaining({ reason: 'dpop_key_mismatch' }),
+        ]);
 
         presented = KEY_A;
         await run(registered, await proved({ auth_session: owner.handle }));
@@ -969,7 +1133,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
           expect.anything(),
           expect.objectContaining({
             dpopJkt: KEY_A,
-            taken: expect.objectContaining({ transactionId: owner.state.transactionId }),
+            taken: expect.objectContaining({
+              transactionId: owner.state.transactionId,
+            }),
           })
         );
       });
@@ -984,14 +1150,19 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         await expect(
           run(registered, await proved({ auth_session: owner.handle }, null))
         ).rejects.toBeInstanceOf(InvalidDpopProofError);
-        expect(rejections()).toEqual([expect.objectContaining({ reason: 'dpop_missing_proof' })]);
+        expect(rejections()).toEqual([
+          expect.objectContaining({ reason: 'dpop_missing_proof' }),
+        ]);
       });
 
       it('answers a proof on an unbound auth_session invalid_session: the client starts again', async () => {
         const { registered, redis } = await dpopStub(() => KEY_A);
         const owner = await transactionOf(redis);
 
-        const reply = await run(registered, await proved({ auth_session: owner.handle }));
+        const reply = await run(
+          registered,
+          await proved({ auth_session: owner.handle })
+        );
 
         expect(reply.statusCode).toBe(400);
         expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
@@ -1004,11 +1175,16 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       });
 
       it('answers a bound auth_session invalid_session once DPOP_ENABLED is off', async () => {
-        const { fastify, registered, redis } = sessionStub(backendClient(BOUND));
+        const { fastify, registered, redis } = sessionStub(
+          backendClient(BOUND)
+        );
         await authorizeChallengeRoute(fastify);
         const owner = await transactionOf(redis, KEY_A);
 
-        const reply = await run(registered, await proved({ auth_session: owner.handle }, null));
+        const reply = await run(
+          registered,
+          await proved({ auth_session: owner.handle }, null)
+        );
 
         expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
         expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -1024,14 +1200,21 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       const parse = (body: Record<string, string>) =>
         authorizeChallengeBodySchema.safeParse(body).success;
       const urn = (index: number) => `urn:qauth:ia:step${index}:v1-rc.0`;
-      const listing = (count: number) => Array.from({ length: count }, (_, i) => urn(i)).join(',');
+      const listing = (count: number) =>
+        Array.from({ length: count }, (_, i) => urn(i)).join(',');
       // interaction_types_supported: at most 16 entries and 1024 bytes.
       expect(parse({ interaction_types_supported: listing(16) })).toBe(true);
       expect(parse({ interaction_types_supported: listing(17) })).toBe(false);
-      expect(parse({ interaction_types_supported: 'a'.repeat(1025) })).toBe(false);
-      expect(parse({ interaction_types_supported: `${'é'.repeat(513)}` })).toBe(false);
+      expect(parse({ interaction_types_supported: 'a'.repeat(1025) })).toBe(
+        false
+      );
+      expect(parse({ interaction_types_supported: `${'é'.repeat(513)}` })).toBe(
+        false
+      );
       // max_age: a digit string of at most ten years, kept as sent.
-      expect(authorizeChallengeBodySchema.parse({ max_age: '0' }).max_age).toBe('0');
+      expect(authorizeChallengeBodySchema.parse({ max_age: '0' }).max_age).toBe(
+        '0'
+      );
       expect(parse({ max_age: '-1' })).toBe(false);
       expect(parse({ max_age: '315360001' })).toBe(false);
       // code_challenge: RFC 7636 §4.2; resource: an absolute URI without fragment.
@@ -1055,7 +1238,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
       const reply = await run(
         registered,
-        sessionRequest({ ...(await sessionAssertion()), auth_session: mintAuthSessionHandle() })
+        sessionRequest({
+          ...(await sessionAssertion()),
+          auth_session: mintAuthSessionHandle(),
+        })
       );
 
       expect(reply.statusCode).toBe(400);
@@ -1064,7 +1250,11 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         expect.anything(),
         SESSION_EVENT,
         { reason: 'unknown', ipSource: 'asserted', peerIp: '198.51.100.7' },
-        expect.objectContaining({ clientId: BACKEND_ID, actor: 'client', ip: PUBLIC_IP })
+        expect.objectContaining({
+          clientId: BACKEND_ID,
+          actor: 'client',
+          ip: PUBLIC_IP,
+        })
       );
       expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
         step: 'continued',
@@ -1073,13 +1263,18 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     });
 
     it("refuses another client's handle as client_mismatch, and the owner's transaction lives on", async () => {
-      const { fastify, registered, redis } = sessionStub(backendClient({ clientId: OTHER_ID }));
+      const { fastify, registered, redis } = sessionStub(
+        backendClient({ clientId: OTHER_ID })
+      );
       await authorizeChallengeRoute(fastify);
       const owner = await liveTransaction(redis);
 
       const reply = await run(
         registered,
-        sessionRequest({ ...(await sessionAssertion(OTHER_ID)), auth_session: owner.handle })
+        sessionRequest({
+          ...(await sessionAssertion(OTHER_ID)),
+          auth_session: owner.handle,
+        })
       );
 
       expect(reply.statusCode).toBe(400);
@@ -1127,20 +1322,29 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
       const reply = await run(
         registered,
-        sessionRequest({ ...(await sessionAssertion()), auth_session: owner.handle })
+        sessionRequest({
+          ...(await sessionAssertion()),
+          auth_session: owner.handle,
+        })
       );
 
       expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         SESSION_EVENT,
-        expect.objectContaining({ reason: 'replay', transactionId: owner.state.transactionId }),
+        expect.objectContaining({
+          reason: 'replay',
+          transactionId: owner.state.transactionId,
+        }),
         expect.anything()
       );
       // The transaction ended: its current handle is spent too.
       expect(
         await redis.get(
-          REDIS_KEYS.AUTH_SESSION_TRANSACTION(SESSION_REALM.id, owner.state.transactionId)
+          REDIS_KEYS.AUTH_SESSION_TRANSACTION(
+            SESSION_REALM.id,
+            owner.state.transactionId
+          )
         )
       ).toBeNull();
       expect(next).not.toBeNull();
@@ -1196,11 +1400,15 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
         for (const body of [
           { ...(await sessionAssertion()), [parameter]: 'value' },
-          { ...(await sessionAssertion()), auth_session: owner.handle, [parameter]: 'value' },
+          {
+            ...(await sessionAssertion()),
+            auth_session: owner.handle,
+            [parameter]: 'value',
+          },
         ]) {
-          await expect(run(registered, sessionRequest(body))).rejects.toBeInstanceOf(
-            InvalidRequestError
-          );
+          await expect(
+            run(registered, sessionRequest(body))
+          ).rejects.toBeInstanceOf(InvalidRequestError);
         }
         expect(
           emitUserEventMock.mock.calls.filter(([, type]) =>
@@ -1294,7 +1502,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
       await run(
         registered,
-        sessionRequest({ ...(await sessionAssertion()), auth_session: owner.handle })
+        sessionRequest({
+          ...(await sessionAssertion()),
+          auth_session: owner.handle,
+        })
       );
 
       expect(emitUserEventMock).not.toHaveBeenCalledWith(
@@ -1339,32 +1550,58 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     async function send(statusCode: number, body: Record<string, unknown>) {
       const { fastify, registered } = createFastifyStub(backendClient());
       await authorizeChallengeRoute(fastify);
-      const reply = { statusCode, header: () => reply, removeHeader: () => reply };
+      const reply = {
+        statusCode,
+        header: () => reply,
+        removeHeader: () => reply,
+      };
       return JSON.parse(
-        await registered.options.onSend({ realm: REALM }, reply, JSON.stringify(body))
+        await registered.options.onSend(
+          { realm: REALM },
+          reply,
+          JSON.stringify(body)
+        )
       );
     }
 
     it('sends an auth_session only with a 403 insufficient_authorization or a 429 (#647)', async () => {
       const handle = mintAuthSessionHandle();
       expect(
-        await send(403, { error: 'insufficient_authorization', auth_session: handle })
-      ).toEqual({ error: 'insufficient_authorization', auth_session: handle, iss: ISSUER });
-      expect(await send(429, { error: 'temporarily_unavailable', auth_session: handle })).toEqual({
+        await send(403, {
+          error: 'insufficient_authorization',
+          auth_session: handle,
+        })
+      ).toEqual({
+        error: 'insufficient_authorization',
+        auth_session: handle,
+        iss: ISSUER,
+      });
+      expect(
+        await send(429, {
+          error: 'temporarily_unavailable',
+          auth_session: handle,
+        })
+      ).toEqual({
         error: 'temporarily_unavailable',
         auth_session: handle,
         iss: ISSUER,
       });
       // The code's 200 (FiPA §5.2.1) and every other answer go without one.
-      expect(await send(200, { authorization_code: 'code-1', auth_session: handle })).toEqual({
+      expect(
+        await send(200, { authorization_code: 'code-1', auth_session: handle })
+      ).toEqual({
         authorization_code: 'code-1',
         iss: ISSUER,
       });
-      expect(await send(403, { error: 'redirect_to_web', auth_session: handle })).toEqual({
+      expect(
+        await send(403, { error: 'redirect_to_web', auth_session: handle })
+      ).toEqual({
         error: 'redirect_to_web',
         iss: ISSUER,
       });
-      expect(await send(400, { error: 'invalid_session', auth_session: handle })).toEqual({
+      expect(
+        await send(400, { error: 'invalid_session', auth_session: handle })
+      ).toEqual({
         error: 'invalid_session',
         iss: ISSUER,
       });
@@ -1391,7 +1628,10 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         JSON.stringify({ error: 'invalid_request', error_description: 'why' })
       );
 
-      expect(JSON.parse(payload)).toEqual({ error: 'invalid_request', iss: ISSUER });
+      expect(JSON.parse(payload)).toEqual({
+        error: 'invalid_request',
+        iss: ISSUER,
+      });
       expect(headers.get('cache-control')).toBe('no-store');
       expect(headers.has('set-cookie')).toBe(false);
     });
@@ -1404,9 +1644,11 @@ describe('requestedFlow', () => {
     expect(requestedFlow({ prompt: 'login' })).toBe('login');
     expect(requestedFlow({ prompt: 'create' })).toBe('register');
     expect(requestedFlow({ prompt: 'login create' })).toBe('register');
-    expect(requestedFlow({ qauth_interaction_type: 'urn:qauth:ia:password_reset:v1-rc.0' })).toBe(
-      'reset'
-    );
+    expect(
+      requestedFlow({
+        qauth_interaction_type: 'urn:qauth:ia:password_reset:v1-rc.0',
+      })
+    ).toBe('reset');
   });
 });
 
@@ -1415,7 +1657,9 @@ describe('firstPartyGateRefusal', () => {
     expect(firstPartyGateRefusal(backendClient() as never, 'login')).toBeNull();
     expect(
       firstPartyGateRefusal(
-        backendClient({ firstPartyPolicy: { flows: ['login', 'reset'] } }) as never,
+        backendClient({
+          firstPartyPolicy: { flows: ['login', 'reset'] },
+        }) as never,
         'reset'
       )
     ).toBeNull();
@@ -1426,40 +1670,56 @@ describe('firstPartyGateRefusal', () => {
     ['a suspended client', { suspended: true }, 'client_disabled'],
     ['an agent', { isAgent: true }, 'not_first_party'],
     ['a client a developer owns', { developerId: 'dev-1' }, 'not_first_party'],
-    ['a CIMD client', { metadata: { registrationType: 'cimd' } }, 'not_first_party'],
+    [
+      'a CIMD client',
+      { metadata: { registrationType: 'cimd' } },
+      'not_first_party',
+    ],
     [
       'a native_backend client without authorization_code',
       { grantTypes: ['client_credentials'] },
       'authorization_code_grant_missing',
     ],
-    ['a policy that does not parse', { firstPartyPolicy: { flows: [] } }, 'not_first_party'],
+    [
+      'a policy that does not parse',
+      { firstPartyPolicy: { flows: [] } },
+      'not_first_party',
+    ],
     [
       'a native_backend client without the code response type',
       { responseTypes: [] },
       'code_response_type_missing',
     ],
   ])('refuses %s', (_case, overrides, reason) => {
-    expect(firstPartyGateRefusal(backendClient(overrides) as never, 'login')).toBe(reason);
+    expect(
+      firstPartyGateRefusal(backendClient(overrides) as never, 'login')
+    ).toBe(reason);
   });
 });
 
 describe('firstPartyFlowAllowed (#665)', () => {
   it('lets a client run only a flow it lists, and checks no flow when none is named', () => {
-    const resetter = backendClient({ firstPartyPolicy: { flows: ['login', 'reset'] } }) as never;
+    const resetter = backendClient({
+      firstPartyPolicy: { flows: ['login', 'reset'] },
+    }) as never;
     expect(firstPartyFlowAllowed(resetter, 'reset')).toBe(true);
     expect(firstPartyFlowAllowed(resetter, 'register')).toBe(false);
     expect(firstPartyFlowAllowed(null, 'login')).toBe(false);
-    expect(firstPartyFlowAllowed(backendClient({ enabled: false }) as never, 'login')).toBe(false);
+    expect(
+      firstPartyFlowAllowed(backendClient({ enabled: false }) as never, 'login')
+    ).toBe(false);
     expect(firstPartyGateRefusal(resetter, null)).toBeNull();
-    expect(firstPartyGateRefusal(backendClient({ enabled: false }) as never, null)).toBe(
-      'client_disabled'
-    );
+    expect(
+      firstPartyGateRefusal(backendClient({ enabled: false }) as never, null)
+    ).toBe('client_disabled');
   });
 });
 
 describe('repeatedParameters', () => {
   it('names each parameter the form carried more than once', () => {
-    expect(repeatedParameters({ a: '1', b: ['1', '2'], c: ['x', 'y'] })).toEqual(['b', 'c']);
+    expect(
+      repeatedParameters({ a: '1', b: ['1', '2'], c: ['x', 'y'] })
+    ).toEqual(['b', 'c']);
     expect(repeatedParameters({ a: '1' })).toEqual([]);
     expect(repeatedParameters(undefined)).toEqual([]);
   });
@@ -1471,6 +1731,8 @@ describe('the assertion helper', () => {
       extra: { qauth_end_user_ip: PUBLIC_IP },
     });
     const { decodeJwt } = await import('jose');
-    expect(decodeJwt(assertion)).toMatchObject({ qauth_end_user_ip: PUBLIC_IP });
+    expect(decodeJwt(assertion)).toMatchObject({
+      qauth_end_user_ip: PUBLIC_IP,
+    });
   });
 });

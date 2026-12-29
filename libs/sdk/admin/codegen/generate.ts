@@ -15,7 +15,9 @@ import { DOCUMENT_PATH, GENERATED } from './paths.js';
 import { renderClient } from './render-client.js';
 
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
-const document = JSON.parse(readFileSync(join(repoRoot, DOCUMENT_PATH), 'utf8'));
+const document = JSON.parse(
+  readFileSync(join(repoRoot, DOCUMENT_PATH), 'utf8')
+);
 
 const rendered = renderClient(document, DOCUMENT_PATH);
 writeFileSync(join(repoRoot, GENERATED.types), rendered.types);

@@ -9,7 +9,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
+import {
+  MIN_RESPONSE_TIME_MS,
+  OAUTH_FORM_BODY_LIMIT_BYTES,
+} from '../../constants';
 import { endBrowserSession } from '../../helpers/browser-session';
 import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
@@ -24,7 +27,11 @@ import {
   authenticatedRequestMax,
   createUnauthenticatedRequests,
 } from '../../helpers/unauthenticated-requests';
-import { emitUserEvent, type EventTransaction, failureData } from '../../helpers/user-events';
+import {
+  emitUserEvent,
+  type EventTransaction,
+  failureData,
+} from '../../helpers/user-events';
 import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
 
 /**
@@ -106,7 +113,8 @@ export default async function (fastify: FastifyInstance) {
         }),
       },
       onRequest: (request, reply) => unauthenticated.admit(request, reply),
-      onError: (request, _reply, error) => unauthenticated.refused(request, error),
+      onError: (request, _reply, error) =>
+        unauthenticated.refused(request, error),
     },
     async (request, reply) => {
       const startTime = Date.now();
@@ -127,7 +135,10 @@ export default async function (fastify: FastifyInstance) {
             }
           );
         } finally {
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+          await ensureMinimumResponseTime(
+            startTime,
+            MIN_RESPONSE_TIME_MS.INTROSPECT
+          );
         }
         throw request.validationError;
       }
@@ -144,13 +155,19 @@ export default async function (fastify: FastifyInstance) {
       // registered for.
       let client;
       try {
-        client = await authenticateClientRequest(fastify, realm, request, body, {
-          allowPublic: true,
-          // Other requests of the address may have been refused meanwhile.
-          beforeUnprovenClient: () => unauthenticated.count(request, reply),
-          beforeCredentialCheck: (found) =>
-            unauthenticated.beforeCredentialCheck(request, reply, found),
-        });
+        client = await authenticateClientRequest(
+          fastify,
+          realm,
+          request,
+          body,
+          {
+            allowPublic: true,
+            // Other requests of the address may have been refused meanwhile.
+            beforeUnprovenClient: () => unauthenticated.count(request, reply),
+            beforeCredentialCheck: (found) =>
+              unauthenticated.beforeCredentialCheck(request, reply, found),
+          }
+        );
         await unauthenticated.authenticated(request, reply, client);
       } catch (err) {
         if (err instanceof TooManyRequestsError) throw err;
@@ -162,8 +179,16 @@ export default async function (fastify: FastifyInstance) {
           failureData(err, 'client_authentication_failed'),
           { realmId: realm.id, actor: 'client' }
         );
-        await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
-        throw withoutClientAuthenticationReason(fastify.log, request, '/oauth/revoke', err);
+        await ensureMinimumResponseTime(
+          startTime,
+          MIN_RESPONSE_TIME_MS.INTROSPECT
+        );
+        throw withoutClientAuthenticationReason(
+          fastify.log,
+          request,
+          '/oauth/revoke',
+          err
+        );
       }
 
       // No token material is recorded; only the (advisory) hint. The user
@@ -192,20 +217,46 @@ export default async function (fastify: FastifyInstance) {
       let revoked: Revoked | null;
       if (token_type_hint === 'access_token') {
         revoked =
-          (await tryRevokeAccessToken(fastify, realm, client.clientId, token)) ??
-          (await tryRevokeRefreshToken(fastify, realm, client.id, token, record));
+          (await tryRevokeAccessToken(
+            fastify,
+            realm,
+            client.clientId,
+            token
+          )) ??
+          (await tryRevokeRefreshToken(
+            fastify,
+            realm,
+            client.id,
+            token,
+            record
+          ));
       } else {
         revoked =
-          (await tryRevokeRefreshToken(fastify, realm, client.id, token, record)) ??
+          (await tryRevokeRefreshToken(
+            fastify,
+            realm,
+            client.id,
+            token,
+            record
+          )) ??
           (await tryRevokeAccessToken(fastify, realm, client.clientId, token));
       }
       // The refresh path recorded its event with the family's revocation.
       if (revoked?.recorded !== true) await record(revoked?.userId ?? null);
       if (revoked?.familyId !== undefined) {
-        await endLogoutOnlySession(fastify, request, realm, client.clientId, revoked.familyId);
+        await endLogoutOnlySession(
+          fastify,
+          request,
+          realm,
+          client.clientId,
+          revoked.familyId
+        );
       }
 
-      await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+      await ensureMinimumResponseTime(
+        startTime,
+        MIN_RESPONSE_TIME_MS.INTROSPECT
+      );
 
       // RFC 7009 §2.2: empty body, HTTP 200.
       return reply.code(200).send();
@@ -225,7 +276,10 @@ interface Revoked {
 }
 
 /** Record the request's `token.revoked` event about `userId`, in `tx` when given. */
-type RecordRevocation = (userId: string | null, tx?: EventTransaction) => Promise<void>;
+type RecordRevocation = (
+  userId: string | null,
+  tx?: EventTransaction
+) => Promise<void>;
 
 /**
  * Revoke a refresh token (and its whole family) IFF it hashes to a stored row
@@ -248,10 +302,11 @@ async function tryRevokeRefreshToken(
   record: RecordRevocation
 ): Promise<Revoked | null> {
   const hash = fastify.jwtUtils.hashRefreshToken(token);
-  const stored = await fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked(
-    realm.id,
-    hash
-  );
+  const stored =
+    await fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked(
+      realm.id,
+      hash
+    );
   if (!stored) return null;
   // Ownership: only the owning client may revoke. A mismatch is a silent no-op.
   if (stored.oauthClientId !== clientRowId) return null;
@@ -284,10 +339,11 @@ async function endLogoutOnlySession(
   clientId: string,
   familyId: string
 ): Promise<void> {
-  const session = await fastify.repositories.refreshTokens.findLogoutOnlySessionLeftBy(
-    realm.id,
-    familyId
-  );
+  const session =
+    await fastify.repositories.refreshTokens.findLogoutOnlySessionLeftBy(
+      realm.id,
+      familyId
+    );
   if (session === undefined) return;
   const { id: sid, userId } = session;
   const outcome = await endBrowserSession(
@@ -328,7 +384,10 @@ async function tryRevokeAccessToken(
     // RFC 9700 mix-up defence: only a token this realm issued, under its
     // keys and its issuer (#490, #491). With hybrid signing on, its
     // ML-DSA-65 half must verify too (#1187).
-    payload = await fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
+    payload = await fastify.jwtUtils.verifyOwnAccessToken(
+      tokenRealm(realm),
+      token
+    );
   } catch (error) {
     // Invalid/expired/foreign-issuer token — nothing to revoke. Any other
     // failure (the key store or the ML-DSA-65 signature store unreachable) is
@@ -341,7 +400,8 @@ async function tryRevokeAccessToken(
         reason: 'signing_key_unchecked',
       });
     }
-    if (error instanceof JWTInvalidError || error instanceof JWTExpiredError) return null;
+    if (error instanceof JWTInvalidError || error instanceof JWTExpiredError)
+      return null;
     throw error;
   }
   // Ownership: only the client the token was issued for may revoke it.
@@ -356,6 +416,9 @@ async function tryRevokeAccessToken(
       ? undefined
       : await fastify.repositories.users.findById(realm.id, payload.sub);
   const remainingSeconds = payload.exp - Math.floor(Date.now() / 1000);
-  await revokeJti(fastify, payload.jti, remainingSeconds, { realmId: realm.id, clientId });
+  await revokeJti(fastify, payload.jti, remainingSeconds, {
+    realmId: realm.id,
+    clientId,
+  });
   return { userId: user?.id ?? null, recorded: false };
 }

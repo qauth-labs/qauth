@@ -7,7 +7,16 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { flowWalks } from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -41,10 +50,15 @@ type Round = Awaited<ReturnType<SignInEngine['advance']>>;
 const engine = vi.hoisted(() => ({ last: undefined as unknown }));
 
 vi.mock('@qauth-labs/fastify-plugin-sign-in-engine', async (original) => {
-  const real = await original<typeof import('@qauth-labs/fastify-plugin-sign-in-engine')>();
+  const real =
+    await original<
+      typeof import('@qauth-labs/fastify-plugin-sign-in-engine')
+    >();
   return {
     ...real,
-    createCheckedSignInEngine: (options: Parameters<typeof real.createCheckedSignInEngine>[0]) => {
+    createCheckedSignInEngine: (
+      options: Parameters<typeof real.createCheckedSignInEngine>[0]
+    ) => {
       const built = real.createCheckedSignInEngine(options);
       const advance: SignInEngine['advance'] = async (...round) => {
         const result = await built.advance(...round);
@@ -87,7 +101,8 @@ describe('an account replaced or ended, on the real server', () => {
     app = server.app;
     const send = app.emailService.sendEngineMail.bind(app.emailService);
     app.emailService.sendEngineMail = async (realm, to, mail, context) => {
-      if ('code' in mail && typeof mail.code === 'string') codes.push(mail.code);
+      if ('code' in mail && typeof mail.code === 'string')
+        codes.push(mail.code);
       return send(realm, to, mail, context);
     };
   }, 240_000);
@@ -123,10 +138,10 @@ describe('an account replaced or ended, on the real server', () => {
       requirePkce: true,
       provisionedByOperator: true,
     });
-    await app.dbPool.query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      client.id,
-      JSON.stringify(['register', 'reset']),
-    ]);
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [client.id, JSON.stringify(['register', 'reset'])]
+    );
   }, 60_000);
 
   afterEach(() => {
@@ -137,8 +152,11 @@ describe('an account replaced or ended, on the real server', () => {
     change: Parameters<FastifyInstance['policyStore']['update']>[1]
   ): Promise<void> {
     const policies = await app.policyStore.get(realmId);
-    if (policies === undefined) throw new Error('the default realm has no policies');
-    await app.policyStore.update(realmId, change, { expectedVersion: policies.version });
+    if (policies === undefined)
+      throw new Error('the default realm has no policies');
+    await app.policyStore.update(realmId, change, {
+      expectedVersion: policies.version,
+    });
     app.realmHostCache.clear();
   }
 
@@ -167,12 +185,18 @@ describe('an account replaced or ended, on the real server', () => {
       step: Parameters<typeof stepUrn>[0],
       fields: Record<string, string> = {}
     ): Promise<LightMyRequestResponse> => {
-      const { csrf } = (await app.inject({ method: 'GET', url })).json<{ csrf: string }>();
+      const { csrf } = (await app.inject({ method: 'GET', url })).json<{
+        csrf: string;
+      }>();
       const response = await app.inject({
         method: 'POST',
         url: `${url}/answer`,
         headers: { ...FROM_THE_PAGE, cookie: jar.header() ?? '' },
-        payload: new URLSearchParams({ type: stepUrn(step), csrf, ...fields }).toString(),
+        payload: new URLSearchParams({
+          type: stepUrn(step),
+          csrf,
+          ...fields,
+        }).toString(),
       });
       jar.absorb(response.headers['set-cookie']);
       expect(response.statusCode, response.body).toBeLessThan(400);
@@ -189,7 +213,8 @@ describe('an account replaced or ended, on the real server', () => {
   /** The engine's last answer, as the graphs write a completed one. */
   function completed() {
     const last = engine.last as Round;
-    if (last.kind !== 'complete') throw new Error(`a ${last.kind}, not a completed flow`);
+    if (last.kind !== 'complete')
+      throw new Error(`a ${last.kind}, not a completed flow`);
     return { kind: last.kind, body: { transaction: null, ...last.signIn } };
   }
 
@@ -275,7 +300,11 @@ describe('an account replaced or ended, on the real server', () => {
 
   it.each([
     { breach: 'answers', newPassword: 'accepted', lookup: 'DONE' },
-    { breach: 'cannot be read', newPassword: 'checkFailed', lookup: 'FAIL.lookup' },
+    {
+      breach: 'cannot be read',
+      newPassword: 'checkFailed',
+      lookup: 'FAIL.lookup',
+    },
   ])(
     `${reset.id}: replaces the password though its sessions cannot be ended, while the breach list $breach`,
     async ({ newPassword, lookup }) => {

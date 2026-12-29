@@ -15,7 +15,9 @@ export const PQC_HBS_SIGNING_RETRY_SECONDS = 1;
  */
 export class PqcHbsSigningBusyError extends TemporarilyUnavailableError {
   constructor() {
-    super(PQC_HBS_SIGNING_RETRY_SECONDS, { reason: 'pqc_hbs_signing_queue_full' });
+    super(PQC_HBS_SIGNING_RETRY_SECONDS, {
+      reason: 'pqc_hbs_signing_queue_full',
+    });
     this.name = 'PqcHbsSigningBusyError';
     // The base class pins its own prototype; put this class's back, so
     // `instanceof PqcHbsSigningBusyError` holds.

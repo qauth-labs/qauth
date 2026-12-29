@@ -4,19 +4,25 @@
  * Centralized enum definitions for type safety and database constraints
  */
 
-import { FIRST_PARTY_PROFILES, REALM_HOST_KINDS } from '@qauth-labs/shared-validation';
+import {
+  FIRST_PARTY_PROFILES,
+  REALM_HOST_KINDS,
+} from '@qauth-labs/shared-validation';
 import { pgEnum } from 'drizzle-orm/pg-core';
 
 /**
  * OAuth 2.1 Token Endpoint Authentication Methods
  * RFC 7591: OAuth 2.0 Dynamic Client Registration Protocol
  */
-export const tokenEndpointAuthMethodEnum = pgEnum('token_endpoint_auth_method', [
-  'client_secret_post', // Client credentials in POST body (default)
-  'client_secret_basic', // Client credentials in HTTP Basic Auth header
-  'private_key_jwt', // JWT signed with private key
-  'none', // Public client (no authentication)
-]);
+export const tokenEndpointAuthMethodEnum = pgEnum(
+  'token_endpoint_auth_method',
+  [
+    'client_secret_post', // Client credentials in POST body (default)
+    'client_secret_basic', // Client credentials in HTTP Basic Auth header
+    'private_key_jwt', // JWT signed with private key
+    'none', // Public client (no authentication)
+  ]
+);
 
 /**
  * SSL Requirement Levels
@@ -132,7 +138,10 @@ export type AgentMode = (typeof AGENT_MODES)[number];
  * and the seed manifest read, so the three cannot drift. ADR-017 phase F4 adds
  * `native_attested`. Operator-set server state, never client input.
  */
-export const firstPartyProfileEnum = pgEnum('first_party_profile', FIRST_PARTY_PROFILES);
+export const firstPartyProfileEnum = pgEnum(
+  'first_party_profile',
+  FIRST_PARTY_PROFILES
+);
 
 /**
  * What authorized an authorization code, and the refresh-token family its
@@ -186,7 +195,8 @@ export const authorizationCodeIssuedViaEnum = pgEnum(
   AUTHORIZATION_CODE_ISSUERS
 );
 
-export type AuthorizationCodeIssuedVia = (typeof AUTHORIZATION_CODE_ISSUERS)[number];
+export type AuthorizationCodeIssuedVia =
+  (typeof AUTHORIZATION_CODE_ISSUERS)[number];
 
 /**
  * Deployment environment / policy profile (ADR-008, issue #196).
@@ -235,9 +245,17 @@ export type Environment = (typeof ENVIRONMENTS)[number];
  * - `compromised` — retired in an emergency: leaves the JWKS at once and its
  *   `kid` is denylisted. Always carries `compromised_at` (a CHECK).
  */
-const REALM_KEY_STATUSES = ['next', 'active', 'retired', 'compromised'] as const;
+const REALM_KEY_STATUSES = [
+  'next',
+  'active',
+  'retired',
+  'compromised',
+] as const;
 
-export const realmKeyStatusEnum = pgEnum('realm_key_status', REALM_KEY_STATUSES);
+export const realmKeyStatusEnum = pgEnum(
+  'realm_key_status',
+  REALM_KEY_STATUSES
+);
 
 export type RealmKeyStatus = (typeof REALM_KEY_STATUSES)[number];
 
@@ -281,7 +299,10 @@ export type AdminActorKind = (typeof ADMIN_ACTOR_KINDS)[number];
  */
 const ADMIN_OPERATION_CLASSES = ['read', 'write', 'security'] as const;
 
-export const adminOperationClassEnum = pgEnum('admin_operation_class', ADMIN_OPERATION_CLASSES);
+export const adminOperationClassEnum = pgEnum(
+  'admin_operation_class',
+  ADMIN_OPERATION_CLASSES
+);
 
 export type AdminOperationClass = (typeof ADMIN_OPERATION_CLASSES)[number];
 
@@ -292,7 +313,10 @@ export type AdminOperationClass = (typeof ADMIN_OPERATION_CLASSES)[number];
  */
 const ADMIN_AUDIT_OUTCOMES = ['succeeded', 'failed', 'denied'] as const;
 
-export const adminAuditOutcomeEnum = pgEnum('admin_audit_outcome', ADMIN_AUDIT_OUTCOMES);
+export const adminAuditOutcomeEnum = pgEnum(
+  'admin_audit_outcome',
+  ADMIN_AUDIT_OUTCOMES
+);
 
 export type AdminAuditOutcome = (typeof ADMIN_AUDIT_OUTCOMES)[number];
 

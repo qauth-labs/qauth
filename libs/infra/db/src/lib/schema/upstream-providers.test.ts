@@ -13,13 +13,13 @@ describe('realm_upstream_providers (#639)', () => {
   it('declares one provider per type in a realm', () => {
     expect(config.name).toBe('realm_upstream_providers');
     const unique = config.indexes.find(
-      (index) => index.config.name === 'idx_realm_upstream_providers_realm_type_unique'
+      (index) =>
+        index.config.name === 'idx_realm_upstream_providers_realm_type_unique'
     );
     expect(unique?.config.unique).toBe(true);
-    expect(unique?.config.columns.map((column) => (column as { name: string }).name)).toEqual([
-      'realm_id',
-      'type',
-    ]);
+    expect(
+      unique?.config.columns.map((column) => (column as { name: string }).name)
+    ).toEqual(['realm_id', 'type']);
   });
 
   it('declares the CHECKs on the type, the name and the config', () => {

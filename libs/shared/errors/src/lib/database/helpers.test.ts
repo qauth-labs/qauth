@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractConstraintName, isUniqueConstraintError, pgErrorCodeOf } from './helpers';
+import {
+  extractConstraintName,
+  isUniqueConstraintError,
+  pgErrorCodeOf,
+} from './helpers';
 
 /** A real pg unique-violation error as the driver exposes it. */
 const pgUniqueViolation = {
@@ -104,7 +108,9 @@ describe('pgErrorCodeOf', () => {
       code: '23514',
       constraint: 'realms_sandbox_ceiling',
     };
-    expect(pgErrorCodeOf(new Error('wrapped', { cause: checkViolation }))).toBe('23514');
+    expect(pgErrorCodeOf(new Error('wrapped', { cause: checkViolation }))).toBe(
+      '23514'
+    );
   });
 
   it('returns undefined when there is no pg error in the chain', () => {

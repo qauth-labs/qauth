@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, integer, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  foreignKey,
+  integer,
+  pgTable,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { oauthClients } from './core';
 import { bytea, EPOCH_MS_NOW } from './sql-helpers';
@@ -36,7 +44,9 @@ export const oauthClientLogos = pgTable(
     /** The re-encoded PNG. */
     image: bytea('image').notNull(),
     sha256: varchar('sha256', { length: 64 }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     foreignKey({

@@ -40,7 +40,9 @@ export interface ResettingClient {
  * nothing. The start a mailed pass carries (#637; ADR-017 Decision 5) is for
  * no client, so no client's status applies to it.
  */
-export function resetAllowed(client: ResettingClient | null | undefined): boolean {
+export function resetAllowed(
+  client: ResettingClient | null | undefined
+): boolean {
   return client !== null && client !== undefined && isClientUsable(client);
 }
 
@@ -49,7 +51,10 @@ export function resetAllowed(client: ResettingClient | null | undefined): boolea
  * last reset, `lastReset` (`fastify.sessionEpochs.lastReset`): issued no
  * later than it, with the margin.
  */
-export function predatesReset(lastReset: number | null, issuedAtMs: number): boolean {
+export function predatesReset(
+  lastReset: number | null,
+  issuedAtMs: number
+): boolean {
   if (lastReset === null) return false;
   if (!Number.isFinite(issuedAtMs)) return true;
   return issuedAtMs <= lastReset + NOT_VALID_BEFORE_MARGIN_MS;
@@ -87,7 +92,9 @@ export async function passwordChangeNotBefore(
   realmId: string,
   userId: string
 ): Promise<number | null> {
-  const raw = await fastify.redis.get(REDIS_KEYS.PASSWORD_CHANGED(realmId, userId));
+  const raw = await fastify.redis.get(
+    REDIS_KEYS.PASSWORD_CHANGED(realmId, userId)
+  );
   if (raw === null) return null;
   const at = Number(raw);
   if (!/^[1-9][0-9]{0,15}$/.test(raw) || !Number.isSafeInteger(at)) {
@@ -124,7 +131,10 @@ export async function signInNotBefore(
  * The last password change, unless it is the one the sign-in made itself (its
  * forced update, #635): one made after it wrote another time.
  */
-function othersChange(changed: number | null, ownChange: number | undefined): number | null {
+function othersChange(
+  changed: number | null,
+  ownChange: number | undefined
+): number | null {
   return changed === ownChange ? null : changed;
 }
 
@@ -144,7 +154,9 @@ export async function signInOvertaken(
 ): Promise<boolean> {
   const { receivedAt, began = receivedAt } = round;
   const [reset, change] = await Promise.all([
-    receivedAt === undefined ? null : fastify.sessionEpochs.lastReset({ realmId, userId }),
+    receivedAt === undefined
+      ? null
+      : fastify.sessionEpochs.lastReset({ realmId, userId }),
     passwordChangeNotBefore(fastify, realmId, userId),
   ]);
   const changed = othersChange(change, round.ownChange);

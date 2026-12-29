@@ -24,7 +24,10 @@ import type { FastifyInstance } from 'fastify';
  */
 
 /** What changed: one of the three things rule 3 of the two-admin rule watches. */
-export type SecurityChangeKind = 'credentials' | 'identifier' | 'contact-address';
+export type SecurityChangeKind =
+  | 'credentials'
+  | 'identifier'
+  | 'contact-address';
 
 /**
  * The events that record a security change, by short name, each with what
@@ -35,7 +38,9 @@ export type SecurityChangeKind = 'credentials' | 'identifier' | 'contact-address
  * `admin/approvals/two-admin.test.ts` keeps the two in step: a source added to
  * one of those entries fails the test until it is listed here.
  */
-export const SECURITY_CHANGE_EVENTS: Readonly<Record<string, SecurityChangeKind>> = Object.freeze({
+export const SECURITY_CHANGE_EVENTS: Readonly<
+  Record<string, SecurityChangeKind>
+> = Object.freeze({
   'user.password_changed': 'credentials',
   'user.password_reset': 'credentials',
   'user.credential_added': 'credentials',
@@ -98,7 +103,9 @@ export async function recordAdminSecurityChange(
  * What an event of `type` records of the two-admin rule: the kind of
  * security change it is, or `undefined` for one that is none.
  */
-export function securityChangeOfEvent(type: string): SecurityChangeKind | undefined {
+export function securityChangeOfEvent(
+  type: string
+): SecurityChangeKind | undefined {
   const name = parseEventType(type)?.name;
   return name !== undefined && Object.hasOwn(SECURITY_CHANGE_EVENTS, name)
     ? SECURITY_CHANGE_EVENTS[name]

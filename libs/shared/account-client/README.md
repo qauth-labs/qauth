@@ -19,7 +19,10 @@ if (page.status === 200) page.data.items; // Session[]
 const change = await account.passwordChange({
   body: { currentPassword, newPassword },
 });
-if (change.status === 401 && change.data.code === 'insufficient_user_authentication') {
+if (
+  change.status === 401 &&
+  change.data.code === 'insufficient_user_authentication'
+) {
   // Send the person to the authorization endpoint with change.data.max_age, then repeat.
 }
 ```

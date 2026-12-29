@@ -9,16 +9,20 @@ import {
 } from './format';
 
 /** Where the published JSON Schema of `qauth-vectors/1-rc.0` lives, from the repository root. */
-export const VECTOR_JSON_SCHEMA_PATH = 'test-vectors/schema/vector-file.schema.json';
+export const VECTOR_JSON_SCHEMA_PATH =
+  'test-vectors/schema/vector-file.schema.json';
 
 /** Where the published JSON Schema of each format version lives (#1247). */
-export const VECTOR_JSON_SCHEMA_PATHS: Readonly<Record<VectorSchemaId, string>> = {
+export const VECTOR_JSON_SCHEMA_PATHS: Readonly<
+  Record<VectorSchemaId, string>
+> = {
   'qauth-vectors/1-rc.0': VECTOR_JSON_SCHEMA_PATH,
   'qauth-vectors/1-rc.1': 'test-vectors/schema/vector-file-1-rc.1.schema.json',
 };
 
 /** Where the published JSON Schema of an SDK's claims file lives, from the repository root. */
-export const SDK_CLAIMS_JSON_SCHEMA_PATH = 'test-vectors/schema/sdk-claims.schema.json';
+export const SDK_CLAIMS_JSON_SCHEMA_PATH =
+  'test-vectors/schema/sdk-claims.schema.json';
 
 /** The command that writes both. */
 export const SCHEMA_EXPORT_COMMAND =
@@ -33,7 +37,9 @@ type JsonObject = Record<string, unknown>;
  * rejects a member it does not know, and a new member needs a new format
  * version. `$id` names the format version and is not a URL to fetch.
  */
-export function vectorFileJsonSchema(schemaId: VectorSchemaId = VECTOR_SCHEMA_ID): JsonObject {
+export function vectorFileJsonSchema(
+  schemaId: VectorSchemaId = VECTOR_SCHEMA_ID
+): JsonObject {
   return publishedSchema(vectorFileShapeSchemaOf(schemaId), schemaId);
 }
 
@@ -66,7 +72,9 @@ function publishedSchema(schema: z.ZodType, formatId: string): JsonObject {
 }
 
 /** The file's content, as the export script writes it and the test compares it. */
-export function vectorFileJsonSchemaText(schemaId: VectorSchemaId = VECTOR_SCHEMA_ID): string {
+export function vectorFileJsonSchemaText(
+  schemaId: VectorSchemaId = VECTOR_SCHEMA_ID
+): string {
   return `${JSON.stringify(vectorFileJsonSchema(schemaId), null, 2)}\n`;
 }
 

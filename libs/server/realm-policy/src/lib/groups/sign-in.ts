@@ -48,7 +48,8 @@ export const STEP_UP_FRESH_SIGN_IN_MAX_SECONDS = 3600;
 export const STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS = 120;
 
 /** Whether a list names each of its entries once. */
-const distinct = (values: readonly string[]) => new Set(values).size === values.length;
+const distinct = (values: readonly string[]) =>
+  new Set(values).size === values.length;
 
 /**
  * The operator realm keeps `passkey` among its methods (#1504). Its admins
@@ -62,12 +63,16 @@ const distinct = (values: readonly string[]) => new Set(values).size === values.
  * Only an update that takes it away is refused: a realm without it is not
  * kept from its other settings.
  */
-export const operatorRealmPasskeyIssues: PolicyRule = (policies, { operatorRealm, previous }) => {
+export const operatorRealmPasskeyIssues: PolicyRule = (
+  policies,
+  { operatorRealm, previous }
+) => {
   const allowsPasskey = (document: Readonly<Record<string, unknown>>) =>
-    (document['signIn'] as { methods?: readonly unknown[] } | undefined)?.methods?.includes(
-      'passkey'
-    ) === true;
-  if (!operatorRealm || allowsPasskey(policies) || !allowsPasskey(previous)) return [];
+    (
+      document['signIn'] as { methods?: readonly unknown[] } | undefined
+    )?.methods?.includes('passkey') === true;
+  if (!operatorRealm || allowsPasskey(policies) || !allowsPasskey(previous))
+    return [];
   return [
     {
       path: 'signIn.methods',

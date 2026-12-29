@@ -109,14 +109,24 @@ export const EXEMPT = {
   // or deployed, so its src/ and e2e/ are test code whose imports (Playwright,
   // axe, the registry's zod schemas and the delurio its replay reads the graphs
   // with, #566) are devDependencies, like ceremony-spike's above.
-  'apps/ui-checks': ['@playwright/test', '@axe-core/playwright', '@delurio/cli', 'axe-core', 'zod'],
+  'apps/ui-checks': [
+    '@playwright/test',
+    '@axe-core/playwright',
+    '@delurio/cli',
+    'axe-core',
+    'zod',
+  ],
   // @qauth-labs/ui is the design system: helpers/ui-assets.ts reads its
   // stylesheets and fonts as files (require.resolve), which the scan does not
   // read as imports.
   'apps/auth-server': ['@qauth-labs/ui'],
 };
 
-const PRODUCTION_SECTIONS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
+const PRODUCTION_SECTIONS = [
+  'dependencies',
+  'peerDependencies',
+  'optionalDependencies',
+];
 
 /** A range pnpm takes from the workspace. */
 const WORKSPACE_RANGE = /^(?:catalog|workspace):/;
@@ -132,8 +142,13 @@ const WORKSPACE_RANGE = /^(?:catalog|workspace):/;
 export function manifestProblems(manifest, imported, exempt = []) {
   const skipped = new Set(exempt);
   const used = new Set(imported);
-  const sections = PRODUCTION_SECTIONS.map((section) => [section, manifest[section] ?? {}]);
-  const declared = new Set(sections.flatMap(([, entries]) => Object.keys(entries)));
+  const sections = PRODUCTION_SECTIONS.map((section) => [
+    section,
+    manifest[section] ?? {},
+  ]);
+  const declared = new Set(
+    sections.flatMap(([, entries]) => Object.keys(entries))
+  );
 
   const missing = [...used]
     .filter((name) => !declared.has(name) && !skipped.has(name))

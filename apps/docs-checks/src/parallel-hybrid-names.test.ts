@@ -41,7 +41,8 @@ import { REPO_ROOT } from './workspace';
 
 const CONSTANTS_PATH = 'libs/core/crypto/src/lib/hybrid-constants.ts';
 const ADR_005_PATH = 'docs/adr/005-pqc-hybrid-signing.md';
-const GUIDE_PATH = 'apps/docs-site/src/content/docs/operate/pqc-verifier-guide.md';
+const GUIDE_PATH =
+  'apps/docs-site/src/content/docs/operate/pqc-verifier-guide.md';
 const ADR_022_PATH = 'docs/adr/022-pqc-signature-delivery.md';
 const VECTORS_PATH = 'test-vectors/pqc/parallel-hybrid-jws.json';
 
@@ -56,7 +57,10 @@ const WIRE_NAME_CONSTANTS = [
 ] as const;
 
 /** The constants of the header members of the hash-based signature, `v1-rc.1` (#1247, ADR-022). */
-const HBS_WIRE_NAME_CONSTANTS = ['PQC_HBS_HEADER_ALG_MEMBER', 'PQC_HBS_HEADER_KID_MEMBER'] as const;
+const HBS_WIRE_NAME_CONSTANTS = [
+  'PQC_HBS_HEADER_ALG_MEMBER',
+  'PQC_HBS_HEADER_KID_MEMBER',
+] as const;
 
 /**
  * The constants of the hash-based signature's own members, which introspection
@@ -73,7 +77,11 @@ const HBS_SIGNATURE_NAME_CONSTANTS = ['PQC_HBS_SIGNATURE_MEMBER'] as const;
  * server puts its signature on the wire, and its signature member leaves
  * {@link DECIDED_NOT_BUILT}.
  */
-const BODY_TOKEN_MEMBERS = ['access_token', 'id_token', 'logout_token'] as const;
+const BODY_TOKEN_MEMBERS = [
+  'access_token',
+  'id_token',
+  'logout_token',
+] as const;
 
 /**
  * The token members whose hash-based signature a body carries beside them
@@ -98,7 +106,8 @@ const DECIDED_NOT_BUILT: Readonly<Record<string, string>> = {};
  * file that defines it.
  */
 const OPERATIONAL_NAMES: Readonly<Record<string, string>> = {
-  pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
+  pqc_signature_unavailable:
+    'apps/auth-server/src/app/routes/oauth/introspect.ts',
   pqc_algs: 'libs/core/crypto/src/lib/issuer-pqc.ts',
 };
 
@@ -106,7 +115,9 @@ const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
 /** The string value of `export const <name> = '<value>' as const;` in `source`. */
 function constantValue(source: string, name: string): string {
-  const match = new RegExp(`export const ${name} = '([^']+)' as const;`).exec(source);
+  const match = new RegExp(
+    `export const ${name} =\\s+'([^']+)' as const;`
+  ).exec(source);
   if (match?.[1] === undefined) {
     throw new Error(`${CONSTANTS_PATH} defines no string constant ${name}`);
   }
@@ -114,38 +125,63 @@ function constantValue(source: string, name: string): string {
 }
 
 const constants = read(CONSTANTS_PATH);
-const IDENTIFIER_RC_0 = constantValue(constants, 'PQC_PARALLEL_HYBRID_ID_V1_RC_0');
+const IDENTIFIER_RC_0 = constantValue(
+  constants,
+  'PQC_PARALLEL_HYBRID_ID_V1_RC_0'
+);
 const IDENTIFIER = constantValue(constants, 'PQC_PARALLEL_HYBRID_ID');
 const IDENTIFIERS = [IDENTIFIER_RC_0, IDENTIFIER];
-const SIGNATURE_MEMBER_SUFFIX = constantValue(constants, 'PQC_SIGNATURE_MEMBER_SUFFIX');
+const SIGNATURE_MEMBER_SUFFIX = constantValue(
+  constants,
+  'PQC_SIGNATURE_MEMBER_SUFFIX'
+);
 const RC_0_WIRE_NAMES = [
   ...WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name)),
   ...BODY_TOKEN_MEMBERS.map((member) => `${member}${SIGNATURE_MEMBER_SUFFIX}`),
 ];
-const HBS_WIRE_NAMES = HBS_WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name));
-const HBS_SIGNATURE_MEMBER_SUFFIX = constantValue(constants, 'PQC_HBS_SIGNATURE_MEMBER_SUFFIX');
+const HBS_WIRE_NAMES = HBS_WIRE_NAME_CONSTANTS.map((name) =>
+  constantValue(constants, name)
+);
+const HBS_SIGNATURE_MEMBER_SUFFIX = constantValue(
+  constants,
+  'PQC_HBS_SIGNATURE_MEMBER_SUFFIX'
+);
 const HBS_SIGNATURE_NAMES = [
   ...HBS_SIGNATURE_NAME_CONSTANTS.map((name) => constantValue(constants, name)),
-  ...HBS_BODY_TOKEN_MEMBERS.map((member) => `${member}${HBS_SIGNATURE_MEMBER_SUFFIX}`),
+  ...HBS_BODY_TOKEN_MEMBERS.map(
+    (member) => `${member}${HBS_SIGNATURE_MEMBER_SUFFIX}`
+  ),
 ];
-const WIRE_NAMES = [...RC_0_WIRE_NAMES, ...HBS_WIRE_NAMES, ...HBS_SIGNATURE_NAMES];
+const WIRE_NAMES = [
+  ...RC_0_WIRE_NAMES,
+  ...HBS_WIRE_NAMES,
+  ...HBS_SIGNATURE_NAMES,
+];
 /** The protected-header members, whose presence makes a token hybrid. */
 const HEADER_MEMBERS = [...RC_0_WIRE_NAMES.slice(0, 3), ...HBS_WIRE_NAMES];
 
 /** Each record, with the identifiers and the names it must give. */
 const DOCUMENTS = [
-  { path: ADR_005_PATH, identifiers: [IDENTIFIER_RC_0], names: RC_0_WIRE_NAMES },
+  {
+    path: ADR_005_PATH,
+    identifiers: [IDENTIFIER_RC_0],
+    names: RC_0_WIRE_NAMES,
+  },
   { path: GUIDE_PATH, identifiers: IDENTIFIERS, names: WIRE_NAMES },
 ] as const;
 
 /** Every name in inline code that contains `pqc_`, lower-case snake_case. */
 function inlinePqcNames(text: string): Set<string> {
-  return new Set([...text.matchAll(/`([a-z0-9_]*pqc_[a-z0-9_]+)`/g)].map((m) => m[1] ?? ''));
+  return new Set(
+    [...text.matchAll(/`([a-z0-9_]*pqc_[a-z0-9_]+)`/g)].map((m) => m[1] ?? '')
+  );
 }
 
 /** Every carrier identifier the text names. */
 function carrierIdentifiers(text: string): Set<string> {
-  return new Set(text.match(/urn:qauth:jws:parallel-hybrid:[A-Za-z0-9.-]*[A-Za-z0-9]/g) ?? []);
+  return new Set(
+    text.match(/urn:qauth:jws:parallel-hybrid:[A-Za-z0-9.-]*[A-Za-z0-9]/g) ?? []
+  );
 }
 
 describe('the parallel hybrid carrier names (#1199)', () => {
@@ -187,11 +223,16 @@ describe('the parallel hybrid carrier names (#1199)', () => {
     const text = read(path);
 
     it("names the code's identifiers it must, and no other carrier identifier", () => {
-      expect([...carrierIdentifiers(text)].sort()).toEqual([...identifiers].sort());
+      expect([...carrierIdentifiers(text)].sort()).toEqual(
+        [...identifiers].sort()
+      );
     });
 
     it.each(names)('names `%s` in inline code', (name) => {
-      expect(inlinePqcNames(text).has(name), `${path} does not name \`${name}\``).toBe(true);
+      expect(
+        inlinePqcNames(text).has(name),
+        `${path} does not name \`${name}\``
+      ).toBe(true);
     });
 
     it('names no pqc member the code does not define, unless a record decides it', () => {
@@ -201,33 +242,50 @@ describe('the parallel hybrid carrier names (#1199)', () => {
           DECIDED_NOT_BUILT[name] === undefined &&
           OPERATIONAL_NAMES[name] === undefined
       );
-      expect(unknown, `${path} names pqc members the code does not define`).toEqual([]);
+      expect(
+        unknown,
+        `${path} names pqc members the code does not define`
+      ).toEqual([]);
     });
   });
 
   it('lists only names a record decides', () => {
     for (const [name, record] of Object.entries(DECIDED_NOT_BUILT)) {
-      expect(read(record), `${name} is not decided in ${record}`).toContain(`\`${name}\``);
+      expect(read(record), `${name} is not decided in ${record}`).toContain(
+        `\`${name}\``
+      );
     }
   });
 
-  it.each(Object.entries(OPERATIONAL_NAMES))('`%s` is defined in %s', (name, file) => {
-    expect(read(file)).toContain(name);
-  });
+  it.each(Object.entries(OPERATIONAL_NAMES))(
+    '`%s` is defined in %s',
+    (name, file) => {
+      expect(read(file)).toContain(name);
+    }
+  );
 
   it("gives every vector token the rules accept one of the code's identifiers, or no PQC member", () => {
     const vectors = JSON.parse(read(VECTORS_PATH)) as {
       description: string;
-      cases: { id: string; input: { token: string }; expected: { valid: boolean } }[];
+      cases: {
+        id: string;
+        input: { token: string };
+        expected: { valid: boolean };
+      }[];
     };
-    for (const identifier of IDENTIFIERS) expect(vectors.description).toContain(identifier);
+    for (const identifier of IDENTIFIERS)
+      expect(vectors.description).toContain(identifier);
     const accepted = vectors.cases.filter((c) => c.expected.valid);
     expect(accepted.length).toBeGreaterThan(0);
     for (const { id, input } of accepted) {
       const header = JSON.parse(
-        Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
+        Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString(
+          'utf8'
+        )
       ) as Record<string, unknown>;
-      const hybrid = HEADER_MEMBERS.some((member) => header[member] !== undefined);
+      const hybrid = HEADER_MEMBERS.some(
+        (member) => header[member] !== undefined
+      );
       if (hybrid) expect(IDENTIFIERS, id).toContain(header['pqc_ver']);
       // The hash-based members only under v1-rc.1 (ADR-022).
       if (HBS_WIRE_NAMES.some((member) => header[member] !== undefined)) {
@@ -239,7 +297,9 @@ describe('the parallel hybrid carrier names (#1199)', () => {
         ({ input }) =>
           input.token.split('.')[0] !== undefined &&
           /pqc_hbs_alg/.test(
-            Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
+            Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString(
+              'utf8'
+            )
           )
       )
     ).toBe(true);

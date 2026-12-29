@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { extractUrlScheme, isScriptCapableUrl, SCRIPT_CAPABLE_URL_SCHEMES } from './url';
+import {
+  extractUrlScheme,
+  isScriptCapableUrl,
+  SCRIPT_CAPABLE_URL_SCHEMES,
+} from './url';
 
 /**
  * The bypass corpus (#239).
@@ -62,7 +66,9 @@ describe('extractUrlScheme (#239)', () => {
   it('lowercases the scheme and drops the colon', () => {
     expect(extractUrlScheme('OpenID4VP://authorize')).toBe('openid4vp');
     expect(extractUrlScheme('HTTPS://wallet.example/a')).toBe('https');
-    expect(extractUrlScheme('x-wallet.vendor+v2://go')).toBe('x-wallet.vendor+v2');
+    expect(extractUrlScheme('x-wallet.vendor+v2://go')).toBe(
+      'x-wallet.vendor+v2'
+    );
   });
 
   it('sees through the encodings a browser strips before navigating', () => {
@@ -93,7 +99,9 @@ describe('extractUrlScheme (#239)', () => {
     expect(extractUrlScheme(undefined)).toBeUndefined();
     expect(extractUrlScheme(null)).toBeUndefined();
     expect(extractUrlScheme(42)).toBeUndefined();
-    expect(extractUrlScheme({ toString: () => 'javascript:alert(1)' })).toBeUndefined();
+    expect(
+      extractUrlScheme({ toString: () => 'javascript:alert(1)' })
+    ).toBeUndefined();
   });
 });
 
@@ -102,9 +110,12 @@ describe('isScriptCapableUrl (#239)', () => {
     expect(isScriptCapableUrl(value)).toBe(true);
   });
 
-  it.each(LEGITIMATE_INVOCATION_URIS)('permits the wallet scheme %j', (value) => {
-    expect(isScriptCapableUrl(value)).toBe(false);
-  });
+  it.each(LEGITIMATE_INVOCATION_URIS)(
+    'permits the wallet scheme %j',
+    (value) => {
+      expect(isScriptCapableUrl(value)).toBe(false);
+    }
+  );
 
   it('does not refuse a relative reference or a non-string', () => {
     expect(isScriptCapableUrl('/ui/login')).toBe(false);

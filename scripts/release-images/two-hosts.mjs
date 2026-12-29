@@ -116,9 +116,15 @@ async function signInRealm(host, clientId) {
   let origin = '';
   const port = await listen(
     createServer((request, response) => {
-      const { pathname, searchParams } = new URL(request.url ?? '/', `http://${host}`);
+      const { pathname, searchParams } = new URL(
+        request.url ?? '/',
+        `http://${host}`
+      );
       request.resume();
-      if (pathname === '/oauth/authorize' && searchParams.get('client_id') === clientId) {
+      if (
+        pathname === '/oauth/authorize' &&
+        searchParams.get('client_id') === clientId
+      ) {
         const back = new URL(searchParams.get('redirect_uri') ?? '');
         back.searchParams.set('state', searchParams.get('state') ?? '');
         back.searchParams.set('error', 'login_required');
@@ -174,20 +180,32 @@ async function ceremonyRealm(host, name) {
  * directory its key is in. Its output is kept for a failure.
  */
 function start(index, port, environment, keyDirectory) {
-  const env = { ...environment, NODE_ENV: 'production', HOST: LISTEN, PORT: String(port) };
+  const env = {
+    ...environment,
+    NODE_ENV: 'production',
+    HOST: LISTEN,
+    PORT: String(port),
+  };
   const name = `qauth-two-hosts-${app}-${process.pid}-${index}`;
   let child;
   if (values.image !== undefined) {
     child = spawn('docker', [
       ...['run', '--rm', '--name', name, '--network', 'host'],
-      ...(keyDirectory === undefined ? [] : ['--volume', `${keyDirectory}:${keyDirectory}:ro`]),
-      ...Object.entries(env).flatMap(([variable, value]) => ['--env', `${variable}=${value}`]),
+      ...(keyDirectory === undefined
+        ? []
+        : ['--volume', `${keyDirectory}:${keyDirectory}:ro`]),
+      ...Object.entries(env).flatMap(([variable, value]) => [
+        '--env',
+        `${variable}=${value}`,
+      ]),
       values.image,
     ]);
     cleanups.push(
       () =>
         new Promise((done) => {
-          const remove = spawn('docker', ['rm', '--force', name], { stdio: 'ignore' });
+          const remove = spawn('docker', ['rm', '--force', name], {
+            stdio: 'ignore',
+          });
           remove.once('error', () => done());
           remove.once('exit', () => done());
         })
@@ -205,7 +223,10 @@ function start(index, port, environment, keyDirectory) {
   child.stdout.on('data', (chunk) => (copy.output += chunk));
   child.stderr.on('data', (chunk) => (copy.output += chunk));
   child.once('error', (error) => (copy.exited = error.message));
-  child.once('exit', (code, signal) => (copy.exited ??= `exit ${code ?? signal}`));
+  child.once(
+    'exit',
+    (code, signal) => (copy.exited ??= `exit ${code ?? signal}`)
+  );
   return copy;
 }
 
@@ -214,7 +235,9 @@ async function answerOf(url, copy) {
   const deadline = Date.now() + START_TIMEOUT_MS;
   for (;;) {
     if (copy.exited !== undefined) {
-      throw new Error(`the app stopped before it served (${copy.exited}):\n${copy.output}`);
+      throw new Error(
+        `the app stopped before it served (${copy.exited}):\n${copy.output}`
+      );
     }
     try {
       const response = await fetch(url, {
@@ -228,7 +251,9 @@ async function answerOf(url, copy) {
       };
     } catch (error) {
       if (Date.now() > deadline) {
-        throw new Error(`no answer from ${url} in time:\n${copy.output}`, { cause: error });
+        throw new Error(`no answer from ${url} in time:\n${copy.output}`, {
+          cause: error,
+        });
       }
       await new Promise((done) => setTimeout(done, 250));
     }
@@ -244,7 +269,10 @@ async function checkSignIn() {
   chmodSync(directory, 0o755);
   const keyFile = join(directory, 'client-key.json');
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  writeFileSync(keyFile, JSON.stringify({ ...privateKey.export({ format: 'jwk' }), alg: 'ES256' }));
+  writeFileSync(
+    keyFile,
+    JSON.stringify({ ...privateKey.export({ format: 'jwk' }), alg: 'ES256' })
+  );
   chmodSync(keyFile, 0o644);
 
   const copies = [];
@@ -255,7 +283,14 @@ async function checkSignIn() {
     const url = `http://${host}:${port}`;
     const secret = randomBytes(48).toString('base64');
     const realmId = randomUUID();
-    const environment = kind.environment({ issuer, clientId, keyFile, url, secret, realmId });
+    const environment = kind.environment({
+      issuer,
+      clientId,
+      keyFile,
+      url,
+      secret,
+      realmId,
+    });
     const process = start(index + 1, port, environment, directory);
     copies.push({ issuer, clientId, url, process });
   }
@@ -263,7 +298,9 @@ async function checkSignIn() {
     copies.map((copy) => answerOf(`${copy.url}/auth/login`, copy.process))
   );
   for (const [index, { status, location }] of answers.entries()) {
-    console.log(`${copies[index].url}/auth/login: ${status}, ${location?.split('?')[0]}`);
+    console.log(
+      `${copies[index].url}/auth/login: ${status}, ${location?.split('?')[0]}`
+    );
   }
   return signInProblems(copies, answers);
 }
@@ -275,14 +312,22 @@ async function checkCeremony() {
     const name = `Two hosts realm ${index + 1}`;
     const origin = await ceremonyRealm(host, name);
     const port = await freePort();
-    const process = start(index + 1, port, kind.environment({ interactionApi: origin }));
+    const process = start(
+      index + 1,
+      port,
+      kind.environment({ interactionApi: origin })
+    );
     copies.push({ origin, name, url: `http://${host}:${port}`, process });
   }
   const answers = await Promise.all(
-    copies.map((copy) => answerOf(`${copy.url}/ui/interaction/${INTERACTION_ID}`, copy.process))
+    copies.map((copy) =>
+      answerOf(`${copy.url}/ui/interaction/${INTERACTION_ID}`, copy.process)
+    )
   );
   for (const [index, { status }] of answers.entries()) {
-    console.log(`${copies[index].url}, reading ${copies[index].origin}: ${status}`);
+    console.log(
+      `${copies[index].url}, reading ${copies[index].origin}: ${status}`
+    );
   }
   return ceremonyProblems(copies, answers);
 }

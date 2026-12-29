@@ -46,7 +46,8 @@ const SCOPES = ['openid', 'email'];
 const EMAIL = 'disablement-owner@example.test';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const RESOURCE_SERVER_ID = 'disablement-resource-server';
-const RESOURCE_SERVER_SECRET = 'disablement-resource-server-secret-of-sufficient-length';
+const RESOURCE_SERVER_SECRET =
+  'disablement-resource-server-secret-of-sufficient-length';
 /**
  * `SESSION_COOKIE_NAME`, written out: importing the cookie helper would load
  * the env module before `bootAuthServer` sets the environment.
@@ -70,7 +71,9 @@ describe('an account enabled again does not bring back what it held before (#748
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -115,11 +118,18 @@ describe('an account enabled again does not bring back what it held before (#748
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      SCOPES
+    );
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: RESOURCE_SERVER_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(RESOURCE_SERVER_SECRET),
+      clientSecretHash: await app.passwordHasher.hashPassword(
+        RESOURCE_SERVER_SECRET
+      ),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Disablement resource server',
       redirectUris: [],
@@ -166,7 +176,10 @@ describe('an account enabled again does not bring back what it held before (#748
   }
 
   /** Use `refreshToken` as the public client. */
-  function refresh(app: FastifyInstance, refreshToken: string): Promise<LightMyRequestResponse> {
+  function refresh(
+    app: FastifyInstance,
+    refreshToken: string
+  ): Promise<LightMyRequestResponse> {
     return tokenRequest(app, {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
@@ -179,11 +192,15 @@ describe('an account enabled again does not bring back what it held before (#748
     const jar = await signInWithPassword(app, EMAIL);
     const cookie = jar.header() as string;
     const value = jar.get(SESSION_COOKIE_NAME);
-    if (value === undefined) throw new Error('the sign-in set no session cookie');
+    if (value === undefined)
+      throw new Error('the sign-in set no session cookie');
     const { response, verifier } = await authorize(app, cookie);
     expect(response.statusCode).toBe(302);
-    const code = new URL(response.headers['location'] as string).searchParams.get('code');
-    if (code === null) throw new Error(`no code in ${response.headers['location']}`);
+    const code = new URL(
+      response.headers['location'] as string
+    ).searchParams.get('code');
+    if (code === null)
+      throw new Error(`no code in ${response.headers['location']}`);
     const tokens = await tokenRequest(app, {
       grant_type: 'authorization_code',
       code,
@@ -192,7 +209,10 @@ describe('an account enabled again does not bring back what it held before (#748
       redirect_uri: REDIRECT_URI,
     });
     expect(tokens.statusCode).toBe(200);
-    const body = tokens.json() as { access_token: string; refresh_token: string };
+    const body = tokens.json() as {
+      access_token: string;
+      refresh_token: string;
+    };
     return {
       cookie,
       sid: sessionIdOfCookie(value),
@@ -202,15 +222,24 @@ describe('an account enabled again does not bring back what it held before (#748
   }
 
   /** Switch the account as an operator does by hand; the trigger records the disablement. */
-  async function setEnabled(app: FastifyInstance, userId: string, enabled: boolean) {
-    await app.dbPool.query('UPDATE users SET enabled = $1 WHERE id = $2', [enabled, userId]);
+  async function setEnabled(
+    app: FastifyInstance,
+    userId: string,
+    enabled: boolean
+  ) {
+    await app.dbPool.query('UPDATE users SET enabled = $1 WHERE id = $2', [
+      enabled,
+      userId,
+    ]);
   }
 
-  async function notValidBefore(app: FastifyInstance, userId: string): Promise<number | null> {
-    const { rows } = await app.dbPool.query<{ not_valid_before: string | null }>(
-      'SELECT not_valid_before FROM users WHERE id = $1',
-      [userId]
-    );
+  async function notValidBefore(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<number | null> {
+    const { rows } = await app.dbPool.query<{
+      not_valid_before: string | null;
+    }>('SELECT not_valid_before FROM users WHERE id = $1', [userId]);
     const value = rows[0]?.not_valid_before;
     return value === null || value === undefined ? null : Number(value);
   }
@@ -220,10 +249,14 @@ describe('an account enabled again does not bring back what it held before (#748
    * disablement: past `not_valid_before`, the margin the check allows for the
    * clocks of its issue times, and the second an access token's `iat` drops.
    */
-  async function waitPastDisablement(app: FastifyInstance, userId: string): Promise<void> {
+  async function waitPastDisablement(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<void> {
     const disabledAt = await notValidBefore(app, userId);
     if (disabledAt === null) throw new Error('the account was never disabled');
-    const wait = disabledAt + NOT_VALID_BEFORE_MARGIN_MS + 1000 + 50 - Date.now();
+    const wait =
+      disabledAt + NOT_VALID_BEFORE_MARGIN_MS + 1000 + 50 - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   }
 
@@ -233,11 +266,16 @@ describe('an account enabled again does not bring back what it held before (#748
    * because it falls within the margin.
    */
   async function waitPastMargin(): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
   }
 
   /** `POST /oauth/introspect` by the resource server: the `active` member. */
-  async function introspect(app: FastifyInstance, accessToken: string): Promise<unknown> {
+  async function introspect(
+    app: FastifyInstance,
+    accessToken: string
+  ): Promise<unknown> {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/introspect',
@@ -253,7 +291,10 @@ describe('an account enabled again does not bring back what it held before (#748
   }
 
   /** The `reason` of every event of `type`, in the order they were recorded. */
-  async function reasonsOf(app: FastifyInstance, type: string): Promise<unknown[]> {
+  async function reasonsOf(
+    app: FastifyInstance,
+    type: string
+  ): Promise<unknown[]> {
     const { rows } = await app.dbPool.query<{ data: Record<string, unknown> }>(
       'SELECT data FROM events WHERE type = $1 ORDER BY seq',
       [type]
@@ -275,25 +316,35 @@ describe('an account enabled again does not bring back what it held before (#748
     const refreshed = await refresh(app, held.refreshToken);
     expect(refreshed.statusCode).toBe(400);
     expect(refreshed.json()).toMatchObject({ error: 'invalid_grant' });
-    const { rows: tokens } = await app.dbPool.query<{ revoked_reason: string | null }>(
-      'SELECT revoked_reason FROM refresh_tokens WHERE user_id = $1',
-      [userId]
-    );
-    expect(tokens).toEqual([{ revoked_reason: 'issued_before_disablement' }]);
-    expect(await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')).toEqual([
-      'issued_before_disablement',
+    const { rows: tokens } = await app.dbPool.query<{
+      revoked_reason: string | null;
+    }>('SELECT revoked_reason FROM refresh_tokens WHERE user_id = $1', [
+      userId,
     ]);
+    expect(tokens).toEqual([{ revoked_reason: 'issued_before_disablement' }]);
+    expect(
+      await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')
+    ).toEqual(['issued_before_disablement']);
 
     const { response } = await authorize(app, held.cookie);
     expect(response.statusCode).toBe(302);
     expect(
-      (await readInteractionStep(app, interactionIdOf(response, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app,
+          interactionIdOf(response, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('identifier'));
-    expect(String(response.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
+    expect(String(response.headers['set-cookie'])).toContain(
+      `${SESSION_COOKIE_NAME}=;`
+    );
     const { rows: sessions } = await app.dbPool.query<{
       revoked_at: string | null;
       revoked_reason: string | null;
-    }>('SELECT revoked_at, revoked_reason FROM sessions WHERE id = $1', [held.sid]);
+    }>('SELECT revoked_at, revoked_reason FROM sessions WHERE id = $1', [
+      held.sid,
+    ]);
     expect(sessions).toEqual([
       { revoked_at: expect.any(String), revoked_reason: 'account_disabled' },
     ]);
@@ -317,7 +368,9 @@ describe('an account enabled again does not bring back what it held before (#748
     // The new session gives a code at once, as a live session does.
     const { response } = await authorize(app, fresh.cookie);
     expect(response.statusCode).toBe(302);
-    expect(new URL(response.headers['location'] as string).searchParams.get('code')).not.toBeNull();
+    expect(
+      new URL(response.headers['location'] as string).searchParams.get('code')
+    ).not.toBeNull();
     const refreshed = await refresh(app, fresh.refreshToken);
     expect(refreshed.statusCode).toBe(200);
     expect(await introspect(app, fresh.accessToken)).toBe(true);
@@ -337,9 +390,9 @@ describe('an account enabled again does not bring back what it held before (#748
     await setEnabled(app, userId, true);
 
     expect(await introspect(app, held.accessToken)).toBe(false);
-    expect(await reasonsOf(app, 'urn:qauth:event:token.introspection_failed:v1-rc.0')).toEqual([
-      'issued_before_disablement',
-    ]);
+    expect(
+      await reasonsOf(app, 'urn:qauth:event:token.introspection_failed:v1-rc.0')
+    ).toEqual(['issued_before_disablement']);
     const userinfo = await app.inject({
       method: 'GET',
       url: '/oauth/userinfo',
@@ -355,7 +408,9 @@ describe('an account enabled again does not bring back what it held before (#748
     let signedIn: Promise<CookieJar> | undefined;
     try {
       await operator.query('BEGIN');
-      await operator.query('UPDATE users SET enabled = false WHERE id = $1', [userId]);
+      await operator.query('UPDATE users SET enabled = false WHERE id = $1', [
+        userId,
+      ]);
       // Until the commit every other transaction reads the account as
       // enabled: the sign-in passes its checks and creates its session, past
       // the margin of the time the row changed, then waits for the row lock
@@ -391,7 +446,12 @@ describe('an account enabled again does not bring back what it held before (#748
     const { response } = await authorize(app, jar.header() as string);
     expect(response.statusCode).toBe(302);
     expect(
-      (await readInteractionStep(app, interactionIdOf(response, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app,
+          interactionIdOf(response, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('identifier'));
   }, 60_000);
 
@@ -401,13 +461,17 @@ describe('an account enabled again does not bring back what it held before (#748
     const held = await signInAndObtainTokens(app);
 
     // Other updates of the account record nothing.
-    await app.dbPool.query('UPDATE users SET last_login_at = 1 WHERE id = $1', [userId]);
+    await app.dbPool.query('UPDATE users SET last_login_at = 1 WHERE id = $1', [
+      userId,
+    ]);
     await setEnabled(app, userId, true);
 
     expect(await notValidBefore(app, userId)).toBeNull();
     expect((await refresh(app, held.refreshToken)).statusCode).toBe(200);
     expect(await introspect(app, held.accessToken)).toBe(true);
     const { response } = await authorize(app, held.cookie);
-    expect(new URL(response.headers['location'] as string).searchParams.get('code')).not.toBeNull();
+    expect(
+      new URL(response.headers['location'] as string).searchParams.get('code')
+    ).not.toBeNull();
   }, 60_000);
 });

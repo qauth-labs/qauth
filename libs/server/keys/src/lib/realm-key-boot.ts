@@ -33,7 +33,11 @@ import {
   shareKeyPlace,
 } from './key-purposes';
 import { keyMoveOf, type KeyMoveReason } from './key-rotation-plan';
-import type { RealmKeyStore, StoredKeyStatus, StoredKeySummary } from './key-store';
+import type {
+  RealmKeyStore,
+  StoredKeyStatus,
+  StoredKeySummary,
+} from './key-store';
 import { publicKeyIdentity } from './published-keys';
 import { isRealmId } from './realm-id';
 import type { WrappedSignerKey } from './signer-key-store';
@@ -134,7 +138,11 @@ export interface RealmKeyBootStore<Tx> extends RealmKeyStore<Tx> {
    * opens each stored `cookie_hmac` key with the KEK to compare it with the
    * configured cookie secret.
    */
-  getWrappedKey(realmId: string, kid: string, tx: Tx): Promise<WrappedSignerKey | undefined>;
+  getWrappedKey(
+    realmId: string,
+    kid: string,
+    tx: Tx
+  ): Promise<WrappedSignerKey | undefined>;
   /**
    * Whether a realm other than `realmId` publishes a key whose public JWK has
    * every member of `identity` ({@link publicKeyIdentity}), whatever its
@@ -148,7 +156,10 @@ export interface RealmKeyBootStore<Tx> extends RealmKeyStore<Tx> {
 }
 
 /** Options of {@link bootRealmKeys}: the key factory's, the realm and the configured keys. */
-export interface BootRealmKeysOptions<Tx> extends Omit<KeyFactoryOptions<Tx>, 'store'> {
+export interface BootRealmKeysOptions<Tx> extends Omit<
+  KeyFactoryOptions<Tx>,
+  'store'
+> {
   readonly store: RealmKeyBootStore<Tx>;
   /** The realm, a UUID. */
   readonly realmId: string;
@@ -284,7 +295,10 @@ export async function bootRealmKeys<Tx>(
 ): Promise<RealmKeysBootResult> {
   const { store, kekProvider } = options;
   if (!isRealmId(options.realmId)) {
-    throw new KeyCreationRefusedError('INVALID_REALM_ID', 'A realm id is a UUID');
+    throw new KeyCreationRefusedError(
+      'INVALID_REALM_ID',
+      'A realm id is a UUID'
+    );
   }
   // The stored form, as the key factory writes it: the realm id is sealed into
   // each key's associated data.
@@ -296,7 +310,8 @@ export async function bootRealmKeys<Tx>(
       'The ML-DSA-65 key is imported only with HYBRID_SIGNING_ENABLED on: it is stored as the second key of a hybrid pair.'
     );
   }
-  const prepublishMs = options.prepublishMs ?? DEFAULT_KEY_PREPUBLISH_DAYS * DAY_MS;
+  const prepublishMs =
+    options.prepublishMs ?? DEFAULT_KEY_PREPUBLISH_DAYS * DAY_MS;
   const factory = createRotationKeyFactory({
     store,
     kekProvider,
@@ -343,8 +358,21 @@ export async function bootRealmKeys<Tx>(
 
       const at = now();
       // Retire first: the one-active index allows no moment with two.
-      const replaced = await retireReplacedKeys(store, realmId, pending, at, tx);
-      const { imported, pairId } = await importKeys(store, kekProvider, realmId, toImport, at, tx);
+      const replaced = await retireReplacedKeys(
+        store,
+        realmId,
+        pending,
+        at,
+        tx
+      );
+      const { imported, pairId } = await importKeys(
+        store,
+        kekProvider,
+        realmId,
+        toImport,
+        at,
+        tx
+      );
       const generated: CreatedKey[] = [];
       if (
         pairId !== null &&
@@ -352,7 +380,15 @@ export async function bootRealmKeys<Tx>(
         namesHashBasedSet(options.enabledSignatureAlgorithms)
       ) {
         generated.push(
-          await completeImportedSet(store, kekProvider, realmId, pairId, options, at, tx)
+          await completeImportedSet(
+            store,
+            kekProvider,
+            realmId,
+            pairId,
+            options,
+            at,
+            tx
+          )
         );
       }
       // The token keys the variables hold, imported now or before: the
@@ -362,7 +398,9 @@ export async function bootRealmKeys<Tx>(
         if (key.purpose === 'token_signing') held.set(key.kid, key.variables);
       }
       const importedNow = new Set(
-        imported.filter((key) => key.purpose === 'token_signing').map((key) => key.kid)
+        imported
+          .filter((key) => key.purpose === 'token_signing')
+          .map((key) => key.kid)
       );
       const move = await moveTokenKeys(
         factory,
@@ -398,7 +436,8 @@ export async function bootRealmKeys<Tx>(
       }
       generated.push(...(await factory.provisionRealmKeys(realmId, { tx })));
       const fresh =
-        tokenKeysBefore.length === 0 && !toImport.some((key) => key.purpose === 'token_signing');
+        tokenKeysBefore.length === 0 &&
+        !toImport.some((key) => key.purpose === 'token_signing');
       if (fresh) {
         generated.push(
           ...(await factory.createKey({
@@ -409,7 +448,15 @@ export async function bootRealmKeys<Tx>(
           }))
         );
       }
-      return { imported, replaced, alreadyStored, inactive, generated, move, setMoves };
+      return {
+        imported,
+        replaced,
+        alreadyStored,
+        inactive,
+        generated,
+        move,
+        setMoves,
+      };
     });
   } finally {
     for (const key of keys) key.material.fill(0);
@@ -422,11 +469,16 @@ const DAY_MS = 86_400_000;
  * The key places whose sets move after the realm's main token key's (#1235,
  * ADR-022 §5): the RS256 token key, and the event key's classical place.
  */
-const OTHER_SET_PLACES: readonly (readonly ['token_signing' | 'event_signing', KeyAlgorithm])[] =
+const OTHER_SET_PLACES: readonly (readonly [
+  'token_signing' | 'event_signing',
+  KeyAlgorithm,
+])[] = Object.freeze([
+  Object.freeze(['token_signing', 'RS256'] as const),
   Object.freeze([
-    Object.freeze(['token_signing', 'RS256'] as const),
-    Object.freeze(['event_signing', KEY_PURPOSES.event_signing.defaultAlgorithm] as const),
-  ]);
+    'event_signing',
+    KEY_PURPOSES.event_signing.defaultAlgorithm,
+  ] as const),
+]);
 
 /**
  * Move the realm's token key set to the one the mode gives a new realm, once
@@ -443,7 +495,10 @@ async function moveTokenKeys<Tx>(
   factory: RotationKeyFactory<Tx>,
   store: RealmKeyBootStore<Tx>,
   realmId: string,
-  options: Pick<BootRealmKeysOptions<Tx>, 'enabledSignatureAlgorithms' | 'hybridSigning'>,
+  options: Pick<
+    BootRealmKeysOptions<Tx>,
+    'enabledSignatureAlgorithms' | 'hybridSigning'
+  >,
   held: ReadonlyMap<string, readonly string[]>,
   importedNow: ReadonlySet<string>,
   at: number,
@@ -478,8 +533,14 @@ async function moveKeySet<Tx>(
   factory: RotationKeyFactory<Tx>,
   store: RealmKeyBootStore<Tx>,
   realmId: string,
-  options: Pick<BootRealmKeysOptions<Tx>, 'enabledSignatureAlgorithms' | 'hybridSigning'>,
-  target: { readonly purpose: 'token_signing' | 'event_signing'; readonly place: KeyAlgorithm },
+  options: Pick<
+    BootRealmKeysOptions<Tx>,
+    'enabledSignatureAlgorithms' | 'hybridSigning'
+  >,
+  target: {
+    readonly purpose: 'token_signing' | 'event_signing';
+    readonly place: KeyAlgorithm;
+  },
   held: ReadonlyMap<string, readonly string[]>,
   importedNow: ReadonlySet<string>,
   at: number,
@@ -489,7 +550,8 @@ async function moveKeySet<Tx>(
   const hybridSigning = options.hybridSigning === true;
   const { purpose, place } = target;
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-  const mainTokenKey = purpose === 'token_signing' && isLeadAlgorithm(definition, place);
+  const mainTokenKey =
+    purpose === 'token_signing' && isLeadAlgorithm(definition, place);
   const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
   const move = keyMoveOf({
     purpose,
@@ -535,9 +597,13 @@ async function moveKeySet<Tx>(
   }
 
   const waiting = keys.find(
-    (key) => key.status === 'next' && shareKeyPlace(definition, key.algorithm, place)
+    (key) =>
+      key.status === 'next' && shareKeyPlace(definition, key.algorithm, place)
   );
-  if (waiting !== undefined || (move.from.activateAt ?? move.from.createdAt) > at) {
+  if (
+    waiting !== undefined ||
+    (move.from.activateAt ?? move.from.createdAt) > at
+  ) {
     return Object.freeze({
       kind: 'waiting',
       fromKid,
@@ -583,7 +649,10 @@ async function refuseKeysOfAnotherRealm<Tx>(
   tx: Tx
 ): Promise<void> {
   for (const key of keys) {
-    const identity = key.publicJwk === undefined ? undefined : publicKeyIdentity(key.publicJwk);
+    const identity =
+      key.publicJwk === undefined
+        ? undefined
+        : publicKeyIdentity(key.publicJwk);
     if (identity === undefined) continue;
     if (await store.anotherRealmPublishes(realmId, identity, tx)) {
       throw new InvalidConfigurationError(
@@ -618,7 +687,9 @@ async function sortEnvironmentKeys<Tx>(
   const pending: PendingImport[] = [];
   const alreadyStored: EnvironmentKeyOutcome[] = [];
   const inactive: InactiveKeyOutcome[] = [];
-  let published: { readonly key: StoredPublicKey; readonly thumbprint: string }[] | undefined;
+  let published:
+    | { readonly key: StoredPublicKey; readonly thumbprint: string }[]
+    | undefined;
 
   for (const key of keys) {
     const active = await store.listByRealm(
@@ -631,13 +702,26 @@ async function sortEnvironmentKeys<Tx>(
     // classical key replaces the realm's active classical key whatever its
     // algorithm, EdDSA or ES384: a realm signs with one (#1245).
     const definition: KeyPurposeDefinition = KEY_PURPOSES[key.purpose];
-    const current = active.find((row) => shareKeyPlace(definition, key.algorithm, row.algorithm));
+    const current = active.find((row) =>
+      shareKeyPlace(definition, key.algorithm, row.algorithm)
+    );
 
-    let match: { readonly kid: string; readonly status: StoredKeyStatus } | undefined;
+    let match:
+      | { readonly kid: string; readonly status: StoredKeyStatus }
+      | undefined;
     if (key.purpose === 'cookie_hmac') {
-      match = await findStoredSecret(store, kekProvider, realmId, key, current, tx);
+      match = await findStoredSecret(
+        store,
+        kekProvider,
+        realmId,
+        key,
+        current,
+        tx
+      );
     } else {
-      published ??= await thumbprintsOf(await store.listPublicKeys(realmId, tx));
+      published ??= await thumbprintsOf(
+        await store.listPublicKeys(realmId, tx)
+      );
       match = published.find(
         ({ key: stored, thumbprint }) =>
           stored.purpose === key.purpose && thumbprint === key.thumbprint
@@ -645,7 +729,9 @@ async function sortEnvironmentKeys<Tx>(
     }
     if (match === undefined) {
       await refuseClassicalSwitchPastNextKey(store, realmId, key, tx);
-      pending.push(current === undefined ? { key } : { key, replaces: current });
+      pending.push(
+        current === undefined ? { key } : { key, replaces: current }
+      );
       continue;
     }
 
@@ -660,7 +746,11 @@ async function sortEnvironmentKeys<Tx>(
       alreadyStored.push(outcome(key, match.kid));
     } else {
       inactive.push(
-        Object.freeze({ ...outcome(key, match.kid), status, activeKid: current?.kid ?? null })
+        Object.freeze({
+          ...outcome(key, match.kid),
+          status,
+          activeKid: current?.kid ?? null,
+        })
       );
     }
   }
@@ -688,10 +778,16 @@ async function findStoredSecret<Tx>(
   active: StoredKeySummary | undefined,
   tx: Tx
 ): Promise<StoredKeySummary | undefined> {
-  const stored = await store.listByRealm(realmId, { purpose: key.purpose, scopeId: null }, tx);
+  const stored = await store.listByRealm(
+    realmId,
+    { purpose: key.purpose, scopeId: null },
+    tx
+  );
   const ordered = [
     ...(active === undefined ? [] : [active]),
-    ...stored.filter((row) => row.kid !== active?.kid && row.algorithm === key.algorithm),
+    ...stored.filter(
+      (row) => row.kid !== active?.kid && row.algorithm === key.algorithm
+    ),
   ];
   const wanted = createHash('sha256').update(key.material).digest();
   try {
@@ -734,7 +830,8 @@ function checkHybridPair(
   // The pair's first key: the configured Ed25519 or P-384 key (#1245).
   const classical = keys.find((key) => isPairLead(key));
   const mlDsaIsNew = toImport.includes(mlDsa);
-  if (classical !== undefined && toImport.includes(classical) === mlDsaIsNew) return;
+  if (classical !== undefined && toImport.includes(classical) === mlDsaIsNew)
+    return;
   if (classical === undefined) {
     if (!mlDsaIsNew) return;
     throw new InvalidConfigurationError(
@@ -765,7 +862,9 @@ async function retireReplacedKeys<Tx>(
   at: number,
   tx: Tx
 ): Promise<ReplacedKeyOutcome[]> {
-  const replacedKids = new Set(pending.flatMap(({ replaces }) => replaces?.kid ?? []));
+  const replacedKids = new Set(
+    pending.flatMap(({ replaces }) => replaces?.kid ?? [])
+  );
   const retired = new Set<string>();
   const replacements: ReplacedKeyOutcome[] = [];
   for (const { key, replaces } of pending) {
@@ -803,7 +902,9 @@ async function retireReplacedKeys<Tx>(
       }
       retired.add(kid);
     }
-    replacements.push(Object.freeze({ ...outcome(key, key.kid), retiredKids: kids }));
+    replacements.push(
+      Object.freeze({ ...outcome(key, key.kid), retiredKids: kids })
+    );
   }
   return replacements;
 }
@@ -812,7 +913,10 @@ async function thumbprintsOf(
   keys: readonly StoredPublicKey[]
 ): Promise<{ readonly key: StoredPublicKey; readonly thumbprint: string }[]> {
   return Promise.all(
-    keys.map(async (key) => ({ key, thumbprint: await jwkThumbprintKid(key.publicJwk as JWK) }))
+    keys.map(async (key) => ({
+      key,
+      thumbprint: await jwkThumbprintKid(key.publicJwk as JWK),
+    }))
   );
 }
 
@@ -836,8 +940,16 @@ async function refuseClassicalSwitchPastNextKey<Tx>(
   if ((definition.leadAlgorithms?.length ?? 0) < 2) return;
   if (!isLeadAlgorithm(definition, key.algorithm)) return;
   const waiting = (
-    await store.listByRealm(realmId, { purpose: key.purpose, scopeId: null, status: 'next' }, tx)
-  ).find((row) => row.algorithm !== key.algorithm && isLeadAlgorithm(definition, row.algorithm));
+    await store.listByRealm(
+      realmId,
+      { purpose: key.purpose, scopeId: null, status: 'next' },
+      tx
+    )
+  ).find(
+    (row) =>
+      row.algorithm !== key.algorithm &&
+      isLeadAlgorithm(definition, row.algorithm)
+  );
   if (waiting === undefined) return;
   throw new InvalidConfigurationError(
     `${key.variables.join(' and ')} holds an ${key.algorithm} key, but the realm's next '${key.purpose}' key '${waiting.kid}' is an ${waiting.algorithm} key, and a realm signs with one classical algorithm. ` +
@@ -858,7 +970,8 @@ async function refuseClassicalSwitchPastNextKey<Tx>(
  */
 function isPairLead(key: EnvironmentKey): boolean {
   return (
-    key.purpose === 'token_signing' && isLeadAlgorithm(KEY_PURPOSES.token_signing, key.algorithm)
+    key.purpose === 'token_signing' &&
+    isLeadAlgorithm(KEY_PURPOSES.token_signing, key.algorithm)
   );
 }
 
@@ -873,10 +986,15 @@ async function importKeys<Tx>(
   keys: readonly EnvironmentKey[],
   at: number,
   tx: Tx
-): Promise<{ readonly imported: EnvironmentKeyOutcome[]; readonly pairId: string | null }> {
+): Promise<{
+  readonly imported: EnvironmentKeyOutcome[];
+  readonly pairId: string | null;
+}> {
   // An ML-DSA-65 key to import comes with its classical key
   // (`checkHybridPair`), so the two are the realm's new pair.
-  const pairId = keys.some((key) => key.algorithm === 'ML-DSA-65') ? randomUUID() : null;
+  const pairId = keys.some((key) => key.algorithm === 'ML-DSA-65')
+    ? randomUUID()
+    : null;
 
   const imported: EnvironmentKeyOutcome[] = [];
   for (const key of keys) {
@@ -913,7 +1031,10 @@ async function importKeys<Tx>(
       createdAt: at,
     };
     if (key.publicJwk !== undefined) {
-      await store.create({ key: { ...row, publishAt: at }, publicJwk: { ...key.publicJwk } }, tx);
+      await store.create(
+        { key: { ...row, publishAt: at }, publicJwk: { ...key.publicJwk } },
+        tx
+      );
     } else {
       await store.create({ key: { ...row, publishAt: null } }, tx);
     }
@@ -943,8 +1064,10 @@ async function completeImportedSet<Tx>(
   });
   try {
     const { kid, publicJwk } = generated;
-    if (publicJwk === undefined) throw new Error(`An ${algorithm} key has no public JWK`);
-    if ((await store.findByKid(realmId, kid, tx)) !== undefined) throw new KeyIdConflictError(kid);
+    if (publicJwk === undefined)
+      throw new Error(`An ${algorithm} key has no public JWK`);
+    if ((await store.findByKid(realmId, kid, tx)) !== undefined)
+      throw new KeyIdConflictError(kid);
     const sealed = await sealKeyMaterial(kekProvider, generated.material, {
       realmId,
       purpose: 'token_signing',

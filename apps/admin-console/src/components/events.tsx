@@ -88,12 +88,17 @@ export function EventsPage({
   const { t } = useTranslator();
   const headingId = `${category}-events-heading`;
   return (
-    <ConsoleShell view={view} current={category === 'user' ? 'user-events' : 'admin-events'}>
+    <ConsoleShell
+      view={view}
+      current={category === 'user' ? 'user-events' : 'admin-events'}
+    >
       <section aria-labelledby={headingId} className="flex flex-col gap-6">
         <ScreenHeading
           id={headingId}
           heading={
-            category === 'user' ? t('admin.events.user.heading') : t('admin.events.admin.heading')
+            category === 'user'
+              ? t('admin.events.user.heading')
+              : t('admin.events.admin.heading')
           }
           body={
             category === 'user'
@@ -104,14 +109,23 @@ export function EventsPage({
         {data.kind === 'shown' ? (
           <EventsScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.events.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.events.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
   );
 }
 
-function EventsScreen({ data, view }: { readonly data: ShownEvents; readonly view: ConsoleView }) {
+function EventsScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownEvents;
+  readonly view: ConsoleView;
+}) {
   const titles = new Map((data.types ?? []).map((type) => [type.type, type]));
   // The realm holds no event of the category: its retention names no oldest one.
   const nothingYet =
@@ -161,7 +175,11 @@ function NothingRecorded({ category }: { readonly category: EventCategory }) {
   const { t } = useTranslator();
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-empty>
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-empty
+    >
       <Heading level={2} id={headingId}>
         {category === 'user'
           ? t('admin.events.empty.user.heading')
@@ -211,7 +229,9 @@ function FilterField({
   const { t } = useTranslator();
   const id = useId();
   const invalid = data.invalid.includes(name);
-  const describedBy = [help, invalid ? `${id}-error` : undefined].filter(Boolean).join(' ');
+  const describedBy = [help, invalid ? `${id}-error` : undefined]
+    .filter(Boolean)
+    .join(' ');
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -304,14 +324,34 @@ function EventFilterForm({
       <div className="grid gap-4 sm:grid-cols-2">
         {data.category === 'user' ? (
           <>
-            <FilterField name="user" label={t('admin.events.filter.user')} data={data} />
-            <FilterField name="client" label={t('admin.events.filter.client')} data={data} />
-            <FilterField name="ip" label={t('admin.events.filter.ip')} data={data} />
+            <FilterField
+              name="user"
+              label={t('admin.events.filter.user')}
+              data={data}
+            />
+            <FilterField
+              name="client"
+              label={t('admin.events.filter.client')}
+              data={data}
+            />
+            <FilterField
+              name="ip"
+              label={t('admin.events.filter.ip')}
+              data={data}
+            />
           </>
         ) : (
           <>
-            <FilterField name="actor" label={t('admin.events.filter.actor')} data={data} />
-            <FilterField name="target" label={t('admin.events.filter.target')} data={data} />
+            <FilterField
+              name="actor"
+              label={t('admin.events.filter.actor')}
+              data={data}
+            />
+            <FilterField
+              name="target"
+              label={t('admin.events.filter.target')}
+              data={data}
+            />
           </>
         )}
         <TypeFilter data={data} />
@@ -336,7 +376,9 @@ function EventFilterForm({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button type="submit">{t('admin.events.filter.submit')}</Button>
         {Object.keys(data.filters).length === 0 ? null : (
-          <Link href={usersHref(view, path)}>{t('admin.events.filter.clear')}</Link>
+          <Link href={usersHref(view, path)}>
+            {t('admin.events.filter.clear')}
+          </Link>
         )}
       </div>
     </form>
@@ -375,7 +417,9 @@ function PartyCell({ party }: { readonly party: EventParty | null }) {
   return (
     <span className="flex flex-col gap-0.5">
       <span>{actorKind(t, party.type)}</span>
-      {party.id === null ? null : <span className="font-mono text-xs break-all">{party.id}</span>}
+      {party.id === null ? null : (
+        <span className="font-mono text-xs break-all">{party.id}</span>
+      )}
     </span>
   );
 }
@@ -408,7 +452,9 @@ function Recorded({
 }) {
   const { t } = useTranslator();
   if (value === null) return <>{t('admin.events.not-recorded')}</>;
-  return <span className={mono ? 'font-mono break-all' : undefined}>{value}</span>;
+  return (
+    <span className={mono ? 'font-mono break-all' : undefined}>{value}</span>
+  );
 }
 
 /** The table of the page's events, oldest first, and the link to the next page. */
@@ -428,7 +474,8 @@ function EventTable({
   const filters = Object.fromEntries(
     Object.entries(query).filter(([name]) => name !== 'cursor')
   ) as Record<string, string>;
-  const open = (event: ShownEvent) => usersHref(view, path, { ...query, event: event.id });
+  const open = (event: ShownEvent) =>
+    usersHref(view, path, { ...query, event: event.id });
   const timeColumn: DataTableColumn<ShownEvent> = {
     key: 'time',
     header: t('admin.events.column.time'),
@@ -438,7 +485,9 @@ function EventTable({
     key: 'type',
     header: t('admin.events.column.event'),
     rowHeader: true,
-    cell: (event) => <EventName event={event} titles={titles} href={open(event)} />,
+    cell: (event) => (
+      <EventName event={event} titles={titles} href={open(event)} />
+    ),
   };
   const columns: readonly DataTableColumn<ShownEvent>[] =
     data.category === 'user'
@@ -448,7 +497,9 @@ function EventTable({
           {
             key: 'subject',
             header: t('admin.events.column.user'),
-            cell: (event) => <Recorded value={event.subject?.id ?? null} mono />,
+            cell: (event) => (
+              <Recorded value={event.subject?.id ?? null} mono />
+            ),
           },
           {
             key: 'client',
@@ -484,7 +535,9 @@ function EventTable({
     <div className="flex flex-col gap-3">
       <DataTable
         caption={
-          data.category === 'user' ? t('admin.events.table.user') : t('admin.events.table.admin')
+          data.category === 'user'
+            ? t('admin.events.table.user')
+            : t('admin.events.table.admin')
         }
         columns={columns}
         rows={data.events}
@@ -520,12 +573,18 @@ function EventTable({
 function DiffValue({ value }: { readonly value: ShownValue | null }) {
   const { t } = useTranslator();
   if (value === null)
-    return <span className="text-muted-foreground">{t('admin.events.diff.absent')}</span>;
+    return (
+      <span className="text-muted-foreground">
+        {t('admin.events.diff.absent')}
+      </span>
+    );
   if (value.masked) {
     return (
       <span data-masked>
         <span className="font-mono">{value.text}</span>{' '}
-        <span className="text-muted-foreground">{t('admin.events.diff.masked')}</span>
+        <span className="text-muted-foreground">
+          {t('admin.events.diff.masked')}
+        </span>
       </span>
     );
   }
@@ -563,7 +622,9 @@ function DiffTable({ diff }: { readonly diff: readonly ShownChange[] }) {
         rowKey={(change) => change.path}
         emptyText={t('admin.events.diff.empty')}
       />
-      <Text className="text-muted-foreground text-sm">{t('admin.events.diff.note')}</Text>
+      <Text className="text-muted-foreground text-sm">
+        {t('admin.events.diff.note')}
+      </Text>
     </div>
   );
 }
@@ -575,7 +636,11 @@ function Approvals({ event }: { readonly event: ShownEvent }) {
   const headingId = useId();
   const approvals = event.approvals ?? [];
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-approvals>
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-approvals
+    >
       <Heading level={3} id={headingId}>
         {t('admin.events.approvals.heading')}
       </Heading>
@@ -601,7 +666,9 @@ function Approvals({ event }: { readonly event: ShownEvent }) {
                   <Text id={itemId} className="text-foreground font-medium">
                     {approval.requester
                       ? t('admin.events.approvals.own', { number: index + 1 })
-                      : t('admin.events.approvals.approval', { number: index + 1 })}
+                      : t('admin.events.approvals.approval', {
+                          number: index + 1,
+                        })}
                   </Text>
                   <KeyValueList
                     aria-labelledby={itemId}
@@ -681,23 +748,46 @@ function EventDrawer({
   const event = data.selected;
   const close = usersHref(view, EVENTS_PATHS[data.category], pageQuery(data));
   const type = event === null ? undefined : titles.get(event.type);
-  const items: { key: string; label: string; value: ReactNode; mono?: boolean }[] =
+  const items: {
+    key: string;
+    label: string;
+    value: ReactNode;
+    mono?: boolean;
+  }[] =
     event === null
       ? []
       : [
-          { key: 'type', label: t('admin.events.field.type'), value: event.type, mono: true },
+          {
+            key: 'type',
+            label: t('admin.events.field.type'),
+            value: event.type,
+            mono: true,
+          },
           ...(type === undefined
             ? []
             : [
-                { key: 'about', label: t('admin.events.field.about'), value: type.description },
+                {
+                  key: 'about',
+                  label: t('admin.events.field.about'),
+                  value: type.description,
+                },
                 {
                   key: 'severity',
                   label: t('admin.events.field.severity'),
                   value: severityName(t, type.severity),
                 },
               ]),
-          { key: 'time', label: t('admin.events.field.time'), value: time(event.time) },
-          { key: 'id', label: t('admin.events.field.id'), value: event.id, mono: true },
+          {
+            key: 'time',
+            label: t('admin.events.field.time'),
+            value: time(event.time),
+          },
+          {
+            key: 'id',
+            label: t('admin.events.field.id'),
+            value: event.id,
+            mono: true,
+          },
           {
             key: 'actor',
             label: t('admin.events.field.actor'),
@@ -754,7 +844,9 @@ function EventDrawer({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <Heading level={2} id={headingId}>
-          {event === null ? t('admin.events.detail.heading') : (type?.title ?? event.type)}
+          {event === null
+            ? t('admin.events.detail.heading')
+            : (type?.title ?? event.type)}
         </Heading>
         <Link href={close}>{t('admin.events.detail.close')}</Link>
       </div>

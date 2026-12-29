@@ -5,7 +5,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { truncateDomainTables, truncateDomainTablesStatement } from './drizzle-migrations';
+import {
+  truncateDomainTables,
+  truncateDomainTablesStatement,
+} from './drizzle-migrations';
 
 /** A Postgres error as `pg` throws it. */
 function postgresError(code: string, message: string): Error {
@@ -34,7 +37,10 @@ describe('truncateDomainTables', () => {
   it('empties the tables in one statement, with a lock timeout for its own transaction', async () => {
     const db = runner();
 
-    await truncateDomainTables(db, { tables: ['users', 'realms'], lockTimeoutMs: 250 });
+    await truncateDomainTables(db, {
+      tables: ['users', 'realms'],
+      lockTimeoutMs: 250,
+    });
 
     expect(db.query).toHaveBeenCalledTimes(1);
     const statement = db.query.mock.calls[0]?.[0];
@@ -48,7 +54,10 @@ describe('truncateDomainTables', () => {
     ['a deadlock', '40P01'],
     ['a lock it could not get in time', '55P03'],
   ])('tries again after %s', async (_name, code) => {
-    const db = runner(postgresError(code, 'lock conflict'), postgresError(code, 'lock conflict'));
+    const db = runner(
+      postgresError(code, 'lock conflict'),
+      postgresError(code, 'lock conflict')
+    );
 
     const done = truncateDomainTables(db);
     await vi.runAllTimersAsync();
@@ -72,9 +81,13 @@ describe('truncateDomainTables', () => {
   });
 
   it('throws any other error at once', async () => {
-    const db = runner(postgresError('42P01', 'relation "users" does not exist'));
+    const db = runner(
+      postgresError('42P01', 'relation "users" does not exist')
+    );
 
-    await expect(truncateDomainTables(db)).rejects.toMatchObject({ code: '42P01' });
+    await expect(truncateDomainTables(db)).rejects.toMatchObject({
+      code: '42P01',
+    });
     expect(db.query).toHaveBeenCalledTimes(1);
   });
 
@@ -86,7 +99,9 @@ describe('truncateDomainTables', () => {
   ])('refuses %j before it runs anything', async (options) => {
     const db = runner();
 
-    await expect(truncateDomainTables(db, options)).rejects.toBeInstanceOf(RangeError);
+    await expect(truncateDomainTables(db, options)).rejects.toBeInstanceOf(
+      RangeError
+    );
     expect(db.query).not.toHaveBeenCalled();
   });
 });

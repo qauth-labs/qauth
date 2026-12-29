@@ -6,7 +6,10 @@ import {
   KEY_PURPOSES,
   shareKeyPlace,
 } from '@qauth-labs/server-keys';
-import type { KeyFactory, RealmKeyBootStore } from '@qauth-labs/server-keys/custody';
+import type {
+  KeyFactory,
+  RealmKeyBootStore,
+} from '@qauth-labs/server-keys/custody';
 
 /**
  * TEST SUPPORT: one rotation of a realm's `token_signing` keys, the step the
@@ -151,7 +154,9 @@ export interface TokenKeyRotation {
   /** The keys that sign from now on: the requested one, then its hybrid partner. */
   readonly activated: readonly RotatedTokenKey[];
   /** The keys that stopped signing, with the end of their retention (epoch ms). */
-  readonly retired: readonly (RotatedTokenKey & { readonly unpublishAt: number })[];
+  readonly retired: readonly (RotatedTokenKey & {
+    readonly unpublishAt: number;
+  })[];
   /** Epoch ms. When the switch happened. */
   readonly at: number;
 }
@@ -176,16 +181,25 @@ async function nextTokenKeys<Tx>(
   );
   const requested = next.filter((key) => key.algorithm === algorithm);
   if (requested.length > 1) {
-    throw new Error(`The realm has ${requested.length} next ${algorithm} keys; activate one`);
+    throw new Error(
+      `The realm has ${requested.length} next ${algorithm} keys; activate one`
+    );
   }
-  const pairs = new Set(requested.map((key) => key.pairId).filter((pairId) => pairId !== null));
-  const partners = next.filter(
-    (key) => key.algorithm !== algorithm && key.pairId !== null && pairs.has(key.pairId)
+  const pairs = new Set(
+    requested.map((key) => key.pairId).filter((pairId) => pairId !== null)
   );
-  return [...requested, ...partners].map(({ kid, algorithm: keyAlgorithm }) => ({
-    kid,
-    algorithm: keyAlgorithm,
-  }));
+  const partners = next.filter(
+    (key) =>
+      key.algorithm !== algorithm &&
+      key.pairId !== null &&
+      pairs.has(key.pairId)
+  );
+  return [...requested, ...partners].map(
+    ({ kid, algorithm: keyAlgorithm }) => ({
+      kid,
+      algorithm: keyAlgorithm,
+    })
+  );
 }
 
 /**
@@ -213,7 +227,13 @@ export async function prepublishTokenKeys<Tx>(
     if ((await nextTokenKeys(store, realmId, algorithm, tx)).length > 0) {
       throw new Error(`The realm already has a next ${algorithm} key`);
     }
-    const companion = await companionOf(store, realmId, algorithm, options.companion, tx);
+    const companion = await companionOf(
+      store,
+      realmId,
+      algorithm,
+      options.companion,
+      tx
+    );
     const hashBased = await hashBasedOf(store, realmId, algorithm, tx);
     const created = await factory.createKey({
       realmId,
@@ -255,7 +275,8 @@ export async function rotateTokenKeys<Tx>(
   options: TokenKeyRotationOptions = {}
 ): Promise<TokenKeyRotation> {
   const algorithm = options.algorithm ?? 'EdDSA';
-  const retentionMs = options.retiredRetentionMs ?? DEFAULT_KEY_RETIRED_RETENTION_DAYS * DAY_MS;
+  const retentionMs =
+    options.retiredRetentionMs ?? DEFAULT_KEY_RETIRED_RETENTION_DAYS * DAY_MS;
   return store.transaction(async (tx) => {
     await store.lockRealm(realmId, tx);
     const prepublished = await nextTokenKeys(store, realmId, algorithm, tx);
@@ -264,7 +285,9 @@ export async function rotateTokenKeys<Tx>(
         ? undefined
         : await companionOf(store, realmId, algorithm, options.companion, tx);
     const hashBased =
-      prepublished.length > 0 ? undefined : await hashBasedOf(store, realmId, algorithm, tx);
+      prepublished.length > 0
+        ? undefined
+        : await hashBasedOf(store, realmId, algorithm, tx);
     const created: readonly RotatedTokenKey[] =
       prepublished.length > 0
         ? prepublished
@@ -280,7 +303,9 @@ export async function rotateTokenKeys<Tx>(
     const algorithms = new Set<string>(created.map((key) => key.algorithm));
     // A new pair replaces the old one whole, whichever ML-DSA set either has
     // (#1198): with an ML-DSA partner in the new pair, every active partner retires.
-    const bringsPartner = created.some((key) => isHybridCompanion(TOKEN_SIGNING, key.algorithm));
+    const bringsPartner = created.some((key) =>
+      isHybridCompanion(TOKEN_SIGNING, key.algorithm)
+    );
     // So does a hash-based key (#1248): a new set without one replaces the
     // old set's as well.
     const allActive = await store.listByRealm(
@@ -313,7 +338,10 @@ export async function rotateTokenKeys<Tx>(
       active.map((key) => key.pairId).filter((pairId) => pairId !== null)
     );
     const stranded = allActive.filter(
-      (key) => !retiringKids.has(key.kid) && key.pairId !== null && retiringPairs.has(key.pairId)
+      (key) =>
+        !retiringKids.has(key.kid) &&
+        key.pairId !== null &&
+        retiringPairs.has(key.pairId)
     );
     if (stranded.length > 0) {
       throw new Error(
@@ -331,7 +359,8 @@ export async function rotateTokenKeys<Tx>(
         { status: 'retired', retireAt: at, unpublishAt },
         tx
       );
-      if (moved === undefined) throw new Error(`The key ${key.kid} moved during the rotation`);
+      if (moved === undefined)
+        throw new Error(`The key ${key.kid} moved during the rotation`);
     }
     for (const key of created) {
       const moved = await store.updateStatus(
@@ -340,7 +369,8 @@ export async function rotateTokenKeys<Tx>(
         { status: 'active', activateAt: at },
         tx
       );
-      if (moved === undefined) throw new Error(`The key ${key.kid} moved during the rotation`);
+      if (moved === undefined)
+        throw new Error(`The key ${key.kid} moved during the rotation`);
     }
 
     return Object.freeze({

@@ -9,9 +9,17 @@ import {
   onwardAddress,
   openedBy,
 } from './arrival';
-import { answerBrandLogoImage, brandLogoInputOf, runBrandLogoAction } from './brand-logo';
+import {
+  answerBrandLogoImage,
+  brandLogoInputOf,
+  runBrandLogoAction,
+} from './brand-logo';
 import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
-import { answerClientLogoImage, clientLogoInputOf, runClientLogoAction } from './client-logo';
+import {
+  answerClientLogoImage,
+  clientLogoInputOf,
+  runClientLogoAction,
+} from './client-logo';
 import { CLIENT_LOGO_ACTION_PATH, clientOfLogoPath } from './client-logo-path';
 import {
   BACKCHANNEL_LOGOUT_PATH,
@@ -25,16 +33,34 @@ import {
 import { isCsrfValue } from './csrf';
 import { arrivalResponse, errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
-import { MAX_PROVIDER_TEST_BODY_BYTES, PROVIDER_TEST_ACTION_PATH } from './identity-provider-path';
+import {
+  MAX_PROVIDER_TEST_BODY_BYTES,
+  PROVIDER_TEST_ACTION_PATH,
+} from './identity-provider-path';
 import { providerTestInputOf, runProviderTest } from './identity-providers';
 import { canonicalAddress } from './ip-address';
 import { consoleLogger, type Logger } from './log';
-import { MAPPER_PREVIEW_ACTION_PATH, MAX_MAPPER_PREVIEW_BODY_BYTES } from './mapper-preview-path';
+import {
+  MAPPER_PREVIEW_ACTION_PATH,
+  MAX_MAPPER_PREVIEW_BODY_BYTES,
+} from './mapper-preview-path';
 import { mapperPreviewInputOf, runMapperPreview } from './mappers';
-import { answerRealmFileDownload, realmImportInputOf, runRealmImport } from './realm-file';
-import { REALM_FILE_DOWNLOAD_PATH, REALM_IMPORT_ACTION_PATH } from './realm-file-path';
+import {
+  answerRealmFileDownload,
+  realmImportInputOf,
+  runRealmImport,
+} from './realm-file';
+import {
+  REALM_FILE_DOWNLOAD_PATH,
+  REALM_IMPORT_ACTION_PATH,
+} from './realm-file-path';
 import { runInRequest } from './request-context';
-import { inspectInputOf, runSearch, runTokenInspection, searchInputOf } from './search';
+import {
+  inspectInputOf,
+  runSearch,
+  runTokenInspection,
+  searchInputOf,
+} from './search';
 import {
   INSPECT_TOKEN_ACTION_PATH,
   MAX_INSPECT_TOKEN_BODY_BYTES,
@@ -42,7 +68,12 @@ import {
   SEARCH_ACTION_PATH,
 } from './search-path';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
-import { createStepUp, previewInputOf, type StepUp, stepUpInputOf } from './step-up';
+import {
+  createStepUp,
+  previewInputOf,
+  type StepUp,
+  stepUpInputOf,
+} from './step-up';
 import { answerUserExport } from './user-export';
 import { exportedUserOf } from './user-export-path';
 
@@ -119,7 +150,10 @@ export function reachesServerFunctions(pathname: string): boolean {
     // A decoded path the URL parser reads as another host (a tab, line feed or
     // carriage return dropped from `/%0A/host` leaves `//host`) is no page of
     // the console either.
-    return url.host !== 'console.invalid' || url.pathname.startsWith(SERVER_FN_PREFIX);
+    return (
+      url.host !== 'console.invalid' ||
+      url.pathname.startsWith(SERVER_FN_PREFIX)
+    );
   } catch {
     // No URL has this path: no page of the console answers it.
     return true;
@@ -146,7 +180,10 @@ export interface ConsoleHandlerOptions {
    * Serves a file of the client build for a path under `/assets/`, or calls
    * `next` when there is none (srvx's static middleware).
    */
-  readonly assets: (request: Request, next: () => MaybePromise<Response>) => MaybePromise<Response>;
+  readonly assets: (
+    request: Request,
+    next: () => MaybePromise<Response>
+  ) => MaybePromise<Response>;
   readonly log?: Logger;
   /** Makes each request's trace id. Defaults to a random UUID. */
   readonly newTraceId?: () => string;
@@ -180,7 +217,10 @@ function clientAddress(request: Request): string | undefined {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
   });
 
 /**
@@ -200,7 +240,11 @@ function fromOwnPages(request: Request, origin: string): boolean {
   return request.headers.get('origin') === origin;
 }
 
-const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
+const plain = (
+  status: number,
+  body: string,
+  headers: Record<string, string> = {}
+) =>
   new Response(body, {
     status,
     headers: {
@@ -287,9 +331,12 @@ export function createConsoleHandler(
   const callbackLimit = options.callbackLimit ?? createSignInLimit();
   // The realm's origin, where the sign-in and sign-out forms are redirected
   // to (`headers.ts`); none when the realm is the console's own origin.
-  const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
+  const realmOrigin =
+    auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
   const formTargets =
-    realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin ? [] : [realmOrigin];
+    realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin
+      ? []
+      : [realmOrigin];
 
   return (request) => {
     const traceId = makeTraceId();
@@ -302,13 +349,18 @@ export function createConsoleHandler(
     const context = {
       traceId,
       locale,
-      clientAddress: canonicalAddress((clientAddress(request) ?? '').toLowerCase()),
+      clientAddress: canonicalAddress(
+        (clientAddress(request) ?? '').toLowerCase()
+      ),
       nonce,
       log,
       url: new URL(request.url),
       fetchSite: openedBy(request),
       signedIn: () => {
-        signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
+        signedIn ??=
+          auth === undefined
+            ? Promise.resolve(undefined)
+            : auth.signedIn(request);
         return signedIn;
       },
       ...(auth === undefined ? {} : { settings: auth.settings }),
@@ -322,7 +374,10 @@ export function createConsoleHandler(
         // error page, with the headers every answer carries.
         log('error', 'a request failed', {
           traceId,
-          error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+          error:
+            error instanceof Error
+              ? `${error.name}: ${error.message}`
+              : 'a non-error value',
         });
         response = errorResponse('unavailable', 500, traceId, locale);
       }
@@ -359,7 +414,8 @@ export function createConsoleHandler(
     if (request.method === 'POST' && pathname === BACKCHANNEL_LOGOUT_PATH) {
       // The realm's own server posts it, not a page of the console: the signed
       // token decides, not the session's check value or the request's origin.
-      if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+      if (auth === undefined)
+        return errorResponse('not-found', 404, traceId, locale);
       return auth.backchannelLogout(request);
     }
     if (request.method === 'POST' && posts) {
@@ -377,7 +433,9 @@ export function createConsoleHandler(
     if (pathname === HEALTH_PATH) return plain(200, 'ok');
 
     if (pathname.startsWith(ASSET_PREFIX)) {
-      return options.assets(request, () => errorResponse('not-found', 404, traceId, locale));
+      return options.assets(request, () =>
+        errorResponse('not-found', 404, traceId, locale)
+      );
     }
 
     if (reachesServerFunctions(pathname)) {
@@ -392,15 +450,25 @@ export function createConsoleHandler(
       // number, and each callback makes a token request to the realm: a browser
       // may make only so many of either.
       const starts = pathname === LOGIN_PATH;
-      if (starts && comesFromAnotherSite(request) && (await signedIn()) !== undefined) {
+      if (
+        starts &&
+        comesFromAnotherSite(request) &&
+        (await signedIn()) !== undefined
+      ) {
         return arrivalAt(request, auth, locale);
       }
-      const decision = (starts ? signInLimit : callbackLimit)(clientAddress(request));
+      const decision = (starts ? signInLimit : callbackLimit)(
+        clientAddress(request)
+      );
       if (!decision.allowed) {
         if (decision.firstRefusal) {
-          log('warn', `a browser ${starts ? 'started' : 'finished'} too many sign-ins`, {
-            traceId,
-          });
+          log(
+            'warn',
+            `a browser ${starts ? 'started' : 'finished'} too many sign-ins`,
+            {
+              traceId,
+            }
+          );
         }
         return plain(429, 'Too many sign-ins. Try again in a minute.', {
           'retry-after': String(decision.retryAfterSeconds),
@@ -411,21 +479,25 @@ export function createConsoleHandler(
     }
 
     const exported = exportedUserOf(pathname);
-    if (exported !== undefined) return answerUserExport(request, exported, traceId, locale);
+    if (exported !== undefined)
+      return answerUserExport(request, exported, traceId, locale);
 
     if (pathname === REALM_FILE_DOWNLOAD_PATH) {
       return answerRealmFileDownload(request, traceId, locale);
     }
 
     const logo = brandLogoSchemeOf(pathname);
-    if (logo !== undefined) return answerBrandLogoImage(request, logo, traceId, locale);
+    if (logo !== undefined)
+      return answerBrandLogoImage(request, logo, traceId, locale);
 
     const pictured = clientOfLogoPath(pathname);
-    if (pictured !== undefined) return answerClientLogoImage(request, pictured, traceId, locale);
+    if (pictured !== undefined)
+      return answerClientLogoImage(request, pictured, traceId, locale);
 
     // A signed-in page calls the admin API, so another site's link gets a page
     // that leads on to it instead; a sign-in's return goes through, once.
-    const secure = auth !== undefined && auth.settings.publicOrigin.startsWith('https:');
+    const secure =
+      auth !== undefined && auth.settings.publicOrigin.startsWith('https:');
     const arrives = auth !== undefined && followsSignIn(request, secure);
     if (
       auth !== undefined &&
@@ -443,9 +515,16 @@ export function createConsoleHandler(
   }
 
   /** The page that leads on to the address of `request`, which another site opened. */
-  function arrivalAt(request: Request, { settings }: ConsoleAuth, locale: string): Response {
+  function arrivalAt(
+    request: Request,
+    { settings }: ConsoleAuth,
+    locale: string
+  ): Response {
     const { pathname, search } = new URL(request.url);
-    return arrivalResponse(onwardAddress(`${settings.publicOrigin}${pathname}${search}`), locale);
+    return arrivalResponse(
+      onwardAddress(`${settings.publicOrigin}${pathname}${search}`),
+      locale
+    );
   }
 
   /** The page `render` answers, `no-store`; the `500` error page when it fails. */
@@ -462,12 +541,19 @@ export function createConsoleHandler(
       log('error', 'a page failed to render', {
         traceId,
         path: pathname,
-        error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+        error:
+          error instanceof Error
+            ? `${error.name}: ${error.message}`
+            : 'a non-error value',
       });
       return errorResponse('unavailable', 500, traceId, locale);
     }
     if (response.status >= 500) {
-      log('error', 'a page failed to render', { traceId, path: pathname, status: response.status });
+      log('error', 'a page failed to render', {
+        traceId,
+        path: pathname,
+        status: response.status,
+      });
     }
     return withHeaders(response, { 'cache-control': 'no-store' });
   }
@@ -479,7 +565,8 @@ export function createConsoleHandler(
     locale: string,
     signedIn: () => Promise<SignedInAdmin | undefined>
   ): Promise<Response> {
-    if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+    if (auth === undefined)
+      return errorResponse('not-found', 404, traceId, locale);
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return plain(403, 'Forbidden.', { connection: 'close' });
     }
@@ -491,7 +578,13 @@ export function createConsoleHandler(
       });
     }
     const form = new URLSearchParams(await request.text());
-    if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, form.get('csrf'))) {
+    if (
+      !isCsrfValue(
+        auth.settings.sessionSecret,
+        admin.session.id,
+        form.get('csrf')
+      )
+    ) {
       return plain(403, 'Forbidden.');
     }
     return auth.logout(admin);
@@ -509,7 +602,8 @@ export function createConsoleHandler(
     signedIn: () => Promise<SignedInAdmin | undefined>
   ): Promise<Response> {
     const limit =
-      pathname === BRAND_LOGO_ACTION_PATH || pathname === CLIENT_LOGO_ACTION_PATH
+      pathname === BRAND_LOGO_ACTION_PATH ||
+      pathname === CLIENT_LOGO_ACTION_PATH
         ? MAX_LOGO_BODY_BYTES
         : pathname === REALM_IMPORT_ACTION_PATH
           ? MAX_REALM_IMPORT_BODY_BYTES
@@ -522,21 +616,38 @@ export function createConsoleHandler(
                 : pathname === PROVIDER_TEST_ACTION_PATH
                   ? MAX_PROVIDER_TEST_BODY_BYTES
                   : MAX_STEP_UP_BODY_BYTES;
-    if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
+    if (auth === undefined)
+      return json(404, { kind: 'refused', status: 404, code: 'not_found' });
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
-    if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
-      return json(415, { kind: 'refused', status: 415, code: 'unsupported_media_type' });
+    if (
+      !/^application\/json(?:\s*;|$)/i.test(
+        request.headers.get('content-type') ?? ''
+      )
+    ) {
+      return json(415, {
+        kind: 'refused',
+        status: 415,
+        code: 'unsupported_media_type',
+      });
     }
     if (Number(request.headers.get('content-length')) > limit) {
-      return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
+      return json(413, {
+        kind: 'refused',
+        status: 413,
+        code: 'payload_too_large',
+      });
     }
     const admin = await signedIn();
     if (admin === undefined) return json(401, { kind: 'signedOut' });
     const text = await request.text();
     if (text.length > limit) {
-      return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
+      return json(413, {
+        kind: 'refused',
+        status: 413,
+        code: 'payload_too_large',
+      });
     }
     let body: unknown;
     try {
@@ -552,39 +663,61 @@ export function createConsoleHandler(
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
     if (pathname === BRAND_LOGO_ACTION_PATH) {
-      return logoChange(brandLogoInputOf(body), (input) => runBrandLogoAction(admin.admin, input), {
-        traceId,
-        failed: 'a brand logo change could not reach the admin API',
-      });
+      return logoChange(
+        brandLogoInputOf(body),
+        (input) => runBrandLogoAction(admin.admin, input),
+        {
+          traceId,
+          failed: 'a brand logo change could not reach the admin API',
+        }
+      );
     }
     if (pathname === CLIENT_LOGO_ACTION_PATH) {
       return logoChange(
         clientLogoInputOf(body),
         (input) => runClientLogoAction(admin.admin, input),
-        { traceId, failed: 'a client’s logo change could not reach the admin API' }
+        {
+          traceId,
+          failed: 'a client’s logo change could not reach the admin API',
+        }
       );
     }
-    if (pathname === SEARCH_ACTION_PATH || pathname === INSPECT_TOKEN_ACTION_PATH) {
+    if (
+      pathname === SEARCH_ACTION_PATH ||
+      pathname === INSPECT_TOKEN_ACTION_PATH
+    ) {
       return search(pathname, body, admin, traceId);
     }
-    if (pathname === MAPPER_PREVIEW_ACTION_PATH) return mapperPreview(body, admin, traceId);
-    if (pathname === PROVIDER_TEST_ACTION_PATH) return providerTest(body, admin, traceId);
+    if (pathname === MAPPER_PREVIEW_ACTION_PATH)
+      return mapperPreview(body, admin, traceId);
+    if (pathname === PROVIDER_TEST_ACTION_PATH)
+      return providerTest(body, admin, traceId);
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
-    const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
-    if (pathname === REALM_IMPORT_ACTION_PATH) return realmImport(body, admin, returnTo, traceId);
+    const returnTo = returnPathOf(
+      (body as Record<string, unknown>)['returnTo']
+    );
+    if (pathname === REALM_IMPORT_ACTION_PATH)
+      return realmImport(body, admin, returnTo, traceId);
     if ((body as Record<string, unknown>)['action'] === 'preview') {
       const previewInput = previewInputOf(body);
       if (previewInput === undefined) {
         return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
       }
       try {
-        return json(200, await stepUp.preview(admin.admin, previewInput, returnTo));
+        return json(
+          200,
+          await stepUp.preview(admin.admin, previewInput, returnTo)
+        );
       } catch (error) {
         log('error', 'a preview could not reach the admin API', {
           traceId,
           error: error instanceof Error ? error.name : 'a non-error value',
         });
-        return json(200, { kind: 'refused', status: 502, code: 'admin_api_unavailable' });
+        return json(200, {
+          kind: 'refused',
+          status: 502,
+          code: 'admin_api_unavailable',
+        });
       }
     }
     const input = stepUpInputOf(body);
@@ -633,7 +766,13 @@ export function createConsoleHandler(
     try {
       // The request is the admin's, whichever of their sessions continues it.
       const owner = admin.session.sub ?? `session:${admin.session.id}`;
-      result = await runRealmImport(admin.admin, owner, input, returnTo, stepUp);
+      result = await runRealmImport(
+        admin.admin,
+        owner,
+        input,
+        returnTo,
+        stepUp
+      );
     } catch (error) {
       log('error', 'a realm-file import could not reach the admin API', {
         traceId,
@@ -676,10 +815,14 @@ export function createConsoleHandler(
           : await runSearch(admin.admin, input)
       );
     } catch (error) {
-      log('error', inspecting ? 'a token inspection failed' : 'a search failed', {
-        traceId,
-        error: error instanceof Error ? error.name : 'a non-error value',
-      });
+      log(
+        'error',
+        inspecting ? 'a token inspection failed' : 'a search failed',
+        {
+          traceId,
+          error: error instanceof Error ? error.name : 'a non-error value',
+        }
+      );
       return json(200, { kind: 'failed' });
     }
   }
@@ -696,7 +839,12 @@ export function createConsoleHandler(
   ): Promise<Response> {
     const input = mapperPreviewInputOf(body);
     if (input === undefined) {
-      return json(400, { kind: 'refused', status: 400, code: 'bad_request', errors: [] });
+      return json(400, {
+        kind: 'refused',
+        status: 400,
+        code: 'bad_request',
+        errors: [],
+      });
     }
     try {
       return json(200, await runMapperPreview(admin.admin, input));
@@ -749,7 +897,11 @@ export function createConsoleHandler(
         traceId,
         error: error instanceof Error ? error.name : 'a non-error value',
       });
-      return json(200, { kind: 'refused', status: 502, code: 'admin_api_unavailable' });
+      return json(200, {
+        kind: 'refused',
+        status: 502,
+        code: 'admin_api_unavailable',
+      });
     }
   }
 }
@@ -761,5 +913,7 @@ export function createConsoleHandler(
  */
 export function returnPathOf(value: unknown): string {
   if (typeof value !== 'string' || value.length > 512) return '/';
-  return /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\') ? value : '/';
+  return /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\')
+    ? value
+    : '/';
 }

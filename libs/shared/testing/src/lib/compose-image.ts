@@ -6,7 +6,10 @@ import path from 'node:path';
  * `process.cwd()` as `QAUTH_MIGRATIONS_FOLDER` is: every integration entry
  * point runs vitest from the workspace root.
  */
-export const QAUTH_COMPOSE_FILE = path.resolve(process.cwd(), 'docker-compose.yml');
+export const QAUTH_COMPOSE_FILE = path.resolve(
+  process.cwd(),
+  'docker-compose.yml'
+);
 
 /**
  * The image a service of `docker-compose.yml` runs, digest included.

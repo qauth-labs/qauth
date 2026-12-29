@@ -66,7 +66,11 @@ export function checkSessionSecret(raw: string | undefined): void {
 }
 
 /** The hosts on which plain `http` is allowed: this machine's loopback names, as both SDKs allow. */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
 
 /** `raw` as an `https` URL, or `http` on a loopback host, with no user, password, query or fragment. */
 function secureUrl(variable: string, raw: string | undefined): URL {
@@ -79,12 +83,22 @@ function secureUrl(variable: string, raw: string | undefined): URL {
     throw new Error(`${variable} is not a URL.`);
   }
   const secure =
-    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
   if (!secure) {
-    throw new Error(`${variable} must use https (plain http only on a loopback host).`);
+    throw new Error(
+      `${variable} must use https (plain http only on a loopback host).`
+    );
   }
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    throw new Error(`${variable} must have no user, password, query or fragment.`);
+  if (
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    throw new Error(
+      `${variable} must have no user, password, query or fragment.`
+    );
   }
   return url;
 }
@@ -127,7 +141,9 @@ export function parseClientKey(text: string): ClientKey {
     );
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a file that holds no JWK.`);
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a file that holds no JWK.`
+    );
   }
   const jwk = parsed as Record<string, unknown>;
   if (!['EC', 'OKP', 'RSA'].includes(String(jwk['kty']))) {
@@ -136,11 +152,16 @@ export function parseClientKey(text: string): ClientKey {
     );
   }
   if (typeof jwk['d'] !== 'string' || jwk['d'] === '') {
-    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a key with no private part.`);
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a key with no private part.`
+    );
   }
   // The client assertion is signed with the key's own `alg`: a key exported
   // without one (as Node and jose write it) must have it added.
-  if (typeof jwk['alg'] !== 'string' || !CLIENT_KEY_ALGORITHMS.includes(jwk['alg'])) {
+  if (
+    typeof jwk['alg'] !== 'string' ||
+    !CLIENT_KEY_ALGORITHMS.includes(jwk['alg'])
+  ) {
     throw new Error(
       `${CLIENT_KEY_FILE_VARIABLE} names a key with no alg, or one a client assertion is not signed with: add "alg", one of ${CLIENT_KEY_ALGORITHMS.join(', ')}.`
     );
@@ -201,13 +222,21 @@ export function readConsoleSettings(
   readFile: (path: string) => string
 ): ConsoleSettings | undefined {
   checkSessionSecret(raw.sessionSecret);
-  const signIn = [raw.issuer, raw.realmId, raw.clientKeyFile, raw.publicUrl, raw.adminApiUrl];
+  const signIn = [
+    raw.issuer,
+    raw.realmId,
+    raw.clientKeyFile,
+    raw.publicUrl,
+    raw.adminApiUrl,
+  ];
   if (signIn.every((value) => (value?.trim() ?? '') === '')) return undefined;
   // Kept as written: the issuer is compared with the one discovery names.
   secureUrl(ISSUER_VARIABLE, raw.issuer);
   const publicUrl = secureUrl(PUBLIC_URL_VARIABLE, raw.publicUrl);
   if (publicUrl.pathname !== '/') {
-    throw new Error(`${PUBLIC_URL_VARIABLE} is the console's origin, with no path.`);
+    throw new Error(
+      `${PUBLIC_URL_VARIABLE} is the console's origin, with no path.`
+    );
   }
   const adminApi = secureUrl(ADMIN_API_URL_VARIABLE, raw.adminApiUrl);
   const realmId = raw.realmId?.trim() ?? '';
@@ -225,7 +254,9 @@ export function readConsoleSettings(
   try {
     text = readFile(keyFile);
   } catch {
-    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a file the console cannot read.`);
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a file the console cannot read.`
+    );
   }
   return {
     sessionSecret: raw.sessionSecret as string,

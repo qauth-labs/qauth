@@ -60,7 +60,8 @@ function issuerUrl(realm: Pick<RealmRelyingPartyFields, 'issuer'>): URL {
  * ```
  */
 export function resolveRpId(realm: RealmRelyingPartyFields): string {
-  if (realm.webauthnRpId !== null) return normaliseRealmHost(realm.webauthnRpId, 'primary');
+  if (realm.webauthnRpId !== null)
+    return normaliseRealmHost(realm.webauthnRpId, 'primary');
   return normaliseRealmHost(issuerUrl(realm).hostname, 'primary');
 }
 
@@ -77,6 +78,8 @@ export function resolveRpId(realm: RealmRelyingPartyFields): string {
  * expectedOrigin({ issuer: 'https://Auth.Example.com:443' });  // 'https://auth.example.com'
  * ```
  */
-export function expectedOrigin(realm: Pick<RealmRelyingPartyFields, 'issuer'>): string {
+export function expectedOrigin(
+  realm: Pick<RealmRelyingPartyFields, 'issuer'>
+): string {
   return issuerUrl(realm).origin;
 }

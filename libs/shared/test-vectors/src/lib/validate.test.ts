@@ -32,7 +32,10 @@ const messages = (value: unknown, options = {}) =>
   validateVectorFile(value, options).map((p) => `${p.path}: ${p.message}`);
 
 /** The case at `index` of `file`, to change. */
-function caseOf(file: Record<string, unknown>, index: number): Record<string, unknown> {
+function caseOf(
+  file: Record<string, unknown>,
+  index: number
+): Record<string, unknown> {
   const found = (file['cases'] as Record<string, unknown>[])[index];
   assert.isDefined(found);
   return found;
@@ -48,20 +51,27 @@ describe('validateVectorFile', () => {
     (member) => {
       const file = validFile();
       delete file[member];
-      expect(messages(file)).toEqual([expect.stringMatching(new RegExp(`^${member}: `))]);
+      expect(messages(file)).toEqual([
+        expect.stringMatching(new RegExp(`^${member}: `)),
+      ]);
     }
   );
 
-  it.each(['id', 'input', 'expected'])('rejects a case without its %s member', (member) => {
-    const file = validFile();
-    delete caseOf(file, 1)[member];
-    expect(messages(file)).toEqual([
-      expect.stringMatching(new RegExp(`^cases\\[1\\]\\.${member}: `)),
-    ]);
-  });
+  it.each(['id', 'input', 'expected'])(
+    'rejects a case without its %s member',
+    (member) => {
+      const file = validFile();
+      delete caseOf(file, 1)[member];
+      expect(messages(file)).toEqual([
+        expect.stringMatching(new RegExp(`^cases\\[1\\]\\.${member}: `)),
+      ]);
+    }
+  );
 
   it('accepts the format version qauth-vectors/1-rc.1, the members of 1-rc.0 (#1247)', () => {
-    expect(messages({ ...validFile(), schema: 'qauth-vectors/1-rc.1' })).toEqual([]);
+    expect(
+      messages({ ...validFile(), schema: 'qauth-vectors/1-rc.1' })
+    ).toEqual([]);
   });
 
   it.each([
@@ -93,26 +103,37 @@ describe('validateVectorFile', () => {
   it('rejects an unknown member in a case', () => {
     const file = validFile();
     caseOf(file, 0)['expect'] = {};
-    expect(messages(file)).toEqual([expect.stringMatching(/^cases\[0\]: .*"expect"/)]);
+    expect(messages(file)).toEqual([
+      expect.stringMatching(/^cases\[0\]: .*"expect"/),
+    ]);
   });
 
   it('rejects a file with no cases', () => {
-    expect(messages({ ...validFile(), cases: [] })).toEqual([expect.stringMatching(/^cases: /)]);
+    expect(messages({ ...validFile(), cases: [] })).toEqual([
+      expect.stringMatching(/^cases: /),
+    ]);
   });
 
-  it.each(['example', 'Example/Area', 'example/area/', '../example/area', 'example//area'])(
-    'rejects the file id %j',
-    (id) => {
-      expect(messages({ ...validFile(), id })).toEqual([expect.stringMatching(/^id: /)]);
-    }
-  );
+  it.each([
+    'example',
+    'Example/Area',
+    'example/area/',
+    '../example/area',
+    'example//area',
+  ])('rejects the file id %j', (id) => {
+    expect(messages({ ...validFile(), id })).toEqual([
+      expect.stringMatching(/^id: /),
+    ]);
+  });
 
   it.each(['First', 'with space', 'with_underscore', '-leading', ''])(
     'rejects the case id %j',
     (id) => {
       const file = validFile();
       caseOf(file, 0)['id'] = id;
-      expect(messages(file)).toEqual([expect.stringMatching(/^cases\[0\]\.id: /)]);
+      expect(messages(file)).toEqual([
+        expect.stringMatching(/^cases\[0\]\.id: /),
+      ]);
     }
   );
 
@@ -144,7 +165,9 @@ describe('validateVectorFile', () => {
     };
     caseOf(file, 1)['expected'] = { key: { kty: 'EC' } };
     expect(messages(file)).toEqual([
-      expect.stringMatching(/^cases\[0\]\.input\.jwks\.keys\[1\]\.kid: .*throwaway-test-/),
+      expect.stringMatching(
+        /^cases\[0\]\.input\.jwks\.keys\[1\]\.kid: .*throwaway-test-/
+      ),
       expect.stringMatching(/^cases\[1\]\.expected\.key\.kid: /),
     ]);
   });
@@ -153,7 +176,9 @@ describe('validateVectorFile', () => {
     expect(messages(validFile(), { expectedId: 'example/other' })).toEqual([
       'id: id "example/area" does not match the file\'s path; expected "example/other"',
     ]);
-    expect(validateVectorFile(validFile(), { expectedId: 'example/area' })).toEqual([]);
+    expect(
+      validateVectorFile(validFile(), { expectedId: 'example/area' })
+    ).toEqual([]);
   });
 
   it.each([null, 'text', [], 42])('rejects %j as a file', (value) => {
@@ -201,7 +226,11 @@ describe('the vector tree on disk', () => {
       'a/deeper/three.json': '{}',
       'a/notes.md': '',
     });
-    expect(listVectorFiles(dir)).toEqual(['a/deeper/three.json', 'a/one.json', 'b/two.json']);
+    expect(listVectorFiles(dir)).toEqual([
+      'a/deeper/three.json',
+      'a/one.json',
+      'b/two.json',
+    ]);
   });
 
   it('checks each file against its path and reports what is not JSON', () => {
@@ -211,11 +240,13 @@ describe('the vector tree on disk', () => {
       'example/broken.json': '{ not json',
     });
     const reports = validateVectorTree(dir);
-    expect(reports.map((r) => [r.file, r.problems.map((p) => p.path)])).toEqual([
-      ['test-vectors/example/area.json', []],
-      ['test-vectors/example/broken.json', ['']],
-      ['test-vectors/example/moved.json', ['id']],
-    ]);
+    expect(reports.map((r) => [r.file, r.problems.map((p) => p.path)])).toEqual(
+      [
+        ['test-vectors/example/area.json', []],
+        ['test-vectors/example/broken.json', ['']],
+        ['test-vectors/example/moved.json', ['id']],
+      ]
+    );
     expect(reports[1]?.problems[0]?.message).toMatch(/^not JSON: /);
   });
 
@@ -226,6 +257,8 @@ describe('the vector tree on disk', () => {
 
   it('validates a single file on disk', () => {
     const dir = tree({ 'example/area.json': JSON.stringify(validFile()) });
-    expect(validateVectorFileOnDisk('example/area.json', dir).problems).toEqual([]);
+    expect(validateVectorFileOnDisk('example/area.json', dir).problems).toEqual(
+      []
+    );
   });
 });

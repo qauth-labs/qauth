@@ -177,8 +177,12 @@ export function dynamicRegistrationScopesOf(
   policies: Pick<RealmPolicyStoreOfRealms, 'ofRealm'>,
   realm: RealmRow
 ): string[] {
-  if (realm.policiesVersion !== 0) return [...(realm.dynamicRegistrationAllowedScopes ?? [])];
-  return [...policies.ofRealm(realm).policies.registration.dynamicRegistrationAllowedScopes];
+  if (realm.policiesVersion !== 0)
+    return [...(realm.dynamicRegistrationAllowedScopes ?? [])];
+  return [
+    ...policies.ofRealm(realm).policies.registration
+      .dynamicRegistrationAllowedScopes,
+  ];
 }
 
 /** A realm's token lifetimes in seconds (#527): the `tokens` policies the token flows read. */
@@ -256,14 +260,16 @@ export function tokenLifetimesOf(
   if (realm.policiesVersion > 0) {
     return Object.freeze({
       accessTokenLifespanSeconds: tokens.accessTokenLifespanSeconds,
-      developmentAccessTokenLifespanSeconds: tokens.developmentAccessTokenLifespanSeconds,
+      developmentAccessTokenLifespanSeconds:
+        tokens.developmentAccessTokenLifespanSeconds,
       refreshTokenLifespanSeconds: tokens.refreshTokenLifespanSeconds,
       adminAccessTokenLifespanSeconds,
     });
   }
   return Object.freeze({
     accessTokenLifespanSeconds: sources.jwtUtils.getAccessTokenLifespan(),
-    developmentAccessTokenLifespanSeconds: tokens.developmentAccessTokenLifespanSeconds,
+    developmentAccessTokenLifespanSeconds:
+      tokens.developmentAccessTokenLifespanSeconds,
     refreshTokenLifespanSeconds: sources.jwtUtils.getRefreshTokenLifespan(),
     adminAccessTokenLifespanSeconds,
   });
@@ -305,6 +311,8 @@ export function withClientTokenLifetimes(
       refresh === null
         ? lifetimes.refreshTokenLifespanSeconds
         : Math.min(lifetimes.refreshTokenLifespanSeconds, refresh),
-    adminAccessTokenLifespanSeconds: capAccess(lifetimes.adminAccessTokenLifespanSeconds),
+    adminAccessTokenLifespanSeconds: capAccess(
+      lifetimes.adminAccessTokenLifespanSeconds
+    ),
   });
 }

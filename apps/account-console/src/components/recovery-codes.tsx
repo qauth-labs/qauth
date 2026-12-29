@@ -1,11 +1,22 @@
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction, useResumedResult } from './account-action';
+import {
+  ActionOutcome,
+  useAccountAction,
+  useResumedResult,
+} from './account-action';
 import { afterFocusReturns } from './after-focus-returns';
 import { RecoveryCodeSheet } from './recovery-code-sheet';
 import {
@@ -51,7 +62,9 @@ export interface RecoveryCodesView {
 function RefusalMessage({ result }: { readonly result: ActionResult }) {
   const { t } = useTranslator();
   if (result.kind === 'refused' && result.code === 'conflict') {
-    return <Alert variant="error">{t('account.recovery-codes.conflict')}</Alert>;
+    return (
+      <Alert variant="error">{t('account.recovery-codes.conflict')}</Alert>
+    );
   }
   return <ActionOutcome result={result} />;
 }
@@ -91,17 +104,29 @@ function RegenerateDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.recovery-codes.regenerate.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={confirm}
+            loading={pending}
+          >
             {t('account.recovery-codes.regenerate.confirm')}
           </Button>
         </>
       }
     >
       <p>{t('account.recovery-codes.regenerate.body')}</p>
-      {result === undefined || result.kind === 'done' ? null : <RefusalMessage result={result} />}
+      {result === undefined || result.kind === 'done' ? null : (
+        <RefusalMessage result={result} />
+      )}
     </Dialog>
   );
 }
@@ -135,7 +160,9 @@ function RecoveryCodes({
   const { t } = useTranslator();
   const resumed = useResumedResult(RECOVERY_CODES_REGENERATE_ACTION);
   // `undefined` until the page itself shows or forgets a set: then the resumed answer no longer counts.
-  const [setNow, setSetNow] = useState<RecoveryCodeSet | null | undefined>(undefined);
+  const [setNow, setSetNow] = useState<RecoveryCodeSet | null | undefined>(
+    undefined
+  );
   const [issued, setIssued] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
   const [savedNow, setSavedNow] = useState(false);
@@ -145,11 +172,17 @@ function RecoveryCodes({
   const focusSaved = useRef(false);
   const headingId = useId();
 
-  const resumedSet = resumed?.kind === 'done' ? recoveryCodeSetOf(resumed.data) : undefined;
-  const set = setNow === undefined ? (resumedSet ?? preview?.regenerated) : (setNow ?? undefined);
+  const resumedSet =
+    resumed?.kind === 'done' ? recoveryCodeSetOf(resumed.data) : undefined;
+  const set =
+    setNow === undefined
+      ? (resumedSet ?? preview?.regenerated)
+      : (setNow ?? undefined);
   // A new set made here or on the resume: the account holds its ten codes now.
-  const newest = issued ?? resumedSet?.issuedAt ?? preview?.regenerated?.issuedAt;
-  const remaining = newest === undefined ? codes.remaining : RECOVERY_CODE_COUNT;
+  const newest =
+    issued ?? resumedSet?.issuedAt ?? preview?.regenerated?.issuedAt;
+  const remaining =
+    newest === undefined ? codes.remaining : RECOVERY_CODE_COUNT;
   const issuedAt = newest ?? codes.issuedAt;
 
   useEffect(() => {
@@ -164,8 +197,12 @@ function RecoveryCodes({
       <div className="flex flex-col gap-4" data-recovery-codes="none">
         <Text>{t('account.recovery-codes.none')}</Text>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <Link href={METHOD_PATHS.passkeys}>{t('account.security.passkeys.add')}</Link>
-          <Link href={METHOD_PATHS['authenticator-app']}>{t('account.security.totp.set-up')}</Link>
+          <Link href={METHOD_PATHS.passkeys}>
+            {t('account.security.passkeys.add')}
+          </Link>
+          <Link href={METHOD_PATHS['authenticator-app']}>
+            {t('account.security.totp.set-up')}
+          </Link>
         </div>
       </div>
     );
@@ -177,7 +214,12 @@ function RecoveryCodes({
         <RefusalMessage result={resumed} />
       ) : null}
       {savedNow ? (
-        <div ref={savedRef} tabIndex={-1} data-recovery-codes-saved="" className="outline-none">
+        <div
+          ref={savedRef}
+          tabIndex={-1}
+          data-recovery-codes-saved=""
+          className="outline-none"
+        >
           <Alert variant="success">{t('account.recovery-codes.saved')}</Alert>
         </div>
       ) : null}
@@ -193,7 +235,11 @@ function RecoveryCodes({
           }}
         />
       )}
-      <section aria-labelledby={headingId} className="flex flex-col gap-3" data-recovery-status="">
+      <section
+        aria-labelledby={headingId}
+        className="flex flex-col gap-3"
+        data-recovery-status=""
+      >
         <Heading level={2} id={headingId}>
           {t('account.recovery-codes.status.heading')}
         </Heading>
@@ -202,7 +248,9 @@ function RecoveryCodes({
             {
               key: 'remaining',
               label: t('account.recovery-codes.remaining'),
-              value: t('account.security.recovery-codes.status', { count: remaining }),
+              value: t('account.security.recovery-codes.status', {
+                count: remaining,
+              }),
             },
             ...(issuedAt === null
               ? []
@@ -233,7 +281,11 @@ function RecoveryCodes({
         </Heading>
         <Text tone="muted">{t('account.recovery-codes.regenerate.lead')}</Text>
         <div>
-          <Button type="button" variant="outline" onClick={() => setConfirming(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setConfirming(true)}
+          >
             {t('account.recovery-codes.regenerate.button')}
           </Button>
         </div>
@@ -276,7 +328,11 @@ export function RecoveryCodesPage({
 }) {
   return (
     <MethodPage method="recovery-codes">
-      <RecoveryCodes codes={codes} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+      <RecoveryCodes
+        codes={codes}
+        csrf={csrf}
+        {...(preview === undefined ? {} : { preview })}
+      />
     </MethodPage>
   );
 }

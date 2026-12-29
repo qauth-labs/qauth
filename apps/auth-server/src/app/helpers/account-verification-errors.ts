@@ -10,10 +10,12 @@
 /** Why an account cannot be verified by an operator now. */
 export type AccountVerificationRefusal = 'disabled' | 'already_verified';
 
-const MESSAGES: Readonly<Record<AccountVerificationRefusal, string>> = Object.freeze({
-  disabled: 'The account is disabled: an operator verifies only an enabled account.',
-  already_verified: 'An operator has already verified the account.',
-});
+const MESSAGES: Readonly<Record<AccountVerificationRefusal, string>> =
+  Object.freeze({
+    disabled:
+      'The account is disabled: an operator verifies only an enabled account.',
+    already_verified: 'An operator has already verified the account.',
+  });
 
 /**
  * An account an operator cannot verify as it stands: `409`, the `conflict`

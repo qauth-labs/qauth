@@ -14,7 +14,11 @@ import {
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance } from 'fastify';
 
-import type { AccountRequest, InteractionRecord, InteractionRequest } from './interaction-record';
+import type {
+  AccountRequest,
+  InteractionRecord,
+  InteractionRequest,
+} from './interaction-record';
 
 /** The transaction a policy read may join. */
 type PolicyTransaction = Parameters<RealmPolicyStoreOfRealms['get']>[1];
@@ -37,7 +41,10 @@ export type SignInScope =
  */
 export interface ServerSignInPolicyReader extends SignInPolicyReader {
   /** The stricter of the realm's policy and, for a client's sign-in, the client's (#1511). */
-  ofScope(scope: SignInScope, tx?: PolicyTransaction): Promise<RealmSignInPolicy>;
+  ofScope(
+    scope: SignInScope,
+    tx?: PolicyTransaction
+  ): Promise<RealmSignInPolicy>;
   /** The realm's own policy, read now, in `tx` when one is given. */
   ofRealm(realmId: string, tx?: PolicyTransaction): Promise<RealmSignInPolicy>;
 }
@@ -47,7 +54,10 @@ export interface ServerSignInPolicyReader extends SignInPolicyReader {
  * `signIn.mfa` and of the client's own.
  */
 export interface MfaPolicySource {
-  read(input: { readonly realmId: string; readonly clientId: string }): Promise<{
+  read(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<{
     readonly realm: RealmSignInPolicy['mfa'];
     readonly client: SignInPolicy['client']['mfa'];
   }>;
@@ -64,7 +74,9 @@ export function signInPolicyOfClient(client: {
   readonly signInPolicy: unknown;
 }): ClientSignInPolicy {
   const stored = client.signInPolicy ?? null;
-  return stored === null ? NO_CLIENT_SIGN_IN_POLICY : CLIENT_SIGN_IN_POLICY_SCHEMA.parse(stored);
+  return stored === null
+    ? NO_CLIENT_SIGN_IN_POLICY
+    : CLIENT_SIGN_IN_POLICY_SCHEMA.parse(stored);
 }
 
 /**
@@ -84,10 +96,16 @@ export function signInPolicyOfClient(client: {
  */
 export function realmSignInPolicyReader(sources: {
   readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'get'>;
-  readonly clients: Pick<FastifyInstance['repositories']['oauthClients'], 'findByClientId'>;
+  readonly clients: Pick<
+    FastifyInstance['repositories']['oauthClients'],
+    'findByClientId'
+  >;
   readonly mfa?: MfaPolicySource;
 }): ServerSignInPolicyReader {
-  const ofRealm = async (realmId: string, tx?: PolicyTransaction): Promise<RealmSignInPolicy> => {
+  const ofRealm = async (
+    realmId: string,
+    tx?: PolicyTransaction
+  ): Promise<RealmSignInPolicy> => {
     const snapshot = await (tx === undefined
       ? sources.policyStore.get(realmId)
       : sources.policyStore.get(realmId, tx));
@@ -97,7 +115,10 @@ export function realmSignInPolicyReader(sources: {
     return snapshot.policies.signIn;
   };
   const read = async (
-    { realmId, clientId }: { readonly realmId: string; readonly clientId: string },
+    {
+      realmId,
+      clientId,
+    }: { readonly realmId: string; readonly clientId: string },
     tx?: PolicyTransaction
   ): Promise<SignInPolicy> => {
     const [realm, row, mfa] = await Promise.all([
@@ -107,7 +128,8 @@ export function realmSignInPolicyReader(sources: {
         : sources.clients.findByClientId(realmId, clientId, tx),
       sources.mfa?.read({ realmId, clientId }),
     ]);
-    const client = row === undefined ? NO_CLIENT_SIGN_IN_POLICY : signInPolicyOfClient(row);
+    const client =
+      row === undefined ? NO_CLIENT_SIGN_IN_POLICY : signInPolicyOfClient(row);
     return Object.freeze({
       realm: mfa === undefined ? realm : { ...realm, mfa: mfa.realm },
       client: mfa === undefined ? client : { ...client, mfa: mfa.client },
@@ -116,7 +138,8 @@ export function realmSignInPolicyReader(sources: {
   return Object.freeze({
     ofRealm,
     ofScope: scopedReader(ofRealm, read),
-    read: (input: { readonly realmId: string; readonly clientId: string }) => read(input),
+    read: (input: { readonly realmId: string; readonly clientId: string }) =>
+      read(input),
   });
 }
 
@@ -129,7 +152,8 @@ export function scopedReader(
   ) => Promise<SignInPolicy>
 ): ServerSignInPolicyReader['ofScope'] {
   return async (scope, tx) => {
-    const { realmId, clientId } = typeof scope === 'string' ? { realmId: scope } : scope;
+    const { realmId, clientId } =
+      typeof scope === 'string' ? { realmId: scope } : scope;
     if (clientId === undefined) return ofRealm(realmId, tx);
     return effectiveSignInPolicy(await read({ realmId, clientId }, tx));
   };
@@ -179,7 +203,9 @@ export async function signInMethodAllowed(
   method: SignInMethod,
   tx?: PolicyTransaction
 ): Promise<boolean> {
-  return (await signInPolicyReaderOf(fastify).ofScope(scope, tx)).methods.includes(method);
+  return (
+    await signInPolicyReaderOf(fastify).ofScope(scope, tx)
+  ).methods.includes(method);
 }
 
 /**
@@ -200,7 +226,8 @@ export async function walletSignInAllowed(
   const { realmId, clientId } = scope;
   const policy = await reader.read({ realmId, clientId });
   return (
-    policy.client.mfa !== 'required' && effectiveSignInPolicy(policy).methods.includes('wallet')
+    policy.client.mfa !== 'required' &&
+    effectiveSignInPolicy(policy).methods.includes('wallet')
   );
 }
 
@@ -216,7 +243,8 @@ export async function passkeysAllowed(
   tx?: PolicyTransaction
 ): Promise<boolean> {
   return (
-    fastify.passkeySignIn === true && (await signInMethodAllowed(fastify, scope, 'passkey', tx))
+    fastify.passkeySignIn === true &&
+    (await signInMethodAllowed(fastify, scope, 'passkey', tx))
   );
 }
 
@@ -232,7 +260,8 @@ export async function firstFactorAllowed(
 ): Promise<boolean> {
   const { methods } = await signInPolicyReaderOf(fastify).ofScope(scope);
   return (
-    methods.includes('password') || (fastify.passkeySignIn === true && methods.includes('passkey'))
+    methods.includes('password') ||
+    (fastify.passkeySignIn === true && methods.includes('passkey'))
   );
 }
 
@@ -255,7 +284,10 @@ export async function stepUpWindowMs(
   fastify: Pick<FastifyInstance, 'signInPolicy'>,
   scope: SignInScope
 ): Promise<number> {
-  return (await signInPolicyReaderOf(fastify).ofScope(scope)).stepUp.freshSignInSeconds * 1000;
+  return (
+    (await signInPolicyReaderOf(fastify).ofScope(scope)).stepUp
+      .freshSignInSeconds * 1000
+  );
 }
 
 /** Whether `mode` asks a second factor of the account: `required_for_admins` of one with a live admin grant. */
@@ -267,7 +299,12 @@ export async function asksSecondFactor(
   if (mode === 'required') return true;
   if (mode !== 'required_for_admins') return false;
   return (
-    (await fastify.repositories.adminGrants.listLive(account.realmId, account.userId)).length > 0
+    (
+      await fastify.repositories.adminGrants.listLive(
+        account.realmId,
+        account.userId
+      )
+    ).length > 0
   );
 }
 
@@ -280,7 +317,11 @@ export async function asksSecondFactor(
  */
 export async function secondFactorRequiredOf(
   fastify: FastifyInstance,
-  input: { readonly realmId: string; readonly userId: string; readonly clientId: string }
+  input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly clientId: string;
+  }
 ): Promise<boolean> {
   const { mfa } = await signInPolicyReaderOf(fastify).ofScope({
     realmId: input.realmId,

@@ -4,7 +4,15 @@ import { pathToFileURL } from 'node:url';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -43,12 +51,15 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return address.port;
 }
 
 async function load<T>(...segments: string[]): Promise<T> {
-  return (await import(/* @vite-ignore */ pathToFileURL(join(REPO_ROOT, ...segments)).href)) as T;
+  return (await import(
+    /* @vite-ignore */ pathToFileURL(join(REPO_ROOT, ...segments)).href
+  )) as T;
 }
 
 type AppType = 'web' | 'spa' | 'native' | 'mcp-server' | 'agent' | 'machine';
@@ -79,7 +90,10 @@ interface PortalResult<T> {
 }
 
 interface PortalClient {
-  createClient(token: string, input: Record<string, unknown>): Promise<PortalResult<Created>>;
+  createClient(
+    token: string,
+    input: Record<string, unknown>
+  ): Promise<PortalResult<Created>>;
   getClient(token: string, id: string): Promise<PortalResult<Created>>;
 }
 
@@ -159,11 +173,20 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
   /** The developer portal's token of a new, verified account. */
   async function developerToken(): Promise<string> {
     const email = `wizard-${++accounts}-${Date.now()}@example.com`;
-    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
+    return developerPortalToken(
+      app(),
+      await registerPasswordAccount(app(), email)
+    );
   }
 
   it('creates the client each answer describes, through the developer API', async () => {
-    const wizard = await load<WizardPlan>('libs', 'ui', 'src', 'client-wizard', 'plan.ts');
+    const wizard = await load<WizardPlan>(
+      'libs',
+      'ui',
+      'src',
+      'client-wizard',
+      'plan.ts'
+    );
     const { APP_TYPES } = await load<WizardPlan>(
       'libs',
       'ui',
@@ -196,7 +219,10 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
         // A machine client needs a scope; the realm's default registration list names no API.
         ...(type === 'machine' ? { scopes: 'email' } : {}),
       };
-      expect(wizard.detailsProblems(type, details, portal.PORTAL_HOST), type).toEqual([]);
+      expect(
+        wizard.detailsProblems(type, details, portal.PORTAL_HOST),
+        type
+      ).toEqual([]);
       const plan = wizard.planOf(type, details, portal.PORTAL_HOST);
       if (type === 'mcp-server') {
         // Registered as a resource server, not a client: the wizard sends nothing.
@@ -204,7 +230,10 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
         continue;
       }
       if (plan === undefined) throw new Error(`${type} made no plan`);
-      const result = await authServerClient.createClient(token, portal.createInputOf(plan));
+      const result = await authServerClient.createClient(
+        token,
+        portal.createInputOf(plan)
+      );
       expect(result.ok, `${type}: ${JSON.stringify(result.error)}`).toBe(true);
       const client = result.data as Created;
       created[type] = client;
@@ -220,7 +249,8 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
         environment: 'production',
       });
       // The last step shows a secret only when the client authenticates with it.
-      if (wizard.showsSecret(plan)) expect(client.clientSecret, type).toMatch(/^[0-9a-f]{64}$/);
+      if (wizard.showsSecret(plan))
+        expect(client.clientSecret, type).toMatch(/^[0-9a-f]{64}$/);
       // A public or a key client gets none at all: no credential it never uses (#603).
       else expect(client.clientSecret, type).toBeUndefined();
     }

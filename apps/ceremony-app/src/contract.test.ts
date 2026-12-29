@@ -45,8 +45,12 @@ import { INTERACTION_ID } from './testing/render';
 describe('the ceremony app names the contract as it is', () => {
   it('serves the ceremony page path of the contract', () => {
     expect(contract.CEREMONY_PAGE_PREFIX.startsWith(UI_PREFIX)).toBe(true);
-    expect(contract.ceremonyPagePath('a'.repeat(43))).toBe(`/ui/interaction/${'a'.repeat(43)}`);
-    expect(startPagePath(INTERACTION_ID)).toBe(contract.ceremonyPagePath(INTERACTION_ID));
+    expect(contract.ceremonyPagePath('a'.repeat(43))).toBe(
+      `/ui/interaction/${'a'.repeat(43)}`
+    );
+    expect(startPagePath(INTERACTION_ID)).toBe(
+      contract.ceremonyPagePath(INTERACTION_ID)
+    );
   });
 
   it('reads an interaction id as the ceremony page path does', () => {
@@ -54,7 +58,12 @@ describe('the ceremony app names the contract as it is', () => {
       expect(INTERACTION_ID_PATTERN.test(id), id).toBe(true);
       expect(() => contract.ceremonyPagePath(id)).not.toThrow();
     }
-    for (const id of ['a'.repeat(42), 'a'.repeat(44), `${'a'.repeat(42)}+`, `${'a'.repeat(42)}=`]) {
+    for (const id of [
+      'a'.repeat(42),
+      'a'.repeat(44),
+      `${'a'.repeat(42)}+`,
+      `${'a'.repeat(42)}=`,
+    ]) {
       expect(INTERACTION_ID_PATTERN.test(id), id).toBe(false);
       expect(() => contract.ceremonyPagePath(id)).toThrow();
     }
@@ -64,9 +73,10 @@ describe('the ceremony app names the contract as it is', () => {
     const contractPattern = new RegExp(contract.TRACE_ID_PATTERN);
     for (let codePoint = 0; codePoint <= 0x2ff; codePoint += 1) {
       const character = String.fromCodePoint(codePoint);
-      expect(TRACE_ID_PATTERN.test(character), `U+${codePoint.toString(16)}`).toBe(
-        contractPattern.test(character)
-      );
+      expect(
+        TRACE_ID_PATTERN.test(character),
+        `U+${codePoint.toString(16)}`
+      ).toBe(contractPattern.test(character));
     }
     expect(TRACE_ID_MAX_LENGTH).toBe(contract.TRACE_ID_MAX_LENGTH);
     for (const value of [
@@ -91,19 +101,25 @@ describe('the ceremony app names the contract as it is', () => {
       expect(Object.keys(contract.ERROR_PAGE_CODES), code).toContain(code);
     }
     for (const member of Object.values(ERROR_PAGE_PARAMETER)) {
-      expect(Object.keys(contract.ERROR_PAGE_PARAMETERS), member).toContain(member);
+      expect(Object.keys(contract.ERROR_PAGE_PARAMETERS), member).toContain(
+        member
+      );
     }
   });
 
   it('serves the admin enrolment page and posts to its start, as the contract names them', () => {
     expect(ADMIN_ENROLMENT_PAGE_PATH).toBe(contract.ADMIN_ENROLMENT_PAGE_PATH);
     expect(ADMIN_ENROLMENT_PAGE_PATH.startsWith(UI_PREFIX)).toBe(true);
-    expect(ADMIN_ENROLMENT_START_PATH).toBe(contract.ADMIN_ENROLMENT_START_PATH);
+    expect(ADMIN_ENROLMENT_START_PATH).toBe(
+      contract.ADMIN_ENROLMENT_START_PATH
+    );
     expect(ADMIN_ENROLMENT_START_PATH.startsWith(UI_PREFIX)).toBe(false);
   });
 
   it('refuses the contract’s flow cookie', () => {
-    expect(contract.FLOW_COOKIE_NAME.startsWith(QAUTH_COOKIE_PREFIX)).toBe(true);
+    expect(contract.FLOW_COOKIE_NAME.startsWith(QAUTH_COOKIE_PREFIX)).toBe(
+      true
+    );
   });
 
   it('reads the step names of the contract', () => {
@@ -115,34 +131,61 @@ describe('the ceremony app names the contract as it is', () => {
 
   it('posts answers, cancels and language choices where the contract serves them, as it takes them', () => {
     expect(INTERACTION_API_PREFIX).toBe(contract.INTERACTION_API_PREFIX);
-    const fill = (path: string) => path.replace('{interactionId}', INTERACTION_ID);
+    const fill = (path: string) =>
+      path.replace('{interactionId}', INTERACTION_ID);
     expect(OPERATIONS['interactions.answer'].method).toBe('POST');
-    expect(answerPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.answer'].path));
+    expect(answerPath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.answer'].path)
+    );
     expect(OPERATIONS['interactions.cancel'].method).toBe('POST');
-    expect(cancelPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.cancel'].path));
+    expect(cancelPath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.cancel'].path)
+    );
     expect(OPERATIONS['interactions.locale.set'].method).toBe('POST');
-    expect(localePath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.locale.set'].path));
+    expect(localePath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.locale.set'].path)
+    );
     expect(OPERATIONS['interactions.recoveryCodes.get'].method).toBe('GET');
     expect(recoveryCodesPath(INTERACTION_ID)).toBe(
       fill(OPERATIONS['interactions.recoveryCodes.get'].path)
     );
-    expect(recoveryCodesPath(INTERACTION_ID)).toBe(contract.recoveryCodesPath(INTERACTION_ID));
+    expect(recoveryCodesPath(INTERACTION_ID)).toBe(
+      contract.recoveryCodesPath(INTERACTION_ID)
+    );
     expect(RECOVERY_CODES_FILE_NAME).toBe(contract.RECOVERY_CODES_FILE_NAME);
     expect(OPERATIONS['interactions.qrCode.get'].method).toBe('GET');
-    expect(qrCodePath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.qrCode.get'].path));
-    expect(qrCodePath(INTERACTION_ID)).toBe(contract.qrCodePath(INTERACTION_ID));
+    expect(qrCodePath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.qrCode.get'].path)
+    );
+    expect(qrCodePath(INTERACTION_ID)).toBe(
+      contract.qrCodePath(INTERACTION_ID)
+    );
     expect(OPERATIONS['interactions.totpKey.get'].method).toBe('GET');
-    expect(totpKeyPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.totpKey.get'].path));
-    expect(totpKeyPath(INTERACTION_ID)).toBe(contract.totpKeyPath(INTERACTION_ID));
+    expect(totpKeyPath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.totpKey.get'].path)
+    );
+    expect(totpKeyPath(INTERACTION_ID)).toBe(
+      contract.totpKeyPath(INTERACTION_ID)
+    );
     expect(OPERATIONS['interactions.deviceDetails.get'].method).toBe('GET');
     expect(deviceDetailsPath(INTERACTION_ID)).toBe(
       fill(OPERATIONS['interactions.deviceDetails.get'].path)
     );
-    expect(deviceDetailsPath(INTERACTION_ID)).toBe(contract.deviceDetailsPath(INTERACTION_ID));
+    expect(deviceDetailsPath(INTERACTION_ID)).toBe(
+      contract.deviceDetailsPath(INTERACTION_ID)
+    );
 
     const document = contract.INTERACTION_OPENAPI as unknown as {
-      paths: Record<string, { post?: { requestBody?: { content?: Record<string, unknown> } } }>;
-      components: { schemas: Record<string, { properties?: Record<string, { $ref?: string }> }> };
+      paths: Record<
+        string,
+        { post?: { requestBody?: { content?: Record<string, unknown> } } }
+      >;
+      components: {
+        schemas: Record<
+          string,
+          { properties?: Record<string, { $ref?: string }> }
+        >;
+      };
     };
     for (const path of [
       answerPath('{interactionId}'),
@@ -158,7 +201,9 @@ describe('the ceremony app names the contract as it is', () => {
     expect(csrfOf('CancelRequest')).toBe('#/components/schemas/Csrf');
     expect(csrfOf('LocaleRequest')).toBe('#/components/schemas/Csrf');
     // The picker of libs/ui posts the language in the member the contract reads.
-    expect(document.components.schemas['LocaleRequest']?.properties).toHaveProperty(LOCALE_MEMBER);
+    expect(
+      document.components.schemas['LocaleRequest']?.properties
+    ).toHaveProperty(LOCALE_MEMBER);
     expect(LANGUAGE_PICKER_FIELD).toBe(LOCALE_MEMBER);
     expect(Object.keys(document.components.schemas)).toContain('AnswerRequest');
     expect(ANSWER_TYPE_MEMBER).toBe('type');
@@ -176,7 +221,9 @@ describe('the ceremony app names the contract as it is', () => {
         )
     );
     const tags = new Set(
-      overridable.flatMap((key) => [...messageTags(SOURCE_CATALOG[key].message)])
+      overridable.flatMap((key) => [
+        ...messageTags(SOURCE_CATALOG[key].message),
+      ])
     );
     expect([...tags].sort()).toEqual([...contract.MESSAGE_TAGS].sort());
     const text = new RegExp(contract.MESSAGE_TEXT_PATTERN, 'u');

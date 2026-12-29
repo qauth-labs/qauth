@@ -8,7 +8,10 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createConfiguredProviders, type VerifierCryptoCapabilities } from './configured-providers';
+import {
+  createConfiguredProviders,
+  type VerifierCryptoCapabilities,
+} from './configured-providers';
 import { federationPlugin } from './federation-plugin';
 
 /**
@@ -136,9 +139,9 @@ describe('createConfiguredProviders (WALLET_FEDERATION_ENABLED wiring, #232)', (
 
     it("fails to resolve 'wallet'", async () => {
       const fastify = await bootWithFlag(false);
-      expect(() => fastify.providerRegistry.resolve(WALLET_PROVIDER_TYPE)).toThrow(
-        /No credential provider is registered/
-      );
+      expect(() =>
+        fastify.providerRegistry.resolve(WALLET_PROVIDER_TYPE)
+      ).toThrow(/No credential provider is registered/);
     });
 
     it('treats a non-boolean truthy flag value as OFF (fail-safe)', () => {
@@ -165,7 +168,9 @@ describe('createConfiguredProviders (WALLET_FEDERATION_ENABLED wiring, #232)', (
         const fastify = await bootWithFlag(flag);
 
         expect(fastify.providerRegistry.has(PASSWORD_PROVIDER_TYPE)).toBe(true);
-        const provider = fastify.providerRegistry.resolve(PASSWORD_PROVIDER_TYPE);
+        const provider = fastify.providerRegistry.resolve(
+          PASSWORD_PROVIDER_TYPE
+        );
         const identity = await provider.verify({
           email: 'user@example.com',
           passwordHash: '$argon2id$fake',
@@ -252,8 +257,12 @@ describe('createConfiguredProviders (VerifierProfile gate, #299)', () => {
         message = error instanceof Error ? error.message : String(error);
       }
 
-      expect(message).toMatch(/Set OID4VP_VERIFIER_PROFILE to one of 'oid4vp-1\.0-base'/);
-      expect(message).toMatch(/'haip-1\.0' is shipped but CANNOT start here yet/);
+      expect(message).toMatch(
+        /Set OID4VP_VERIFIER_PROFILE to one of 'oid4vp-1\.0-base'/
+      );
+      expect(message).toMatch(
+        /'haip-1\.0' is shipped but CANNOT start here yet/
+      );
       expect(message).toMatch(/non-self-signed-chain/);
       // The startable list must not contain the profile that cannot start.
       expect(message).not.toMatch(/to one of [^.]*haip-1\.0/);
@@ -463,7 +472,10 @@ describe('createConfiguredProviders (crypto-capability gate, #299 F12)', () => {
       createConfiguredProviders({
         walletFederationEnabled: true,
         verifierProfileId: 'oid4vp-1.0-base',
-        cryptoCapabilities: { signingAlgs: ['EdDSA'], responseEncryption: false },
+        cryptoCapabilities: {
+          signingAlgs: ['EdDSA'],
+          responseEncryption: false,
+        },
       })
     ).not.toThrow();
   });

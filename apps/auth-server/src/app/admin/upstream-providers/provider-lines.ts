@@ -1,5 +1,10 @@
 import type { RenderedField } from '../../helpers/admin-operations';
-import { fitsApprovalLine, labelled, packedLines, urlLines } from '../webhooks/approval-lines';
+import {
+  fitsApprovalLine,
+  labelled,
+  packedLines,
+  urlLines,
+} from '../webhooks/approval-lines';
 import type {
   AdminUpstreamProvider,
   AdminUpstreamProviderDetail,
@@ -41,13 +46,17 @@ export type ShownProviderIcon =
 /** The lines of a change, and why it cannot be shown in full. */
 export interface ProviderChangeLines {
   readonly fields: readonly RenderedField[];
-  readonly problems: readonly { readonly pointer: string; readonly message: string }[];
+  readonly problems: readonly {
+    readonly pointer: string;
+    readonly message: string;
+  }[];
 }
 
 const yesNo = (value: boolean): string => (value ? 'yes' : 'no');
 
 /** The verified switch, by all it does. */
-const VERIFIED_LABEL = 'new accounts, and the email address it verified, count as verified';
+const VERIFIED_LABEL =
+  'new accounts, and the email address it verified, count as verified';
 
 function iconText(icon: ShownProviderIcon | null): string {
   if (icon === null) return '(none)';
@@ -60,7 +69,9 @@ function iconText(icon: ShownProviderIcon | null): string {
 }
 
 /** The icon a provider has, as {@link iconText} reads it. */
-const iconOf = (provider: Pick<AdminUpstreamProvider, 'icon'>): ShownProviderIcon | null =>
+const iconOf = (
+  provider: Pick<AdminUpstreamProvider, 'icon'>
+): ShownProviderIcon | null =>
   provider.icon === null
     ? null
     : provider.icon.kind === 'builtin'
@@ -102,17 +113,27 @@ function settingsOf(oidc: AdminUpstreamProviderOidc): Setting[] {
     { label: 'scopes', lines: list(oidc.scopes) },
     {
       label: 'endpoints',
-      lines: line(endpoints === null ? "from the issuer's discovery document" : 'set by hand'),
+      lines: line(
+        endpoints === null
+          ? "from the issuer's discovery document"
+          : 'set by hand'
+      ),
     },
     ...(endpoints === null
       ? []
       : [
-          { label: 'authorization endpoint', lines: url(endpoints.authorization) },
+          {
+            label: 'authorization endpoint',
+            lines: url(endpoints.authorization),
+          },
           { label: 'token endpoint', lines: url(endpoints.token) },
           { label: 'key set', lines: url(endpoints.jwks) },
           {
             label: 'userinfo endpoint',
-            lines: endpoints.userinfo === null ? line('(none)') : url(endpoints.userinfo),
+            lines:
+              endpoints.userinfo === null
+                ? line('(none)')
+                : url(endpoints.userinfo),
           },
           {
             label: 'response must name the issuer',
@@ -120,16 +141,23 @@ function settingsOf(oidc: AdminUpstreamProviderOidc): Setting[] {
           },
         ]),
     { label: 'response mode', lines: line(oidc.responseMode) },
-    { label: 'ID token algorithms', lines: list(oidc.idTokenSigningAlgorithms) },
+    {
+      label: 'ID token algorithms',
+      lines: list(oidc.idTokenSigningAlgorithms),
+    },
     { label: 'reads userinfo', lines: line(yesNo(oidc.fetchUserinfo)) },
   ];
 }
 
 /** `fields`, or why they cannot be shown an approver in full. */
-function shownInFull(fields: readonly RenderedField[], pointer: string): ProviderChangeLines {
+function shownInFull(
+  fields: readonly RenderedField[],
+  pointer: string
+): ProviderChangeLines {
   const cut = fields.some(
     ({ value, before }) =>
-      !fitsApprovalLine(value) || (before !== undefined && !fitsApprovalLine(before))
+      !fitsApprovalLine(value) ||
+      (before !== undefined && !fitsApprovalLine(before))
   );
   return {
     fields,
@@ -160,7 +188,9 @@ export interface ShownNewProvider {
 }
 
 /** The lines of a creation: the provider and every setting it gets, defaults included. */
-export function providerCreateLines(provider: ShownNewProvider): ProviderChangeLines {
+export function providerCreateLines(
+  provider: ShownNewProvider
+): ProviderChangeLines {
   return shownInFull(
     [
       { label: 'provider', value: provider.provider },
@@ -168,13 +198,18 @@ export function providerCreateLines(provider: ShownNewProvider): ProviderChangeL
       ...settingsOf(provider.oidc).flatMap(({ label, lines }) => lines(label)),
       {
         label: 'client secret',
-        value: provider.oidc.clientSecretSet ? 'set to a new sealed value (not shown)' : '(none)',
+        value: provider.oidc.clientSecretSet
+          ? 'set to a new sealed value (not shown)'
+          : '(none)',
       },
       { label: 'enabled', value: yesNo(provider.enabled) },
       { label: 'hidden on the sign-in page', value: yesNo(provider.hidden) },
       { label: VERIFIED_LABEL, value: yesNo(provider.marksVerified) },
       { label: 'icon', value: iconText(provider.icon) },
-      { label: 'order', value: provider.order === null ? 'last' : String(provider.order) },
+      {
+        label: 'order',
+        value: provider.order === null ? 'last' : String(provider.order),
+      },
     ],
     '/oidc'
   );
@@ -196,7 +231,11 @@ export interface ShownProviderUpdate {
 }
 
 /** A value that fits one line on each side, when it changes. */
-function changed(label: string, before: string, after: string): RenderedField[] {
+function changed(
+  label: string,
+  before: string,
+  after: string
+): RenderedField[] {
   return before === after ? [] : [{ label, value: after, before }];
 }
 
@@ -210,7 +249,9 @@ function settingChanges(
   after: AdminUpstreamProviderOidc | null
 ): RenderedField[] {
   if (after === null) return [];
-  const old = new Map((before === null ? [] : settingsOf(before)).map((s) => [s.label, s]));
+  const old = new Map(
+    (before === null ? [] : settingsOf(before)).map((s) => [s.label, s])
+  );
   const next = settingsOf(after);
   const labels = new Set(next.map(({ label }) => label));
   const fields: RenderedField[] = [];
@@ -220,7 +261,12 @@ function settingChanges(
     if (JSON.stringify(now) === JSON.stringify(was)) continue;
     const [line] = now;
     const [before] = was;
-    if (line !== undefined && before !== undefined && now.length === 1 && was.length === 1) {
+    if (
+      line !== undefined &&
+      before !== undefined &&
+      now.length === 1 &&
+      was.length === 1
+    ) {
       fields.push({ label, value: line.value, before: before.value });
     } else {
       fields.push(...(old.get(label)?.lines(`${label} before`) ?? []), ...now);
@@ -259,7 +305,11 @@ export function providerChangeLines(
         : []),
       ...(update.displayName === undefined
         ? []
-        : changed('name', state.displayName, update.displayName ?? "the plugin's own name")),
+        : changed(
+            'name',
+            state.displayName,
+            update.displayName ?? "the plugin's own name"
+          )),
       ...settingChanges(state.oidc, update.oidc),
       ...(update.secretChanges
         ? [
@@ -274,8 +324,16 @@ export function providerChangeLines(
             hadSecret ? 'set (not shown)' : '(none)',
             hasSecret ? 'set (not shown)' : '(none)'
           )),
-      ...changed('hidden on the sign-in page', yesNo(state.hidden), yesNo(update.hidden)),
-      ...changed(VERIFIED_LABEL, yesNo(state.marksVerified), yesNo(update.marksVerified)),
+      ...changed(
+        'hidden on the sign-in page',
+        yesNo(state.hidden),
+        yesNo(update.hidden)
+      ),
+      ...changed(
+        VERIFIED_LABEL,
+        yesNo(state.marksVerified),
+        yesNo(update.marksVerified)
+      ),
       ...(update.icon === undefined
         ? []
         : changed('icon', iconText(iconOf(state)), iconText(update.icon))),
@@ -289,11 +347,18 @@ export function providerChangeLines(
  * The lines that say which provider an operation acts on, whole: its type,
  * its name and, for a generic one, its issuer.
  */
-export function providerSubjectLines(provider: AdminUpstreamProvider): RenderedField[] {
+export function providerSubjectLines(
+  provider: AdminUpstreamProvider
+): RenderedField[] {
   return [
-    { label: 'provider', value: `${provider.provider} (${provider.displayName})` },
+    {
+      label: 'provider',
+      value: `${provider.provider} (${provider.displayName})`,
+    },
     ...(provider.oidc === null ? [] : urlLines('issuer', provider.oidc.issuer)),
-    ...(provider.plugin === null ? [] : [{ label: 'plugin', value: provider.plugin }]),
+    ...(provider.plugin === null
+      ? []
+      : [{ label: 'plugin', value: provider.plugin }]),
   ];
 }
 
@@ -302,9 +367,15 @@ export function providerOrderLines(
   state: readonly AdminUpstreamProvider[],
   order: readonly string[]
 ): RenderedField[] {
-  const names = new Map(state.map((provider) => [provider.provider, provider.displayName]));
+  const names = new Map(
+    state.map((provider) => [provider.provider, provider.displayName])
+  );
   const shown = (types: readonly string[]) =>
-    packedLines(types.map((type, index) => `${index + 1}. ${names.get(type) ?? type} (${type})`));
+    packedLines(
+      types.map(
+        (type, index) => `${index + 1}. ${names.get(type) ?? type} (${type})`
+      )
+    );
   return [
     ...labelled('order before', shown(state.map(({ provider }) => provider))),
     ...labelled('order', shown(order)),

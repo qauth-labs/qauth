@@ -1,4 +1,11 @@
-import { type CryptoKey, exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  importJWK,
+  type JWK,
+  SignJWT,
+} from 'jose';
 
 import { base64urlEncode, randomToken, sha256 } from './encoding.js';
 
@@ -41,10 +48,18 @@ function publicPart(jwk: JWK): JWK {
 }
 
 /** A new DPoP key pair for one session. */
-export async function generateDpopKey(algorithm: DpopAlgorithm = 'ES256'): Promise<DpopKey> {
-  const { privateKey, publicKey } = await generateKeyPair(algorithm, { extractable: true });
+export async function generateDpopKey(
+  algorithm: DpopAlgorithm = 'ES256'
+): Promise<DpopKey> {
+  const { privateKey, publicKey } = await generateKeyPair(algorithm, {
+    extractable: true,
+  });
   const privateJwk = await exportJWK(privateKey);
-  return { algorithm, privateJwk, publicJwk: publicPart(await exportJWK(publicKey)) };
+  return {
+    algorithm,
+    privateJwk,
+    publicJwk: publicPart(await exportJWK(publicKey)),
+  };
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -65,16 +80,25 @@ const CURVES: Readonly<Record<DpopAlgorithm, { kty: string; crv: string }>> = {
 export function asDpopKey(value: unknown): DpopKey | undefined {
   if (!isObject(value)) return undefined;
   const { algorithm, privateJwk, publicJwk } = value;
-  if (typeof algorithm !== 'string' || !DPOP_ALGORITHMS.includes(algorithm as DpopAlgorithm)) {
+  if (
+    typeof algorithm !== 'string' ||
+    !DPOP_ALGORITHMS.includes(algorithm as DpopAlgorithm)
+  ) {
     return undefined;
   }
   if (!isObject(privateJwk) || !isObject(publicJwk)) return undefined;
   const curve = CURVES[algorithm as DpopAlgorithm];
-  if (privateJwk['kty'] !== curve.kty || privateJwk['crv'] !== curve.crv) return undefined;
-  if (typeof privateJwk['d'] !== 'string' || typeof privateJwk['x'] !== 'string') return undefined;
+  if (privateJwk['kty'] !== curve.kty || privateJwk['crv'] !== curve.crv)
+    return undefined;
+  if (
+    typeof privateJwk['d'] !== 'string' ||
+    typeof privateJwk['x'] !== 'string'
+  )
+    return undefined;
   const expected = publicPart(privateJwk as JWK) as Record<string, unknown>;
   const given = publicPart(publicJwk as JWK) as Record<string, unknown>;
-  if (Object.keys(publicJwk).length !== Object.keys(expected).length) return undefined;
+  if (Object.keys(publicJwk).length !== Object.keys(expected).length)
+    return undefined;
   for (const member of Object.keys(expected)) {
     if (given[member] !== expected[member]) return undefined;
   }
@@ -110,7 +134,10 @@ export interface DpopProofRequest {
 }
 
 /** A DPoP proof JWT for one request (RFC 9449 §4.2). */
-export async function dpopProof(key: DpopKey, request: DpopProofRequest): Promise<string> {
+export async function dpopProof(
+  key: DpopKey,
+  request: DpopProofRequest
+): Promise<string> {
   const target = new URL(request.url);
   target.search = '';
   target.hash = '';
@@ -128,7 +155,11 @@ export async function dpopProof(key: DpopKey, request: DpopProofRequest): Promis
   // Only the public members go into the header: a key a caller built with
   // its private JWK in both places would otherwise send `d` with every proof.
   return new SignJWT(claims)
-    .setProtectedHeader({ typ: 'dpop+jwt', alg: key.algorithm, jwk: publicPart(key.publicJwk) })
+    .setProtectedHeader({
+      typ: 'dpop+jwt',
+      alg: key.algorithm,
+      jwk: publicPart(key.publicJwk),
+    })
     .sign(await signingKeyOf(key));
 }
 
@@ -144,7 +175,9 @@ export function nonceOf(headers: Headers): string | undefined {
 /** Whether a resource server's `WWW-Authenticate` asks for a DPoP nonce (RFC 9449 §9). */
 export function asksForNonce(headers: Headers): boolean {
   const challenge = headers.get('www-authenticate');
-  return challenge !== null && /(^|[\s,])error="?use_dpop_nonce"?/i.test(challenge);
+  return (
+    challenge !== null && /(^|[\s,])error="?use_dpop_nonce"?/i.test(challenge)
+  );
 }
 
 /** The longest list of origins whose last nonce a session manager remembers. */

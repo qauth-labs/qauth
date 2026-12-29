@@ -97,7 +97,11 @@ app.get('/whoami', { preHandler: app.requireBearer }, async (request) => ({
 }));
 
 // A valid token that also carries `notes:read`:
-app.get('/notes', { preHandler: app.requireScopes('notes:read') }, async () => []);
+app.get(
+  '/notes',
+  { preHandler: app.requireScopes('notes:read') },
+  async () => []
+);
 
 await app.listen({ port: 4000 });
 ```
@@ -146,7 +150,9 @@ const guard = new ResourceGuard({
 });
 
 try {
-  const claims = await guard.authenticate(req.headers.authorization, ['notes:read']);
+  const claims = await guard.authenticate(req.headers.authorization, [
+    'notes:read',
+  ]);
   // claims.sub, claims.clientId, claims.scopes, …
 } catch (error) {
   if (!(error instanceof ResourceGuardError)) throw error;
@@ -184,10 +190,14 @@ exchange). That token keeps the user as `sub` and names the agent in `act`. The 
 chain over as `request.tokenClaims.actors`, the current actor first:
 
 ```ts
-app.get('/notes', { preHandler: app.requireScopes('notes:read') }, async (request) => {
-  const actor = request.tokenClaims?.actors[0]?.sub; // the agent's client_id, or undefined
-  // Decide on the user (`sub`) and the current actor; keep the rest for the audit trail.
-});
+app.get(
+  '/notes',
+  { preHandler: app.requireScopes('notes:read') },
+  async (request) => {
+    const actor = request.tokenClaims?.actors[0]?.sub; // the agent's client_id, or undefined
+    // Decide on the user (`sub`) and the current actor; keep the rest for the audit trail.
+  }
+);
 ```
 
 An empty list means the token is not delegated. `allowDelegation: false` refuses every delegated

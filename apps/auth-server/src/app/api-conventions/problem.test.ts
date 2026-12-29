@@ -29,10 +29,13 @@ const PROBLEM_TYPES_PAGE = join(
 const TYPE_HEADING = /^## `([a-z0-9-]+)`$/;
 
 /** The line under it: ``**Code** `not_found` · **Status** 404 · **Title** Not found``. */
-const TYPE_FACTS = /^\*\*Code\*\* `([a-z_]+)` · \*\*Status\*\* (\d{3}) · \*\*Title\*\* (.+)$/;
+const TYPE_FACTS =
+  /^\*\*Code\*\* `([a-z_]+)` · \*\*Status\*\* (\d{3}) · \*\*Title\*\* (.+)$/;
 
 /** Each type the page documents, in page order: slug, code, status, title, meaning. */
-function publishedTypes(page: string): [string, string, number, string, string][] {
+function publishedTypes(
+  page: string
+): [string, string, number, string, string][] {
   const lines = page.split('\n');
   const types: [string, string, number, string, string][] = [];
   lines.forEach((line, index) => {
@@ -55,7 +58,8 @@ function publishedTypes(page: string): [string, string, number, string, string][
 describe('problem codes (#506)', () => {
   it('gives every status the code its entry lists for that status', () => {
     for (const status of [
-      400, 401, 403, 404, 405, 408, 409, 412, 413, 414, 415, 421, 422, 428, 429, 431, 500, 503,
+      400, 401, 403, 404, 405, 408, 409, 412, 413, 414, 415, 421, 422, 428, 429,
+      431, 500, 503,
     ]) {
       expect(PROBLEM_CODES[codeForStatus(status)].status).toBe(status);
     }
@@ -72,7 +76,9 @@ describe('problem codes (#506)', () => {
     expect(problemCodeFor('WEAK_PASSWORD', 422)).toBe('weak_password');
     expect(problemCodeFor('weak_password', 422)).toBe('weak_password');
     expect(problemCodeFor('NOT_FOUND', 400)).toBe('bad_request');
-    expect(problemCodeFor('FST_ERR_CTP_INVALID_MEDIA_TYPE', 415)).toBe('unsupported_media_type');
+    expect(problemCodeFor('FST_ERR_CTP_INVALID_MEDIA_TYPE', 415)).toBe(
+      'unsupported_media_type'
+    );
     expect(problemCodeFor('INVALID_GRANT', 400)).toBe('invalid_grant');
     expect(problemCodeFor('INVALID_GRANT', 401)).toBe('unauthorized');
     expect(problemCodeFor(undefined, 404)).toBe('not_found');
@@ -91,13 +97,15 @@ describe('problem codes (#506)', () => {
     const page = readFileSync(PROBLEM_TYPES_PAGE, 'utf8');
 
     expect(publishedTypes(page)).toEqual(
-      Object.entries(PROBLEM_CODES).map(([code, { status, type, title, description }]) => [
-        type,
-        code,
-        status,
-        title,
-        description,
-      ])
+      Object.entries(PROBLEM_CODES).map(
+        ([code, { status, type, title, description }]) => [
+          type,
+          code,
+          status,
+          title,
+          description,
+        ]
+      )
     );
   });
 });

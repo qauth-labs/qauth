@@ -11,7 +11,10 @@ import { z } from 'zod';
 import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from './registry.ts';
 
 /** What every binding of a flow with screens extends. */
-export const APPS_BINDING = join(WORKSPACE_ROOT, 'graphs/bindings/apps.binding.yaml');
+export const APPS_BINDING = join(
+  WORKSPACE_ROOT,
+  'graphs/bindings/apps.binding.yaml'
+);
 
 /**
  * The folders of graphs a replay reads, each called `graphs`, as delurio looks for one: QAuth's own,
@@ -33,7 +36,9 @@ const bindingSchema = z.looseObject({
   extends: z.string().optional(),
   apps: z.record(z.string(), z.string()).default({}),
   events: z.record(z.string(), z.array(actionSchema)).default({}),
-  states: z.record(z.string(), z.looseObject({ text: z.string().optional() })).default({}),
+  states: z
+    .record(z.string(), z.looseObject({ text: z.string().optional() }))
+    .default({}),
   scenarios: z
     .record(
       z.string(),
@@ -58,7 +63,9 @@ export interface ReadBinding {
 export function readBinding(file: string): ReadBinding {
   const own = bindingSchema.parse(readYaml(readFileSync(file, 'utf8')));
   if (own.extends === undefined) return { binding: own, files: [file] };
-  const { binding: base, files } = readBinding(resolve(dirname(file), own.extends));
+  const { binding: base, files } = readBinding(
+    resolve(dirname(file), own.extends)
+  );
   return {
     binding: {
       ...base,
@@ -91,9 +98,12 @@ const replaySchema = z.looseObject({
  * scenario for, and at least one walk did pass.
  */
 export function onlyUnbound(text: string): boolean {
-  const statuses = replaySchema.parse(JSON.parse(text)).walks.map(({ status }) => status);
+  const statuses = replaySchema
+    .parse(JSON.parse(text))
+    .walks.map(({ status }) => status);
   return (
-    statuses.includes('pass') && statuses.every((status) => ['pass', 'not bound'].includes(status))
+    statuses.includes('pass') &&
+    statuses.every((status) => ['pass', 'not bound'].includes(status))
   );
 }
 
@@ -101,7 +111,9 @@ export function onlyUnbound(text: string): boolean {
 function extendsApps(file: string): boolean {
   if (file === APPS_BINDING) return true;
   if (!existsSync(file)) return false;
-  const { extends: parent } = bindingSchema.parse(readYaml(readFileSync(file, 'utf8')));
+  const { extends: parent } = bindingSchema.parse(
+    readYaml(readFileSync(file, 'utf8'))
+  );
   return parent !== undefined && extendsApps(resolve(dirname(file), parent));
 }
 
@@ -120,7 +132,9 @@ const flowSchema = z.looseObject({
 
 /** How many walks delurio plans for a flow: its main story, one to each end, and those its scenarios list. */
 export function walksOf({ folder }: BoundFlow): number {
-  const { states } = flowSchema.parse(readYaml(readFileSync(join(folder, 'flow.yaml'), 'utf8')));
+  const { states } = flowSchema.parse(
+    readYaml(readFileSync(join(folder, 'flow.yaml'), 'utf8'))
+  );
   const { scenarios } = readBinding(join(folder, 'binding.yaml')).binding;
   const ends = Object.values(states).filter(({ type }) => type === 'final');
   const listed = Object.values(scenarios).flatMap(({ walks }) => walks);
@@ -140,7 +154,9 @@ export function runsOf(
   for (const flow of flows) {
     const walks = count(flow);
     if (walks > MAX_RUN_WALKS) {
-      throw new Error(`${flow.id} has ${walks} walks, and a run makes at most ${MAX_RUN_WALKS}`);
+      throw new Error(
+        `${flow.id} has ${walks} walks, and a run makes at most ${MAX_RUN_WALKS}`
+      );
     }
     if (walks > left) {
       runs.push([]);
@@ -162,12 +178,15 @@ export function boundFlows(graphs: string): BoundFlow[] {
     .filter((entry) => entry.isFile() && entry.name === 'binding.yaml')
     .map((entry) => entry.parentPath)
     .filter(
-      (folder) => existsSync(join(folder, 'ui.yaml')) && extendsApps(join(folder, 'binding.yaml'))
+      (folder) =>
+        existsSync(join(folder, 'ui.yaml')) &&
+        extendsApps(join(folder, 'binding.yaml'))
     )
     .sort()
     .map((folder) => {
       const { flow } = readBinding(join(folder, 'binding.yaml')).binding;
-      if (flow === undefined) throw new Error(`${folder}/binding.yaml names no flow`);
+      if (flow === undefined)
+        throw new Error(`${folder}/binding.yaml names no flow`);
       return { id: flow, folder };
     });
 }

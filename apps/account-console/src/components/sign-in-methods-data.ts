@@ -52,13 +52,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isCount = (value: unknown, max: number): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= max;
 
 /** An RFC 3339 date-time, at most 64 characters, that `Date` reads. */
 const isDateTime = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 64 &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    value
+  ) &&
   !Number.isNaN(Date.parse(value));
 
 /** A provider's type, as the contract states it. */
@@ -76,7 +81,8 @@ function providersOf(value: unknown): LinkableProvider[] | undefined {
   for (const item of value as unknown[]) {
     if (!isRecord(item)) return undefined;
     const { provider, providerName } = item;
-    if (!isProviderType(provider) || !isProviderName(providerName)) return undefined;
+    if (!isProviderType(provider) || !isProviderName(providerName))
+      return undefined;
     providers.push({ provider, name: providerName });
   }
   return providers;
@@ -89,24 +95,46 @@ function providersOf(value: unknown): LinkableProvider[] | undefined {
  */
 export function signInMethodsOf(value: unknown): SignInMethods | undefined {
   if (!isRecord(value)) return undefined;
-  const { password, passkeys, totp, recoveryCodes, linkedAccounts, wallets } = value;
-  if (!isRecord(password) || !isRecord(passkeys) || !isRecord(totp) || !isRecord(recoveryCodes)) {
+  const { password, passkeys, totp, recoveryCodes, linkedAccounts, wallets } =
+    value;
+  if (
+    !isRecord(password) ||
+    !isRecord(passkeys) ||
+    !isRecord(totp) ||
+    !isRecord(recoveryCodes)
+  ) {
     return undefined;
   }
   if (!isRecord(linkedAccounts) || !isRecord(wallets)) return undefined;
   const { set, changedAt, minLength, maxLength } = password;
-  if (typeof set !== 'boolean' || (changedAt !== null && !isDateTime(changedAt))) return undefined;
-  if (!isCount(minLength, PASSWORD_MAX_CHARACTERS) || minLength < 1) return undefined;
-  if (!isCount(maxLength, PASSWORD_MAX_CHARACTERS) || maxLength < minLength) return undefined;
-  if (!isCount(passkeys['count'], 100) || typeof passkeys['available'] !== 'boolean') {
+  if (
+    typeof set !== 'boolean' ||
+    (changedAt !== null && !isDateTime(changedAt))
+  )
+    return undefined;
+  if (!isCount(minLength, PASSWORD_MAX_CHARACTERS) || minLength < 1)
+    return undefined;
+  if (!isCount(maxLength, PASSWORD_MAX_CHARACTERS) || maxLength < minLength)
+    return undefined;
+  if (
+    !isCount(passkeys['count'], 100) ||
+    typeof passkeys['available'] !== 'boolean'
+  ) {
     return undefined;
   }
-  if (typeof totp['enabled'] !== 'boolean' || !isCount(recoveryCodes['remaining'], 10)) {
+  if (
+    typeof totp['enabled'] !== 'boolean' ||
+    !isCount(recoveryCodes['remaining'], 10)
+  ) {
     return undefined;
   }
   const providers = providersOf(linkedAccounts['providers']);
-  if (providers === undefined || !isCount(linkedAccounts['count'], 100)) return undefined;
-  if (!isCount(wallets['count'], 100) || typeof wallets['available'] !== 'boolean') {
+  if (providers === undefined || !isCount(linkedAccounts['count'], 100))
+    return undefined;
+  if (
+    !isCount(wallets['count'], 100) ||
+    typeof wallets['available'] !== 'boolean'
+  ) {
     return undefined;
   }
   return {
@@ -129,11 +157,19 @@ export function signInMethodsOf(value: unknown): SignInMethods | undefined {
  */
 export const ACCOUNT_PREVIEWS = {
   'with-passkey': {
-    password: { set: true, changedAt: '2026-08-14T17:02:45Z', minLength: 15, maxLength: 256 },
+    password: {
+      set: true,
+      changedAt: '2026-08-14T17:02:45Z',
+      minLength: 15,
+      maxLength: 256,
+    },
     passkeys: { count: 2, available: true },
     totp: { enabled: false },
     recoveryCodes: { remaining: 10 },
-    linkedAccounts: { count: 2, providers: [{ provider: 'oidc_work', name: 'Example Work' }] },
+    linkedAccounts: {
+      count: 2,
+      providers: [{ provider: 'oidc_work', name: 'Example Work' }],
+    },
     wallets: { count: 1, available: true },
   },
   'with-totp': {
@@ -161,12 +197,16 @@ export const PASSWORD_CHANGE_ACTION = 'password.change';
 
 /** A password the account API takes in a request: 1 to 256 characters. */
 const isPassword = (value: unknown): value is string =>
-  typeof value === 'string' && value.length >= 1 && value.length <= PASSWORD_MAX_CHARACTERS;
+  typeof value === 'string' &&
+  value.length >= 1 &&
+  value.length <= PASSWORD_MAX_CHARACTERS;
 
 /** The page's input of a password change, checked: two passwords and nothing else. */
 export function passwordChangeInputOf(
   value: unknown
-): { readonly currentPassword: string; readonly newPassword: string } | undefined {
+):
+  | { readonly currentPassword: string; readonly newPassword: string }
+  | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 2) return undefined;
   const { currentPassword, newPassword } = value;
   return isPassword(currentPassword) && isPassword(newPassword)

@@ -1,5 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, pgTable, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  foreignKey,
+  pgTable,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { realms, users } from './core';
 import { bytea } from './sql-helpers';
@@ -66,8 +73,14 @@ export const adminEnrolments = pgTable(
       foreignColumns: [users.id, users.realmId],
       name: 'admin_enrolments_user_realm_fk',
     }).onDelete('cascade'),
-    check('admin_enrolments_token_hash_sha256', sql`octet_length(${t.tokenHash}) = 32`),
-    check('admin_enrolments_expires_after_created', sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      'admin_enrolments_token_hash_sha256',
+      sql`octet_length(${t.tokenHash}) = 32`
+    ),
+    check(
+      'admin_enrolments_expires_after_created',
+      sql`${t.expiresAt} > ${t.createdAt}`
+    ),
     check(
       'admin_enrolments_used_after_created',
       sql`${t.usedAt} IS NULL OR ${t.usedAt} >= ${t.createdAt}`

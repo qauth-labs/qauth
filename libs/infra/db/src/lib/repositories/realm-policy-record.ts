@@ -105,7 +105,9 @@ export interface RealmPolicyRecord {
 
 /** A policy document split into what the policy columns hold and the members of `realms.policies`. */
 export interface SplitRealmPolicies {
-  readonly columns: { -readonly [C in RealmPolicyColumnName]: RealmRowModel[C] };
+  readonly columns: {
+    -readonly [C in RealmPolicyColumnName]: RealmRowModel[C];
+  };
   readonly members: Record<string, unknown>;
 }
 
@@ -113,9 +115,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&
   value !== null &&
   !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
 
-const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
+const hasOwn = (value: object, key: string) =>
+  Object.prototype.hasOwnProperty.call(value, key);
 
 function segmentsOf(path: string): string[] {
   return path.split('.');
@@ -132,7 +136,11 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
 }
 
 /** Set `value` at `segments`, making a plain object of every member on the way that is not one. */
-function setAt(root: Record<string, unknown>, segments: readonly string[], value: unknown): void {
+function setAt(
+  root: Record<string, unknown>,
+  segments: readonly string[],
+  value: unknown
+): void {
   const name = segments.at(-1);
   if (name === undefined) throw new RangeError('A policy path names a member');
   let node = root;
@@ -150,7 +158,10 @@ function setAt(root: Record<string, unknown>, segments: readonly string[], value
 }
 
 /** Remove the member at `segments`, and every group it leaves empty. */
-function deleteAt(root: Record<string, unknown>, segments: readonly string[]): void {
+function deleteAt(
+  root: Record<string, unknown>,
+  segments: readonly string[]
+): void {
   const [head, ...rest] = segments;
   if (head === undefined || !hasOwn(root, head)) return;
   if (rest.length === 0) {
@@ -214,7 +225,9 @@ export function realmPolicyRecord(realm: RealmRowModel): RealmPolicyRecord {
  *
  * @throws TypeError when the document has no value for a column-backed field
  */
-export function splitRealmPolicies(document: Record<string, unknown>): SplitRealmPolicies {
+export function splitRealmPolicies(
+  document: Record<string, unknown>
+): SplitRealmPolicies {
   if (!isPlainObject(document)) {
     throw new TypeError('A realm policy document is a JSON object');
   }
@@ -224,7 +237,9 @@ export function splitRealmPolicies(document: Record<string, unknown>): SplitReal
     const segments = segmentsOf(entry.path);
     const value = valueAt(document, segments);
     if (value === undefined) {
-      throw new TypeError(`The realm policy document has no value for ${entry.path}`);
+      throw new TypeError(
+        `The realm policy document has no value for ${entry.path}`
+      );
     }
     columns[entry.column] = structuredClone(value);
     deleteAt(members, segments);

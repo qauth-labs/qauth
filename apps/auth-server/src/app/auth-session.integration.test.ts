@@ -7,7 +7,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { REDIS_KEYS } from './constants';
 import {
@@ -117,14 +125,17 @@ describe('the auth_session store (#647, real Redis)', () => {
   /** Present `handle` as the owner, who must get its state. */
   async function taken(handle: string): Promise<AuthSessionState> {
     const result = await take(handle);
-    if (!result.taken) throw new Error(`expected the handle to be taken, got ${result.reason}`);
+    if (!result.taken)
+      throw new Error(`expected the handle to be taken, got ${result.reason}`);
     return result.state;
   }
 
   /** Whether the transaction is live. */
   async function isLive(state: AuthSessionState): Promise<boolean> {
     return (
-      (await redis().get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId))) !== null
+      (await redis().get(
+        REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId)
+      )) !== null
     );
   }
 
@@ -133,15 +144,20 @@ describe('the auth_session store (#647, real Redis)', () => {
     for (const concurrent of [2, 8]) {
       const { handle, state } = await start();
 
-      const answers = await Promise.all(Array.from({ length: concurrent }, () => take(handle)));
+      const answers = await Promise.all(
+        Array.from({ length: concurrent }, () => take(handle))
+      );
 
       const processed = answers.filter((answer) => answer.taken);
       expect(processed).toHaveLength(1);
       const refused = answers.filter((answer) => !answer.taken);
       // One of the others found the transaction live and ended it; any
       // after it found it ended.
-      expect(refused.filter((answer) => answer.reason === 'replay')).toHaveLength(1);
-      for (const answer of refused) expect(['replay', 'ended']).toContain(answer.reason);
+      expect(
+        refused.filter((answer) => answer.reason === 'replay')
+      ).toHaveLength(1);
+      for (const answer of refused)
+        expect(['replay', 'ended']).toContain(answer.reason);
       const [first] = processed;
       assert.isDefined(first);
       if (!first.taken) throw new Error('unreachable');
@@ -167,7 +183,9 @@ describe('the auth_session store (#647, real Redis)', () => {
     const next = await bindAuthSession(redis(), round);
     expect(next).not.toBeNull();
     // Nor does the stranger's replay of the burned handle end it.
-    expect(await take(handle, STRANGER)).toMatchObject({ reason: 'client_mismatch' });
+    expect(await take(handle, STRANGER)).toMatchObject({
+      reason: 'client_mismatch',
+    });
     expect(await isLive(state)).toBe(true);
     expect((await taken(next as string)).rounds).toBe(3);
   });
@@ -175,7 +193,10 @@ describe('the auth_session store (#647, real Redis)', () => {
   it('ends the live transaction when the owning client replays a used handle', async (ctx) => {
     if (!dockerUp) return ctx.skip();
     const { handle, state } = await start();
-    const next = (await bindAuthSession(redis(), await taken(handle))) as string;
+    const next = (await bindAuthSession(
+      redis(),
+      await taken(handle)
+    )) as string;
 
     expect(await take(handle)).toEqual({
       taken: false,
@@ -184,7 +205,9 @@ describe('the auth_session store (#647, real Redis)', () => {
     });
     expect(await isLive(state)).toBe(false);
     expect(
-      await redis().get(REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(next)))
+      await redis().get(
+        REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(next))
+      )
     ).toBeNull();
     expect(await take(next)).toMatchObject({ taken: false, reason: 'ended' });
     // After the end, a used handle is no replay.
@@ -208,11 +231,17 @@ describe('the auth_session store (#647, real Redis)', () => {
     // seconds are left, which the test waits out.
     const ttlSeconds = 60;
     const leftMs = 3_000;
-    const { handle, state } = await start(ttlSeconds, Date.now() - (ttlSeconds * 1000 - leftMs));
+    const { handle, state } = await start(
+      ttlSeconds,
+      Date.now() - (ttlSeconds * 1000 - leftMs)
+    );
     expect(state.expiresAt - state.createdAt).toBe(ttlSeconds * 1000);
 
     await new Promise((resolve) => setTimeout(resolve, 1_500));
-    const next = (await bindAuthSession(redis(), await taken(handle))) as string;
+    const next = (await bindAuthSession(
+      redis(),
+      await taken(handle)
+    )) as string;
     // Bound halfway through, the new handle keeps the first one's deadline.
     const keys = [
       REDIS_KEYS.AUTH_SESSION(REALM, authSessionHandleHash(next)),
@@ -248,7 +277,9 @@ describe('the auth_session store (#647, real Redis)', () => {
         const counted = countAuthSessionFailure(await taken(handle), step);
         if (counted.exhausted) {
           expect(wrong).toBe(ending);
-          expect(await endAuthSession(redis(), REALM, counted.state.transactionId)).toBe(true);
+          expect(
+            await endAuthSession(redis(), REALM, counted.state.transactionId)
+          ).toBe(true);
           ended = counted.state;
           break;
         }
@@ -257,7 +288,10 @@ describe('the auth_session store (#647, real Redis)', () => {
       if (ended === undefined) throw new Error('the budget never ran out');
       expect(ended.failures[step]).toBe(ending);
       expect(await isLive(ended)).toBe(false);
-      expect(await take(handle)).toMatchObject({ taken: false, reason: 'ended' });
+      expect(await take(handle)).toMatchObject({
+        taken: false,
+        reason: 'ended',
+      });
     }
   });
 
@@ -280,23 +314,37 @@ describe('the auth_session store (#647, real Redis)', () => {
     expect(await redis().pttl(index)).toBeGreaterThan(600_000);
 
     expect(
-      await endUserAuthSessions(redis(), REALM, USER, { except: defined(states[2]).transactionId })
+      await endUserAuthSessions(redis(), REALM, USER, {
+        except: defined(states[2]).transactionId,
+      })
     ).toBe(2);
 
-    expect(await take(defined(handles[0]))).toMatchObject({ taken: false, reason: 'ended' });
-    expect(await take(defined(handles[1]))).toMatchObject({ taken: false, reason: 'ended' });
+    expect(await take(defined(handles[0]))).toMatchObject({
+      taken: false,
+      reason: 'ended',
+    });
+    expect(await take(defined(handles[1]))).toMatchObject({
+      taken: false,
+      reason: 'ended',
+    });
     expect((await take(defined(handles[2]))).taken).toBe(true);
-    expect(await redis().zrange(index, 0, -1)).toEqual([defined(states[2]).transactionId]);
+    expect(await redis().zrange(index, 0, -1)).toEqual([
+      defined(states[2]).transactionId,
+    ]);
   });
 
   it('stores the handle as its hash only', async (ctx) => {
     if (!dockerUp) return ctx.skip();
     const { handle } = await start();
-    const next = (await bindAuthSession(redis(), await taken(handle))) as string;
+    const next = (await bindAuthSession(
+      redis(),
+      await taken(handle)
+    )) as string;
     const keys = await redis().keys('*');
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) {
-      const value = (await redis().type(key)) === 'string' ? await redis().get(key) : '';
+      const value =
+        (await redis().type(key)) === 'string' ? await redis().get(key) : '';
       for (const secret of [handle, next]) {
         expect(key).not.toContain(secret);
         expect(value).not.toContain(secret);

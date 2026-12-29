@@ -2,7 +2,12 @@ import { assert, describe, expect, it } from 'vitest';
 
 import { CryptoVerificationError } from './errors';
 import { generateSigningKeyPair } from './key-management';
-import { RESERVED_PROTECTED_HEADER_MEMBERS, sign, verify, verifyWithHeader } from './signing';
+import {
+  RESERVED_PROTECTED_HEADER_MEMBERS,
+  sign,
+  verify,
+  verifyWithHeader,
+} from './signing';
 
 const ISSUER = 'https://auth.example.com';
 
@@ -10,11 +15,16 @@ describe('sign / verify (EdDSA)', () => {
   it('signs a compact JWT and round-trips the claims through verify', async () => {
     const { privateKey, publicKey } = await generateSigningKeyPair('EdDSA');
 
-    const token = await sign({ sub: 'user-1', role: 'admin' }, privateKey, 'EdDSA', {
-      issuer: ISSUER,
-      expiresIn: 900,
-      audience: 'client-1',
-    });
+    const token = await sign(
+      { sub: 'user-1', role: 'admin' },
+      privateKey,
+      'EdDSA',
+      {
+        issuer: ISSUER,
+        expiresIn: 900,
+        audience: 'client-1',
+      }
+    );
 
     // Compact JWS has three dot-separated segments.
     expect(token.split('.')).toHaveLength(3);
@@ -66,7 +76,10 @@ describe('sign / verify (EdDSA)', () => {
     });
 
     await expect(
-      verify(token, publicKey, { algorithms: ['EdDSA'], audience: 'other-client' })
+      verify(token, publicKey, {
+        algorithms: ['EdDSA'],
+        audience: 'other-client',
+      })
     ).rejects.toMatchObject({
       name: 'CryptoVerificationError',
       reason: 'invalid',
@@ -86,7 +99,10 @@ describe('sign / verify (EdDSA)', () => {
     const pastExpiry = new Date(Date.now() + (expiresIn + 1) * 1000);
 
     await expect(
-      verify(token, publicKey, { algorithms: ['EdDSA'], currentDate: pastExpiry })
+      verify(token, publicKey, {
+        algorithms: ['EdDSA'],
+        currentDate: pastExpiry,
+      })
     ).rejects.toMatchObject({
       name: 'CryptoVerificationError',
       reason: 'expired',
@@ -123,7 +139,9 @@ describe('sign / verify (EdDSA)', () => {
     });
 
     // Verified with a key the token was NOT signed with.
-    await expect(verify(token, otherKey, { algorithms: ['EdDSA'] })).rejects.toMatchObject({
+    await expect(
+      verify(token, otherKey, { algorithms: ['EdDSA'] })
+    ).rejects.toMatchObject({
       name: 'CryptoVerificationError',
       reason: 'invalid',
       detail: expect.any(String),
@@ -133,9 +151,9 @@ describe('sign / verify (EdDSA)', () => {
   it('throws CryptoVerificationError(reason="invalid") for a structurally malformed token', async () => {
     const { publicKey } = await generateSigningKeyPair('EdDSA');
 
-    const error = await verify('not.a.jwt', publicKey, { algorithms: ['EdDSA'] }).catch(
-      (e: unknown) => e
-    );
+    const error = await verify('not.a.jwt', publicKey, {
+      algorithms: ['EdDSA'],
+    }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(CryptoVerificationError);
     expect((error as CryptoVerificationError).reason).toBe('invalid');
   });
@@ -148,10 +166,9 @@ describe('sign() protected-header invariant (#248 F6)', () => {
   function decodeHeader(token: string): Record<string, unknown> {
     const [encodedHeader] = token.split('.');
     assert.isDefined(encodedHeader);
-    return JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8')) as Record<
-      string,
-      unknown
-    >;
+    return JSON.parse(
+      Buffer.from(encodedHeader, 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
   }
 
   it('merges non-reserved header members alongside the canonical alg', async () => {
@@ -181,7 +198,14 @@ describe('sign() protected-header invariant (#248 F6)', () => {
           ...baseOpts,
           // A realistic hostile value per member; the rejection is by NAME, so
           // the value is irrelevant — no reserved member may be caller-set.
-          header: { [member]: member === 'crit' ? ['pqc_alg'] : member === 'b64' ? false : 'none' },
+          header: {
+            [member]:
+              member === 'crit'
+                ? ['pqc_alg']
+                : member === 'b64'
+                  ? false
+                  : 'none',
+          },
         })
       ).rejects.toThrow(new RegExp(`'${member}' is reserved`));
     });
@@ -191,7 +215,10 @@ describe('sign() protected-header invariant (#248 F6)', () => {
     const { privateKey } = await generateSigningKeyPair('EdDSA');
 
     await expect(
-      sign({ sub: 'u' }, privateKey, 'EdDSA', { ...baseOpts, header: { alg: 'none' } })
+      sign({ sub: 'u' }, privateKey, 'EdDSA', {
+        ...baseOpts,
+        header: { alg: 'none' },
+      })
     ).rejects.toThrow(/alg, crit, b64/);
   });
 
@@ -202,13 +229,18 @@ describe('sign() protected-header invariant (#248 F6)', () => {
     // protected header. It must never be merged, and it must never be silently
     // dropped either — the caller has to learn it was refused.
     await expect(
-      sign({ sub: 'u' }, privateKey, 'EdDSA', { ...baseOpts, header: { alg: 'none' } })
+      sign({ sub: 'u' }, privateKey, 'EdDSA', {
+        ...baseOpts,
+        header: { alg: 'none' },
+      })
     ).rejects.toThrow(/reserved/);
 
     // Sanity: without the reserved member the canonical alg is what verifies.
     const token = await sign({ sub: 'u' }, privateKey, 'EdDSA', baseOpts);
     expect(decodeHeader(token)['alg']).toBe('EdDSA');
-    await expect(verify(token, publicKey, { algorithms: ['EdDSA'] })).resolves.toBeDefined();
+    await expect(
+      verify(token, publicKey, { algorithms: ['EdDSA'] })
+    ).resolves.toBeDefined();
   });
 
   it('ignores a reserved member inherited from the prototype chain', async () => {
@@ -219,7 +251,10 @@ describe('sign() protected-header invariant (#248 F6)', () => {
     const header = Object.create({ alg: 'none' }) as Record<string, unknown>;
     header['kid'] = 'ed-1';
 
-    const token = await sign({ sub: 'u' }, privateKey, 'EdDSA', { ...baseOpts, header });
+    const token = await sign({ sub: 'u' }, privateKey, 'EdDSA', {
+      ...baseOpts,
+      header,
+    });
     expect(decodeHeader(token)['alg']).toBe('EdDSA');
   });
 });
@@ -231,10 +266,9 @@ describe('sign() typed typ member (#283, RFC 9068 §2.1)', () => {
   function decodeHeader(token: string): Record<string, unknown> {
     const [encodedHeader] = token.split('.');
     assert.isDefined(encodedHeader);
-    return JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8')) as Record<
-      string,
-      unknown
-    >;
+    return JSON.parse(
+      Buffer.from(encodedHeader, 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
   }
 
   it('stamps the typed typ into the protected header', async () => {
@@ -259,7 +293,9 @@ describe('sign() typed typ member (#283, RFC 9068 §2.1)', () => {
   });
 
   it('coexists with the #245 hybrid header members (ADR-005 pqc_alg / pqc_kid)', async () => {
-    const { privateKey, publicKey } = await generateSigningKeyPair('EdDSA', { extractable: true });
+    const { privateKey, publicKey } = await generateSigningKeyPair('EdDSA', {
+      extractable: true,
+    });
 
     const token = await sign({ sub: 'u' }, privateKey, 'EdDSA', {
       ...baseOpts,
@@ -277,7 +313,9 @@ describe('sign() typed typ member (#283, RFC 9068 §2.1)', () => {
       pqc_alg: 'ML-DSA-65',
       pqc_kid: 'mldsa-1',
     });
-    const { protectedHeader } = await verifyWithHeader(token, publicKey, { algorithms: ['EdDSA'] });
+    const { protectedHeader } = await verifyWithHeader(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(protectedHeader['typ']).toBe('at+jwt');
     expect(protectedHeader['pqc_alg']).toBe('ML-DSA-65');
   });
@@ -286,7 +324,10 @@ describe('sign() typed typ member (#283, RFC 9068 §2.1)', () => {
     const { privateKey } = await generateSigningKeyPair('EdDSA');
 
     await expect(
-      sign({ sub: 'u' }, privateKey, 'EdDSA', { ...baseOpts, header: { typ: 'at+jwt' } })
+      sign({ sub: 'u' }, privateKey, 'EdDSA', {
+        ...baseOpts,
+        header: { typ: 'at+jwt' },
+      })
     ).rejects.toThrow(/'typ' cannot be set via SignOptions.header/);
   });
 

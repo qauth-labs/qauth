@@ -140,7 +140,10 @@ describe('MockEmailProvider', () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
       const sender = new MockEmailProvider();
       expect((await sender.sendEmail(MAIL)).success).toBe(true);
-      return { printed: JSON.stringify(log.mock.calls), kept: sender.getSentEmails() };
+      return {
+        printed: JSON.stringify(log.mock.calls),
+        kept: sender.getSentEmails(),
+      };
     }
 
     it.each(['production', undefined])(

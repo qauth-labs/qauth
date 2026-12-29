@@ -1,6 +1,11 @@
 import { Alert, Button, FormField, Input } from '@qauth-labs/ui';
 import { looksLikeToken } from '@qauth-labs/ui/interactive';
-import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  Link,
+  redirect,
+  useRouter,
+} from '@tanstack/react-router';
 import type { FormEvent } from 'react';
 
 import { clientErrorMessage } from '../../components/client-error';
@@ -34,7 +39,8 @@ export interface SearchPageSearch {
  */
 function searchPageSearch(raw: Record<string, unknown>): SearchPageSearch {
   const value = raw['q'];
-  if (typeof value === 'string' && looksLikeToken(value)) return { q: undefined, token: true };
+  if (typeof value === 'string' && looksLikeToken(value))
+    return { q: undefined, token: true };
   return { q: searchQueryOf(value) };
 }
 
@@ -45,8 +51,11 @@ export const Route = createFileRoute('/_authed/search')({
   // shared link, the form sent without JavaScript) opens with its results.
   loader: async ({ deps }): Promise<Result<SearchAnswer> | null> => {
     if (deps.q === undefined) return null;
-    const result = await searchFn({ data: { q: deps.q, limit: SEARCH_PAGE_LIMIT } });
-    if (!result.ok && result.error.code === 'UNAUTHENTICATED') throw redirect({ to: '/login' });
+    const result = await searchFn({
+      data: { q: deps.q, limit: SEARCH_PAGE_LIMIT },
+    });
+    if (!result.ok && result.error.code === 'UNAUTHENTICATED')
+      throw redirect({ to: '/login' });
     return result;
   },
   component: SearchPage,
@@ -73,7 +82,10 @@ function SearchPage() {
       return;
     }
     const q = searchQueryOf(raw);
-    void router.navigate({ to: '/search', search: q === undefined ? {} : { q } });
+    void router.navigate({
+      to: '/search',
+      search: q === undefined ? {} : { q },
+    });
   }
 
   return (
@@ -81,9 +93,10 @@ function SearchPage() {
       <div className="mb-8">
         <h1 className="text-foreground text-3xl leading-tight">Search</h1>
         <p className="text-body mt-2 text-sm">
-          Find one of your clients by part of its name or <code>client_id</code>, a live session by
-          its <code>sid</code>, or a revoked access token by its <code>jti</code>. Only your own
-          clients, and what belongs to them, are found.
+          Find one of your clients by part of its name or <code>client_id</code>
+          , a live session by its <code>sid</code>, or a revoked access token by
+          its <code>jti</code>. Only your own clients, and what belongs to them,
+          are found.
         </p>
       </div>
 
@@ -135,7 +148,9 @@ function SearchPage() {
 }
 
 /** The message of a failed search. */
-function searchErrorMessage(error: Parameters<typeof clientErrorMessage>[0]): string {
+function searchErrorMessage(
+  error: Parameters<typeof clientErrorMessage>[0]
+): string {
   // `clientErrorMessage`'s 403 is the static-API-key gate's; here it is a
   // sign-in without the developer API's read scope.
   if (error.code === 'FORBIDDEN') {
@@ -144,7 +159,13 @@ function searchErrorMessage(error: Parameters<typeof clientErrorMessage>[0]): st
   return clientErrorMessage(error);
 }
 
-function SearchResultGroups({ answer, query }: { answer: SearchAnswer; query: string }) {
+function SearchResultGroups({
+  answer,
+  query,
+}: {
+  answer: SearchAnswer;
+  query: string;
+}) {
   const groups = searchGroupsOf(answer);
   if (groups.length === 0) {
     return (
@@ -172,7 +193,9 @@ function SearchResultGroups({ answer, query }: { answer: SearchAnswer; query: st
                     href={row.href}
                     className="border-border bg-card rounded-control hover:border-ring block border p-4 transition-colors"
                   >
-                    <span className="text-foreground block text-sm wrap-anywhere">{row.label}</span>
+                    <span className="text-foreground block text-sm wrap-anywhere">
+                      {row.label}
+                    </span>
                     <span className="text-muted-foreground mt-1 block font-mono text-xs wrap-anywhere">
                       {row.description}
                     </span>

@@ -35,14 +35,19 @@ describe('the closed lists of the security log', () => {
   const { schemas } = (
     JSON.parse(
       readFileSync(
-        join(import.meta.dirname, '../../../docs-site/public/account/v1-rc.1/openapi.json'),
+        join(
+          import.meta.dirname,
+          '../../../docs-site/public/account/v1-rc.1/openapi.json'
+        ),
         'utf8'
       )
     ) as {
       components: {
         schemas: {
           SecurityLogKind: { enum: string[] };
-          SecurityLogEntry: { properties: { credentialType: { enum: string[] } } };
+          SecurityLogEntry: {
+            properties: { credentialType: { enum: string[] } };
+          };
         };
       };
     }
@@ -75,7 +80,10 @@ describe('securityLogOf', () => {
             initiator: 'admin',
             delegated: true,
             reportable: false,
-            client: { client_id: 'https://notes.example.com', client_name: 'Example Notes' },
+            client: {
+              client_id: 'https://notes.example.com',
+              client_name: 'Example Notes',
+            },
             credentialType: 'passkey',
           }),
         ],
@@ -110,7 +118,12 @@ describe('securityLogOf', () => {
 
   it('keeps nothing it does not show, such as a member the contract does not name', () => {
     const log = securityLogOf({
-      items: [item(A, { ipAddress: '203.0.113.7', device: { label: 'Edge', ip: '203.0.113.7' } })],
+      items: [
+        item(A, {
+          ipAddress: '203.0.113.7',
+          device: { label: 'Edge', ip: '203.0.113.7' },
+        }),
+      ],
       nextCursor: null,
     });
     expect(JSON.stringify(log)).not.toContain('203.0.113.7');
@@ -120,19 +133,35 @@ describe('securityLogOf', () => {
   it('reads an app without a name, and an empty last page', () => {
     expect(
       securityLogOf({
-        items: [item(A, { kind: 'consent_granted', client: { client_id: 'cli-tool' } })],
+        items: [
+          item(A, {
+            kind: 'consent_granted',
+            client: { client_id: 'cli-tool' },
+          }),
+        ],
         nextCursor: null,
       })?.items[0]?.client
     ).toEqual({ id: 'cli-tool' });
-    expect(securityLogOf({ items: [], nextCursor: null })).toEqual({ items: [], nextCursor: null });
+    expect(securityLogOf({ items: [], nextCursor: null })).toEqual({
+      items: [],
+      nextCursor: null,
+    });
   });
 
   it('keeps a sign-in whose app has an id the contract would refuse, and every other entry', () => {
     const log = securityLogOf({
       items: [
-        item(A, { client: { client_id: 'https://app.example/c?x=\\', client_name: 'An app' } }),
+        item(A, {
+          client: {
+            client_id: 'https://app.example/c?x=\\',
+            client_name: 'An app',
+          },
+        }),
         item(B, { client: { client_id: 'https://app.example/c?x=\\' } }),
-        item('0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1b', { device: { label: '' }, location: {} }),
+        item('0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1b', {
+          device: { label: '' },
+          location: {},
+        }),
       ],
       nextCursor: null,
     });
@@ -153,17 +182,23 @@ describe('securityLogOf', () => {
       [{ location: { country: 'de' } }, {}],
       [{ location: { country: 'DE', city: 'x'.repeat(65) } }, {}],
       [{ client: { client_id: 'a b' } }, { client: {} }],
-      [{ client: { client_id: 'app', client_name: '' } }, { client: { id: 'app' } }],
+      [
+        { client: { client_id: 'app', client_name: '' } },
+        { client: { id: 'app' } },
+      ],
     ]) {
-      expect(securityLogOf({ items: [item(A, part)], nextCursor: null })?.items).toEqual([
-        { ...item(A), ...kept },
-      ]);
+      expect(
+        securityLogOf({ items: [item(A, part)], nextCursor: null })?.items
+      ).toEqual([{ ...item(A), ...kept }]);
     }
   });
 
   it('counts an entry it cannot read, and keeps the others', () => {
     expect(
-      securityLogOf({ items: [item(A), item(B, { kind: 'unknown_kind' })], nextCursor: null })
+      securityLogOf({
+        items: [item(A), item(B, { kind: 'unknown_kind' })],
+        nextCursor: null,
+      })
     ).toEqual({ items: [item(A)], unreadable: 1, nextCursor: null });
   });
 
@@ -176,7 +211,10 @@ describe('securityLogOf', () => {
       { items: [item('A')], nextCursor: null },
       { items: [item(A.toUpperCase())], nextCursor: null },
       { items: [item(A, { kind: 'signed_out' })], nextCursor: null },
-      { items: [item(A, { occurredAt: '2026-12-21T09:14:05+01:00' })], nextCursor: null },
+      {
+        items: [item(A, { occurredAt: '2026-12-21T09:14:05+01:00' })],
+        nextCursor: null,
+      },
       { items: [item(A, { occurredAt: 'yesterday' })], nextCursor: null },
       { items: [item(A, { initiator: 'agent' })], nextCursor: null },
       { items: [item(A, { delegated: 'no' })], nextCursor: null },
@@ -186,7 +224,10 @@ describe('securityLogOf', () => {
       { items: [item(A, { credentialType: 'sms' })], nextCursor: null },
       { items: Array.from({ length: 201 }, () => item(A)), nextCursor: null },
     ]) {
-      expect(securityLogOf(bad), JSON.stringify(bad)?.slice(0, 120)).toBeUndefined();
+      expect(
+        securityLogOf(bad),
+        JSON.stringify(bad)?.slice(0, 120)
+      ).toBeUndefined();
     }
   });
 });
@@ -202,9 +243,13 @@ describe('the previews of the checks’ build', () => {
           initiator: entry.initiator,
           delegated: entry.delegated,
           reportable: entry.reportable,
-          ...(entry.device === undefined ? {} : { device: { label: entry.device } }),
+          ...(entry.device === undefined
+            ? {}
+            : { device: { label: entry.device } }),
           ...('location' in entry ? { location: entry.location } : {}),
-          ...('credentialType' in entry ? { credentialType: entry.credentialType } : {}),
+          ...('credentialType' in entry
+            ? { credentialType: entry.credentialType }
+            : {}),
         })),
         nextCursor: view.log.nextCursor,
       };
@@ -225,7 +270,10 @@ describe('securityLogReportInputOf', () => {
       { entryId: A, reason: 'not me' },
       { id: A },
     ]) {
-      expect(securityLogReportInputOf(bad), JSON.stringify(bad)).toBeUndefined();
+      expect(
+        securityLogReportInputOf(bad),
+        JSON.stringify(bad)
+      ).toBeUndefined();
     }
   });
 });

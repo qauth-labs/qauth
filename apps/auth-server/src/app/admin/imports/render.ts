@@ -29,7 +29,8 @@ export { LOOSENING_MARK } from './plan-lines';
  * backslash doubled, and nothing cut. A file's `client_id` or realm name
  * could otherwise forge a line of the plan.
  */
-const printable = (line: string): string => displayText(line, Number.POSITIVE_INFINITY);
+const printable = (line: string): string =>
+  displayText(line, Number.POSITIVE_INFINITY);
 
 /** The text of `plan`, lines joined by `\n`, with a final newline. */
 export function renderPlan(plan: ImportPlan): string {
@@ -37,7 +38,8 @@ export function renderPlan(plan: ImportPlan): string {
   const source = sourceLine(plan);
   if (source !== undefined) lines.push(source);
   lines.push(baseLine(plan), `Digest: ${plan.digest}`, needsLine(plan));
-  if (plan.effects.length > 0) lines.push(`Effects: ${plan.effects.join(', ')}`);
+  if (plan.effects.length > 0)
+    lines.push(`Effects: ${plan.effects.join(', ')}`);
   if (plan.changes.length === 0) {
     lines.push('', 'No change: the file matches the realm.');
   } else {
@@ -46,17 +48,24 @@ export function renderPlan(plan: ImportPlan): string {
       lines.push('', `${section} (${changes.length})`);
       for (const change of changes) {
         lines.push(changeHeadLine(change));
-        for (const member of changeMemberLines(change)) lines.push(`      ${member}`);
+        for (const member of changeMemberLines(change))
+          lines.push(`      ${member}`);
       }
     }
   }
   const withheld = withheldLines(plan);
   if (withheld.length > 0) {
-    lines.push('', `Withheld: environment-bound values not promoted (${withheld.length})`);
+    lines.push(
+      '',
+      `Withheld: environment-bound values not promoted (${withheld.length})`
+    );
     for (const line of withheld) lines.push(`  ${line}`);
   }
   if (plan.secretsToSet.length > 0) {
-    lines.push('', `Secrets to set on the realm itself: ${plan.secretsToSet.join(', ')}`);
+    lines.push(
+      '',
+      `Secrets to set on the realm itself: ${plan.secretsToSet.join(', ')}`
+    );
   }
   for (const warning of plan.warnings) lines.push('', `Warning: ${warning}`);
   return `${lines.map(printable).join('\n')}\n`;

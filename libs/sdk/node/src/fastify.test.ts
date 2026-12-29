@@ -29,7 +29,10 @@ async function boot(
     issuer: server.issuer,
     clientId: CLIENT_ID,
     redirectUri: REDIRECT_URI,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: CLIENT_SECRET },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: CLIENT_SECRET,
+    },
     fetch: server.fetch,
   });
   const logins: LoginCallbackResult[] = [];
@@ -59,7 +62,10 @@ describe('qauthLogin (Fastify)', () => {
     const server = await createFakeServer();
     const { app: fastify, logins } = await boot(server);
 
-    const login = await fastify.inject({ method: 'GET', url: '/login?returnTo=%2Fdashboard' });
+    const login = await fastify.inject({
+      method: 'GET',
+      url: '/login?returnTo=%2Fdashboard',
+    });
     expect(login.statusCode).toBe(302);
     const location = String(login.headers['location']);
     expect(location.startsWith(`${server.issuer}/oauth/authorize?`)).toBe(true);
@@ -89,12 +95,18 @@ describe('qauthLogin (Fastify)', () => {
     const [loginCookie] = setCookies(login.headers['set-cookie']);
     const callback = await fastify.inject({
       method: 'GET',
-      url: pathOf(await server.authorize(String(login.headers['location']), { state: 'forged' })),
+      url: pathOf(
+        await server.authorize(String(login.headers['location']), {
+          state: 'forged',
+        })
+      ),
       headers: { cookie: loginCookie?.split(';')[0] ?? '' },
     });
     expect(callback.statusCode).toBe(400);
     expect(callback.json()).toEqual({ error: 'state_mismatch' });
-    expect(setCookies(callback.headers['set-cookie'])[0]).toContain('Max-Age=0');
+    expect(setCookies(callback.headers['set-cookie'])[0]).toContain(
+      'Max-Age=0'
+    );
     expect(logins).toEqual([]);
   });
 
@@ -113,14 +125,19 @@ describe('qauthLogin (Fastify)', () => {
     const server = await createFakeServer();
     const { app: fastify } = await boot(
       server,
-      { onLogin: (_result, _request, reply) => reply.redirect('/welcome', 302) },
+      {
+        onLogin: (_result, _request, reply) => reply.redirect('/welcome', 302),
+      },
       (instance) =>
         // As a session plugin's hook does: the reply is not sent until it settles.
         instance.addHook('onSend', async () => {
           await new Promise((resolve) => setTimeout(resolve, 10));
         })
     );
-    const login = await fastify.inject({ method: 'GET', url: '/login?returnTo=%2Fdashboard' });
+    const login = await fastify.inject({
+      method: 'GET',
+      url: '/login?returnTo=%2Fdashboard',
+    });
     const [loginCookie] = setCookies(login.headers['set-cookie']);
     const callback = await fastify.inject({
       method: 'GET',
@@ -159,7 +176,9 @@ describe('qauthLogin (Fastify)', () => {
         })
     );
     for (const path of ['/login', '/callback']) {
-      expect(configs.get(path)).toMatchObject({ rateLimit: { max: 10, timeWindow: '1 minute' } });
+      expect(configs.get(path)).toMatchObject({
+        rateLimit: { max: 10, timeWindow: '1 minute' },
+      });
     }
   });
 
@@ -168,11 +187,17 @@ describe('qauthLogin (Fastify)', () => {
     const { app: fastify } = await boot(server, {
       loginPath: '/sign-in',
       loginOptions: () => ({ prompt: 'login' }),
-      onError: (error, _request, reply) => reply.code(401).send(`refused: ${error.code}`),
+      onError: (error, _request, reply) =>
+        reply.code(401).send(`refused: ${error.code}`),
     });
     const login = await fastify.inject({ method: 'GET', url: '/sign-in' });
-    expect(new URL(String(login.headers['location'])).searchParams.get('prompt')).toBe('login');
-    const callback = await fastify.inject({ method: 'GET', url: '/callback?code=x&state=y' });
+    expect(
+      new URL(String(login.headers['location'])).searchParams.get('prompt')
+    ).toBe('login');
+    const callback = await fastify.inject({
+      method: 'GET',
+      url: '/callback?code=x&state=y',
+    });
     expect(callback.statusCode).toBe(401);
     expect(callback.body).toBe('refused: login_not_found');
   });

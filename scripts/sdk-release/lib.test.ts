@@ -68,7 +68,10 @@ function goodManifest(overrides: Record<string, unknown> = {}) {
     files: ['dist', 'README.md', 'LICENSE'],
     exports: {
       '.': { types: './dist/index.d.ts', import: './dist/index.js' },
-      './fastify': { types: './dist/fastify.d.ts', import: './dist/fastify.js' },
+      './fastify': {
+        types: './dist/fastify.d.ts',
+        import: './dist/fastify.js',
+      },
       './package.json': './package.json',
     },
     dependencies: { jose: '^6.2.12' },
@@ -101,7 +104,9 @@ describe('parseReleaseTag', () => {
   });
 
   it('refuses an SDK-style tag, a tag without the v and 1.x', () => {
-    expect(() => parseReleaseTag('resource-guard@0.1.0')).toThrow(SdkReleaseError);
+    expect(() => parseReleaseTag('resource-guard@0.1.0')).toThrow(
+      SdkReleaseError
+    );
     expect(() => parseReleaseTag('0.2.0')).toThrow(SdkReleaseError);
     expect(() => parseReleaseTag('v1.0.0')).toThrow(/stays on 0\.x/);
   });
@@ -131,9 +136,9 @@ const CHANGELOG = `# Changelog
 describe("QAuth's CHANGELOG", () => {
   it('names the newest released version, never Unreleased', () => {
     expect(latestReleasedVersion(CHANGELOG)).toBe('0.1.3');
-    expect(() => latestReleasedVersion('# Changelog\n\n## [Unreleased]\n')).toThrow(
-      SdkReleaseError
-    );
+    expect(() =>
+      latestReleasedVersion('# Changelog\n\n## [Unreleased]\n')
+    ).toThrow(SdkReleaseError);
   });
 
   it('knows which versions have a section', () => {
@@ -142,18 +147,24 @@ describe("QAuth's CHANGELOG", () => {
   });
 
   it('gives a release its own section and a release candidate the Unreleased one', () => {
-    expect(releaseNotes(CHANGELOG, '0.1.3')).toBe('### Fixed\n\n- The 0.1.3 fix.');
-    expect(releaseNotes(CHANGELOG, '0.2.0-rc.0')).toBe('### Added\n\n- Coming next.');
+    expect(releaseNotes(CHANGELOG, '0.1.3')).toBe(
+      '### Fixed\n\n- The 0.1.3 fix.'
+    );
+    expect(releaseNotes(CHANGELOG, '0.2.0-rc.0')).toBe(
+      '### Added\n\n- Coming next.'
+    );
     expect(() => releaseNotes(CHANGELOG, '0.1.4')).toThrow(SdkReleaseError);
   });
 
   it('reads the escaped Markdown form of a heading too', () => {
-    const escaped = CHANGELOG.replace('## [Unreleased]', '## \\[Unreleased\\]').replace(
-      '## [0.1.3]',
-      '## \\[0.1.3\\]'
-    );
+    const escaped = CHANGELOG.replace(
+      '## [Unreleased]',
+      '## \\[Unreleased\\]'
+    ).replace('## [0.1.3]', '## \\[0.1.3\\]');
     expect(latestReleasedVersion(escaped)).toBe('0.1.3');
-    expect(releaseNotes(escaped, '0.2.0-rc.0')).toBe('### Added\n\n- Coming next.');
+    expect(releaseNotes(escaped, '0.2.0-rc.0')).toBe(
+      '### Added\n\n- Coming next.'
+    );
   });
 
   it('as committed, gives the dry run a version every SDK can be stamped with', () => {
@@ -182,17 +193,19 @@ describe('the draft release', () => {
   });
 
   it('gives the escaped Markdown form of a heading the same anchor', () => {
-    const escaped = CHANGELOG.replace('## [Unreleased]', '## \\[Unreleased\\]').replace(
-      '## [0.1.3]',
-      '## \\[0.1.3\\]'
-    );
+    const escaped = CHANGELOG.replace(
+      '## [Unreleased]',
+      '## \\[Unreleased\\]'
+    ).replace('## [0.1.3]', '## \\[0.1.3\\]');
     expect(changelogAnchor(escaped, '0.2.0-rc.0')).toBe('unreleased');
     expect(changelogAnchor(escaped, '0.1.3')).toBe('013---2026-10-21');
   });
 
   it('writes a short body for a release candidate that links its notes', () => {
     const body = releaseBody(CHANGELOG, '0.2.0-rc.1', REPOSITORY);
-    expect(body).toContain('QAuth `0.2.0-rc.1` is a release candidate for 0.2.0.');
+    expect(body).toContain(
+      'QAuth `0.2.0-rc.1` is a release candidate for 0.2.0.'
+    );
     expect(body).toContain(
       '[`Unreleased` section of CHANGELOG.md](https://github.com/qauth-labs/qauth/blob/v0.2.0-rc.1/CHANGELOG.md#unreleased)'
     );
@@ -210,13 +223,19 @@ describe('the draft release', () => {
     );
     expect(body).toContain('`release-notes-0.1.3.md`');
     expect(body).toContain('staged on npm as `0.1.3` (dist-tag `latest`)');
-    expect(body).toContain(`is \`qauth.cjs\`, attached: [install and verify it](${CLI_GUIDE_URL})`);
+    expect(body).toContain(
+      `is \`qauth.cjs\`, attached: [install and verify it](${CLI_GUIDE_URL})`
+    );
     expect(body).not.toContain('The 0.1.3 fix.');
   });
 
   it('refuses a version without notes, and an address that is not a repository', () => {
-    expect(() => releaseBody(CHANGELOG, '0.1.4', REPOSITORY)).toThrow(SdkReleaseError);
-    expect(() => releaseBody(CHANGELOG, '1.0.0', REPOSITORY)).toThrow(SdkReleaseError);
+    expect(() => releaseBody(CHANGELOG, '0.1.4', REPOSITORY)).toThrow(
+      SdkReleaseError
+    );
+    expect(() => releaseBody(CHANGELOG, '1.0.0', REPOSITORY)).toThrow(
+      SdkReleaseError
+    );
     for (const address of [
       'qauth-labs/qauth',
       'http://github.com/qauth-labs/qauth',
@@ -224,14 +243,22 @@ describe('the draft release', () => {
       'https://github.com/qauth-labs',
       'https://github.com/qauth-labs/qauth) [x](https://example.com',
     ]) {
-      expect(() => releaseBody(CHANGELOG, '0.1.3', address)).toThrow(SdkReleaseError);
+      expect(() => releaseBody(CHANGELOG, '0.1.3', address)).toThrow(
+        SdkReleaseError
+      );
     }
   });
 
   it('pairs the body with the notes in full', () => {
     expect(releaseFiles(CHANGELOG, '0.2.0-rc.1', REPOSITORY)).toEqual([
-      { name: 'release-body.md', text: releaseBody(CHANGELOG, '0.2.0-rc.1', REPOSITORY) },
-      { name: 'release-notes-0.2.0-rc.1.md', text: '### Added\n\n- Coming next.\n' },
+      {
+        name: 'release-body.md',
+        text: releaseBody(CHANGELOG, '0.2.0-rc.1', REPOSITORY),
+      },
+      {
+        name: 'release-notes-0.2.0-rc.1.md',
+        text: '### Added\n\n- Coming next.\n',
+      },
     ]);
   });
 
@@ -240,21 +267,28 @@ describe('the draft release', () => {
     const latest = latestReleasedVersion(committed);
     const candidate = `0.${Number(latest.split('.')[1]) + 1}.0-rc.0`;
 
-    it.each([candidate, latest])('keeps the body of %s far under the limit', (version) => {
-      const [body] = releaseFiles(committed, version, REPOSITORY);
-      expect(body.text.length).toBeLessThan(RELEASE_BODY_LIMIT / 100);
-    });
+    it.each([candidate, latest])(
+      'keeps the body of %s far under the limit',
+      (version) => {
+        const [body] = releaseFiles(committed, version, REPOSITORY);
+        expect(body.text.length).toBeLessThan(RELEASE_BODY_LIMIT / 100);
+      }
+    );
 
     const sectionOf = (version: string): string => {
-      const heading = version === candidate ? '## [Unreleased]' : `## [${version}]`;
-      const start = committed.indexOf('\n', committed.indexOf(`\n${heading}`) + 1) + 1;
+      const heading =
+        version === candidate ? '## [Unreleased]' : `## [${version}]`;
+      const start =
+        committed.indexOf('\n', committed.indexOf(`\n${heading}`) + 1) + 1;
       const end = committed.indexOf('\n## ', start);
       return committed.slice(start, end === -1 ? undefined : end).trim();
     };
     // Right after a release the Unreleased section is empty, and an empty
     // section proves nothing about where a section ends: the candidate is
     // checked only while it has notes. The latest release always has them.
-    const withNotes = [candidate, latest].filter((version) => sectionOf(version) !== '');
+    const withNotes = [candidate, latest].filter(
+      (version) => sectionOf(version) !== ''
+    );
 
     it('finds the notes of the latest release', () => {
       expect(withNotes).toContain(latest);
@@ -275,15 +309,18 @@ describe('the draft release', () => {
       writeFileSync(join(dir, 'CHANGELOG.md'), CHANGELOG);
       const script = join(REPO_ROOT, 'scripts/sdk-release/notes.mjs');
       const run = (...args: string[]) =>
-        spawnSync(process.execPath, [script, ...args], { cwd: dir, encoding: 'utf8' });
+        spawnSync(process.execPath, [script, ...args], {
+          cwd: dir,
+          encoding: 'utf8',
+        });
 
       expect(run('0.1.3', REPOSITORY, 'out').status).toBe(0);
       expect(readFileSync(join(dir, 'out/release-body.md'), 'utf8')).toBe(
         releaseBody(CHANGELOG, '0.1.3', REPOSITORY)
       );
-      expect(readFileSync(join(dir, 'out/release-notes-0.1.3.md'), 'utf8')).toBe(
-        '### Fixed\n\n- The 0.1.3 fix.\n'
-      );
+      expect(
+        readFileSync(join(dir, 'out/release-notes-0.1.3.md'), 'utf8')
+      ).toBe('### Fixed\n\n- The 0.1.3 fix.\n');
 
       const missing = run('0.1.4', REPOSITORY, 'out');
       expect(missing.status).toBe(1);
@@ -310,33 +347,48 @@ describe('checkFileList', () => {
     ['package/tsconfig.json', 'not in the allowed set'],
     ['package/examples/memory-mcp/server.ts', 'a TypeScript source'],
   ])('fails a tarball holding %s', (file, reason) => {
-    expect(checkFileList([...GOOD_FILES, file])).toEqual([expect.stringContaining(reason)]);
+    expect(checkFileList([...GOOD_FILES, file])).toEqual([
+      expect.stringContaining(reason),
+    ]);
   });
 
   it('fails a tarball without build output or a LICENSE', () => {
-    const problems = checkFileList(['package/package.json', 'package/README.md']);
-    expect(problems).toContainEqual(expect.stringContaining('LICENSE is missing'));
-    expect(problems).toContainEqual(expect.stringContaining('was the npm build run'));
+    const problems = checkFileList([
+      'package/package.json',
+      'package/README.md',
+    ]);
+    expect(problems).toContainEqual(
+      expect.stringContaining('LICENSE is missing')
+    );
+    expect(problems).toContainEqual(
+      expect.stringContaining('was the npm build run')
+    );
   });
 });
 
 describe('checkFileContent', () => {
   it('passes ordinary compiled code', () => {
     expect(
-      checkFileContent('package/dist/index.js', "export const a = '/.well-known/x';\n")
+      checkFileContent(
+        'package/dist/index.js',
+        "export const a = '/.well-known/x';\n"
+      )
     ).toEqual([]);
   });
 
   it('fails a private key, a source-map pointer and a build-machine path', () => {
     expect(
-      checkFileContent('f.js', '-----BEGIN PRIVATE KEY-----\nMC4CAQ\n-----END PRIVATE KEY-----')
+      checkFileContent(
+        'f.js',
+        '-----BEGIN PRIVATE KEY-----\nMC4CAQ\n-----END PRIVATE KEY-----'
+      )
     ).toEqual([expect.stringContaining('private key')]);
     expect(checkFileContent('f.js', '//# sourceMappingURL=f.js.map')).toEqual([
       expect.stringContaining('source map'),
     ]);
-    expect(checkFileContent('f.js', "const p = '/home/runner/work/x';")).toEqual([
-      expect.stringContaining('build-machine path'),
-    ]);
+    expect(
+      checkFileContent('f.js', "const p = '/home/runner/work/x';")
+    ).toEqual([expect.stringContaining('build-machine path')]);
   });
 });
 
@@ -353,9 +405,15 @@ describe('checkManifest', () => {
     [{ engines: undefined }, 'engines.node'],
     [{ main: './src/index.ts' }, 'main must point into ./dist'],
     [{ exports: { '.': './src/index.ts' } }, 'exports must map'],
-    [{ dependencies: { '@qauth-labs/shared-errors': '0.0.0' } }, 'depends on no workspace package'],
+    [
+      { dependencies: { '@qauth-labs/shared-errors': '0.0.0' } },
+      'depends on no workspace package',
+    ],
     [{ dependencies: { jose: 'catalog:' } }, 'was not resolved by pnpm pack'],
-    [{ peerDependencies: {} }, 'peerDependenciesMeta.fastify has no peerDependencies entry'],
+    [
+      { peerDependencies: {} },
+      'peerDependenciesMeta.fastify has no peerDependencies entry',
+    ],
   ])('fails %j', (override, message) => {
     expect(checkManifest(goodManifest(override), CONTEXT)).toContainEqual(
       expect.stringContaining(message)
@@ -365,8 +423,12 @@ describe('checkManifest', () => {
 
 describe('valueExportsFromReport', () => {
   it('keeps run-time names per entry and leaves out type-only ones', () => {
-    const report = '## `@x/a`\n\n- `A`\n- `B` (type)\n\n## `@x/a/sub`\n\n- `c`\n';
-    expect(valueExportsFromReport(report)).toEqual({ '@x/a': ['A'], '@x/a/sub': ['c'] });
+    const report =
+      '## `@x/a`\n\n- `A`\n- `B` (type)\n\n## `@x/a/sub`\n\n- `c`\n';
+    expect(valueExportsFromReport(report)).toEqual({
+      '@x/a': ['A'],
+      '@x/a/sub': ['c'],
+    });
   });
 });
 
@@ -381,30 +443,51 @@ describe('the committed SDKs', () => {
 
   it.each(sdks)('%s is publishable as written and has an API report', (sdk) => {
     const root = join(REPO_ROOT, 'libs/sdk', sdk);
-    const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(
+      readFileSync(join(root, 'package.json'), 'utf8')
+    );
     // What `pnpm pack` publishes: publishConfig over the workspace manifest.
     const { publishConfig, ...rest } = manifest;
     const published = { ...rest, ...publishConfig };
     delete published.access;
     // Catalog ranges are resolved at pack time; check the rest as published.
     for (const field of ['dependencies', 'peerDependencies']) {
-      for (const name of Object.keys(published[field] ?? {})) published[field][name] = '^1.0.0';
+      for (const name of Object.keys(published[field] ?? {}))
+        published[field][name] = '^1.0.0';
     }
     expect(
-      checkManifest(published, { projectRoot: `libs/sdk/${sdk}`, version: manifest.version })
+      checkManifest(published, {
+        projectRoot: `libs/sdk/${sdk}`,
+        version: manifest.version,
+      })
     ).toEqual([]);
     expect(
-      Object.keys(valueExportsFromReport(readFileSync(join(root, 'api-report.md'), 'utf8')))
+      Object.keys(
+        valueExportsFromReport(
+          readFileSync(join(root, 'api-report.md'), 'utf8')
+        )
+      )
     ).toEqual(expect.arrayContaining([manifest.name]));
   });
 });
 
 describe('the pull requests that start release-npm', () => {
-  const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/release-npm.yml'), 'utf8');
-  const block = /^ {2}pull_request:\n {4}paths:\n((?: {6}- '[^']+'\n)+)/m.exec(workflow)?.[1] ?? '';
-  const paths = [...block.matchAll(/'([^']+)'/g)].map(([, path]) => path as string);
+  const workflow = readFileSync(
+    join(REPO_ROOT, '.github/workflows/release-npm.yml'),
+    'utf8'
+  );
+  const block =
+    /^ {2}pull_request:\n {4}paths:\n((?: {6}- '[^']+'\n)+)/m.exec(
+      workflow
+    )?.[1] ?? '';
+  const paths = [...block.matchAll(/'([^']+)'/g)].map(
+    ([, path]) => path as string
+  );
   const listed = (directory: string) =>
-    paths.some((path) => path.endsWith('/**') && `${directory}/`.startsWith(path.slice(0, -2)));
+    paths.some(
+      (path) =>
+        path.endsWith('/**') && `${directory}/`.startsWith(path.slice(0, -2))
+    );
 
   /** The directory and the dependencies of every workspace package, by name. */
   const packages = new Map(
@@ -413,8 +496,14 @@ describe('the pull requests that start release-npm', () => {
       exclude: (path) => /(?:^|\/)(?:node_modules|dist|examples)$/.test(path),
     }).map((path) => {
       const manifest = JSON.parse(readFileSync(join(REPO_ROOT, path), 'utf8'));
-      const dependencies = { ...manifest.dependencies, ...manifest.peerDependencies };
-      return [manifest.name as string, { directory: dirname(path), dependencies }] as const;
+      const dependencies = {
+        ...manifest.dependencies,
+        ...manifest.peerDependencies,
+      };
+      return [
+        manifest.name as string,
+        { directory: dirname(path), dependencies },
+      ] as const;
     })
   );
 
@@ -423,24 +512,31 @@ describe('the pull requests that start release-npm', () => {
     const found = packages.get(name);
     if (found === undefined || seen.has(found.directory)) return seen;
     seen.add(found.directory);
-    for (const dependency of Object.keys(found.dependencies)) packed(dependency, seen);
+    for (const dependency of Object.keys(found.dependencies))
+      packed(dependency, seen);
     return seen;
   }
 
   it('include one that changes an SDK, the command, or a library in either', () => {
     const roots = [...packages].filter(
-      ([, { directory }]) => directory === 'apps/cli' || dirname(directory) === 'libs/sdk'
+      ([, { directory }]) =>
+        directory === 'apps/cli' || dirname(directory) === 'libs/sdk'
     );
     const directories = new Set(roots.flatMap(([name]) => [...packed(name)]));
 
     expect(directories.size).toBeGreaterThan(5);
-    expect([...directories].filter((directory) => !listed(directory))).toEqual([]);
+    expect([...directories].filter((directory) => !listed(directory))).toEqual(
+      []
+    );
   });
 
   it('name only files and directories that exist', () => {
     expect(paths.length).toBeGreaterThan(0);
     for (const path of paths) {
-      expect(existsSync(join(REPO_ROOT, path.replace(/\/\*\*$/, ''))), path).toBe(true);
+      expect(
+        existsSync(join(REPO_ROOT, path.replace(/\/\*\*$/, ''))),
+        path
+      ).toBe(true);
     }
   });
 });

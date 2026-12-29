@@ -67,5 +67,6 @@ export function dynamicRegistrationEnabledOf(
   sources: { readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'ofRealm'> },
   realm: RealmRow
 ): boolean {
-  return sources.policyStore.ofRealm(realm).policies.registration.dynamicRegistrationEnabled;
+  return sources.policyStore.ofRealm(realm).policies.registration
+    .dynamicRegistrationEnabled;
 }

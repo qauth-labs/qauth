@@ -14,7 +14,16 @@ if (name === undefined || name === '') {
   process.exitCode = 2;
 } else {
   const { privateJwk, publicJwks } = await makeKeyPair();
-  await writeFile(`${name}.jwk`, `${JSON.stringify(privateJwk)}\n`, { mode: 0o600, flag: 'wx' });
-  await writeFile(`${name}.jwks.json`, `${JSON.stringify(publicJwks, null, 2)}\n`, { flag: 'wx' });
-  console.log(`wrote ${name}.jwk (private, keep it with the job) and ${name}.jwks.json (public)`);
+  await writeFile(`${name}.jwk`, `${JSON.stringify(privateJwk)}\n`, {
+    mode: 0o600,
+    flag: 'wx',
+  });
+  await writeFile(
+    `${name}.jwks.json`,
+    `${JSON.stringify(publicJwks, null, 2)}\n`,
+    { flag: 'wx' }
+  );
+  console.log(
+    `wrote ${name}.jwk (private, keep it with the job) and ${name}.jwks.json (public)`
+  );
 }

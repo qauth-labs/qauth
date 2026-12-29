@@ -17,7 +17,9 @@ import { readAccessToken } from './session.server';
  * cache keeps them.
  */
 
-export async function listResourceServersHandler(): Promise<Result<ResourceServerListData>> {
+export async function listResourceServersHandler(): Promise<
+  Result<ResourceServerListData>
+> {
   const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   setResponseHeader('Cache-Control', 'no-store');

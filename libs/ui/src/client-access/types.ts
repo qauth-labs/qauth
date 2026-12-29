@@ -56,7 +56,11 @@ export interface ClientAccessRevocationResult {
  */
 export type ClientAccessOutcome<Value = undefined> =
   | { readonly ok: true; readonly value: Value }
-  | { readonly ok: false; readonly message?: string; readonly changed?: boolean };
+  | {
+      readonly ok: false;
+      readonly message?: string;
+      readonly changed?: boolean;
+    };
 
 /** A list the surface loads: in flight, shown, or failed. */
 export type ClientAccessList<Item> =

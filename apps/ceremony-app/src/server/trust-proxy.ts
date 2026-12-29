@@ -20,7 +20,9 @@ import { canonicalAddress } from './ip-address';
  *
  * @throws Error naming the problem; `node-entry.ts` then stops before listening.
  */
-export function parseCeremonyTrustProxy(raw: string | undefined): false | string[] {
+export function parseCeremonyTrustProxy(
+  raw: string | undefined
+): false | string[] {
   const value = raw?.trim() ?? '';
   if (value === '' || value === 'false') return false;
   if (value === 'true') {

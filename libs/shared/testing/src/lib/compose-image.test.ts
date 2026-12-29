@@ -6,7 +6,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { composeImage } from './compose-image';
 
-const COMPOSE_FILE = resolve(__dirname, '..', '..', '..', '..', '..', 'docker-compose.yml');
+const COMPOSE_FILE = resolve(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  '..',
+  'docker-compose.yml'
+);
 
 describe('composeImage', () => {
   let dir: string;
@@ -41,15 +49,27 @@ describe('composeImage', () => {
 
   it('refuses a service with no image, and takes none of the next service', () => {
     const file = compose(
-      ['services:', '  postgres:', '    build: .', '  redis:', '    image: redis:7', ''].join('\n')
+      [
+        'services:',
+        '  postgres:',
+        '    build: .',
+        '  redis:',
+        '    image: redis:7',
+        '',
+      ].join('\n')
     );
 
-    expect(() => composeImage('postgres', file)).toThrow(/no image for the service postgres/);
-  });
-
-  it.each(['postgres', 'redis'] as const)('finds a pinned %s in the committed file', (service) => {
-    expect(composeImage(service, COMPOSE_FILE)).toMatch(
-      new RegExp(`^${service}:[\\w.-]+@sha256:[0-9a-f]{64}$`)
+    expect(() => composeImage('postgres', file)).toThrow(
+      /no image for the service postgres/
     );
   });
+
+  it.each(['postgres', 'redis'] as const)(
+    'finds a pinned %s in the committed file',
+    (service) => {
+      expect(composeImage(service, COMPOSE_FILE)).toMatch(
+        new RegExp(`^${service}:[\\w.-]+@sha256:[0-9a-f]{64}$`)
+      );
+    }
+  );
 });

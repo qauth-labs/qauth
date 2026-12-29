@@ -18,7 +18,9 @@ describe('client validity', () => {
   describe('clientCredentialRefusal', () => {
     it('accepts everything from a client that was never suspended', () => {
       expect(clientCredentialRefusal({ notValidBefore: null }, 0)).toBeNull();
-      expect(clientCredentialRefusal({ notValidBefore: null }, undefined)).toBeNull();
+      expect(
+        clientCredentialRefusal({ notValidBefore: null }, undefined)
+      ).toBeNull();
       // A structural client shape that never read the column.
       expect(clientCredentialRefusal({}, 0)).toBeNull();
     });
@@ -28,34 +30,52 @@ describe('client validity', () => {
       expect(clientCredentialRefusal(client, SUSPENDED_AT - 86_400_000)).toBe(
         'issued_before_client_suspension'
       );
-      expect(clientCredentialRefusal(client, SUSPENDED_AT)).toBe('issued_before_client_suspension');
-      expect(clientCredentialRefusal(client, SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS)).toBe(
+      expect(clientCredentialRefusal(client, SUSPENDED_AT)).toBe(
         'issued_before_client_suspension'
       );
+      expect(
+        clientCredentialRefusal(
+          client,
+          SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS
+        )
+      ).toBe('issued_before_client_suspension');
     });
 
     it('accepts a credential issued after the margin', () => {
       const client = { notValidBefore: SUSPENDED_AT };
-      expect(clientCredentialRefusal(client, SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS + 1)).toBe(
-        null
-      );
-      expect(clientCredentialRefusal(client, SUSPENDED_AT + 3_600_000)).toBeNull();
+      expect(
+        clientCredentialRefusal(
+          client,
+          SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS + 1
+        )
+      ).toBe(null);
+      expect(
+        clientCredentialRefusal(client, SUSPENDED_AT + 3_600_000)
+      ).toBeNull();
     });
 
     it('refuses a credential with no issue time once the client has been suspended', () => {
       const client = { notValidBefore: SUSPENDED_AT };
-      expect(clientCredentialRefusal(client, undefined)).toBe('issued_before_client_suspension');
-      expect(clientCredentialRefusal(client, Number.NaN)).toBe('issued_before_client_suspension');
+      expect(clientCredentialRefusal(client, undefined)).toBe(
+        'issued_before_client_suspension'
+      );
+      expect(clientCredentialRefusal(client, Number.NaN)).toBe(
+        'issued_before_client_suspension'
+      );
     });
 
     it('refuses every credential of a client suspended now, whenever it was issued', () => {
       const client = { notValidBefore: SUSPENDED_AT, suspended: true };
-      expect(clientCredentialRefusal(client, SUSPENDED_AT + 60_000)).toBe('client_suspended');
+      expect(clientCredentialRefusal(client, SUSPENDED_AT + 60_000)).toBe(
+        'client_suspended'
+      );
       // Issued before the suspension: the reason that outlives the lift.
       expect(clientCredentialRefusal(client, SUSPENDED_AT - 60_000)).toBe(
         'issued_before_client_suspension'
       );
-      expect(clientCredentialRefusal({ notValidBefore: null, suspended: false }, 0)).toBeNull();
+      expect(
+        clientCredentialRefusal({ notValidBefore: null, suspended: false }, 0)
+      ).toBeNull();
     });
   });
 
@@ -63,7 +83,9 @@ describe('client validity', () => {
     /** A lookup that finds `rows` by `client_id`, and records each call. */
     function lookup(rows: Record<string, ClientCutOff>) {
       return {
-        findByClientId: vi.fn(async (_realmId: string, clientId: string) => rows[clientId]),
+        findByClientId: vi.fn(
+          async (_realmId: string, clientId: string) => rows[clientId]
+        ),
       };
     }
 
@@ -122,7 +144,11 @@ describe('client validity', () => {
         tokenClientRefusal(clients, REALM, {
           clientId: 'console',
           iat: before,
-          act: { sub: 'admin', iss: 'https://operator.example', client_id: 'console' },
+          act: {
+            sub: 'admin',
+            iss: 'https://operator.example',
+            client_id: 'console',
+          },
         })
       ).resolves.toBeNull();
       expect(clients.findByClientId).not.toHaveBeenCalled();
@@ -134,21 +160,30 @@ describe('client validity', () => {
         tokenClientRefusal(clients, REALM, {
           clientId: 'app',
           iat: before,
-          act: { sub: 'admin', iss: 'https://operator.example', client_id: 'console' },
+          act: {
+            sub: 'admin',
+            iss: 'https://operator.example',
+            client_id: 'console',
+          },
         })
       ).resolves.toBe('issued_before_client_suspension');
       await expect(
         tokenClientRefusal(clients, REALM, {
           clientId: 'app',
           iat: before,
-          act: { sub: 'agent', act: { sub: 'admin', iss: 'https://operator.example' } },
+          act: {
+            sub: 'agent',
+            act: { sub: 'admin', iss: 'https://operator.example' },
+          },
         })
       ).resolves.toBe('issued_before_client_suspension');
       expect(clients.findByClientId).toHaveBeenCalledWith(REALM, 'app');
     });
 
     it('refuses a token of a client suspended now, issued after the suspension', async () => {
-      const clients = lookup({ app: { notValidBefore: SUSPENDED_AT, suspended: true } });
+      const clients = lookup({
+        app: { notValidBefore: SUSPENDED_AT, suspended: true },
+      });
       await expect(
         tokenClientRefusal(clients, REALM, { clientId: 'app', iat: after })
       ).resolves.toBe('client_suspended');
@@ -165,7 +200,11 @@ describe('client validity', () => {
 
     it('refuses a token older than the row of its client, which was deleted and stored again', async () => {
       const issued = before * 1000;
-      const at = (createdAt: number) => ({ clientId: 'app', notValidBefore: null, createdAt });
+      const at = (createdAt: number) => ({
+        clientId: 'app',
+        notValidBefore: null,
+        createdAt,
+      });
       const claims = { clientId: 'app', iat: before };
       const refusal = (createdAt: number) =>
         tokenClientRefusal(lookup({}), REALM, claims, at(createdAt));
@@ -177,7 +216,9 @@ describe('client validity', () => {
 
     it('refuses nothing for a token with no client_id', async () => {
       const clients = lookup({});
-      await expect(tokenClientRefusal(clients, REALM, { iat: before })).resolves.toBeNull();
+      await expect(
+        tokenClientRefusal(clients, REALM, { iat: before })
+      ).resolves.toBeNull();
       await expect(
         tokenClientRefusal(clients, REALM, { clientId: '', iat: before })
       ).resolves.toBeNull();
@@ -185,9 +226,9 @@ describe('client validity', () => {
 
     it('refuses a token with no iat once its client has been suspended', async () => {
       const clients = lookup({ app: { notValidBefore: SUSPENDED_AT } });
-      await expect(tokenClientRefusal(clients, REALM, { clientId: 'app' })).resolves.toBe(
-        'issued_before_client_suspension'
-      );
+      await expect(
+        tokenClientRefusal(clients, REALM, { clientId: 'app' })
+      ).resolves.toBe('issued_before_client_suspension');
     });
   });
 });

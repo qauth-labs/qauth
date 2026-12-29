@@ -23,8 +23,15 @@ import {
 } from 'jose';
 
 import type { DpopNonceSource } from './dpop-nonce.js';
-import { type DpopReplayStore, MemoryDpopReplayStore } from './dpop-replay-store.js';
-import { DpopProofError, type DpopRejectionReason, ResourceGuardConfigError } from './errors.js';
+import {
+  type DpopReplayStore,
+  MemoryDpopReplayStore,
+} from './dpop-replay-store.js';
+import {
+  DpopProofError,
+  type DpopRejectionReason,
+  ResourceGuardConfigError,
+} from './errors.js';
 
 /** The `typ` of a DPoP proof (RFC 9449 §4.2). */
 const DPOP_PROOF_TYP = 'dpop+jwt';
@@ -68,7 +75,9 @@ export const DEFAULT_DPOP_ALGORITHMS: readonly string[] = Object.freeze([
 ]);
 
 /** The key an algorithm verifies with: its JWK `kty` and, for EC and OKP, its `crv`. */
-const KEY_TYPES: Readonly<Record<DpopAlgorithm, { kty: string; crv?: string }>> = {
+const KEY_TYPES: Readonly<
+  Record<DpopAlgorithm, { kty: string; crv?: string }>
+> = {
   ES256: { kty: 'EC', crv: 'P-256' },
   ES384: { kty: 'EC', crv: 'P-384' },
   ES512: { kty: 'EC', crv: 'P-521' },
@@ -107,7 +116,12 @@ async function answerInTime<T>(call: () => T | Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
-      () => reject(new Error('the DPoP replay store or nonce source did not answer in time')),
+      () =>
+        reject(
+          new Error(
+            'the DPoP replay store or nonce source did not answer in time'
+          )
+        ),
       STORE_TIMEOUT_MS
     );
   });
@@ -146,7 +160,17 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const COMPACT_JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 /** JWK members only a private or a symmetric key has (RFC 7518 §6, RFC 8037 §2). */
-const PRIVATE_KEY_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
+const PRIVATE_KEY_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'oth',
+  'k',
+  'priv',
+] as const;
 
 /**
  * Claims of the other JWTs a DPoP key signs, which a proof never carries, so
@@ -222,7 +246,8 @@ export interface VerifiedDpopProof {
 
 function isDpopAlgorithm(value: unknown): value is DpopAlgorithm {
   return (
-    typeof value === 'string' && (DPOP_SIGNATURE_ALGORITHMS as readonly string[]).includes(value)
+    typeof value === 'string' &&
+    (DPOP_SIGNATURE_ALGORITHMS as readonly string[]).includes(value)
   );
 }
 
@@ -250,7 +275,10 @@ function sameText(a: string, b: string): boolean {
 
 /** The base64url SHA-256 of `text`'s UTF-8 bytes. */
 async function sha256(text: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(text)
+  );
   return base64url.encode(new Uint8Array(digest));
 }
 
@@ -268,9 +296,15 @@ function canonicalBytes(value: unknown): Uint8Array | undefined {
 }
 
 /** Whether a JWK's `kty` and `crv` are the ones `alg` verifies with. */
-function keyFitsAlgorithm(alg: DpopAlgorithm, jwk: Record<string, unknown>): boolean {
+function keyFitsAlgorithm(
+  alg: DpopAlgorithm,
+  jwk: Record<string, unknown>
+): boolean {
   const expected = KEY_TYPES[alg];
-  return jwk['kty'] === expected.kty && (expected.crv === undefined || jwk['crv'] === expected.crv);
+  return (
+    jwk['kty'] === expected.kty &&
+    (expected.crv === undefined || jwk['crv'] === expected.crv)
+  );
 }
 
 /**
@@ -314,13 +348,16 @@ function publicKeyMembers(jwk: Record<string, unknown>): JWK | undefined {
 /** The one proof of a request, or a refusal when there is none or more than one. */
 function singleProof(proof: DpopProofCheck['proof']): string {
   const values = typeof proof === 'string' ? [proof] : (proof ?? []);
-  const present = values.filter((value) => typeof value === 'string' && value.trim() !== '');
+  const present = values.filter(
+    (value) => typeof value === 'string' && value.trim() !== ''
+  );
   if (present.length === 0) refuse('missing-proof');
   if (present.length > 1) refuse('multiple-proofs');
   const value = (present[0] as string).trim();
   // Node joins repeated unknown headers with ", "; a compact JWS has no comma.
   if (value.includes(',')) refuse('multiple-proofs');
-  if (value.length > MAX_DPOP_PROOF_LENGTH || !COMPACT_JWS.test(value)) refuse('malformed');
+  if (value.length > MAX_DPOP_PROOF_LENGTH || !COMPACT_JWS.test(value))
+    refuse('malformed');
   return value;
 }
 
@@ -419,7 +456,9 @@ export class DpopProofVerifier {
   constructor(options: DpopProofVerifierOptions = {}) {
     const algorithms = options.algorithms ?? DEFAULT_DPOP_ALGORITHMS;
     if (!Array.isArray(algorithms) || algorithms.length === 0) {
-      throw new ResourceGuardConfigError('the DPoP algorithm allowlist must not be empty');
+      throw new ResourceGuardConfigError(
+        'the DPoP algorithm allowlist must not be empty'
+      );
     }
     for (const alg of algorithms) {
       if (!isDpopAlgorithm(alg)) {
@@ -431,13 +470,16 @@ export class DpopProofVerifier {
     this.algorithms = Object.freeze([...new Set<string>(algorithms)]);
     const replayStore = options.replayStore ?? new MemoryDpopReplayStore();
     if (typeof replayStore.record !== 'function') {
-      throw new ResourceGuardConfigError('a DPoP replay store needs a `record` method');
+      throw new ResourceGuardConfigError(
+        'a DPoP replay store needs a `record` method'
+      );
     }
     this.replayStore = replayStore;
     const nonces = options.nonces;
     if (
       nonces !== undefined &&
-      (typeof nonces.current !== 'function' || typeof nonces.accepts !== 'function')
+      (typeof nonces.current !== 'function' ||
+        typeof nonces.accepts !== 'function')
     ) {
       throw new ResourceGuardConfigError(
         'a DPoP nonce source needs `current` and `accepts` methods'
@@ -459,9 +501,14 @@ export class DpopProofVerifier {
   async verify(check: DpopProofCheck): Promise<VerifiedDpopProof> {
     const expectedUrl = normalizeHtu(check.url);
     if (expectedUrl === undefined) {
-      throw new TypeError('the URL to check a DPoP proof against must be an absolute http(s) URL');
+      throw new TypeError(
+        'the URL to check a DPoP proof against must be an absolute http(s) URL'
+      );
     }
-    if (check.accessToken !== undefined && check.expectedThumbprint === undefined) {
+    if (
+      check.accessToken !== undefined &&
+      check.expectedThumbprint === undefined
+    ) {
       throw new TypeError(
         'a DPoP proof presented with an access token needs the thumbprint the token is bound to'
       );
@@ -477,7 +524,8 @@ export class DpopProofVerifier {
     }
     // No extension is understood, so any `crit` is refused (RFC 7515
     // §4.1.11), and no unencoded payload (RFC 7797).
-    if (!isJsonObject(header) || 'crit' in header || 'b64' in header) refuse('malformed');
+    if (!isJsonObject(header) || 'crit' in header || 'b64' in header)
+      refuse('malformed');
     if (header['typ'] !== DPOP_PROOF_TYP) refuse('typ');
 
     const alg = header['alg'];
@@ -485,7 +533,10 @@ export class DpopProofVerifier {
 
     const jwk = header['jwk'];
     if (!isJsonObject(jwk)) refuse('jwk');
-    if (jwk['kty'] === 'oct' || PRIVATE_KEY_MEMBERS.some((member) => member in jwk)) {
+    if (
+      jwk['kty'] === 'oct' ||
+      PRIVATE_KEY_MEMBERS.some((member) => member in jwk)
+    ) {
       refuse('private-key');
     }
     if (!keyFitsAlgorithm(alg, jwk)) refuse('jwk');
@@ -498,13 +549,17 @@ export class DpopProofVerifier {
     } catch {
       refuse('jwk');
     }
-    if (key instanceof Uint8Array || key.type !== 'public') refuse('private-key');
+    if (key instanceof Uint8Array || key.type !== 'public')
+      refuse('private-key');
 
     let payloadBytes: Uint8Array;
     try {
-      ({ payload: payloadBytes } = await compactVerify(proof, key, { algorithms: [alg] }));
+      ({ payload: payloadBytes } = await compactVerify(proof, key, {
+        algorithms: [alg],
+      }));
     } catch (error) {
-      if (error instanceof joseErrors.JWSSignatureVerificationFailed) refuse('signature');
+      if (error instanceof joseErrors.JWSSignatureVerificationFailed)
+        refuse('signature');
       // jose refuses an RSA key under 2048 bits with a TypeError.
       if (error instanceof TypeError) refuse('jwk');
       refuse('malformed');
@@ -512,22 +567,35 @@ export class DpopProofVerifier {
 
     let claims: unknown;
     try {
-      claims = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payloadBytes));
+      claims = JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(payloadBytes)
+      );
     } catch {
       refuse('malformed');
     }
     if (!isJsonObject(claims)) refuse('malformed');
-    if (CLAIMS_NOT_ALLOWED.some((claim) => claim in claims)) refuse('claims-not-allowed');
+    if (CLAIMS_NOT_ALLOWED.some((claim) => claim in claims))
+      refuse('claims-not-allowed');
 
     const jti = claims['jti'];
-    if (typeof jti !== 'string' || jti.length === 0 || jti.length > MAX_DPOP_JTI_LENGTH) {
+    if (
+      typeof jti !== 'string' ||
+      jti.length === 0 ||
+      jti.length > MAX_DPOP_JTI_LENGTH
+    ) {
       refuse('jti');
     }
 
-    if (typeof claims['htm'] !== 'string' || claims['htm'] !== check.method) refuse('htm');
+    if (typeof claims['htm'] !== 'string' || claims['htm'] !== check.method)
+      refuse('htm');
 
     const htu = claims['htu'];
-    if (!plainPath || typeof htu !== 'string' || normalizeHtu(htu) !== expectedUrl) refuse('htu');
+    if (
+      !plainPath ||
+      typeof htu !== 'string' ||
+      normalizeHtu(htu) !== expectedUrl
+    )
+      refuse('htu');
 
     const iat = claims['iat'];
     if (
@@ -540,13 +608,19 @@ export class DpopProofVerifier {
 
     if (check.accessToken !== undefined) {
       const ath = claims['ath'];
-      if (typeof ath !== 'string' || !sameText(ath, await sha256(check.accessToken))) {
+      if (
+        typeof ath !== 'string' ||
+        !sameText(ath, await sha256(check.accessToken))
+      ) {
         refuse('ath');
       }
     }
 
     const thumbprint = await calculateJwkThumbprint(publicJwk, 'sha256');
-    if (check.expectedThumbprint !== undefined && !sameText(thumbprint, check.expectedThumbprint)) {
+    if (
+      check.expectedThumbprint !== undefined &&
+      !sameText(thumbprint, check.expectedThumbprint)
+    ) {
       refuse('key-mismatch');
     }
 
@@ -573,7 +647,10 @@ export class DpopProofVerifier {
         if (typeof fresh !== 'string' || !NONCE_SYNTAX.test(fresh)) {
           refuse('nonce-source-unavailable');
         }
-        throw new DpopProofError(nonce === undefined ? 'nonce-required' : 'nonce-invalid', fresh);
+        throw new DpopProofError(
+          nonce === undefined ? 'nonce-required' : 'nonce-invalid',
+          fresh
+        );
       }
     }
 
@@ -583,7 +660,9 @@ export class DpopProofVerifier {
     let firstUse: boolean;
     try {
       const key = await sha256(`${thumbprint}.${jti}`);
-      firstUse = await answerInTime(() => this.replayStore.record(key, REPLAY_TTL_MS));
+      firstUse = await answerInTime(() =>
+        this.replayStore.record(key, REPLAY_TTL_MS)
+      );
     } catch {
       refuse('replay-store-unavailable');
     }

@@ -63,7 +63,10 @@ interface SampleResult {
 }
 
 /** One parameter's single value; a missing or repeated one is `undefined`. */
-function single(parameters: AuthMethodParameters, name: string): string | undefined {
+function single(
+  parameters: AuthMethodParameters,
+  name: string
+): string | undefined {
   const value = parameters[name];
   return typeof value === 'string' ? value : undefined;
 }
@@ -111,7 +114,11 @@ export function createSampleAuthMethod(
       url.searchParams.set('state', state);
       url.searchParams.set('code_challenge', s256(codeVerifier));
       url.searchParams.set('code_challenge_method', 'S256');
-      return { redirectTo: url.href, transaction: { state, codeVerifier }, binding: state };
+      return {
+        redirectTo: url.href,
+        transaction: { state, codeVerifier },
+        binding: state,
+      };
     },
 
     routes: [
@@ -122,14 +129,21 @@ export function createSampleAuthMethod(
         async handle(request, context): Promise<UpstreamCallbackOutcome> {
           // State first, before anything is spent: a callback that does not
           // belong to this transaction never reaches the provider.
-          if (!sameState(request.transaction.state, single(request.query, 'state'))) {
+          if (
+            !sameState(
+              request.transaction.state,
+              single(request.query, 'state')
+            )
+          ) {
             return { kind: 'failed', reason: 'transaction_mismatch' };
           }
           const error = single(request.query, 'error');
           if (error === 'access_denied') return { kind: 'declined' };
-          if (error !== undefined) return { kind: 'failed', reason: 'provider_error' };
+          if (error !== undefined)
+            return { kind: 'failed', reason: 'provider_error' };
           const code = single(request.query, 'code');
-          if (code === undefined) return { kind: 'failed', reason: 'invalid_response' };
+          if (code === undefined)
+            return { kind: 'failed', reason: 'invalid_response' };
 
           let answer: AuthMethodEgressResponse;
           try {
@@ -149,10 +163,14 @@ export function createSampleAuthMethod(
               source: 'admin',
             });
           } catch {
-            context.log.warn({ type }, 'the sample provider could not be reached');
+            context.log.warn(
+              { type },
+              'the sample provider could not be reached'
+            );
             return { kind: 'failed', reason: 'upstream_unavailable' };
           }
-          if (answer.status !== 200) return { kind: 'failed', reason: 'invalid_response' };
+          if (answer.status !== 200)
+            return { kind: 'failed', reason: 'invalid_response' };
           let body: unknown;
           try {
             body = JSON.parse(Buffer.from(answer.body).toString('utf8'));
@@ -166,7 +184,8 @@ export function createSampleAuthMethod(
               email_verified: z.boolean(),
             })
             .safeParse(body);
-          if (!parsed.success) return { kind: 'failed', reason: 'invalid_response' };
+          if (!parsed.success)
+            return { kind: 'failed', reason: 'invalid_response' };
 
           const result: SampleResult = Object.freeze({
             sub: parsed.data.sub,
@@ -242,17 +261,24 @@ export const SAMPLE_SUBJECT = 'provider-subject-248';
  * token request without a PKCE verifier is refused. (Whether the verifier
  * matches the challenge is the kit's check.)
  */
-export function sampleProviderEgress(request: AuthMethodEgressRequest): AuthMethodEgressResponse {
+export function sampleProviderEgress(
+  request: AuthMethodEgressRequest
+): AuthMethodEgressResponse {
   const json = (status: number, body: unknown): AuthMethodEgressResponse => ({
     status,
     headers: { 'content-type': 'application/json' },
     body: Buffer.from(JSON.stringify(body), 'utf8'),
     url: request.url,
   });
-  if (request.url !== SAMPLE_CONFIG.tokenEndpoint || request.method !== 'POST') {
+  if (
+    request.url !== SAMPLE_CONFIG.tokenEndpoint ||
+    request.method !== 'POST'
+  ) {
     return json(404, { error: 'not_found' });
   }
-  const form = new URLSearchParams(typeof request.body === 'string' ? request.body : '');
+  const form = new URLSearchParams(
+    typeof request.body === 'string' ? request.body : ''
+  );
   const code = form.get('code') ?? '';
   if (
     form.get('client_secret') !== SAMPLE_CONFIG.clientSecret ||

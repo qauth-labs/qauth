@@ -33,7 +33,10 @@ describe('realmDpopNonces', () => {
 
   it('accepts a nonce another process of the realm handed out, for one to two minutes', async () => {
     const issuer = realmDpopNonces({ signer: createFakeCookieSigner() }, REALM);
-    const verifier = realmDpopNonces({ signer: createFakeCookieSigner() }, REALM);
+    const verifier = realmDpopNonces(
+      { signer: createFakeCookieSigner() },
+      REALM
+    );
     const nonce = await issuer.current();
 
     expect(await verifier.accepts(nonce)).toBe(true);
@@ -48,7 +51,9 @@ describe('realmDpopNonces', () => {
     const nonce = await realmDpopNonces({ signer }, OTHER_REALM).current();
 
     expect(await realmDpopNonces({ signer }, REALM).accepts(nonce)).toBe(false);
-    expect(await realmDpopNonces({ signer }, REALM).accepts('eyJ7S_zG.eyJH0-Z')).toBe(false);
+    expect(
+      await realmDpopNonces({ signer }, REALM).accepts('eyJ7S_zG.eyJH0-Z')
+    ).toBe(false);
   });
 
   it('gives new nonces once a rotation of the cookie key reaches the process', async () => {
@@ -67,6 +72,8 @@ describe('realmDpopNonces', () => {
   it('throws when the signer cannot answer, so no nonce passes unchecked', async () => {
     const signer = createFakeCookieSigner();
     signer.getCookieDerivedKey.mockRejectedValueOnce(new Error('signer down'));
-    await expect(realmDpopNonces({ signer }, REALM).accepts('x')).rejects.toThrow('signer down');
+    await expect(
+      realmDpopNonces({ signer }, REALM).accepts('x')
+    ).rejects.toThrow('signer down');
   });
 });

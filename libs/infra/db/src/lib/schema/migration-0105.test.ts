@@ -18,8 +18,10 @@ const MIGRATION_TAG = '0105_id_jag_subject_links';
 const MIGRATION_IDX = 105;
 
 const SIGNATURES = {
-  users_link_id_jag_subject: '"users_link_id_jag_subject"(uuid, uuid, text, text)',
-  users_unlink_id_jag_subject: '"users_unlink_id_jag_subject"(uuid, uuid, uuid)',
+  users_link_id_jag_subject:
+    '"users_link_id_jag_subject"(uuid, uuid, text, text)',
+  users_unlink_id_jag_subject:
+    '"users_unlink_id_jag_subject"(uuid, uuid, uuid)',
 } as const;
 
 /** The guard every write keeps: a person's account of the realm, no admin's. */
@@ -57,23 +59,34 @@ function statementsOf(tag: string): string[] {
 describe('migration 0105 (an enterprise ID-JAG subject linked to an account)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0104', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0104_users_end_unclaimed');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0104_users_end_unclaimed'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -84,7 +97,9 @@ describe('migration 0105 (an enterprise ID-JAG subject linked to an account)', (
         /^(CREATE FUNCTION|REVOKE ALL ON FUNCTION)/
       );
     }
-    expect(statements.filter((statement) => statement.startsWith('REVOKE'))).toEqual(
+    expect(
+      statements.filter((statement) => statement.startsWith('REVOKE'))
+    ).toEqual(
       Object.values(SIGNATURES).map(
         (signature) => `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
       )
@@ -111,7 +126,8 @@ describe('migration 0105 (an enterprise ID-JAG subject linked to an account)', (
   it('writes and removes only for a person’s account of the realm that holds no live admin grant', () => {
     for (const name of Object.keys(SIGNATURES)) {
       const body = functionNamed(name);
-      for (const guard of PERSON_GUARD) expect(body, `${name}: ${guard}`).toContain(guard);
+      for (const guard of PERSON_GUARD)
+        expect(body, `${name}: ${guard}`).toContain(guard);
     }
   });
 
@@ -140,7 +156,9 @@ describe('migration 0105 (an enterprise ID-JAG subject linked to an account)', (
 
   it('leaves the admin role no table write on user_credentials', () => {
     for (const privilege of ['INSERT', 'UPDATE', 'DELETE'] as const) {
-      expect(TABLE_GRANTS['user_credentials']?.['admin'] ?? []).not.toContain(privilege);
+      expect(TABLE_GRANTS['user_credentials']?.['admin'] ?? []).not.toContain(
+        privilege
+      );
     }
   });
 });

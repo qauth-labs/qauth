@@ -1,5 +1,8 @@
 import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
-import { InvalidRealmHostError, normaliseRealmHost } from '@qauth-labs/shared-validation';
+import {
+  InvalidRealmHostError,
+  normaliseRealmHost,
+} from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 
 import type {
@@ -123,7 +126,10 @@ export async function readDeletionState(
   const realm = await realms.findById(realmId, tx);
   if (realm === undefined) throw new NotFoundError('Realm', realmId);
   if (realm.isOperator) throw new RealmLifecycleConflictError('operator_realm');
-  if (realm.sandboxOfRealmId === null && (await realms.findSandboxOf(realm.id, tx))) {
+  if (
+    realm.sandboxOfRealmId === null &&
+    (await realms.findSandboxOf(realm.id, tx))
+  ) {
     throw new SandboxPairingError('live_realm_has_sandbox');
   }
   // Any three realms hold one beside the operator realm and this one; with
@@ -154,12 +160,16 @@ export async function readDeletionState(
  * not take it. Inside an admin handler (approvals.create files the request
  * from its own) it reads in the handler's transaction (#887).
  */
-async function loadDeletionState(request: FastifyRequest): Promise<RealmDeletionState> {
+async function loadDeletionState(
+  request: FastifyRequest
+): Promise<RealmDeletionState> {
   // The realm the authority stage resolved; read off the pipeline's state,
   // not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('realms.delete reads its realm only behind the admin pipeline');
+    throw new Error(
+      'realms.delete reads its realm only behind the admin pipeline'
+    );
   }
   return readDeletionState(
     request.server.repositories.realms,
@@ -192,7 +202,10 @@ export function issuerHostOf(issuer: unknown): string | undefined {
 }
 
 /** The name and issuer a creation body asks for. */
-function creationOf(body: unknown): { readonly name: string; readonly issuer: string } {
+function creationOf(body: unknown): {
+  readonly name: string;
+  readonly issuer: string;
+} {
   const fields = (typeof body === 'object' && body !== null ? body : {}) as {
     name?: unknown;
     issuer?: unknown;
@@ -208,7 +221,9 @@ function identityLines(body: unknown): RenderedField[] {
     { label: 'issuer', value: issuer },
     {
       label: 'issuer host',
-      value: issuerHostOf(issuer) ?? 'none: the issuer is not a URL, and the request is refused',
+      value:
+        issuerHostOf(issuer) ??
+        'none: the issuer is not a URL, and the request is refused',
     },
   ];
 }
@@ -258,9 +273,12 @@ function renderSandboxCreate(input: RenderInput): RenderedOperation {
 function splitEnrolmentMinutes(body: unknown): number {
   const minutes =
     typeof body === 'object' && body !== null
-      ? (body as { enrolmentExpiresInMinutes?: unknown }).enrolmentExpiresInMinutes
+      ? (body as { enrolmentExpiresInMinutes?: unknown })
+          .enrolmentExpiresInMinutes
       : undefined;
-  return typeof minutes === 'number' ? minutes : DEFAULT_SPLIT_ENROLMENT_MINUTES;
+  return typeof minutes === 'number'
+    ? minutes
+    : DEFAULT_SPLIT_ENROLMENT_MINUTES;
 }
 
 /**
@@ -292,7 +310,9 @@ function renderOperatorSplit(input: RenderInput): RenderedOperation {
 function renderRealmDelete(input: RenderInput): RenderedOperation {
   const state = input.state as RealmDeletionState | undefined;
   if (state === undefined) {
-    throw new Error('A realm deletion is shown against the realm it was filed against');
+    throw new Error(
+      'A realm deletion is shown against the realm it was filed against'
+    );
   }
   return {
     title: 'Delete a realm',
@@ -305,12 +325,19 @@ function renderRealmDelete(input: RenderInput): RenderedOperation {
         value:
           state.hosts.length === 0
             ? 'none'
-            : state.hosts.map(({ host, kind }) => `${host} (${kind})`).join(', '),
+            : state.hosts
+                .map(({ host, kind }) => `${host} (${kind})`)
+                .join(', '),
       },
       { label: 'enabled', value: state.enabled ? 'yes' : 'no' },
       ...(state.sandboxOf === null
         ? []
-        : [{ label: 'sandbox of', value: state.sandboxOf } satisfies RenderedField]),
+        : [
+            {
+              label: 'sandbox of',
+              value: state.sandboxOf,
+            } satisfies RenderedField,
+          ]),
       {
         label: 'effect',
         value:
@@ -353,7 +380,8 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       class: 'write',
       effects: [],
       permissions: ['realms.write'],
-      description: 'Enable a disabled realm again, as it was when it was disabled.',
+      description:
+        'Enable a disabled realm again, as it was when it was disabled.',
     },
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.delete,
@@ -363,7 +391,8 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       description:
         'Delete a realm with everything in it, against the version If-Match names; never the operator realm, never a live realm whose sandbox exists, which goes first, and never the only realm beside the operator realm.',
       loadState: loadDeletionState,
-      stateVersion: (state: unknown) => String((state as RealmDeletionState).version),
+      stateVersion: (state: unknown) =>
+        String((state as RealmDeletionState).version),
       render: renderRealmDelete,
     } as AdminOperationDefinition,
     {

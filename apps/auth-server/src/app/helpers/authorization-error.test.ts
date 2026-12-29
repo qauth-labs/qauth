@@ -7,7 +7,10 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
-import { isOperatorProvisionedClient, sendAuthorizationError } from './authorization-error';
+import {
+  isOperatorProvisionedClient,
+  sendAuthorizationError,
+} from './authorization-error';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -83,7 +86,10 @@ describe('isOperatorProvisionedClient', () => {
   it.each([
     ['an open-DCR client', DCR_CLIENT],
     ['a CIMD client', CIMD_CLIENT],
-    ['a client a developer created through POST /api/clients', DEVELOPER_CLIENT],
+    [
+      'a client a developer created through POST /api/clients',
+      DEVELOPER_CLIENT,
+    ],
   ])('is false for %s', (_label, client) => {
     expect(isOperatorProvisionedClient(client)).toBe(false);
   });
@@ -91,9 +97,13 @@ describe('isOperatorProvisionedClient', () => {
   it('fails closed when the marker is missing or not a strict true', () => {
     // A row with no marker (no DCR/CIMD field either) used to read as trusted.
     expect(isOperatorProvisionedClient({})).toBe(false);
-    expect(isOperatorProvisionedClient({ provisionedByOperator: null })).toBe(false);
+    expect(isOperatorProvisionedClient({ provisionedByOperator: null })).toBe(
+      false
+    );
     expect(
-      isOperatorProvisionedClient({ provisionedByOperator: 'true' as unknown as boolean })
+      isOperatorProvisionedClient({
+        provisionedByOperator: 'true' as unknown as boolean,
+      })
     ).toBe(false);
   });
 });
@@ -101,10 +111,17 @@ describe('isOperatorProvisionedClient', () => {
 describe('sendAuthorizationError', () => {
   it('redirects an operator-provisioned client automatically (RFC 6749 §4.1.2.1)', () => {
     const { reply, state } = createReply();
-    sendAuthorizationError(reply, OPERATOR_CLIENT, 'https://app.example.com/cb', ERROR);
+    sendAuthorizationError(
+      reply,
+      OPERATOR_CLIENT,
+      'https://app.example.com/cb',
+      ERROR
+    );
     expect(state.statusCode).toBe(302);
     const location = new URL(state.redirected as string);
-    expect(location.origin + location.pathname).toBe('https://app.example.com/cb');
+    expect(location.origin + location.pathname).toBe(
+      'https://app.example.com/cb'
+    );
     expect(location.searchParams.get('error')).toBe('login_required');
     expect(location.searchParams.get('iss')).toBe('https://auth.example.com');
   });
@@ -112,29 +129,40 @@ describe('sendAuthorizationError', () => {
   it.each([
     ['a dynamically registered client', DCR_CLIENT],
     ['a CIMD client', CIMD_CLIENT],
-    ['a client a developer created through POST /api/clients', DEVELOPER_CLIENT],
+    [
+      'a client a developer created through POST /api/clients',
+      DEVELOPER_CLIENT,
+    ],
     ['a client with no provisioning marker at all', {}],
-  ])('never redirects %s automatically: the user is told where they would go', (_l, client) => {
-    // RFC 9700 §4.11.2: redirect automatically only to a URI the AS trusts.
-    const { reply, state } = createReply();
-    sendAuthorizationError(reply, client, 'https://login-qauth.attacker.example/sign-in', ERROR);
+  ])(
+    'never redirects %s automatically: the user is told where they would go',
+    (_l, client) => {
+      // RFC 9700 §4.11.2: redirect automatically only to a URI the AS trusts.
+      const { reply, state } = createReply();
+      sendAuthorizationError(
+        reply,
+        client,
+        'https://login-qauth.attacker.example/sign-in',
+        ERROR
+      );
 
-    expect(state.redirected).toBeUndefined();
-    expect(state.statusCode).toBe(400);
-    expect(state.headers['Content-Type']).toContain('text/html');
-    expect(state.headers['Cache-Control']).toBe('no-store');
-    const body = state.body as string;
-    expect(body).toContain('login-qauth.attacker.example');
-    expect(body).toContain('<code>login_required</code>');
-    // The full error response is one deliberate click away, so a legitimate
-    // client still receives it.
-    const href = /<a href="([^"]+)"/.exec(body)?.[1]?.replace(/&amp;/g, '&');
-    const target = new URL(href as string);
-    expect(target.host).toBe('login-qauth.attacker.example');
-    expect(target.searchParams.get('error')).toBe('login_required');
-    expect(target.searchParams.get('state')).toBe('st-1');
-    expect(target.searchParams.get('iss')).toBe('https://auth.example.com');
-  });
+      expect(state.redirected).toBeUndefined();
+      expect(state.statusCode).toBe(400);
+      expect(state.headers['Content-Type']).toContain('text/html');
+      expect(state.headers['Cache-Control']).toBe('no-store');
+      const body = state.body as string;
+      expect(body).toContain('login-qauth.attacker.example');
+      expect(body).toContain('<code>login_required</code>');
+      // The full error response is one deliberate click away, so a legitimate
+      // client still receives it.
+      const href = /<a href="([^"]+)"/.exec(body)?.[1]?.replace(/&amp;/g, '&');
+      const target = new URL(href as string);
+      expect(target.host).toBe('login-qauth.attacker.example');
+      expect(target.searchParams.get('error')).toBe('login_required');
+      expect(target.searchParams.get('state')).toBe('st-1');
+      expect(target.searchParams.get('iss')).toBe('https://auth.example.com');
+    }
+  );
 
   it('escapes what the client controls', () => {
     const { reply, state } = createReply();

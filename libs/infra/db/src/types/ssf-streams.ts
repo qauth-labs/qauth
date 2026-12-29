@@ -68,7 +68,10 @@ export interface SsfStreamDestination {
   readonly audience: string;
   readonly eventsRequested: readonly string[];
   /** The event store subjects of its subjects; a subject QAuth cannot place is left out. */
-  readonly subjects: ReadonlyArray<{ readonly type: string; readonly id: string }>;
+  readonly subjects: ReadonlyArray<{
+    readonly type: string;
+    readonly id: string;
+  }>;
 }
 
 /** A stream as one delivery attempt reads it. */
@@ -126,7 +129,11 @@ export interface SsfStreamsRepository {
   /** Every stream the receiver has in the realm: one at most. */
   list(realmId: string, receiverClientId: string): Promise<SsfStream[]>;
   /** Change the receiver-supplied members. `undefined` when there is no such stream. */
-  update(key: SsfStreamKey, changes: SsfStreamChanges, now: number): Promise<SsfStream | undefined>;
+  update(
+    key: SsfStreamKey,
+    changes: SsfStreamChanges,
+    now: number
+  ): Promise<SsfStream | undefined>;
   /** Delete the stream with its subjects. `false` when there is no such stream. */
   remove(key: SsfStreamKey): Promise<boolean>;
   /** Set the status and its reason. `undefined` when there is no such stream. */
@@ -209,7 +216,10 @@ export interface SsfStreamsRepository {
    * attempt is running on at `now` (epoch milliseconds) is left out of the
    * latest failure until its outcome is recorded.
    */
-  deliveryStatus(streamId: string, now: number): Promise<SsfStreamDeliveryStatus>;
+  deliveryStatus(
+    streamId: string,
+    now: number
+  ): Promise<SsfStreamDeliveryStatus>;
   /**
    * Write the delivery of an event addressed to one stream, such as its
    * verification event, in the transaction that wrote the event: it then
@@ -220,6 +230,10 @@ export interface SsfStreamsRepository {
    */
   enqueueForEvent(
     tx: DbTransaction,
-    request: { readonly streamId: string; readonly eventId: string; readonly now: number }
+    request: {
+      readonly streamId: string;
+      readonly eventId: string;
+      readonly now: number;
+    }
   ): Promise<boolean>;
 }

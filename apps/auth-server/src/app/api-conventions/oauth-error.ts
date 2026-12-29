@@ -70,13 +70,16 @@ export const OAUTH_ERROR_MEDIA_TYPE = 'application/json';
  */
 export const oauthErrorSchema = z
   .looseObject({
-    error: z.string().meta({ 'x-extensible-enum': Object.keys(OAUTH_ERROR_CODES) }),
+    error: z
+      .string()
+      .meta({ 'x-extensible-enum': Object.keys(OAUTH_ERROR_CODES) }),
     error_description: z.string().optional(),
     error_uri: z.string().optional(),
   })
   .meta({
     id: OAUTH_ERROR_SCHEMA_ID,
-    description: 'An OAuth error (RFC 6749 §5.2). Branch on `error`, never on `error_description`.',
+    description:
+      'An OAuth error (RFC 6749 §5.2). Branch on `error`, never on `error_description`.',
   });
 
 export type OAuthErrorBody = z.infer<typeof oauthErrorSchema>;
@@ -108,7 +111,9 @@ export function oauthErrorResponses<const Statuses extends readonly number[]>(
     Statuses[number],
     {
       description: string;
-      content: { [OAUTH_ERROR_MEDIA_TYPE]: { schema: typeof oauthErrorSchema } };
+      content: {
+        [OAUTH_ERROR_MEDIA_TYPE]: { schema: typeof oauthErrorSchema };
+      };
     }
   >;
 }

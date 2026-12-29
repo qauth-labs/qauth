@@ -25,7 +25,9 @@ export type AccountProfileField = AdminSchemas.AdminUserProfileField;
 export type ProfileDrafts = Readonly<Record<string, string>>;
 
 /** The drafts of the fields an admin edits, filled from the account's values. */
-export function profileDraftsOf(profile: readonly AccountProfileField[]): ProfileDrafts {
+export function profileDraftsOf(
+  profile: readonly AccountProfileField[]
+): ProfileDrafts {
   return Object.fromEntries(
     profile
       .filter((field) => field.editor === 'admin')
@@ -34,7 +36,8 @@ export function profileDraftsOf(profile: readonly AccountProfileField[]): Profil
 }
 
 /** A draft as the admin API takes it: trimmed, and `null` for an empty field. */
-const valueOf = (draft: string): string | null => (draft.trim() === '' ? null : draft.trim());
+const valueOf = (draft: string): string | null =>
+  draft.trim() === '' ? null : draft.trim();
 
 /**
  * The members of the profile change: each field an admin edits whose draft differs from the
@@ -95,7 +98,9 @@ export function ProfileValueField({
         <Text as="span" size="sm" className="font-medium">
           {label}
         </Text>
-        <Text as="span">{field.value ?? t('admin.users.profile-field.not-set')}</Text>
+        <Text as="span">
+          {field.value ?? t('admin.users.profile-field.not-set')}
+        </Text>
         <Text as="span" size="sm" tone="muted">
           {t('admin.users.profile-field.person-edits')}
         </Text>

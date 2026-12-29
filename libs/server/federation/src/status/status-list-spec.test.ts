@@ -38,6 +38,8 @@ describe('Token Status List version pin (#297)', () => {
 
   it('bounds decompression on both sides of the inflate', () => {
     expect(MAX_ENCODED_STATUS_LIST_BYTES).toBeGreaterThan(0);
-    expect(MAX_DECOMPRESSED_STATUS_LIST_BYTES).toBeGreaterThan(MAX_ENCODED_STATUS_LIST_BYTES);
+    expect(MAX_DECOMPRESSED_STATUS_LIST_BYTES).toBeGreaterThan(
+      MAX_ENCODED_STATUS_LIST_BYTES
+    );
   });
 });

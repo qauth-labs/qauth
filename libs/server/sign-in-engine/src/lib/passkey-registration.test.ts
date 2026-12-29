@@ -29,7 +29,10 @@ import {
   fakeRegistration,
   MEMORY_PASSKEY_ACCOUNT_NAME,
 } from '../testing/memory-passkeys';
-import { createMemoryRecoveryCodes, memoryLookupDigest } from '../testing/memory-recovery-codes';
+import {
+  createMemoryRecoveryCodes,
+  memoryLookupDigest,
+} from '../testing/memory-recovery-codes';
 import {
   createSignInEngine,
   PASSKEY_BINDING_MAX_AUTH_AGE_MS,
@@ -59,7 +62,9 @@ const NEW_PASSKEY = 'credential-new';
 const T0 = 1_800_000_000_000;
 
 /** The hosted pages' steps but the bot challenge. */
-const HOSTED: readonly StepName[] = STEP_NAMES.filter((step) => step !== 'captcha');
+const HOSTED: readonly StepName[] = STEP_NAMES.filter(
+  (step) => step !== 'captcha'
+);
 
 function manualClock(start = T0): Clock & { advance(ms: number): void } {
   let now = start;
@@ -121,7 +126,10 @@ function build(options: Partial<SignInEngineDependencies> = {}) {
     policy: new FakePolicy(),
     identifierDigest: fakeIdentifierDigest,
     requireVerifiedAccount: true,
-    emailCodes: { digest: fakeEmailCodeDigest, addresses: new FakeAddresses(directory) },
+    emailCodes: {
+      digest: fakeEmailCodeDigest,
+      addresses: new FakeAddresses(directory),
+    },
     passwordUpdates: new FakePasswordUpdates(directory),
     breachCheck: new FakeBreachList(new Set()),
     registrations,
@@ -131,11 +139,21 @@ function build(options: Partial<SignInEngineDependencies> = {}) {
     clock,
     ...options,
   });
-  return { engine, directory, passkeys, codes, registrations, clock, sender: new FakeCodeSender() };
+  return {
+    engine,
+    directory,
+    passkeys,
+    codes,
+    registrations,
+    clock,
+    sender: new FakeCodeSender(),
+  };
 }
 type Built = ReturnType<typeof build>;
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
   const audit = recordingAudit();
@@ -158,8 +176,11 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
 
 /** The transaction a result keeps, through its stored form; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
-  const read = readSignInTransaction(JSON.parse(JSON.stringify(result.transaction)));
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
+  const read = readSignInTransaction(
+    JSON.parse(JSON.stringify(result.transaction))
+  );
   if (read === null) throw new Error('the kept transaction does not read back');
   return read;
 }
@@ -171,28 +192,44 @@ function offerOf(result: RoundResult): StepOffer {
 
 function paramsOf(result: RoundResult, step: StepName): unknown {
   const offer = offerOf(result);
-  const offered = [offer.current, ...offer.alternatives].find((entry) => entry.step === step);
+  const offered = [offer.current, ...offer.alternatives].find(
+    (entry) => entry.step === step
+  );
   if (offered === undefined) throw new Error(`${step} was not offered`);
   return offered.params;
 }
 
-const creation = (result: RoundResult, credential = NEW_PASSKEY, userVerified = true) =>
+const creation = (
+  result: RoundResult,
+  credential = NEW_PASSKEY,
+  userVerified = true
+) =>
   answer('webauthn_create', {
-    webauthn_response: fakeRegistration(credential, paramsOf(result, 'webauthn_create'), {
-      userVerified,
-    }),
+    webauthn_response: fakeRegistration(
+      credential,
+      paramsOf(result, 'webauthn_create'),
+      {
+        userVerified,
+      }
+    ),
   });
 
 const assertion = (result: RoundResult, credential = NEW_PASSKEY) =>
   answer('webauthn_get', {
-    webauthn_response: fakeAssertion(credential, paramsOf(result, 'webauthn_get')),
+    webauthn_response: fakeAssertion(
+      credential,
+      paramsOf(result, 'webauthn_get')
+    ),
   });
 
 const confirmation = answer('recovery_codes', { acknowledged: true });
 
 /** The codes a `recovery_codes` step showed. */
 function shownCodes(result: RoundResult): readonly string[] {
-  if (result.kind !== 'step' || result.offer.current.step !== 'recovery_codes') {
+  if (
+    result.kind !== 'step' ||
+    result.offer.current.step !== 'recovery_codes'
+  ) {
     throw new Error('no set shown');
   }
   return (result.personal as { codes: readonly string[] }).codes;
@@ -200,8 +237,15 @@ function shownCodes(result: RoundResult): readonly string[] {
 
 /** A set for the passkey-only account, as its registration issued it, confirmed. */
 async function seededCodes(built: Built): Promise<readonly string[]> {
-  const set = await built.codes.replace({ realmId: REALM, userId: PASSKEY_USER });
-  await built.codes.confirm({ realmId: REALM, userId: PASSKEY_USER, setId: set.setId });
+  const set = await built.codes.replace({
+    realmId: REALM,
+    userId: PASSKEY_USER,
+  });
+  await built.codes.confirm({
+    realmId: REALM,
+    userId: PASSKEY_USER,
+    setId: set.setId,
+  });
   return set.codes;
 }
 
@@ -217,11 +261,16 @@ describe('a registration by passkey', () => {
         required: false,
       },
       personal: {
-        user: { name: MEMORY_PASSKEY_ACCOUNT_NAME, displayName: MEMORY_PASSKEY_ACCOUNT_NAME },
+        user: {
+          name: MEMORY_PASSKEY_ACCOUNT_NAME,
+          displayName: MEMORY_PASSKEY_ACCOUNT_NAME,
+        },
         excludeCredentials: [],
       },
     });
-    expect(result.kind === 'step' && 'identifier' in result.personal).toBe(false);
+    expect(result.kind === 'step' && 'identifier' in result.personal).toBe(
+      false
+    );
     const transaction = kept(result);
     expect(transaction.ceremony?.step).toBe('webauthn_create');
     expect(transaction.subject).toBeUndefined();
@@ -232,10 +281,18 @@ describe('a registration by passkey', () => {
     const built = build();
     const ctx = registering(built);
     const first = await built.engine.advance(null, null, ctx);
-    const created = await built.engine.advance(kept(first), creation(first), ctx);
+    const created = await built.engine.advance(
+      kept(first),
+      creation(first),
+      ctx
+    );
 
     expect(built.registrations.createdWithPasskey).toEqual([
-      expect.objectContaining({ realmId: REALM, clientId: CLIENT, credentialId: NEW_PASSKEY }),
+      expect.objectContaining({
+        realmId: REALM,
+        clientId: CLIENT,
+        credentialId: NEW_PASSKEY,
+      }),
     ]);
     const userId = built.registrations.createdWithPasskey[0]?.userId;
     expect(built.registrations.created).toEqual([]);
@@ -249,9 +306,15 @@ describe('a registration by passkey', () => {
     expect(transaction).toMatchObject({ subject: userId, flow: 'register' });
     expect(transaction.identifier).toBeUndefined();
     expect(transaction.authTime).toBeUndefined();
-    expect(transaction.verified.map((step) => step.step)).toEqual(['webauthn_create']);
+    expect(transaction.verified.map((step) => step.step)).toEqual([
+      'webauthn_create',
+    ]);
     expect(ctx.records).toContainEqual(
-      expect.objectContaining({ outcome: 'passed', step: 'webauthn_create', userId })
+      expect.objectContaining({
+        outcome: 'passed',
+        step: 'webauthn_create',
+        userId,
+      })
     );
     // Nothing was mailed: the account has no address.
     expect(built.sender.sent).toEqual([]);
@@ -262,7 +325,9 @@ describe('a registration by passkey', () => {
       transaction: null,
       signIn: { subject: userId, registered: true },
     });
-    expect(await built.codes.status({ realmId: REALM, userId: userId ?? '' })).toEqual({
+    expect(
+      await built.codes.status({ realmId: REALM, userId: userId ?? '' })
+    ).toEqual({
       issued: true,
       unused: 10,
       confirmed: true,
@@ -276,19 +341,28 @@ describe('a registration by passkey', () => {
     await built.engine.advance(
       kept(first),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration(NEW_PASSKEY, paramsOf(first, 'webauthn_create')),
+        webauthn_response: fakeRegistration(
+          NEW_PASSKEY,
+          paramsOf(first, 'webauthn_create')
+        ),
         nickname: 'My phone',
       }),
       ctx
     );
-    expect(built.passkeys.passkeys.get(NEW_PASSKEY)).toMatchObject({ nickname: 'My phone' });
+    expect(built.passkeys.passkeys.get(NEW_PASSKEY)).toMatchObject({
+      nickname: 'My phone',
+    });
   });
 
   it('shows a new set, and completes nothing, while the codes are not confirmed', async () => {
     const built = build();
     const ctx = registering(built);
     const first = await built.engine.advance(null, null, ctx);
-    const created = await built.engine.advance(kept(first), creation(first), ctx);
+    const created = await built.engine.advance(
+      kept(first),
+      creation(first),
+      ctx
+    );
     const again = await built.engine.advance(kept(created), null, ctx);
     expect(offerOf(again).current.step).toBe('recovery_codes');
     expect(shownCodes(again)).not.toEqual(shownCodes(created));
@@ -300,13 +374,21 @@ describe('a registration by passkey', () => {
     const built = build();
     const ctx = registering(built);
     const first = await built.engine.advance(null, null, ctx);
-    const created = await built.engine.advance(kept(first), creation(first), ctx);
+    const created = await built.engine.advance(
+      kept(first),
+      creation(first),
+      ctx
+    );
     const userId = built.registrations.createdWithPasskey[0]?.userId;
     const [code] = shownCodes(created);
-    expect(await built.codes.findAccount?.({ realmId: REALM, code: code ?? '' })).toEqual({
+    expect(
+      await built.codes.findAccount?.({ realmId: REALM, code: code ?? '' })
+    ).toEqual({
       userId,
     });
-    expect(built.codes.store.rows.every((row) => row.lookupDigest !== null)).toBe(true);
+    expect(
+      built.codes.store.rows.every((row) => row.lookupDigest !== null)
+    ).toBe(true);
   });
 
   it('refuses a registration without user verification, and creates nothing', async () => {
@@ -327,7 +409,9 @@ describe('a registration by passkey', () => {
       },
     });
     // A new ceremony: the refused one was taken.
-    expect(paramsOf(refused, 'webauthn_create')).not.toEqual(paramsOf(first, 'webauthn_create'));
+    expect(paramsOf(refused, 'webauthn_create')).not.toEqual(
+      paramsOf(first, 'webauthn_create')
+    );
     expect(built.registrations.createdWithPasskey).toEqual([]);
     expect(kept(refused).subject).toBeUndefined();
     expect(ctx.records).toContainEqual(
@@ -343,11 +427,21 @@ describe('a registration by passkey', () => {
     const built = build();
     const ctx = registering(built);
     const first = await built.engine.advance(null, null, ctx);
-    const ended = await built.engine.advance(kept(first), creation(first, OLD_PASSKEY), ctx);
-    expect(ended).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    const ended = await built.engine.advance(
+      kept(first),
+      creation(first, OLD_PASSKEY),
+      ctx
+    );
+    expect(ended).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
     expect(built.registrations.createdWithPasskey).toEqual([]);
     expect(ctx.records).toContainEqual(
-      expect.objectContaining({ step: 'webauthn_create', reason: 'registration_conflict' })
+      expect.objectContaining({
+        step: 'webauthn_create',
+        reason: 'registration_conflict',
+      })
     );
   });
 
@@ -366,8 +460,15 @@ describe('a registration by passkey', () => {
     built.registrations.allows = true;
     const first = await built.engine.advance(null, null, ctx);
     built.registrations.allows = false;
-    const refused = await built.engine.advance(kept(first), creation(first), ctx);
-    expect(refused).toMatchObject({ kind: 'refused', code: REGISTRATION_NOT_ALLOWED });
+    const refused = await built.engine.advance(
+      kept(first),
+      creation(first),
+      ctx
+    );
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      code: REGISTRATION_NOT_ALLOWED,
+    });
     expect(built.registrations.createdWithPasskey).toEqual([]);
   });
 
@@ -377,7 +478,11 @@ describe('a registration by passkey', () => {
       [build(), HOSTED.filter((step) => step !== 'webauthn_create')],
       [build({ passkeys: undefined }), HOSTED],
     ] as const) {
-      const result = await built.engine.advance(null, null, registering(built, { serves }));
+      const result = await built.engine.advance(
+        null,
+        null,
+        registering(built, { serves })
+      );
       expect(offerOf(result)).toEqual({
         current: { step: 'identifier', params: {} },
         alternatives: [],
@@ -412,13 +517,21 @@ describe('a registration by passkey', () => {
     const built = build();
     const ctx = registering(built);
     const first = await built.engine.advance(null, null, ctx);
-    const created = await built.engine.advance(kept(first), creation(first), ctx);
+    const created = await built.engine.advance(
+      kept(first),
+      creation(first),
+      ctx
+    );
     await built.engine.advance(kept(created), confirmation, ctx);
     const userId = built.registrations.createdWithPasskey[0]?.userId;
 
     const signIn = context(built);
     const offered = await built.engine.advance(null, null, signIn);
-    const done = await built.engine.advance(kept(offered), assertion(offered), signIn);
+    const done = await built.engine.advance(
+      kept(offered),
+      assertion(offered),
+      signIn
+    );
     expect(done).toMatchObject({
       kind: 'complete',
       signIn: { subject: userId, amr: ['pop', 'mfa'] },
@@ -433,7 +546,9 @@ describe('a recovery code before any first factor', () => {
     const [code] = await seededCodes(built);
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    expect(offerOf(first).alternatives.map((step) => step.step)).toContain('recovery_code');
+    expect(offerOf(first).alternatives.map((step) => step.step)).toContain(
+      'recovery_code'
+    );
 
     const rebind = await built.engine.advance(
       kept(first),
@@ -453,8 +568,13 @@ describe('a recovery code before any first factor', () => {
     const recovering = kept(rebind);
     expect(recovering).toMatchObject({ subject: PASSKEY_USER });
     expect(recovering.identifier).toBeUndefined();
-    expect(built.codes.usedNotices).toEqual([{ realmId: REALM, userId: PASSKEY_USER }]);
-    expect((await built.codes.status({ realmId: REALM, userId: PASSKEY_USER })).unused).toBe(9);
+    expect(built.codes.usedNotices).toEqual([
+      { realmId: REALM, userId: PASSKEY_USER },
+    ]);
+    expect(
+      (await built.codes.status({ realmId: REALM, userId: PASSKEY_USER }))
+        .unused
+    ).toBe(9);
 
     const proof = await built.engine.advance(recovering, creation(rebind), ctx);
     expect(built.passkeys.passkeys.get(NEW_PASSKEY)).toMatchObject({
@@ -463,7 +583,9 @@ describe('a recovery code before any first factor', () => {
     });
     // In place of the lost one: the account's other passkeys are disabled.
     expect(built.passkeys.calls).toContain('bind replacing');
-    expect(built.passkeys.passkeys.get(OLD_PASSKEY)).toMatchObject({ disabled: true });
+    expect(built.passkeys.passkeys.get(OLD_PASSKEY)).toMatchObject({
+      disabled: true,
+    });
     expect(proof).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'webauthn_get' }, alternatives: [] },
@@ -479,11 +601,15 @@ describe('a recovery code before any first factor', () => {
       signIn: { subject: PASSKEY_USER, amr: ['pop', 'mfa'] },
     });
     // auth_time is the assertion's, never the code's.
-    expect(done.kind === 'complete' && (done.signIn.authTime ?? 0) > redeemedAt + 60_000).toBe(
-      true
-    );
+    expect(
+      done.kind === 'complete' &&
+        (done.signIn.authTime ?? 0) > redeemedAt + 60_000
+    ).toBe(true);
     // No new set: the account keeps its other codes.
-    expect((await built.codes.status({ realmId: REALM, userId: PASSKEY_USER })).unused).toBe(9);
+    expect(
+      (await built.codes.status({ realmId: REALM, userId: PASSKEY_USER }))
+        .unused
+    ).toBe(9);
     // No mailbox was proved and nothing was mailed.
     expect(built.sender.sent).toEqual([]);
   });
@@ -500,7 +626,9 @@ describe('a recovery code before any first factor', () => {
     );
     expect(refused).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'recovery_code', error: 'invalid_credentials' } },
+      offer: {
+        current: { step: 'recovery_code', error: 'invalid_credentials' },
+      },
     });
     expect(kept(refused).subject).toBeUndefined();
     expect(ctx.records).toContainEqual({
@@ -512,7 +640,10 @@ describe('a recovery code before any first factor', () => {
 
   it('finds no account that holds an address, whatever its codes', async () => {
     const built = build();
-    const set = await built.codes.replace({ realmId: REALM, userId: PASSWORD_USER });
+    const set = await built.codes.replace({
+      realmId: REALM,
+      userId: PASSWORD_USER,
+    });
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
     const refused = await built.engine.advance(
@@ -541,7 +672,9 @@ describe('a recovery code before any first factor', () => {
       answer('recovery_code', { recovery_code: code }),
       ctx
     );
-    expect(offerOf(refused).current).toMatchObject({ error: 'invalid_credentials' });
+    expect(offerOf(refused).current).toMatchObject({
+      error: 'invalid_credentials',
+    });
     expect(built.codes.usedNotices).toEqual([]);
   });
 
@@ -556,11 +689,21 @@ describe('a recovery code before any first factor', () => {
       ctx
     );
     built.clock.advance(PASSKEY_BINDING_MAX_AUTH_AGE_MS + 1);
-    const ended = await built.engine.advance(kept(rebind), creation(rebind), ctx);
-    expect(ended).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    const ended = await built.engine.advance(
+      kept(rebind),
+      creation(rebind),
+      ctx
+    );
+    expect(ended).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
     expect(built.passkeys.passkeys.has(NEW_PASSKEY)).toBe(false);
     expect(ctx.records).toContainEqual(
-      expect.objectContaining({ step: 'webauthn_create', reason: 'authentication_stale' })
+      expect.objectContaining({
+        step: 'webauthn_create',
+        reason: 'authentication_stale',
+      })
     );
   });
 
@@ -574,7 +717,11 @@ describe('a recovery code before any first factor', () => {
       answer('recovery_code', { recovery_code: code }),
       ctx
     );
-    const proof = await built.engine.advance(kept(rebind), creation(rebind), ctx);
+    const proof = await built.engine.advance(
+      kept(rebind),
+      creation(rebind),
+      ctx
+    );
     // Another account's passkey ends the transaction.
     built.passkeys.passkeys.set('credential-other', {
       id: 'credential-other',
@@ -586,7 +733,10 @@ describe('a recovery code before any first factor', () => {
       assertion(proof, 'credential-other'),
       ctx
     );
-    expect(ended).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    expect(ended).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
   });
 
   it('is never offered where the transport serves no recovery code, nor without a lookup', async () => {
@@ -596,13 +746,17 @@ describe('a recovery code before any first factor', () => {
       null,
       context(fipa, { serves: FIPA_STEP_NAMES })
     );
-    expect(offerOf(offered).alternatives.map((step) => step.step)).not.toContain('recovery_code');
+    expect(
+      offerOf(offered).alternatives.map((step) => step.step)
+    ).not.toContain('recovery_code');
 
     const noLookup = build({
       recoveryCodes: createMemoryRecoveryCodes(Date.now, { noLookup: true }),
     });
     const plain = await noLookup.engine.advance(null, null, context(noLookup));
-    expect(offerOf(plain).alternatives.map((step) => step.step)).not.toContain('recovery_code');
+    expect(offerOf(plain).alternatives.map((step) => step.step)).not.toContain(
+      'recovery_code'
+    );
   });
 
   it("looks a code up by the realm's digest alone", async () => {

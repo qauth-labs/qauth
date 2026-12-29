@@ -44,7 +44,9 @@ runKekProviderContract({
 
 describe('the contract kit', () => {
   it('is exported from the custody entry point for adapters', () => {
-    expect(custodyEntryPoint.runKekProviderContract).toBe(runKekProviderContract);
+    expect(custodyEntryPoint.runKekProviderContract).toBe(
+      runKekProviderContract
+    );
   });
 
   it('registers one suite with one test per case', () => {
@@ -62,7 +64,9 @@ describe('the contract kit', () => {
     });
 
     expect(suites).toEqual(['KEK provider contract: double']);
-    expect(tests).toEqual(KEK_PROVIDER_CONTRACT_CASES.map((check) => check.name));
+    expect(tests).toEqual(
+      KEK_PROVIDER_CONTRACT_CASES.map((check) => check.name)
+    );
   });
 });
 
@@ -72,8 +76,11 @@ describe('the contract kit', () => {
  */
 describe('the contract kit fails a provider that', () => {
   function caseNamed(start: string): KekProviderContractCase {
-    const found = KEK_PROVIDER_CONTRACT_CASES.find((check) => check.name.startsWith(start));
-    if (found === undefined) throw new Error(`no contract case starts with "${start}"`);
+    const found = KEK_PROVIDER_CONTRACT_CASES.find((check) =>
+      check.name.startsWith(start)
+    );
+    if (found === undefined)
+      throw new Error(`no contract case starts with "${start}"`);
     return found;
   }
 
@@ -99,7 +106,9 @@ describe('the contract kit fails a provider that', () => {
       };
     };
 
-    await expect(caseNamed('refuses associated data').run(ignoresAad)).rejects.toThrow(
+    await expect(
+      caseNamed('refuses associated data').run(ignoresAad)
+    ).rejects.toThrow(
       /another realmId: expected a KEY_DECRYPTION_FAILED error, but the call succeeded/
     );
   });
@@ -125,9 +134,9 @@ describe('the contract kit fails a provider that', () => {
       wrap: async (dek) => ({ wrapped: Buffer.from(dek), kekRef: 'plain' }),
     });
 
-    await expect(caseNamed('does not return the data key').run(plain)).rejects.toThrow(
-      /contain the data key/
-    );
+    await expect(
+      caseNamed('does not return the data key').run(plain)
+    ).rejects.toThrow(/contain the data key/);
   });
 
   it('reports tampering with an error of its own instead of a key-custody error', async () => {
@@ -148,9 +157,12 @@ describe('the contract kit fails a provider that', () => {
   });
 
   it('loses its KEK on restart', async () => {
-    const forgetful = () => localProvider({ KEK: randomBytes(32).toString('base64') });
+    const forgetful = () =>
+      localProvider({ KEK: randomBytes(32).toString('base64') });
 
-    await expect(caseNamed('opens with a second instance').run(forgetful)).rejects.toThrow();
+    await expect(
+      caseNamed('opens with a second instance').run(forgetful)
+    ).rejects.toThrow();
   });
 
   it('hands out a data key it keeps', async () => {
@@ -161,14 +173,17 @@ describe('the contract kit fails a provider that', () => {
         ...inner,
         unwrap: async (wrapped, aad, kekRef) => {
           const key = Buffer.from(wrapped).toString('hex');
-          const hit = cache.get(key) ?? (await inner.unwrap(wrapped, aad, kekRef));
+          const hit =
+            cache.get(key) ?? (await inner.unwrap(wrapped, aad, kekRef));
           cache.set(key, hit);
           return hit;
         },
       };
     };
 
-    await expect(caseNamed('returns a fresh buffer').run(caching)).rejects.toThrow();
+    await expect(
+      caseNamed('returns a fresh buffer').run(caching)
+    ).rejects.toThrow();
   });
 
   it('reports itself unhealthy', async () => {
@@ -177,8 +192,8 @@ describe('the contract kit fails a provider that', () => {
       health: async () => ({ ok: false, provider: 'local', reason: 'down' }),
     });
 
-    await expect(caseNamed('reports itself healthy').run(unhealthy)).rejects.toThrow(
-      /health is ok/
-    );
+    await expect(
+      caseNamed('reports itself healthy').run(unhealthy)
+    ).rejects.toThrow(/health is ok/);
   });
 });

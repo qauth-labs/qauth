@@ -94,7 +94,11 @@ export class DpopProofError extends Error {
   public readonly nonce?: string;
   readonly error: DpopErrorCode;
 
-  constructor(reason: DpopRejectionReason, nonce?: string, options?: { cause?: unknown }) {
+  constructor(
+    reason: DpopRejectionReason,
+    nonce?: string,
+    options?: { cause?: unknown }
+  ) {
     const error: DpopErrorCode = NONCE_REASONS.has(reason)
       ? 'use_dpop_nonce'
       : 'invalid_dpop_proof';

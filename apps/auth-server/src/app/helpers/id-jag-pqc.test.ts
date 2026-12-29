@@ -35,7 +35,11 @@ const { ENV, egressGet } = vi.hoisted(() => ({
 vi.mock('../../config/env', () => ({ env: ENV }));
 vi.mock('./egress-get', () => ({ egressGet }));
 
-import { ID_JAG_TYP, IdJagValidationError, validateIdJagAssertion } from './id-jag';
+import {
+  ID_JAG_TYP,
+  IdJagValidationError,
+  validateIdJagAssertion,
+} from './id-jag';
 
 const IDP = 'https://idp.example.com';
 const AS_ISSUER = 'https://auth.example.com';
@@ -59,7 +63,8 @@ interface HybridIssuerOptions {
 async function hybridIssuer(options: HybridIssuerOptions = {}) {
   const classical = await generateKeyPair('EdDSA', { extractable: true });
   const pqc = ML_DSA.generateKeyPair({ extractable: true });
-  const pqcAlgs = options.pqcAlgs === undefined ? ['ML-DSA-87'] : options.pqcAlgs;
+  const pqcAlgs =
+    options.pqcAlgs === undefined ? ['ML-DSA-87'] : options.pqcAlgs;
   const keys = [
     {
       ...(await exportJWK(classical.publicKey)),
@@ -67,9 +72,15 @@ async function hybridIssuer(options: HybridIssuerOptions = {}) {
       alg: 'EdDSA',
       ...(pqcAlgs === null ? {} : { pqc_algs: pqcAlgs }),
     },
-    { kty: 'AKP', kid: 'ml-1', alg: 'ML-DSA-87', pub: ML_DSA.exportKey(pqc.publicKey) },
+    {
+      kty: 'AKP',
+      kid: 'ml-1',
+      alg: 'ML-DSA-87',
+      pub: ML_DSA.exportKey(pqc.publicKey),
+    },
   ];
-  const endpoint = options.endpoint === undefined ? `${IDP}/pqc/sig` : options.endpoint;
+  const endpoint =
+    options.endpoint === undefined ? `${IDP}/pqc/sig` : options.endpoint;
   const kept = new Map<string, Record<string, string>>();
   let jti = 0;
 
@@ -178,7 +189,9 @@ function referenceFetches(): string[] {
 describe('an ID-JAG from an issuer that publishes an ML-DSA key (ADR-022 §4, #1235)', () => {
   it('is redeemed with its ML-DSA signature from the issuer’s reference endpoint', async () => {
     const idp = await hybridIssuer();
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
     const assertion = await idp.assertion();
 
     await expect(present(assertion)).resolves.toBe('accepted');
@@ -188,33 +201,50 @@ describe('an ID-JAG from an issuer that publishes an ML-DSA key (ADR-022 §4, #1
     expect(egressGet).toHaveBeenCalledWith(
       fastify,
       expect.stringContaining(`${IDP}/pqc/sig?`),
-      expect.objectContaining({ purpose: 'id-jag-pqc-signature', source: 'remote_document' })
+      expect.objectContaining({
+        purpose: 'id-jag-pqc-signature',
+        source: 'remote_document',
+      })
     );
   });
 
   it.each([
-    ['a classical-only assertion', { classicalOnly: true }, 'pqc_signature_missing'],
-    ['a hybrid assertion with nothing kept', { keep: false }, 'pqc_signature_missing'],
+    [
+      'a classical-only assertion',
+      { classicalOnly: true },
+      'pqc_signature_missing',
+    ],
+    [
+      'a hybrid assertion with nothing kept',
+      { keep: false },
+      'pqc_signature_missing',
+    ],
     ['a forged ML-DSA signature', { forged: true }, 'pqc_signature_invalid'],
   ] as const)('refuses %s', async (_name, sign, reason) => {
     const idp = await hybridIssuer();
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
 
     await expect(present(await idp.assertion(sign))).resolves.toBe(reason);
   });
 
   it('refuses a classical-only assertion by the rule when the key names no set (no pqc_algs)', async () => {
     const idp = await hybridIssuer({ pqcAlgs: null });
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
-
-    await expect(present(await idp.assertion({ classicalOnly: true }))).resolves.toBe(
-      'pqc_signature_missing'
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
     );
+
+    await expect(
+      present(await idp.assertion({ classicalOnly: true }))
+    ).resolves.toBe('pqc_signature_missing');
   });
 
   it('refuses when the endpoint cannot answer, and leaves the jti unspent', async () => {
     const idp = await hybridIssuer({ missStatus: 503 });
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
     const assertion = await idp.assertion({ keep: false });
 
     await expect(present(assertion)).resolves.toBe('pqc_signature_unavailable');
@@ -226,15 +256,23 @@ describe('an ID-JAG from an issuer that publishes an ML-DSA key (ADR-022 §4, #1
   });
 
   it('requires the hash-based signature when the key’s set names an SLH-DSA key', async () => {
-    const idp = await hybridIssuer({ pqcAlgs: ['ML-DSA-87', 'SLH-DSA-SHA2-128f'] });
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+    const idp = await hybridIssuer({
+      pqcAlgs: ['ML-DSA-87', 'SLH-DSA-SHA2-128f'],
+    });
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
 
-    await expect(present(await idp.assertion())).resolves.toBe('pqc_signature_invalid');
+    await expect(present(await idp.assertion())).resolves.toBe(
+      'pqc_signature_invalid'
+    );
   });
 
   it('falls back to <issuer>/pqc/signature when the discovery document names no endpoint', async () => {
     const idp = await hybridIssuer({ endpoint: null });
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
     const assertion = await idp.assertion();
 
     await expect(present(assertion)).resolves.toBe('accepted');
@@ -245,9 +283,13 @@ describe('an ID-JAG from an issuer that publishes an ML-DSA key (ADR-022 §4, #1
 
   it('needs no post-quantum signature for a key outside any set (pqc_algs: [])', async () => {
     const idp = await hybridIssuer({ pqcAlgs: [] });
-    egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+    egressGet.mockImplementation((_fastify: unknown, url: string) =>
+      idp.fetch(url)
+    );
 
-    await expect(present(await idp.assertion({ classicalOnly: true }))).resolves.toBe('accepted');
+    await expect(
+      present(await idp.assertion({ classicalOnly: true }))
+    ).resolves.toBe('accepted');
     expect(referenceFetches()).toEqual([]);
   });
 });

@@ -14,7 +14,10 @@ import {
   TOTP_REMOVE,
   TOTP_REMOVE_ACTION,
 } from './authenticator-app';
-import { CONNECTED_APP_REMOVE, CONNECTED_APP_REMOVE_ACTION } from './connected-apps';
+import {
+  CONNECTED_APP_REMOVE,
+  CONNECTED_APP_REMOVE_ACTION,
+} from './connected-apps';
 import {
   LINKED_ACCOUNT_ADD,
   LINKED_ACCOUNT_ADD_ACTION,
@@ -34,8 +37,14 @@ import {
   PASSKEY_RENAME_ACTION,
 } from './passkeys';
 import { PROFILE_UPDATE, PROFILE_UPDATE_ACTION } from './profile';
-import { RECOVERY_CODES_REGENERATE, RECOVERY_CODES_REGENERATE_ACTION } from './recovery-codes';
-import { SECURITY_LOG_REPORT, SECURITY_LOG_REPORT_ACTION } from './security-log';
+import {
+  RECOVERY_CODES_REGENERATE,
+  RECOVERY_CODES_REGENERATE_ACTION,
+} from './recovery-codes';
+import {
+  SECURITY_LOG_REPORT,
+  SECURITY_LOG_REPORT_ACTION,
+} from './security-log';
 import {
   SESSION_END,
   SESSION_END_ACTION,

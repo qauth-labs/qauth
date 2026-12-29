@@ -32,11 +32,17 @@ import {
 } from '@qauth-labs/shared-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { generateJwtPem, type PemKeyPair, REQUIRED_TEST_ENVIRONMENT } from './testing/e2e-harness';
+import {
+  generateJwtPem,
+  type PemKeyPair,
+  REQUIRED_TEST_ENVIRONMENT,
+} from './testing/e2e-harness';
 import { createInternalPki, writeTlsFiles } from './testing/internal-pki';
 
 const APP_ROOT = path.resolve(process.cwd(), 'apps/auth-server');
-const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve(
+  'tsx/cli'
+);
 const REALM_PATH = '/admin/v1-rc.0/realms/018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 
 /** One pino line of the server's log. */
@@ -209,12 +215,18 @@ describe('the admin listener of src/main.ts (#511, testcontainers)', () => {
 
   it('serves the admin listener on its own loopback port, and stops it on SIGTERM', async (ctx) => {
     const server = await startServer(ctx);
-    await until(logged(server, 'Server listening on '), 'the server to listen', server);
+    await until(
+      logged(server, 'Server listening on '),
+      'the server to listen',
+      server
+    );
 
     // The admin listener bound first: a process that cannot serve its admin
     // API never takes public traffic.
     const messages = server.lines().map((line) => line.msg);
-    const adminAt = messages.indexOf(`Admin API listening on http://127.0.0.1:${server.adminPort}`);
+    const adminAt = messages.indexOf(
+      `Admin API listening on http://127.0.0.1:${server.adminPort}`
+    );
     expect(adminAt).toBeGreaterThanOrEqual(0);
     expect(adminAt).toBeLessThan(
       messages.indexOf(`Server listening on http://127.0.0.1:${server.port}`)
@@ -224,15 +236,23 @@ describe('the admin listener of src/main.ts (#511, testcontainers)', () => {
     // realm route (#517) behind the pipeline, whose first stage refuses a call
     // without a DPoP-bound admin token; its other refusals are
     // `app/admin-listener.integration.test.ts`'s.
-    const document = await fetch(`http://127.0.0.1:${server.adminPort}/admin/v1-rc.0/openapi.json`);
+    const document = await fetch(
+      `http://127.0.0.1:${server.adminPort}/admin/v1-rc.0/openapi.json`
+    );
     expect(document.status).toBe(200);
-    expect(await document.json()).toMatchObject({ info: { title: 'QAuth Admin API' } });
-    const realm = await fetch(`http://127.0.0.1:${server.adminPort}${REALM_PATH}`);
+    expect(await document.json()).toMatchObject({
+      info: { title: 'QAuth Admin API' },
+    });
+    const realm = await fetch(
+      `http://127.0.0.1:${server.adminPort}${REALM_PATH}`
+    );
     expect(realm.status).toBe(401);
     expect(realm.headers.get('www-authenticate')).toMatch(/^DPoP /);
     // No route serves them there, so the answer comes before any realm.
     for (const pathname of [REALM_PATH, '/admin/v1-rc.0/openapi.json']) {
-      const onPublic = await fetch(`http://127.0.0.1:${server.port}${pathname}`);
+      const onPublic = await fetch(
+        `http://127.0.0.1:${server.port}${pathname}`
+      );
       expect(onPublic.status).toBe(404);
       expect(await onPublic.json()).toMatchObject({ code: 'not_found' });
     }
@@ -249,7 +269,8 @@ describe('the admin listener of src/main.ts (#511, testcontainers)', () => {
       squatter.once('error', reject);
       squatter.listen(0, '127.0.0.1', () => {
         const address = squatter.address();
-        if (typeof address === 'object' && address !== null) resolve(address.port);
+        if (typeof address === 'object' && address !== null)
+          resolve(address.port);
         else reject(new Error('no port'));
       });
     });
@@ -257,7 +278,9 @@ describe('the admin listener of src/main.ts (#511, testcontainers)', () => {
       const server = await startServer(ctx, {}, { adminPort });
       expect(await server.exited).toBe(1);
 
-      const failure = server.lines().find((line) => line.msg === 'Failed to start server');
+      const failure = server
+        .lines()
+        .find((line) => line.msg === 'Failed to start server');
       expect(JSON.stringify(failure)).toContain('EADDRINUSE');
       expect(logged(server, 'Server listening on ')()).toBe(false);
     } finally {
@@ -269,7 +292,10 @@ describe('the admin listener of src/main.ts (#511, testcontainers)', () => {
     // A process with the signer needs no signer service; with its roles split
     // it serves the signer on the internal listener, over mutual TLS (#496).
     const pki = createInternalPki();
-    const tls = writeTlsFiles(pki.issue({ dnsNames: ['signer.qauth.internal'] }), pki.caPem);
+    const tls = writeTlsFiles(
+      pki.issue({ dnsNames: ['signer.qauth.internal'] }),
+      pki.caPem
+    );
     const environments: Record<string, string>[] = [
       // Blank is unset: the default.
       { ADMIN_API_ENABLED: '' },
@@ -279,13 +305,19 @@ describe('the admin listener of src/main.ts (#511, testcontainers)', () => {
         INTERNAL_TLS_CERT_PATH: tls.files.certPath,
         INTERNAL_TLS_KEY_PATH: tls.files.keyPath,
         INTERNAL_TLS_CA_PATH: tls.files.caPath,
-        INTERNAL_PEER_ROLES: JSON.stringify({ 'spiffe://qauth.test/web': 'web' }),
+        INTERNAL_PEER_ROLES: JSON.stringify({
+          'spiffe://qauth.test/web': 'web',
+        }),
       },
     ];
     try {
       for (const environment of environments) {
         const server = await startServer(ctx, environment);
-        await until(logged(server, 'Server listening on '), 'the server to listen', server);
+        await until(
+          logged(server, 'Server listening on '),
+          'the server to listen',
+          server
+        );
 
         expect(logged(server, 'Admin API listening')()).toBe(false);
         expect(await accepts(server.adminPort)).toBe(false);

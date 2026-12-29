@@ -4,7 +4,14 @@
  * graphs/claims.yaml to the documents and the route trees the repository has.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -23,13 +30,19 @@ const FILES = {
   'api/openapi.json': JSON.stringify({
     openapi: '3.1.0',
     info: { title: 'notes', version: '1' },
-    paths: { '/health': { get: operation }, '/notes': { get: operation, post: operation } },
+    paths: {
+      '/health': { get: operation },
+      '/notes': { get: operation, post: operation },
+    },
   }),
   'src/routeTree.gen.ts': `export interface FileRoutesByTo {
   '/notes': typeof NotesRoute
 }
 `,
-  'src/notes.ts': Array.from({ length: 9 }, (_, line) => `line${line + 1}();\n`).join(''),
+  'src/notes.ts': Array.from(
+    { length: 9 },
+    (_, line) => `line${line + 1}();\n`
+  ).join(''),
   'graphs/domain/note.yaml': `schema: delurio-graph/0
 kind: domain
 id: notes
@@ -80,10 +93,14 @@ const PENDING = 'pending: { issue: 7, until: 2027-01-31 }';
 let directory = '';
 
 const git = (...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-    cwd: directory,
-    encoding: 'utf8',
-  }).trim();
+  execFileSync(
+    'git',
+    ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+    {
+      cwd: directory,
+      encoding: 'utf8',
+    }
+  ).trim();
 
 function write(path: string, text: string) {
   mkdirSync(dirname(join(directory, path)), { recursive: true });
@@ -102,18 +119,27 @@ function commit(message: string) {
   return git('rev-parse', 'HEAD');
 }
 
-function run(script: string, args: string[], environment: Record<string, string> = {}) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], {
-    cwd: directory,
-    encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '', ...environment },
-  });
+function run(
+  script: string,
+  args: string[],
+  environment: Record<string, string> = {}
+) {
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    [script, ...args],
+    {
+      cwd: directory,
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', ...environment },
+    }
+  );
   return { status, output: stdout + stderr };
 }
 
 /** The part `graphs:claims` takes from `graphs:check`, on which it depends. */
 const check = () => run(DELURIO, ['check', 'graphs', '--strict']);
-const claims = (...args: string[]) => run(join(import.meta.dirname, 'claims.mjs'), args);
+const claims = (...args: string[]) =>
+  run(join(import.meta.dirname, 'claims.mjs'), args);
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'graph-claims-'));
@@ -134,7 +160,13 @@ describe('the registry', () => {
   });
 
   it.each([
-    ['an operation with no entry', REGISTRY, /^ {4}GET \/health.*\n/m, '', 'claim-missing'],
+    [
+      'an operation with no entry',
+      REGISTRY,
+      /^ {4}GET \/health.*\n/m,
+      '',
+      'claim-missing',
+    ],
     [
       'a page with no entry',
       'src/routeTree.gen.ts',
@@ -142,9 +174,27 @@ describe('the registry', () => {
       "  '/new': typeof New\n}",
       'claim-missing',
     ],
-    ['an entry whose operation is gone', 'api/openapi.json', '/health', '/healthy', 'claim-gone'],
-    ['a claim the flow does not list back', FLOW, '  api: [POST /notes]\n', '', 'claim-unlisted'],
-    ['a claim the registry does not have', FLOW, '[POST', '[GET /notes, POST', 'claim-unlisted'],
+    [
+      'an entry whose operation is gone',
+      'api/openapi.json',
+      '/health',
+      '/healthy',
+      'claim-gone',
+    ],
+    [
+      'a claim the flow does not list back',
+      FLOW,
+      '  api: [POST /notes]\n',
+      '',
+      'claim-unlisted',
+    ],
+    [
+      'a claim the registry does not have',
+      FLOW,
+      '[POST',
+      '[GET /notes, POST',
+      'claim-unlisted',
+    ],
     [
       'a resource no domain has',
       REGISTRY,
@@ -215,28 +265,45 @@ describe('claims.mjs', () => {
     edit(CODE, 'line5()', 'changed()');
     write('description.md', `Why.\n\n${line}\n`);
 
-    const { status, output } = claims('--base', 'HEAD', '--description', 'description.md');
+    const { status, output } = claims(
+      '--base',
+      'HEAD',
+      '--description',
+      'description.md'
+    );
 
     expect(status, output).toBe(expected);
   });
 
   it('takes the line of the pull request template for no reason until it has one', () => {
-    const template = readFileSync(join(ROOT, '.github/pull_request_template.md'), 'utf8');
+    const template = readFileSync(
+      join(ROOT, '.github/pull_request_template.md'),
+      'utf8'
+    );
     const line = /^Graph: unchanged — .*$/m.exec(template)?.[0] ?? '';
     edit(CODE, 'line5()', 'changed()');
 
     write('description.md', `${line}\n`);
-    expect(claims('--base', 'HEAD', '--description', 'description.md').status).toBe(2);
+    expect(
+      claims('--base', 'HEAD', '--description', 'description.md').status
+    ).toBe(2);
 
-    write('description.md', `${line.replace('<reason>', 'the call only got a new name')}\n`);
-    expect(claims('--base', 'HEAD', '--description', 'description.md').status).toBe(0);
+    write(
+      'description.md',
+      `${line.replace('<reason>', 'the call only got a new name')}\n`
+    );
+    expect(
+      claims('--base', 'HEAD', '--description', 'description.md').status
+    ).toBe(0);
   });
 
   it('lets no line of the description answer for a pending entry', () => {
     edit(REGISTRY, 'resource: Note', PENDING);
     write('description.md', 'Graph: unchanged — the flow is drawn later\n');
 
-    expect(claims('--base', 'HEAD', '--description', 'description.md').status).toBe(2);
+    expect(
+      claims('--base', 'HEAD', '--description', 'description.md').status
+    ).toBe(2);
   });
 
   it('compares with origin/main by hand, and says when it is not there', () => {
@@ -250,7 +317,11 @@ describe('claims.mjs', () => {
 
 describe('claims.mjs in CI', () => {
   const inCi = (event: string, payload: object) => {
-    const file = join(directory, '..', `${directory.split('/').at(-1)}-event.json`);
+    const file = join(
+      directory,
+      '..',
+      `${directory.split('/').at(-1)}-event.json`
+    );
     writeFileSync(file, JSON.stringify(payload));
     try {
       return run(join(import.meta.dirname, 'claims.mjs'), [], {
@@ -272,7 +343,15 @@ describe('claims.mjs in CI', () => {
     git('switch', '--quiet', 'main');
     write('README.md', 'The base moved on.\n');
     commit('move on');
-    git('merge', '--quiet', '--no-ff', '--no-verify', '--message', 'merge', 'topic');
+    git(
+      'merge',
+      '--quiet',
+      '--no-ff',
+      '--no-verify',
+      '--message',
+      'merge',
+      'topic'
+    );
     return head;
   }
 
@@ -283,7 +362,10 @@ describe('claims.mjs in CI', () => {
     expect(silent.status, silent.output).toBe(2);
     expect(silent.output).toContain('[graph-untouched]');
     expect(silent.output).toContain('After you edit it, push');
-    expect(pullRequest(head, 'Why.\r\n\r\nGraph: unchanged — a rename alone\r\n').status).toBe(0);
+    expect(
+      pullRequest(head, 'Why.\r\n\r\nGraph: unchanged — a rename alone\r\n')
+        .status
+    ).toBe(0);
   });
 
   it('refuses a checkout that is not the merge of the head', () => {
@@ -304,7 +386,9 @@ describe('claims.mjs in CI', () => {
 });
 
 describe('graphs/claims.yaml', () => {
-  const { sources, claims: entries } = readYaml(readFileSync(join(ROOT, REGISTRY), 'utf8')) as {
+  const { sources, claims: entries } = readYaml(
+    readFileSync(join(ROOT, REGISTRY), 'utf8')
+  ) as {
     sources: Record<string, { openapi?: string[]; tanstack?: string }>;
     claims: Record<string, Record<string, object>>;
   };
@@ -321,19 +405,26 @@ describe('graphs/claims.yaml', () => {
   });
 
   it('reads the route tree of every UI app that ships', () => {
-    const trees = Object.values(sources).flatMap(({ tanstack }) => tanstack ?? []);
+    const trees = Object.values(sources).flatMap(
+      ({ tanstack }) => tanstack ?? []
+    );
 
     // The spike of ADR-020 §6 is a fixture: it has no image.
-    expect([...trees, 'apps/ceremony-spike/src/routeTree.gen.ts'].sort()).toEqual(
-      files('apps/*/src/routeTree.gen.ts')
-    );
+    expect(
+      [...trees, 'apps/ceremony-spike/src/routeTree.gen.ts'].sort()
+    ).toEqual(files('apps/*/src/routeTree.gen.ts'));
   });
 
   // Each runs behind an approval, so it has steps, and no plain write of one entity is one.
   it('gives every security operation of the admin API a flow, or says that it owes one', () => {
     const { paths } = JSON.parse(
-      readFileSync(join(ROOT, 'apps/docs-site/public/openapi-admin.json'), 'utf8')
-    ) as { paths: Record<string, Record<string, { 'x-qauth-class'?: string }>> };
+      readFileSync(
+        join(ROOT, 'apps/docs-site/public/openapi-admin.json'),
+        'utf8'
+      )
+    ) as {
+      paths: Record<string, Record<string, { 'x-qauth-class'?: string }>>;
+    };
     const operations = Object.entries(paths).flatMap(([path, methods]) =>
       Object.entries(methods)
         .filter(([, { 'x-qauth-class': kind }]) => kind === 'security')
@@ -356,7 +447,8 @@ describe('graphs/claims.yaml', () => {
       ...files('libs/**/src/**/*.ts'),
     ].filter(
       (file) =>
-        !file.endsWith('.test.ts') && /\bhide: true\b/.test(readFileSync(join(ROOT, file), 'utf8'))
+        !file.endsWith('.test.ts') &&
+        /\bhide: true\b/.test(readFileSync(join(ROOT, file), 'utf8'))
     );
 
     expect(hiding).toEqual([

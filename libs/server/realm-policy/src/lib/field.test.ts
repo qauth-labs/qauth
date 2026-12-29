@@ -12,7 +12,10 @@ import {
   type PolicyFieldAnnotations,
 } from './field';
 
-const DOC = { summary: 'A setting for this test.', link: 'https://docs.qauth.dev/reference/' };
+const DOC = {
+  summary: 'A setting for this test.',
+  link: 'https://docs.qauth.dev/reference/',
+};
 
 const NUMBER: PolicyFieldAnnotations<number> = {
   seedEnv: 'TEST_SETTING',
@@ -26,8 +29,10 @@ const NUMBER: PolicyFieldAnnotations<number> = {
 };
 
 /** `policyField` over `schema` with `NUMBER`'s annotations changed by `changes`, untyped on purpose. */
-const define = (changes: Record<string, unknown>, schema: z.ZodType = z.number().int()) =>
-  policyField(schema, { ...NUMBER, ...changes } as never);
+const define = (
+  changes: Record<string, unknown>,
+  schema: z.ZodType = z.number().int()
+) => policyField(schema, { ...NUMBER, ...changes } as never);
 
 describe('policyField', () => {
   it('makes a frozen, branded field', () => {
@@ -51,22 +56,33 @@ describe('policyField', () => {
     expect(Object.isFrozen(field.default)).toBe(true);
   });
 
-  it.each(ANNOTATION_KEYS)('refuses a field without the annotation %s', (key) => {
-    const annotations: Record<string, unknown> = { ...NUMBER };
-    delete annotations[key];
-    expect(() => policyField(z.number().int(), annotations as never)).toThrow(
-      new PolicyDefinitionError(`the annotation "${key}" is missing`)
+  it.each(ANNOTATION_KEYS)(
+    'refuses a field without the annotation %s',
+    (key) => {
+      const annotations: Record<string, unknown> = { ...NUMBER };
+      delete annotations[key];
+      expect(() => policyField(z.number().int(), annotations as never)).toThrow(
+        new PolicyDefinitionError(`the annotation "${key}" is missing`)
+      );
+    }
+  );
+
+  it('refuses an annotation it does not know', () => {
+    expect(() => define({ stricter: 'lower' })).toThrow(
+      /"stricter" is not an annotation/
     );
   });
 
-  it('refuses an annotation it does not know', () => {
-    expect(() => define({ stricter: 'lower' })).toThrow(/"stricter" is not an annotation/);
-  });
-
   it('refuses something that is not a Zod type', () => {
-    expect(() => policyField({} as never, NUMBER as never)).toThrow(/needs a Zod type/);
-    const lookalike = { safeParse: (data: unknown) => ({ success: true, data }) };
-    expect(() => policyField(lookalike as never, NUMBER as never)).toThrow(/needs a Zod type/);
+    expect(() => policyField({} as never, NUMBER as never)).toThrow(
+      /needs a Zod type/
+    );
+    const lookalike = {
+      safeParse: (data: unknown) => ({ success: true, data }),
+    };
+    expect(() => policyField(lookalike as never, NUMBER as never)).toThrow(
+      /needs a Zod type/
+    );
   });
 
   // An opaque string or object field, which the checks below vary.
@@ -98,19 +114,28 @@ describe('policyField', () => {
   });
 
   it('refuses a type that lets a member of the representation be absent', () => {
-    for (const schema of [z.number().int().optional(), z.number().int().default(5), z.any()]) {
+    for (const schema of [
+      z.number().int().optional(),
+      z.number().int().default(5),
+      z.any(),
+    ]) {
       expect(() => define({}, schema)).toThrow(/refuses undefined/);
     }
-    expect(define({ ...OPAQUE, default: null }, z.string().nullable()).default).toBeNull();
+    expect(
+      define({ ...OPAQUE, default: null }, z.string().nullable()).default
+    ).toBeNull();
   });
 
   it('refuses a default that is not plain JSON', () => {
     const at = new Date(0);
-    expect(() => define({ ...OPAQUE, default: { at } }, z.record(z.string(), z.unknown()))).toThrow(
-      /plain JSON/
-    );
+    expect(() =>
+      define({ ...OPAQUE, default: { at } }, z.record(z.string(), z.unknown()))
+    ).toThrow(/plain JSON/);
     expect(
-      define({ ...OPAQUE, default: { at: 'noon' } }, z.record(z.string(), z.unknown())).default
+      define(
+        { ...OPAQUE, default: { at: 'noon' } },
+        z.record(z.string(), z.unknown())
+      ).default
     ).toEqual({ at: 'noon' });
   });
 
@@ -127,15 +152,31 @@ describe('policyField', () => {
       { direction: { kind: 'ordered', order: ['a', 'a'] } },
       /distinct/,
     ],
-    ['an unknown securityWhen', { securityWhen: 'sometimes' }, /securityWhen "sometimes"/],
-    ['an effect outside the closed list', { effects: ['credential-paths'] }, /closed list/],
-    ['a repeated effect', { effects: ['credential-path', 'credential-path'] }, /distinct/],
+    [
+      'an unknown securityWhen',
+      { securityWhen: 'sometimes' },
+      /securityWhen "sometimes"/,
+    ],
+    [
+      'an effect outside the closed list',
+      { effects: ['credential-paths'] },
+      /closed list/,
+    ],
+    [
+      'a repeated effect',
+      { effects: ['credential-path', 'credential-path'] },
+      /distinct/,
+    ],
     [
       'effects on a field that is never a security operation',
       { securityWhen: 'never' },
       /has no effects/,
     ],
-    ['no effect on a field that can be a security operation', { effects: [] }, /names the effects/],
+    [
+      'no effect on a field that can be a security operation',
+      { effects: [] },
+      /names the effects/,
+    ],
     [
       'no effect on an any-change field',
       { effects: [], securityWhen: 'any-change' },
@@ -146,12 +187,28 @@ describe('policyField', () => {
       { direction: 'opaque' },
       /no loosening/,
     ],
-    ['a seed key that is not an environment variable name', { seedEnv: 'test-setting' }, /seedEnv/],
+    [
+      'a seed key that is not an environment variable name',
+      { seedEnv: 'test-setting' },
+      /seedEnv/,
+    ],
     ['a non-boolean secret', { secret: 'no' }, /booleans/],
     ['a non-boolean environmentBound', { environmentBound: 1 }, /booleans/],
-    ['a doc of two sentences', { doc: { ...DOC, summary: 'One. Two.' } }, /one sentence/],
-    ['a doc without a full stop', { doc: { ...DOC, summary: 'A setting' } }, /one sentence/],
-    ['a doc on two lines', { doc: { ...DOC, summary: 'A\nsetting.' } }, /one sentence/],
+    [
+      'a doc of two sentences',
+      { doc: { ...DOC, summary: 'One. Two.' } },
+      /one sentence/,
+    ],
+    [
+      'a doc without a full stop',
+      { doc: { ...DOC, summary: 'A setting' } },
+      /one sentence/,
+    ],
+    [
+      'a doc on two lines',
+      { doc: { ...DOC, summary: 'A\nsetting.' } },
+      /one sentence/,
+    ],
     [
       'a doc link outside the docs site',
       { doc: { ...DOC, link: 'https://example.com/' } },
@@ -172,7 +229,12 @@ describe('policyField', () => {
   it('refuses a default the type rewrites', () => {
     expect(() =>
       define(
-        { default: ' padded ', direction: 'opaque', securityWhen: 'never', effects: [] },
+        {
+          default: ' padded ',
+          direction: 'opaque',
+          securityWhen: 'never',
+          effects: [],
+        },
         z.string().trim()
       )
     ).toThrow(/unchanged by it/);
@@ -187,14 +249,20 @@ describe('policyField', () => {
 
   it('refuses an order that leaves out a value of the enum, or names one it refuses', () => {
     const levels = z.enum(['low', 'mid', 'high']);
-    expect(() => define({ default: 'low', direction: ordered(['low', 'high']) }, levels)).toThrow(
-      /leaves out the value "mid"/
-    );
     expect(() =>
-      define({ default: 'low', direction: ordered(['low', 'mid', 'high', 'max']) }, levels)
+      define({ default: 'low', direction: ordered(['low', 'high']) }, levels)
+    ).toThrow(/leaves out the value "mid"/);
+    expect(() =>
+      define(
+        { default: 'low', direction: ordered(['low', 'mid', 'high', 'max']) },
+        levels
+      )
     ).toThrow(/names "max"/);
     expect(
-      define({ default: 'low', direction: ordered(['low', 'mid', 'high']) }, levels).direction
+      define(
+        { default: 'low', direction: ordered(['low', 'mid', 'high']) },
+        levels
+      ).direction
     ).toEqual({
       kind: 'ordered',
       order: ['low', 'mid', 'high'],
@@ -203,12 +271,17 @@ describe('policyField', () => {
 
   it('refuses an ordered field whose type accepts a value outside the order', () => {
     const direction = ordered(['low', 'high']);
-    expect(() => define({ default: 'low', direction }, z.string())).toThrow(/enum type/);
-    expect(() => define({ default: 'low', direction }, z.enum(['low', 'high']).nullable())).toThrow(
-      /leaves out the value "null"/
+    expect(() => define({ default: 'low', direction }, z.string())).toThrow(
+      /enum type/
     );
+    expect(() =>
+      define({ default: 'low', direction }, z.enum(['low', 'high']).nullable())
+    ).toThrow(/leaves out the value "null"/);
     expect(
-      define({ default: 'low', direction }, z.union([z.literal('low'), z.literal('high')])).default
+      define(
+        { default: 'low', direction },
+        z.union([z.literal('low'), z.literal('high')])
+      ).default
     ).toBe('low');
   });
 
@@ -221,13 +294,15 @@ describe('policyField', () => {
     };
     const schema = z.string().min(1);
     expect(define(secret, schema).secret).toBe(true);
-    expect(() => define({ ...secret, default: 'changeme' }, schema)).toThrow(/a secret field/);
-    expect(() => define({ ...secret, direction: 'lower-is-stricter' }, schema)).toThrow(
+    expect(() => define({ ...secret, default: 'changeme' }, schema)).toThrow(
       /a secret field/
     );
-    expect(() => define({ ...secret, securityWhen: 'never', effects: [] }, schema)).toThrow(
-      /a secret field/
-    );
+    expect(() =>
+      define({ ...secret, direction: 'lower-is-stricter' }, schema)
+    ).toThrow(/a secret field/);
+    expect(() =>
+      define({ ...secret, securityWhen: 'never', effects: [] }, schema)
+    ).toThrow(/a secret field/);
   });
 });
 
@@ -239,19 +314,27 @@ describe('assertPolicyField', () => {
   });
 
   it('refuses a value without the brand, and a branded one that breaks a rule', () => {
-    expect(() => assertPolicyField({ ...NUMBER, schema: z.number() })).toThrow(/not a field/);
+    expect(() => assertPolicyField({ ...NUMBER, schema: z.number() })).toThrow(
+      /not a field/
+    );
     const field = policyField(z.number().int(), NUMBER);
-    expect(() => assertPolicyField({ ...field, effects: [] })).toThrow(/names the effects/);
+    expect(() => assertPolicyField({ ...field, effects: [] })).toThrow(
+      /names the effects/
+    );
     expect(() => assertPolicyField({ ...field, extra: true })).toThrow(
       /"extra" is not an annotation/
     );
-    expect(() => assertPolicyField({ ...field, default: 'five' })).toThrow(/value of the type/);
+    expect(() => assertPolicyField({ ...field, default: 'five' })).toThrow(
+      /value of the type/
+    );
   });
 });
 
 describe('copyPolicyField', () => {
   it('returns a frozen copy that a later change of the value does not reach', () => {
-    const value: Record<string, unknown> = { ...policyField(z.number().int(), NUMBER) };
+    const value: Record<string, unknown> = {
+      ...policyField(z.number().int(), NUMBER),
+    };
     const copy = copyPolicyField(value);
     value['securityWhen'] = 'never';
     expect(isPolicyField(copy)).toBe(true);

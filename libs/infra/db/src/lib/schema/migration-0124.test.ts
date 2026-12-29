@@ -12,7 +12,11 @@ import path from 'node:path';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
-import { COLUMN_GRANTS, FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
+import {
+  COLUMN_GRANTS,
+  FUNCTION_GRANTS,
+  TABLE_GRANTS,
+} from '../database-users/grants-map';
 import { realmAuthMethodPlugins } from './auth-method-plugins';
 import { upstreamProviderIcons } from './upstream-provider-icons';
 import { realmUpstreamProviders } from './upstream-providers';
@@ -55,7 +59,9 @@ describe('migration 0124 (the administration of upstream providers)', () => {
     ) ?? '';
 
   it('is in the journal, after 0123, and chains its snapshot from it', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0123_user_attributes_imported_profile_values'
@@ -63,12 +69,19 @@ describe('migration 0124 (the administration of upstream providers)', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
-    expect(entry?.when).toBeGreaterThan(journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
+    expect(entry?.when).toBeGreaterThan(
+      journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity
+    );
   });
 
   it('adds a table, columns with a default or none, checks and one function: nothing is dropped or rewritten', () => {
@@ -123,10 +136,12 @@ describe('migration 0124 (the administration of upstream providers)', () => {
       [realmUpstreamProviders, 'realm_upstream_providers_icon_form'],
       [realmAuthMethodPlugins, 'realm_auth_method_plugins_icon_form'],
     ] as const) {
-      expect(getTableConfig(table).checks.map((check) => check.name)).toContain(name);
-      expect(statements.find((statement) => statement.includes(`"${name}"`))).toContain(
-        '"icon_sha256") <= 1'
+      expect(getTableConfig(table).checks.map((check) => check.name)).toContain(
+        name
       );
+      expect(
+        statements.find((statement) => statement.includes(`"${name}"`))
+      ).toContain('"icon_sha256") <= 1');
     }
   });
 
@@ -145,7 +160,9 @@ describe('migration 0124 (the administration of upstream providers)', () => {
     }
     // Every table it names is schema-qualified.
     expect(endLinks.match(/\b(?:FROM|JOIN) (?!public\.)/g)).toBeNull();
-    expect(statements).toContain(`REVOKE ALL ON FUNCTION ${END_LINKS} FROM PUBLIC;`);
+    expect(statements).toContain(
+      `REVOKE ALL ON FUNCTION ${END_LINKS} FROM PUBLIC;`
+    );
   });
 
   it('lets the admin role alone write icons and end links, and the sign-in page read an icon', () => {
@@ -154,9 +171,13 @@ describe('migration 0124 (the administration of upstream providers)', () => {
       web: ['SELECT'],
       admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
-    expect(TABLE_GRANTS['realm_auth_method_plugins']?.admin).toContain('DELETE');
+    expect(TABLE_GRANTS['realm_auth_method_plugins']?.admin).toContain(
+      'DELETE'
+    );
     // It reads no `credential_data`, and writes no credential, itself.
     expect(TABLE_GRANTS['user_credentials']?.admin).toBeUndefined();
-    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain('credential_data');
+    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain(
+      'credential_data'
+    );
   });
 });

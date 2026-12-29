@@ -2,11 +2,20 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
-import { BUILT_IN_ROLES, effectivePermissions } from '../../helpers/admin-roles';
+import {
+  BUILT_IN_ROLES,
+  effectivePermissions,
+} from '../../helpers/admin-roles';
 import type { AdminRateLimitCheck } from '../pipeline';
-import { upstreamMapperChangeLines, upstreamMapperCreateLines } from './approval-lines';
+import {
+  upstreamMapperChangeLines,
+  upstreamMapperCreateLines,
+} from './approval-lines';
 import {
   applyUpstreamMapperPatch,
   assertUpstreamMapperUpdate,
@@ -19,7 +28,10 @@ import {
   adminUpstreamMapperSchema,
   adminUpstreamMapperVersion,
 } from './representation';
-import { upstreamMapperCreateBodySchema, upstreamMapperPatchBodySchema } from './routes';
+import {
+  upstreamMapperCreateBodySchema,
+  upstreamMapperPatchBodySchema,
+} from './routes';
 
 /**
  * The identity-provider mapper operations of the admin API (#713), without a
@@ -34,7 +46,11 @@ import { upstreamMapperCreateBodySchema, upstreamMapperPatchBodySchema } from '.
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const MAPPER_ID = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const PROVIDER = 'oidc_corp';
-const DEPARTMENT = { claim: ['org', 'unit'], attribute: 'department', transform: 'trim' } as const;
+const DEPARTMENT = {
+  claim: ['org', 'unit'],
+  attribute: 'department',
+  transform: 'trim',
+} as const;
 const FIELDS = new Set(['department', 'team']);
 const SECURITY = 'upstreamProviders.mappers.security';
 const READ = 'upstreamProviders.mappers.read';
@@ -52,11 +68,17 @@ const row = () => ({
   updatedAt: Date.UTC(2026, 11, 2),
 });
 
-const mapper = (): AdminUpstreamMapper => adminUpstreamMapperOf(row(), PROVIDER);
+const mapper = (): AdminUpstreamMapper =>
+  adminUpstreamMapperOf(row(), PROVIDER);
 
 const patch = (body: unknown, params: Record<string, string> = {}) => ({
   method: 'PATCH',
-  params: { realmId: REALM, provider: PROVIDER, mapperId: MAPPER_ID, ...params },
+  params: {
+    realmId: REALM,
+    provider: PROVIDER,
+    mapperId: MAPPER_ID,
+    ...params,
+  },
   query: {},
   body,
 });
@@ -67,8 +89,16 @@ const operation = (id: string) => {
   return found;
 };
 
-const PLUGIN = { id: 'corp-sso', type: 'corp_sso', package: '@example/qauth-plugin-corp-sso' };
-const PLUGIN_STATE = { pluginPackage: PLUGIN.package, pluginType: PLUGIN.type, enabled: false };
+const PLUGIN = {
+  id: 'corp-sso',
+  type: 'corp_sso',
+  package: '@example/qauth-plugin-corp-sso',
+};
+const PLUGIN_STATE = {
+  pluginPackage: PLUGIN.package,
+  pluginType: PLUGIN.type,
+  enabled: false,
+};
 
 /** A server with the generic provider, the plugin and `pluginState`, and the mapper. */
 function server(pluginState: unknown = PLUGIN_STATE) {
@@ -82,7 +112,9 @@ function server(pluginState: unknown = PLUGIN_STATE) {
       authMethodPluginDescriptions: { installed: [PLUGIN] },
       policyStore: {
         get: vi.fn(async () => ({
-          policies: { userProfile: { fields: [...FIELDS].map((name) => ({ name })) } },
+          policies: {
+            userProfile: { fields: [...FIELDS].map((name) => ({ name })) },
+          },
         })),
       },
       repositories: {
@@ -102,7 +134,10 @@ function server(pluginState: unknown = PLUGIN_STATE) {
 function pipelineRequest() {
   const made = server();
   const request = {
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: 'tx',
+    },
     server: made.value,
   } as unknown as FastifyRequest;
   return { request, findMapper: made.findMapper };
@@ -113,29 +148,66 @@ describe('the identity-provider mapper operations in the registry (#713)', () =>
     expect(
       Object.values(UPSTREAM_MAPPER_OPERATION_IDS).map((id) => {
         const entry = operation(id);
-        return [entry.id, entry.class, entry.effects, entry.permissions, entry.classify];
+        return [
+          entry.id,
+          entry.class,
+          entry.effects,
+          entry.permissions,
+          entry.classify,
+        ];
       })
     ).toEqual([
       ['upstreamProviders.mappers.list', 'read', [], [READ], undefined],
       ['upstreamProviders.mappers.get', 'read', [], [READ], undefined],
-      ['upstreamProviders.mappers.create', 'security', ['credential-path'], [SECURITY], undefined],
-      ['upstreamProviders.mappers.update', 'security', ['credential-path'], [SECURITY], undefined],
-      ['upstreamProviders.mappers.delete', 'security', ['credential-path'], [SECURITY], undefined],
+      [
+        'upstreamProviders.mappers.create',
+        'security',
+        ['credential-path'],
+        [SECURITY],
+        undefined,
+      ],
+      [
+        'upstreamProviders.mappers.update',
+        'security',
+        ['credential-path'],
+        [SECURITY],
+        undefined,
+      ],
+      [
+        'upstreamProviders.mappers.delete',
+        'security',
+        ['credential-path'],
+        [SECURITY],
+        undefined,
+      ],
     ]);
     for (const id of ['create', 'update', 'delete']) {
       expect(
-        RESERVED_OPERATIONS.find((entry) => entry.id === `upstreamProviders.mappers.${id}`)
-      ).toMatchObject({ effects: ['credential-path'], source: expect.stringContaining('#713') });
+        RESERVED_OPERATIONS.find(
+          (entry) => entry.id === `upstreamProviders.mappers.${id}`
+        )
+      ).toMatchObject({
+        effects: ['credential-path'],
+        source: expect.stringContaining('#713'),
+      });
     }
   });
 
   it('is reached with qauth:admin:security alone, never with qauth:admin:write', () => {
-    const roles = [BUILT_IN_ROLES['security-admin'].permissionIds, [READ, SECURITY]];
+    const roles = [
+      BUILT_IN_ROLES['security-admin'].permissionIds,
+      [READ, SECURITY],
+    ];
     for (const held of roles) {
       expect([
-        ...effectivePermissions(held, ['qauth:admin:read', 'qauth:admin:write']),
+        ...effectivePermissions(held, [
+          'qauth:admin:read',
+          'qauth:admin:write',
+        ]),
       ]).not.toContain(SECURITY);
-      expect([...effectivePermissions(held, ['qauth:admin:security'])]).toContain(SECURITY);
+      expect([
+        ...effectivePermissions(held, ['qauth:admin:security']),
+      ]).toContain(SECURITY);
     }
     expect(BUILT_IN_ROLES.editor.permissionIds).not.toContain(SECURITY);
     expect(BUILT_IN_ROLES.viewer.permissionIds).toContain(READ);
@@ -146,7 +218,10 @@ describe('the identity-provider mapper operations in the registry (#713)', () =>
     for (const [id, request] of [
       [UPSTREAM_MAPPER_OPERATION_IDS.update, patch({})],
       [UPSTREAM_MAPPER_OPERATION_IDS.update, patch({ name: 'Unit' })],
-      [UPSTREAM_MAPPER_OPERATION_IDS.delete, { ...patch(null), method: 'DELETE' }],
+      [
+        UPSTREAM_MAPPER_OPERATION_IDS.delete,
+        { ...patch(null), method: 'DELETE' },
+      ],
     ] as const) {
       expect(
         classifyRequest(
@@ -170,7 +245,8 @@ describe('the identity-provider mapper operations in the registry (#713)', () =>
 describe('the provider a path names (#713)', () => {
   const resolve = (type: string, pluginState?: unknown) =>
     resolveUpstreamProvider(
-      server(pluginState === undefined ? PLUGIN_STATE : pluginState).value as never,
+      server(pluginState === undefined ? PLUGIN_STATE : pluginState)
+        .value as never,
       REALM,
       type
     );
@@ -186,7 +262,10 @@ describe('the provider a path names (#713)', () => {
     // The password method and the plugin's id are no provider types.
     await expect(resolve('password')).rejects.toBeInstanceOf(NotFoundError);
     await expect(
-      resolve('corp_sso', { ...PLUGIN_STATE, pluginPackage: '@example/another' })
+      resolve('corp_sso', {
+        ...PLUGIN_STATE,
+        pluginPackage: '@example/another',
+      })
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 });
@@ -210,7 +289,9 @@ describe('the identity-provider mapper representation and its patch (#713)', () 
       name: 'Unit',
       definition: DEPARTMENT,
     });
-    expect(assertUpstreamMapperUpdate(mapper(), { definition: team }, FIELDS)).toEqual({
+    expect(
+      assertUpstreamMapperUpdate(mapper(), { definition: team }, FIELDS)
+    ).toEqual({
       name: 'Department',
       definition: team,
     });
@@ -218,9 +299,16 @@ describe('the identity-provider mapper representation and its patch (#713)', () 
 
   it('refuses, with 422, a member set to null and an attribute no upstream claim writes', () => {
     const refuse = (body: unknown) =>
-      expect(() => assertUpstreamMapperUpdate(mapper(), body, FIELDS), JSON.stringify(body));
-    refuse({ name: null }).toThrow(expect.objectContaining({ statusCode: 422 }));
-    refuse({ definition: null }).toThrow(expect.objectContaining({ statusCode: 422 }));
+      expect(
+        () => assertUpstreamMapperUpdate(mapper(), body, FIELDS),
+        JSON.stringify(body)
+      );
+    refuse({ name: null }).toThrow(
+      expect.objectContaining({ statusCode: 422 })
+    );
+    refuse({ definition: null }).toThrow(
+      expect.objectContaining({ statusCode: 422 })
+    );
     for (const attribute of ['sub', 'groups', 'phoneVerified', 'costCentre']) {
       refuse({ definition: { claim: ['x'], attribute } }).toThrow(
         expect.objectContaining({ statusCode: 422 })
@@ -252,9 +340,13 @@ describe('the bodies an attribute no upstream claim writes never passes (#713)',
   ])('refuses %s', (attribute) => {
     const parsed = create(attribute);
     expect(parsed.success).toBe(false);
-    expect(JSON.stringify(parsed.error?.issues)).toContain('reserved_attribute');
+    expect(JSON.stringify(parsed.error?.issues)).toContain(
+      'reserved_attribute'
+    );
     expect(
-      upstreamMapperPatchBodySchema.safeParse({ definition: { claim: ['x'], attribute } }).success
+      upstreamMapperPatchBodySchema.safeParse({
+        definition: { claim: ['x'], attribute },
+      }).success
     ).toBe(false);
   });
 
@@ -273,9 +365,10 @@ describe('the bodies an attribute no upstream claim writes never passes (#713)',
       { ...body, definition: { ...DEPARTMENT, verified: true } },
       { ...body, definition: { ...DEPARTMENT, transform: 'reverse' } },
     ]) {
-      expect(upstreamMapperCreateBodySchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(
-        false
-      );
+      expect(
+        upstreamMapperCreateBodySchema.safeParse(wrong).success,
+        JSON.stringify(wrong)
+      ).toBe(false);
     }
   });
 });
@@ -318,23 +411,32 @@ describe('what an approver is shown of an identity-provider mapper change (#713)
       ...patch(null),
       state: mapper(),
     });
-    expect(removal.fields).toContainEqual({ label: 'attribute', value: 'department' });
+    expect(removal.fields).toContainEqual({
+      label: 'attribute',
+      value: 'department',
+    });
     for (const id of ['update', 'delete'] as const) {
-      expect(() => render(UPSTREAM_MAPPER_OPERATION_IDS[id], patch({}))).toThrow();
+      expect(() =>
+        render(UPSTREAM_MAPPER_OPERATION_IDS[id], patch({}))
+      ).toThrow();
     }
   });
 
   it('takes no claim path too long for its approval line, on a create and a change alike', () => {
     const claim = Array.from({ length: 8 }, () => 'x'.repeat(200));
     const definition = { claim, attribute: 'department' };
-    const { problems } = upstreamMapperCreateLines({ name: 'Long', definition });
-    expect(upstreamMapperChangeLines(mapper(), { name: 'Long', definition }).problems).toEqual(
-      problems
-    );
+    const { problems } = upstreamMapperCreateLines({
+      name: 'Long',
+      definition,
+    });
+    expect(
+      upstreamMapperChangeLines(mapper(), { name: 'Long', definition }).problems
+    ).toEqual(problems);
     // The body refuses it before its line is written, so no approver sees a path cut short.
-    expect(upstreamMapperCreateBodySchema.safeParse({ name: 'Long', definition }).success).toBe(
-      false
-    );
+    expect(
+      upstreamMapperCreateBodySchema.safeParse({ name: 'Long', definition })
+        .success
+    ).toBe(false);
   });
 });
 
@@ -377,23 +479,29 @@ describe('the state of an identity-provider mapper operation (#713)', () => {
         patch({ definition: { claim: ['x'], attribute: 'costCentre' } })
       )
     ).rejects.toMatchObject({ statusCode: 422 });
-    await expect(update(pipelineRequest().request, patch({ name: 'Unit' }))).resolves.toMatchObject(
-      { id: MAPPER_ID }
-    );
+    await expect(
+      update(pipelineRequest().request, patch({ name: 'Unit' }))
+    ).resolves.toMatchObject({ id: MAPPER_ID });
   });
 });
 
 describe('the identity-provider mapper routes in the admin OpenAPI document (#713)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { upstreamProviderMapperRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -401,7 +509,10 @@ describe('the identity-provider mapper routes in the admin OpenAPI document (#71
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -415,14 +526,17 @@ describe('the identity-provider mapper routes in the admin OpenAPI document (#71
       const document = app.swagger() as unknown as {
         paths: Record<string, Record<string, Record<string, unknown>>>;
       };
-      const base = '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers';
+      const base =
+        '/admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/mappers';
       expect(Object.keys(document.paths)).toEqual([base, `${base}/{mapperId}`]);
       expect(document.paths[`${base}/{mapperId}`]?.['patch']).toMatchObject({
         operationId: 'upstreamProviders.mappers.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['credential-path'],
       });
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(5);
     } finally {

@@ -30,10 +30,13 @@ export interface LanguageChoices {
 }
 
 /** Whose choice it is: the person's, in each of their sessions; a session without a subject keeps its own. */
-const ownerOf = ({ session }: SignedInPerson) => session.sub ?? `session:${session.id}`;
+const ownerOf = ({ session }: SignedInPerson) =>
+  session.sub ?? `session:${session.id}`;
 
 /** Keep the choices in this process's memory. */
-export function createLanguageChoices(max: number = MAX_LANGUAGE_CHOICES): LanguageChoices {
+export function createLanguageChoices(
+  max: number = MAX_LANGUAGE_CHOICES
+): LanguageChoices {
   const chosen = new Map<string, string>();
   return {
     of: (person) => chosen.get(ownerOf(person)),

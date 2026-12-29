@@ -162,7 +162,10 @@ events:
   DONE: [] # the server's own steps
 
 states:
-  signingIn: { url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0' }
+  signingIn:
+    {
+      url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGlua2luZy1zaWduLWluLS0tLS0tLS0',
+    }
   linked: { url: '{client}/**' }
   account_created.upstream_sign_in: { url: '{client}/**' }
   cancelled: { url: '{client}/**' }

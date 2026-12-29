@@ -1,4 +1,8 @@
-import { isMlDsaAlgorithm, isSlhDsaAlgorithm, JOSE_P384_CURVE } from '@qauth-labs/core-crypto';
+import {
+  isMlDsaAlgorithm,
+  isSlhDsaAlgorithm,
+  JOSE_P384_CURVE,
+} from '@qauth-labs/core-crypto';
 
 import type { AkpJwk, Es384Jwk, PublicJwk, Rs256Jwk } from './jwks';
 
@@ -68,7 +72,9 @@ export function selectJwksKey(
     if (key['alg'] !== selector.alg) return false;
     // An entry without a `kid` is only addressable by an unkeyed selector, and
     // an unkeyed selector addresses only that entry — never a kid-bearing one.
-    return selector.kid === undefined ? key['kid'] === undefined : key['kid'] === selector.kid;
+    return selector.kid === undefined
+      ? key['kid'] === undefined
+      : key['kid'] === selector.kid;
   });
 
   const [match] = matches;
@@ -77,7 +83,8 @@ export function selectJwksKey(
   const kty = expectedKty(selector.alg);
   if (kty !== undefined && match['kty'] !== kty) return undefined;
   // An EC key's curve is its algorithm's (RFC 7518 §3.4): ES384 is P-384.
-  if (selector.alg === 'ES384' && match['crv'] !== JOSE_P384_CURVE) return undefined;
+  if (selector.alg === 'ES384' && match['crv'] !== JOSE_P384_CURVE)
+    return undefined;
   return match;
 }
 

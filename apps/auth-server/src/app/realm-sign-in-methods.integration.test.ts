@@ -9,7 +9,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   type ClientAssertionKey,
@@ -31,7 +40,10 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { type ChallengeAnswer, FirstPartyBackend } from '../testing/first-party-client';
+import {
+  type ChallengeAnswer,
+  FirstPartyBackend,
+} from '../testing/first-party-client';
 import { leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 
@@ -94,8 +106,9 @@ const METHODS = ['password', 'passkey', 'wallet', 'upstream'] as const;
 type Method = (typeof METHODS)[number];
 
 /** Every set of methods a realm may allow: the fifteen that hold one or more. */
-const COMBINATIONS: readonly (readonly Method[])[] = Array.from({ length: 15 }, (_, index) =>
-  METHODS.filter((_method, bit) => ((index + 1) >> bit) & 1)
+const COMBINATIONS: readonly (readonly Method[])[] = Array.from(
+  { length: 15 },
+  (_, index) => METHODS.filter((_method, bit) => ((index + 1) >> bit) & 1)
 );
 
 /** The members of `signIn` a test sets. */
@@ -126,7 +139,14 @@ interface HostedSignIn {
 function sameEveryTime<T>(value: T): T {
   return JSON.parse(
     JSON.stringify(value, (name, member: unknown) =>
-      ['csrf', 'auth_session', 'challenge', 'expiresAt', 'expires_at', 'trace_id'].includes(name)
+      [
+        'csrf',
+        'auth_session',
+        'challenge',
+        'expiresAt',
+        'expires_at',
+        'trace_id',
+      ].includes(name)
         ? '(new)'
         : member
     )
@@ -244,7 +264,12 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
       ),
     });
     userId = await registerPasswordAccount(app, KNOWN);
-    await app.repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES
+    );
   }, 120_000);
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -279,19 +304,24 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
         state: 'realm-methods-state',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
   }
 
   /** A new sign-in on the hosted pages. */
-  async function hosted(extra: Record<string, string> = {}): Promise<HostedSignIn> {
+  async function hosted(
+    extra: Record<string, string> = {}
+  ): Promise<HostedSignIn> {
     const jar = new CookieJar();
     const response = await authorize(jar, extra);
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    const path = location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), path).toBe(true);
     return { jar, id: path.slice(CEREMONY_PAGE_PREFIX.length) };
   }
@@ -334,12 +364,19 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
   }
 
   /** A sign-in session of the first-party backend, for an app that shows a password. */
-  const native = () => backend.session({ endUserIp: '198.51.100.23', listing: [PASSWORD] });
+  const native = () =>
+    backend.session({ endUserIp: '198.51.100.23', listing: [PASSWORD] });
 
-  const offeredBy = ({ step, alternatives }: StepView): string[] => [step, ...alternatives];
+  const offeredBy = ({ step, alternatives }: StepView): string[] => [
+    step,
+    ...alternatives,
+  ];
 
   async function count(sql: string, params: unknown[] = []): Promise<number> {
-    const { rows } = await server().dbPool.query<{ count: string }>(sql, params);
+    const { rows } = await server().dbPool.query<{ count: string }>(
+      sql,
+      params
+    );
     return Number(rows[0]?.count ?? 0);
   }
 
@@ -354,7 +391,9 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
 
   /** Nobody signed in: no code, no session, no cookie. */
   async function expectNobodySignedIn(jar?: CookieJar): Promise<void> {
-    expect(await count('SELECT count(*) AS count FROM authorization_codes')).toBe(0);
+    expect(
+      await count('SELECT count(*) AS count FROM authorization_codes')
+    ).toBe(0);
     expect(await count('SELECT count(*) AS count FROM sessions')).toBe(0);
     if (jar !== undefined) expect(jar.get(SESSION_COOKIE)).toBeUndefined();
   }
@@ -382,7 +421,10 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
       expect(offeredBy(first)).not.toContain(PASSWORD_RESET);
       expect(offeredBy(first)).not.toContain(IDENTIFIER);
 
-      await answer(signIn, PASSWORD, { login_hint: KNOWN, password: E2E_PASSWORD });
+      await answer(signIn, PASSWORD, {
+        login_hint: KNOWN,
+        password: E2E_PASSWORD,
+      });
       expect(offeredBy(await read(signIn))).not.toContain(PASSWORD);
       await expectNobodySignedIn(signIn.jar);
     }
@@ -419,7 +461,10 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
     expectNoPassword(await app.answer(PASSWORD, { password: E2E_PASSWORD }));
     await expectNobodySignedIn(signIn.jar);
     // Refused for its method, on each transport: neither was checked.
-    expect(await refusalReasons()).toEqual(['method_not_allowed', 'method_not_allowed']);
+    expect(await refusalReasons()).toEqual([
+      'method_not_allowed',
+      'method_not_allowed',
+    ]);
 
     // Allowed again, a new sign-in takes it, and goes on to the passkey offer.
     await setSignIn({ methods: ['password', 'passkey'] });
@@ -434,7 +479,9 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
   it('starts at the identifier step with passkey-first off, and at a passkey by default', async () => {
     const byDefault = await read(await hosted());
     expect(byDefault.step).toBe(WEBAUTHN_GET);
-    expect(byDefault.alternatives).toEqual(expect.arrayContaining([PASSWORD, IDENTIFIER]));
+    expect(byDefault.alternatives).toEqual(
+      expect.arrayContaining([PASSWORD, IDENTIFIER])
+    );
 
     await setSignIn({ passkeyFirst: false });
     const signIn = await hosted();
@@ -483,16 +530,25 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
     const jar = await signInWithPassword(server(), KNOWN);
     vi.setSystemTime(Date.now() + 90_000);
 
-    const stepped = await authorize(jar, { scope: `openid ${DANGEROUS_SCOPE}` });
+    const stepped = await authorize(jar, {
+      scope: `openid ${DANGEROUS_SCOPE}`,
+    });
     const location = String(stepped.headers['location']);
-    const id = location.slice(location.indexOf(CEREMONY_PAGE_PREFIX) + CEREMONY_PAGE_PREFIX.length);
+    const id = location.slice(
+      location.indexOf(CEREMONY_PAGE_PREFIX) + CEREMONY_PAGE_PREFIX.length
+    );
     const signIn = { jar, id };
     await answer(signIn, IDENTIFIER, { login_hint: KNOWN });
     const done = await answer(signIn, PASSWORD, { password: E2E_PASSWORD });
     expect(done.statusCode, done.body).toBeLessThan(400);
     // A server with passkeys on may offer one again: an empty answer declines it.
-    const finished = done.statusCode === 303 ? await answer(signIn, WEBAUTHN_CREATE, {}) : done;
-    expect(new URL(leavePageTarget(finished)).searchParams.get('code')).toMatch(/.+/);
+    const finished =
+      done.statusCode === 303
+        ? await answer(signIn, WEBAUTHN_CREATE, {})
+        : done;
+    expect(new URL(leavePageTarget(finished)).searchParams.get('code')).toMatch(
+      /.+/
+    );
   });
 
   // ── No account is told apart ─────────────────────────────────────────────
@@ -505,7 +561,10 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
         method: 'GET',
         url: `${INTERACTION_API_PREFIX}/${id}`,
       });
-      return { status: response.statusCode, body: response.json<Partial<StepView>>() };
+      return {
+        status: response.statusCode,
+        body: response.json<Partial<StepView>>(),
+      };
     };
 
     for (const methods of COMBINATIONS) {
@@ -522,8 +581,12 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
           ]);
           const pages = [await seen(hinted), await seen(signIn)];
           const first = pages[1]?.body;
-          if ([first?.step, ...(first?.alternatives ?? [])].includes(IDENTIFIER)) {
-            const { statusCode } = await answer(signIn, IDENTIFIER, { login_hint: address });
+          if (
+            [first?.step, ...(first?.alternatives ?? [])].includes(IDENTIFIER)
+          ) {
+            const { statusCode } = await answer(signIn, IDENTIFIER, {
+              login_hint: address,
+            });
             pages.push({ ...(await seen(signIn)), status: statusCode });
           }
           return sameEveryTime({
@@ -532,15 +595,26 @@ describe('the sign-in methods, passkey-first and the step-up window of a realm (
           });
         };
 
-        const [known, unknown] = await Promise.all([answersTo(KNOWN), answersTo(UNKNOWN)]);
+        const [known, unknown] = await Promise.all([
+          answersTo(KNOWN),
+          answersTo(UNKNOWN),
+        ]);
         expect(unknown, label).toEqual(known);
         // Each sign-in started at a step the page can show, not at an error both addresses get.
-        expect([known.pages[0]?.status, known.pages[1]?.status], label).toEqual([200, 200]);
+        expect([known.pages[0]?.status, known.pages[1]?.status], label).toEqual(
+          [200, 200]
+        );
         // A method is named exactly while the realm allows it; it has one upstream provider.
         const wire = JSON.stringify(known);
-        expect(wire.includes(PASSWORD), label).toBe(methods.includes('password'));
-        expect(wire.includes(WEBAUTHN_GET), label).toBe(methods.includes('passkey'));
-        expect(wire.includes(UPSTREAM), label).toBe(methods.includes('upstream'));
+        expect(wire.includes(PASSWORD), label).toBe(
+          methods.includes('password')
+        );
+        expect(wire.includes(WEBAUTHN_GET), label).toBe(
+          methods.includes('passkey')
+        );
+        expect(wire.includes(UPSTREAM), label).toBe(
+          methods.includes('upstream')
+        );
       }
     }
   }, 300_000);

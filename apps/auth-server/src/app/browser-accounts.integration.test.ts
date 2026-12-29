@@ -19,7 +19,10 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionCookieParts,
+} from '../testing/session-cookie-value';
 
 /**
  * Several accounts on one browser (#548; ADR-019 Decision 3), against real
@@ -38,15 +41,23 @@ const PREFIX = '/test-only/browser-accounts';
 async function signOutRoutes(app: FastifyInstance): Promise<void> {
   // Imported here, after the boot reset the module registry, so this is the
   // instance the app loaded.
-  const { listBrowserAccounts, signOutAllBrowserAccounts, signOutBrowserAccount } =
-    await import('./helpers/browser-session');
+  const {
+    listBrowserAccounts,
+    signOutAllBrowserAccounts,
+    signOutBrowserAccount,
+  } = await import('./helpers/browser-session');
   const config = { surface: 'browser' as const };
   app.post(`${PREFIX}/sign-out-account`, { config }, async (request, reply) => {
     const { sid } = request.body as { sid: string };
     const accounts = await listBrowserAccounts(app, request, reply);
-    const session = accounts.sessions.find((candidate) => candidate.sid === sid);
-    if (session === undefined) return reply.code(404).send({ outcome: 'not_listed' });
-    return { outcome: await signOutBrowserAccount(app, request, reply, session) };
+    const session = accounts.sessions.find(
+      (candidate) => candidate.sid === sid
+    );
+    if (session === undefined)
+      return reply.code(404).send({ outcome: 'not_listed' });
+    return {
+      outcome: await signOutBrowserAccount(app, request, reply, session),
+    };
   });
   app.post(`${PREFIX}/sign-out-all`, { config }, async (request, reply) => ({
     ended: await signOutAllBrowserAccounts(app, request, reply),
@@ -118,10 +129,12 @@ describe('several accounts on one browser (#548, real containers)', () => {
     accounts += 1;
     const email = `browser-accounts-${accounts}-${Date.now()}@example.test`;
     const userId = await registerPasswordAccount(server(), email);
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, [
-      'openid',
-      'email',
-    ]);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      ['openid', 'email']
+    );
     return { email, userId };
   }
 
@@ -131,9 +144,13 @@ describe('several accounts on one browser (#548, real containers)', () => {
   }
 
   /** What the browser's session cookie lists: its sessions, most recent first, and the active one. */
-  function cookieOf(jar: CookieJar): { sessionIds: readonly string[]; sid: string } {
+  function cookieOf(jar: CookieJar): {
+    sessionIds: readonly string[];
+    sid: string;
+  } {
     const value = jar.get(SESSION_COOKIE);
-    if (value === undefined) throw new Error('the browser holds no session cookie');
+    if (value === undefined)
+      throw new Error('the browser holds no session cookie');
     return sessionCookieParts(value);
   }
 
@@ -154,7 +171,8 @@ describe('several accounts on one browser (#548, real containers)', () => {
         state: STATE,
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -169,8 +187,13 @@ describe('several accounts on one browser (#548, real containers)', () => {
   }
 
   /** The user and session of each of the client's codes. */
-  async function codes(): Promise<{ user_id: string; session_id: string | null }[]> {
-    const { rows } = await server().dbPool.query<{ user_id: string; session_id: string | null }>(
+  async function codes(): Promise<
+    { user_id: string; session_id: string | null }[]
+  > {
+    const { rows } = await server().dbPool.query<{
+      user_id: string;
+      session_id: string | null;
+    }>(
       'SELECT user_id, session_id FROM authorization_codes WHERE oauth_client_id = $1',
       [clientRowId]
     );
@@ -179,10 +202,9 @@ describe('several accounts on one browser (#548, real containers)', () => {
 
   /** The stored end of a session: when it was revoked, and why. */
   async function ending(sid: string): Promise<string | null> {
-    const { rows } = await server().dbPool.query<{ revoked_reason: string | null }>(
-      'SELECT revoked_reason FROM sessions WHERE id = $1',
-      [sid]
-    );
+    const { rows } = await server().dbPool.query<{
+      revoked_reason: string | null;
+    }>('SELECT revoked_reason FROM sessions WHERE id = $1', [sid]);
     expect(rows, sid).toHaveLength(1);
     return rows[0]?.revoked_reason ?? null;
   }
@@ -203,7 +225,10 @@ describe('several accounts on one browser (#548, real containers)', () => {
     const { jar, firstSid, secondSid } = await twoAccounts();
 
     expect(secondSid).not.toBe(firstSid);
-    expect(cookieOf(jar)).toMatchObject({ sessionIds: [secondSid, firstSid], sid: secondSid });
+    expect(cookieOf(jar)).toMatchObject({
+      sessionIds: [secondSid, firstSid],
+      sid: secondSid,
+    });
     expect(await ending(firstSid)).toBeNull();
     expect(await ending(secondSid)).toBeNull();
   });
@@ -224,11 +249,15 @@ describe('several accounts on one browser (#548, real containers)', () => {
     const { jar, first, firstSid } = await twoAccounts();
 
     // The first account is not the active one: the hint picks it.
-    const query = callback(await authorize(jar, { prompt: 'none', login_hint: first.email }));
+    const query = callback(
+      await authorize(jar, { prompt: 'none', login_hint: first.email })
+    );
 
     expect(query.get('code')).toBeTruthy();
     expect(query.get('state')).toBe(STATE);
-    expect(await codes()).toEqual([{ user_id: first.userId, session_id: firstSid }]);
+    expect(await codes()).toEqual([
+      { user_id: first.userId, session_id: firstSid },
+    ]);
     // It is the account the browser acts as now.
     expect(cookieOf(jar).sid).toBe(firstSid);
   });
@@ -291,7 +320,10 @@ describe('several accounts on one browser (#548, real containers)', () => {
 
     expect(await ending(firstSid)).toBe('sign_out');
     expect(await ending(secondSid)).toBeNull();
-    expect(cookieOf(jar)).toMatchObject({ sessionIds: [secondSid], sid: secondSid });
+    expect(cookieOf(jar)).toMatchObject({
+      sessionIds: [secondSid],
+      sid: secondSid,
+    });
 
     const third = await account();
     await signIn(jar, third.email);

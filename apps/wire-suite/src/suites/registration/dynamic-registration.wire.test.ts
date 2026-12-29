@@ -33,13 +33,18 @@ function register(metadata: Record<string, unknown>): Promise<Response> {
   return call('POST /oauth/register', { json: metadata });
 }
 
-async function readRegistration(response: Response): Promise<Record<string, unknown>> {
+async function readRegistration(
+  response: Response
+): Promise<Record<string, unknown>> {
   const text = await response.text();
   expect(response.status, text).toBe(201);
-  expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
-  expect(response.headers.get('cache-control') ?? '', 'RFC 7591 §3.2.1 no-store').toMatch(
-    /no-store/i
+  expect(response.headers.get('content-type') ?? '').toMatch(
+    /^application\/json\b/i
   );
+  expect(
+    response.headers.get('cache-control') ?? '',
+    'RFC 7591 §3.2.1 no-store'
+  ).toMatch(/no-store/i);
   return JSON.parse(text) as Record<string, unknown>;
 }
 
@@ -61,11 +66,16 @@ describe('[POST /oauth/register] RFC 7591 §3 — open dynamic registration on a
     expect(client['client_secret']).toBeTypeOf('string');
     // 0: the secret does not expire (§3.2.1).
     expect(client['client_secret_expires_at']).toBe(0);
-    expect(client['client_id_issued_at'] as number).toBeGreaterThanOrEqual(before);
+    expect(client['client_id_issued_at'] as number).toBeGreaterThanOrEqual(
+      before
+    );
     expect(client['token_endpoint_auth_method']).toBe('client_secret_post');
     expect(client['grant_types']).toEqual(['client_credentials']);
     // The realm's allowlist caps the scope: a scope outside it is dropped (§2).
-    expect(String(client['scope']).split(' ').sort()).toEqual(['email', 'openid']);
+    expect(String(client['scope']).split(' ').sort()).toEqual([
+      'email',
+      'openid',
+    ]);
   });
 
   it('issues a secret that authenticates with the method it was registered for (§3.2.1; RFC 6749 §2.3.1)', async () => {
@@ -97,14 +107,21 @@ describe('[POST /oauth/register] RFC 7591 §3 — open dynamic registration on a
 
   it('registers a client that names no method as a public client, with no secret (§2, §3.2.1)', async () => {
     const client = await readRegistration(
-      await register({ redirect_uris: ['http://127.0.0.1:9/wire-suite/registered-callback'] })
+      await register({
+        redirect_uris: ['http://127.0.0.1:9/wire-suite/registered-callback'],
+      })
     );
 
     expect(client['token_endpoint_auth_method']).toBe('none');
     expect(client).not.toHaveProperty('client_secret');
-    expect(client['grant_types']).toEqual(['authorization_code', 'refresh_token']);
+    expect(client['grant_types']).toEqual([
+      'authorization_code',
+      'refresh_token',
+    ]);
     expect(client['response_types']).toEqual(['code']);
-    expect(client['redirect_uris']).toEqual(['http://127.0.0.1:9/wire-suite/registered-callback']);
+    expect(client['redirect_uris']).toEqual([
+      'http://127.0.0.1:9/wire-suite/registered-callback',
+    ]);
   });
 });
 
@@ -117,7 +134,9 @@ describe('[POST /oauth/register] RFC 7591 §3 — an agent client registered wit
   it('registers it to the verified account the token is for (§3.2.1)', async () => {
     const client = await readRegistration(
       await call('POST /oauth/register', {
-        headers: { authorization: `Bearer ${await developerToken(signInAccount())}` },
+        headers: {
+          authorization: `Bearer ${await developerToken(signInAccount())}`,
+        },
         json: {
           client_name: `wire-suite agent ${randomUUID()}`,
           redirect_uris: ['http://127.0.0.1:9/wire-suite/agent-callback'],
@@ -140,7 +159,8 @@ describe('[POST /oauth/register] OpenID Connect Back-Channel Logout 1.0 §2.2 �
       await register({
         client_name: `wire-suite back-channel logout ${randomUUID()}`,
         redirect_uris: ['https://app.example/wire-suite/callback'],
-        backchannel_logout_uri: 'https://127.0.0.1/wire-suite/backchannel-logout',
+        backchannel_logout_uri:
+          'https://127.0.0.1/wire-suite/backchannel-logout',
       }),
       { status: 400, error: 'invalid_client_metadata' }
     );
@@ -159,12 +179,24 @@ describe('[POST /oauth/register] OpenID Connect Back-Channel Logout 1.0 §2.2 �
  * lists the old one as long as its retired key verifies, so the first one
  * listed is the one registered here.
  */
-const ID_TOKEN_ALGORITHMS = ['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+const ID_TOKEN_ALGORITHMS = [
+  'RS256',
+  'ES384',
+  'EdDSA',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 
 async function advertisedIdTokenAlgorithms(): Promise<string[]> {
-  const { body } = await getJsonObject(serverPath(baseUrl, '/.well-known/openid-configuration'));
+  const { body } = await getJsonObject(
+    serverPath(baseUrl, '/.well-known/openid-configuration')
+  );
   const advertised = body['id_token_signing_alg_values_supported'];
-  expect(Array.isArray(advertised), 'discovery lists the ID-token algorithms').toBe(true);
+  expect(
+    Array.isArray(advertised),
+    'discovery lists the ID-token algorithms'
+  ).toBe(true);
   return advertised as string[];
 }
 
@@ -196,7 +228,9 @@ describe('[POST /oauth/register] OpenID Connect Dynamic Client Registration 1.0 
 
   it('refuses an algorithm the realm does not sign ID tokens with, and none, with 400 invalid_client_metadata (§2; RFC 7591 §3.2.2)', async () => {
     const advertised = await advertisedIdTokenAlgorithms();
-    const unsigned = ID_TOKEN_ALGORITHMS.filter((algorithm) => !advertised.includes(algorithm));
+    const unsigned = ID_TOKEN_ALGORITHMS.filter(
+      (algorithm) => !advertised.includes(algorithm)
+    );
     // A default realm holds no ML-DSA key, so at least one is left.
     expect(unsigned.length, JSON.stringify(advertised)).toBeGreaterThan(0);
 
@@ -236,15 +270,27 @@ describe('[GET /oauth/authorize] RFC 6749 §4.1.2.1 — a URL client_id whose me
     const asUrl = authorizationRequest({
       client_id: `https://127.0.0.1/wire-suite/${randomUUID()}/client.json`,
     });
-    const asName = authorizationRequest({ client_id: `wire-suite-${randomUUID()}` });
+    const asName = authorizationRequest({
+      client_id: `wire-suite-${randomUUID()}`,
+    });
 
-    const urlResponse = await call('GET /oauth/authorize', { query: asUrl.params });
-    const nameResponse = await call('GET /oauth/authorize', { query: asName.params });
+    const urlResponse = await call('GET /oauth/authorize', {
+      query: asUrl.params,
+    });
+    const nameResponse = await call('GET /oauth/authorize', {
+      query: asName.params,
+    });
     expect(urlResponse.headers.get('location')).toBeNull();
     expect(nameResponse.headers.get('location')).toBeNull();
 
-    await expectOAuthError(urlResponse, { status: 400, error: 'invalid_client' });
-    await expectOAuthError(nameResponse, { status: 400, error: 'invalid_request' });
+    await expectOAuthError(urlResponse, {
+      status: 400,
+      error: 'invalid_client',
+    });
+    await expectOAuthError(nameResponse, {
+      status: 400,
+      error: 'invalid_request',
+    });
   });
 
   it('answers a document it cannot fetch now with 503 temporarily_unavailable and Retry-After, and never redirects (§4.1.2.1)', async () => {
@@ -256,6 +302,9 @@ describe('[GET /oauth/authorize] RFC 6749 §4.1.2.1 — a URL client_id whose me
 
     expect(response.headers.get('location')).toBeNull();
     expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
-    await expectOAuthError(response, { status: 503, error: 'temporarily_unavailable' });
+    await expectOAuthError(response, {
+      status: 503,
+      error: 'temporarily_unavailable',
+    });
   });
 });

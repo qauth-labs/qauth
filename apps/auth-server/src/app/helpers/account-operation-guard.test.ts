@@ -24,7 +24,11 @@ import {
   FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
   isFreshSignIn,
 } from './fresh-sign-in';
-import { holdsNewFactor, provedOnlyThroughNew, requiredFactorOf } from './strongest-factor';
+import {
+  holdsNewFactor,
+  provedOnlyThroughNew,
+  requiredFactorOf,
+} from './strongest-factor';
 
 const REALM_ID = '00000000-0000-4000-8000-0000000000aa';
 const OTHER_REALM_ID = '00000000-0000-4000-8000-0000000000bb';
@@ -67,7 +71,11 @@ function session(overrides: Record<string, unknown> = {}) {
 
 interface Harness {
   readonly app: FastifyInstance;
-  readonly events: Array<{ type: string; data: Record<string, unknown>; actor?: unknown }>;
+  readonly events: Array<{
+    type: string;
+    data: Record<string, unknown>;
+    actor?: unknown;
+  }>;
   readonly credentials: ReturnType<typeof vi.fn>;
   readonly sessions: ReturnType<typeof vi.fn>;
   /** The account's session epoch: undefined for one never reset. */
@@ -88,7 +96,9 @@ function signedInAgo(secondsAgo: number): number {
 async function buildHarness(): Promise<Harness> {
   const events: Harness['events'] = [];
   const credentials = vi.fn(async () => [credential('password')]);
-  const sessions = vi.fn(async () => session({ recoveryCodeUsed: false }) as unknown);
+  const sessions = vi.fn(
+    async () => session({ recoveryCodeUsed: false }) as unknown
+  );
   const epochs = vi.fn(async () => undefined as unknown);
   const app = Fastify({ logger: false });
   const harness: Harness = {
@@ -161,16 +171,19 @@ async function buildHarness(): Promise<Harness> {
   // A removal that names its passkey (#1108), as the account API's route
   // hands it to the guard (`accountOperation`'s `removing`).
   const removal = rulesOf('account.passkeys.delete');
-  app.post<{ Params: { passkeyId: string } }>('/account/v1-rc.1/remove/:passkeyId', {
-    preValidation: async (request) => {
-      request.jwtPayload = harness.claims;
-      await checkAccountOperation(request, removal, {
-        type: 'passkey',
-        id: request.params.passkeyId,
-      });
-    },
-    handler: async () => ({ ran: 'removal' }),
-  });
+  app.post<{ Params: { passkeyId: string } }>(
+    '/account/v1-rc.1/remove/:passkeyId',
+    {
+      preValidation: async (request) => {
+        request.jwtPayload = harness.claims;
+        await checkAccountOperation(request, removal, {
+          type: 'passkey',
+          id: request.params.passkeyId,
+        });
+      },
+      handler: async () => ({ ran: 'removal' }),
+    }
+  );
   return harness;
 }
 
@@ -201,7 +214,9 @@ describe('the account operation guard (#663)', () => {
       expect(FRESH_AUTHENTICATION_MAX_AGE_SECONDS).toBe(
         contract.FRESH_AUTHENTICATION_MAX_AGE_SECONDS
       );
-      expect([...FRESH_AUTHENTICATION_RULES]).toEqual([...contract.FRESH_AUTHENTICATION_RULES]);
+      expect([...FRESH_AUTHENTICATION_RULES]).toEqual([
+        ...contract.FRESH_AUTHENTICATION_RULES,
+      ]);
       expect([...ACT_CHAIN_RULES]).toEqual([...contract.ACT_CHAIN_RULES]);
     });
 
@@ -219,7 +234,10 @@ describe('the account operation guard (#663)', () => {
 
     it('refuses at build time an id or a rule the contract does not define', () => {
       expect(() =>
-        accountOperation({ ...rulesOf('account.profile.get'), operationId: 'admin.users.delete' })
+        accountOperation({
+          ...rulesOf('account.profile.get'),
+          operationId: 'admin.users.delete',
+        })
       ).toThrow(/not an account operation id/);
       expect(() =>
         accountOperation({
@@ -228,7 +246,10 @@ describe('the account operation guard (#663)', () => {
         })
       ).toThrow(/rule the contract does not define/);
       expect(() =>
-        accountOperation({ ...rulesOf('account.profile.get'), operationClass: 'security' as never })
+        accountOperation({
+          ...rulesOf('account.profile.get'),
+          operationClass: 'security' as never,
+        })
       ).toThrow(/no class of an operation of the account API/);
     });
   });
@@ -251,50 +272,94 @@ describe('the account operation guard (#663)', () => {
 
     it('counts no credential of another realm', () => {
       expect(
-        requiredFactorOf([credential('password'), credential('webauthn', OTHER_REALM_ID)], REALM_ID)
+        requiredFactorOf(
+          [credential('password'), credential('webauthn', OTHER_REALM_ID)],
+          REALM_ID
+        )
       ).toBe('pwd');
     });
 
     it('counts no credential while it is new, and counts it once its window is over (#1064)', () => {
       const NOW = 1_800_000_000_000;
-      const newPasskey = { ...credential('webauthn'), id: 'passkey-new', newUntil: NOW + 1 };
+      const newPasskey = {
+        ...credential('webauthn'),
+        id: 'passkey-new',
+        newUntil: NOW + 1,
+      };
       const rows = [credential('password'), newPasskey];
       expect(requiredFactorOf(rows, REALM_ID, NOW)).toBe('pwd');
       expect(requiredFactorOf(rows, REALM_ID, NOW + 1)).toBe('pop');
       expect(holdsNewFactor('pop', rows, REALM_ID, NOW)).toBe(true);
       expect(holdsNewFactor('otp', rows, REALM_ID, NOW)).toBe(false);
       // A sign-in that named the new passkey proved `pop` only through it.
-      expect(provedOnlyThroughNew('pop', ['passkey-new'], rows, REALM_ID, NOW)).toBe(true);
+      expect(
+        provedOnlyThroughNew('pop', ['passkey-new'], rows, REALM_ID, NOW)
+      ).toBe(true);
       expect(provedOnlyThroughNew('pop', [], rows, REALM_ID, NOW)).toBe(false);
-      expect(provedOnlyThroughNew('pop', ['passkey-new'], rows, REALM_ID, NOW + 1)).toBe(false);
+      expect(
+        provedOnlyThroughNew('pop', ['passkey-new'], rows, REALM_ID, NOW + 1)
+      ).toBe(false);
     });
   });
 
   describe('whether a factor bound under a token is new (#1064, #1109)', () => {
     const NOW = 1_800_000_000_000;
     const password = credential('password');
-    const settledPasskey = { ...credential('webauthn'), id: 'passkey-settled', newUntil: null };
-    const settledTotp = { ...credential('totp'), id: 'totp-settled', newUntil: null };
-    const newPasskey = { ...credential('webauthn'), id: 'passkey-new', newUntil: NOW + 1 };
+    const settledPasskey = {
+      ...credential('webauthn'),
+      id: 'passkey-settled',
+      newUntil: null,
+    };
+    const settledTotp = {
+      ...credential('totp'),
+      id: 'totp-settled',
+      newUntil: null,
+    };
+    const newPasskey = {
+      ...credential('webauthn'),
+      id: 'passkey-new',
+      newUntil: NOW + 1,
+    };
 
     it('is new after a sign-in that proved the password alone', () => {
-      expect(bindsNewFactor({ amr: ['pwd'] }, [password], REALM_ID, NOW)).toBe(true);
+      expect(bindsNewFactor({ amr: ['pwd'] }, [password], REALM_ID, NOW)).toBe(
+        true
+      );
       // An `amr` that names a factor the account holds no settled one of
       // proves nothing beyond the password.
-      expect(bindsNewFactor({ amr: ['pwd', 'otp'] }, [password], REALM_ID, NOW)).toBe(true);
+      expect(
+        bindsNewFactor({ amr: ['pwd', 'otp'] }, [password], REALM_ID, NOW)
+      ).toBe(true);
     });
 
     it('is not new for an account without a password, nor after a settled factor', () => {
-      expect(bindsNewFactor({ amr: ['pop'] }, [settledPasskey], REALM_ID, NOW)).toBe(false);
       expect(
-        bindsNewFactor({ amr: ['pwd', 'pop'] }, [password, settledPasskey], REALM_ID, NOW)
+        bindsNewFactor({ amr: ['pop'] }, [settledPasskey], REALM_ID, NOW)
       ).toBe(false);
-      expect(bindsNewFactor({ amr: ['pwd', 'otp'] }, [password, settledTotp], REALM_ID, NOW)).toBe(
-        false
-      );
+      expect(
+        bindsNewFactor(
+          { amr: ['pwd', 'pop'] },
+          [password, settledPasskey],
+          REALM_ID,
+          NOW
+        )
+      ).toBe(false);
+      expect(
+        bindsNewFactor(
+          { amr: ['pwd', 'otp'] },
+          [password, settledTotp],
+          REALM_ID,
+          NOW
+        )
+      ).toBe(false);
       // A password of another realm is none of this account's.
       expect(
-        bindsNewFactor({ amr: ['pwd'] }, [credential('password', OTHER_REALM_ID)], REALM_ID, NOW)
+        bindsNewFactor(
+          { amr: ['pwd'] },
+          [credential('password', OTHER_REALM_ID)],
+          REALM_ID,
+          NOW
+        )
       ).toBe(false);
     });
 
@@ -303,7 +368,10 @@ describe('the account operation guard (#663)', () => {
       // The session named the new passkey: it proved `pop` only through it.
       expect(
         bindsNewFactor(
-          { amr: ['pwd', 'pop'], session: { newCredentialIds: ['passkey-new'] } },
+          {
+            amr: ['pwd', 'pop'],
+            session: { newCredentialIds: ['passkey-new'] },
+          },
           rows,
           REALM_ID,
           NOW
@@ -319,15 +387,24 @@ describe('the account operation guard (#663)', () => {
         )
       ).toBe(false);
       // No session to tell: nothing is proved beyond the password.
-      expect(bindsNewFactor({ amr: ['pwd', 'pop'] }, rows, REALM_ID, NOW)).toBe(true);
+      expect(bindsNewFactor({ amr: ['pwd', 'pop'] }, rows, REALM_ID, NOW)).toBe(
+        true
+      );
     });
 
     it('counts a recovery code only while the account holds no new credential', () => {
       const tookCode = { amr: ['pwd'], session: { recoveryCodeUsed: true } };
-      expect(bindsNewFactor(tookCode, [password, settledTotp], REALM_ID, NOW)).toBe(false);
-      expect(bindsNewFactor(tookCode, [password, settledTotp, newPasskey], REALM_ID, NOW)).toBe(
-        true
-      );
+      expect(
+        bindsNewFactor(tookCode, [password, settledTotp], REALM_ID, NOW)
+      ).toBe(false);
+      expect(
+        bindsNewFactor(
+          tookCode,
+          [password, settledTotp, newPasskey],
+          REALM_ID,
+          NOW
+        )
+      ).toBe(true);
     });
   });
 
@@ -336,22 +413,35 @@ describe('the account operation guard (#663)', () => {
       provedPasswordOnlyBesideFactor({
         jwtPayload: { sub: USER_ID, amr },
         realm: { id: REALM_ID },
-        server: { repositories: { userCredentials: { findAllByUserId: async () => rows } } },
+        server: {
+          repositories: {
+            userCredentials: { findAllByUserId: async () => rows },
+          },
+        },
       } as never);
     const password = credential('password');
 
     it('is one whether the factor is new or its window has just ended', async () => {
       for (const newUntil of [Date.now() + 60_000, Date.now() - 1, null]) {
-        expect(await asked(['pwd'], [password, { ...credential('totp'), newUntil }])).toBe(true);
-        expect(await asked(['pwd'], [password, { ...credential('webauthn'), newUntil }])).toBe(
-          true
-        );
+        expect(
+          await asked(['pwd'], [password, { ...credential('totp'), newUntil }])
+        ).toBe(true);
+        expect(
+          await asked(
+            ['pwd'],
+            [password, { ...credential('webauthn'), newUntil }]
+          )
+        ).toBe(true);
       }
     });
 
     it('is none without a factor in the realm, or when the sign-in proved one', async () => {
-      expect(await asked(['pwd'], [password, credential('totp', OTHER_REALM_ID)])).toBe(false);
-      expect(await asked(['pwd', 'otp'], [password, credential('totp')])).toBe(false);
+      expect(
+        await asked(['pwd'], [password, credential('totp', OTHER_REALM_ID)])
+      ).toBe(false);
+      expect(await asked(['pwd', 'otp'], [password, credential('totp')])).toBe(
+        false
+      );
       expect(await asked(['pop'], [credential('webauthn')])).toBe(false);
     });
   });
@@ -395,7 +485,10 @@ describe('the account operation guard (#663)', () => {
       expect(harness.events).toMatchObject([
         {
           type: REFUSED,
-          data: { operation: 'account.fixture.freshProbe', reason: 'authentication_too_old' },
+          data: {
+            operation: 'account.fixture.freshProbe',
+            reason: 'authentication_too_old',
+          },
         },
       ]);
       await harness.app.close();
@@ -407,20 +500,28 @@ describe('the account operation guard (#663)', () => {
         { sub: 'admin-1', iss: 'https://operator.test', client_id: 'c' },
       ],
       ["an agent's delegation token", { sub: 'agent-client' }],
-    ])('refuses %s, however fresh the sign-in behind it', async (_case, act) => {
-      const harness = await buildHarness();
-      harness.claims = { ...harness.claims, act, authTime: signedInAgo(1) };
-      const response = await fresh(harness);
-      expect(response.statusCode).toBe(403);
-      expect(response.json()).toMatchObject({ code: 'delegated_token_refused' });
-      expect(harness.events).toMatchObject([
-        {
-          type: REFUSED,
-          data: { operation: 'account.fixture.freshProbe', reason: 'delegated_token' },
-        },
-      ]);
-      await harness.app.close();
-    });
+    ])(
+      'refuses %s, however fresh the sign-in behind it',
+      async (_case, act) => {
+        const harness = await buildHarness();
+        harness.claims = { ...harness.claims, act, authTime: signedInAgo(1) };
+        const response = await fresh(harness);
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toMatchObject({
+          code: 'delegated_token_refused',
+        });
+        expect(harness.events).toMatchObject([
+          {
+            type: REFUSED,
+            data: {
+              operation: 'account.fixture.freshProbe',
+              reason: 'delegated_token',
+            },
+          },
+        ]);
+        await harness.app.close();
+      }
+    );
 
     it('runs only on the route of an account operation', async () => {
       const harness = await buildHarness();
@@ -432,7 +533,10 @@ describe('the account operation guard (#663)', () => {
   describe('a call', () => {
     it('passes with a fresh sign-in that proved the strongest bound factor', async () => {
       const harness = await buildHarness();
-      harness.credentials.mockResolvedValue([credential('password'), credential('webauthn')]);
+      harness.credentials.mockResolvedValue([
+        credential('password'),
+        credential('webauthn'),
+      ]);
       harness.claims = { ...harness.claims, amr: ['pop', 'mfa'] };
 
       const response = await call(harness, 'account.password.change');
@@ -496,14 +600,20 @@ describe('the account operation guard (#663)', () => {
       expect(response.json()).toMatchObject({ max_age: 300 });
       expect(harness.credentials).not.toHaveBeenCalled();
       expect(harness.events).toMatchObject([
-        { type: REFUSED, data: { reason: 'authentication_too_old', maxAge: 300 } },
+        {
+          type: REFUSED,
+          data: { reason: 'authentication_too_old', maxAge: 300 },
+        },
       ]);
       await harness.app.close();
     });
 
     it('challenges with max_age="0" a recent password sign-in at a passkey-bound account', async () => {
       const harness = await buildHarness();
-      harness.credentials.mockResolvedValue([credential('password'), credential('webauthn')]);
+      harness.credentials.mockResolvedValue([
+        credential('password'),
+        credential('webauthn'),
+      ]);
 
       const response = await call(harness, 'account.password.change');
 
@@ -538,14 +648,19 @@ describe('the account operation guard (#663)', () => {
       for (const id of ['account.password.change', 'account.passkeys.update']) {
         const response = await call(harness, id);
         expect(response.statusCode, id).toBe(403);
-        expect(response.json(), id).toMatchObject({ code: 'delegated_token_refused' });
+        expect(response.json(), id).toMatchObject({
+          code: 'delegated_token_refused',
+        });
       }
       expect(harness.events.map((event) => event.data)).toEqual([
         { operation: 'account.password.change', reason: 'delegated_token' },
         { operation: 'account.passkeys.update', reason: 'delegated_token' },
       ]);
       // The event names the acting client, as every delegated event does.
-      expect(harness.events[0]?.actor).toMatchObject({ type: 'client', id: 'support-agent' });
+      expect(harness.events[0]?.actor).toMatchObject({
+        type: 'client',
+        id: 'support-agent',
+      });
       await harness.app.close();
     });
 
@@ -575,7 +690,11 @@ describe('the account operation guard (#663)', () => {
     it('passes on a fresh password sign-in while the passkey it names is new', async () => {
       const harness = await buildHarness();
       harness.credentials.mockResolvedValue(rows(Date.now() + 3_600_000));
-      harness.claims = { ...harness.claims, amr: ['pwd'], authTime: signedInAgo(30) };
+      harness.claims = {
+        ...harness.claims,
+        amr: ['pwd'],
+        authTime: signedInAgo(30),
+      };
 
       const response = await remove(harness, 'passkey-new');
 
@@ -587,7 +706,11 @@ describe('the account operation guard (#663)', () => {
     it('challenges the same sign-in at a passkey that is not new, and at a call that names none', async () => {
       const harness = await buildHarness();
       harness.credentials.mockResolvedValue(rows(Date.now() + 3_600_000));
-      harness.claims = { ...harness.claims, amr: ['pwd'], authTime: signedInAgo(30) };
+      harness.claims = {
+        ...harness.claims,
+        amr: ['pwd'],
+        authTime: signedInAgo(30),
+      };
 
       for (const response of [
         await remove(harness, 'passkey-settled'),
@@ -606,7 +729,11 @@ describe('the account operation guard (#663)', () => {
       ]) {
         const harness = await buildHarness();
         harness.credentials.mockResolvedValue(credentials);
-        harness.claims = { ...harness.claims, amr: ['pwd'], authTime: signedInAgo(30) };
+        harness.claims = {
+          ...harness.claims,
+          amr: ['pwd'],
+          authTime: signedInAgo(30),
+        };
 
         const response = await remove(harness, 'passkey-new');
 
@@ -620,12 +747,20 @@ describe('the account operation guard (#663)', () => {
       const harness = await buildHarness();
       harness.credentials.mockResolvedValue(rows(Date.now() + 3_600_000));
 
-      harness.claims = { ...harness.claims, amr: ['pwd'], authTime: signedInAgo(301) };
+      harness.claims = {
+        ...harness.claims,
+        amr: ['pwd'],
+        authTime: signedInAgo(301),
+      };
       const old = await remove(harness, 'passkey-new');
       expect(old.statusCode).toBe(401);
       expect(old.headers['www-authenticate']).toContain('max_age="300"');
 
-      harness.claims = { ...harness.claims, amr: ['hwk'], authTime: signedInAgo(30) };
+      harness.claims = {
+        ...harness.claims,
+        amr: ['hwk'],
+        authTime: signedInAgo(30),
+      };
       const other = await remove(harness, 'passkey-new');
       expect(other.statusCode).toBe(401);
       expect(other.headers['www-authenticate']).toContain('max_age="0"');
@@ -645,7 +780,9 @@ describe('the account operation guard (#663)', () => {
       const response = await remove(harness, 'passkey-new');
 
       expect(response.statusCode).toBe(403);
-      expect(response.json()).toMatchObject({ code: 'delegated_token_refused' });
+      expect(response.json()).toMatchObject({
+        code: 'delegated_token_refused',
+      });
       expect(harness.credentials).not.toHaveBeenCalled();
       await harness.app.close();
     });
@@ -661,7 +798,9 @@ describe('the account operation guard (#663)', () => {
       ['gone', undefined],
     ])('challenges a fresh sign-in whose session is %s', async (_case, row) => {
       const harness = await buildHarness();
-      harness.sessions.mockResolvedValue(row === undefined ? undefined : session(row));
+      harness.sessions.mockResolvedValue(
+        row === undefined ? undefined : session(row)
+      );
 
       const response = await call(harness, 'account.password.change');
 
@@ -675,11 +814,21 @@ describe('the account operation guard (#663)', () => {
 
     it('challenges a session no newer than the account’s last password reset', async () => {
       const harness = await buildHarness();
-      harness.epochs.mockResolvedValue({ epoch: 1, advancedAt: Date.now() - 50_000 });
-      expect((await call(harness, 'account.password.change')).statusCode).toBe(401);
+      harness.epochs.mockResolvedValue({
+        epoch: 1,
+        advancedAt: Date.now() - 50_000,
+      });
+      expect((await call(harness, 'account.password.change')).statusCode).toBe(
+        401
+      );
 
-      harness.epochs.mockResolvedValue({ epoch: 1, advancedAt: Date.now() - 200_000 });
-      expect((await call(harness, 'account.password.change')).statusCode).toBe(200);
+      harness.epochs.mockResolvedValue({
+        epoch: 1,
+        advancedAt: Date.now() - 200_000,
+      });
+      expect((await call(harness, 'account.password.change')).statusCode).toBe(
+        200
+      );
       await harness.app.close();
     });
 
@@ -689,7 +838,9 @@ describe('the account operation guard (#663)', () => {
       delete claims.sid;
       harness.claims = claims;
 
-      expect((await call(harness, 'account.password.change')).statusCode).toBe(401);
+      expect((await call(harness, 'account.password.change')).statusCode).toBe(
+        401
+      );
       expect(harness.sessions).not.toHaveBeenCalled();
       await harness.app.close();
     });
@@ -698,7 +849,10 @@ describe('the account operation guard (#663)', () => {
   describe('a recovery-code sign-in (found through the token’s sid)', () => {
     async function recoveryHarness(row: Record<string, unknown> = {}) {
       const harness = await buildHarness();
-      harness.credentials.mockResolvedValue([credential('password'), credential('webauthn')]);
+      harness.credentials.mockResolvedValue([
+        credential('password'),
+        credential('webauthn'),
+      ]);
       // The token's `auth_time` is the default row's sign-in, to the second.
       const signedIn = session().authTime;
       harness.sessions.mockResolvedValue(session(row));
@@ -713,7 +867,10 @@ describe('the account operation guard (#663)', () => {
     it('passes only where the operation takes one: the rebind routes', async () => {
       const harness = await recoveryHarness();
 
-      for (const id of ['account.passkeys.delete', 'account.totp.enrollment.create']) {
+      for (const id of [
+        'account.passkeys.delete',
+        'account.totp.enrollment.create',
+      ]) {
         expect((await call(harness, id)).statusCode, id).toBe(200);
       }
       expect(harness.sessions).toHaveBeenCalledWith(REALM_ID, SESSION_ID);
@@ -760,9 +917,13 @@ describe('the account operation guard (#663)', () => {
       const response = await call(harness, 'account.passkeys.delete');
 
       expect(response.statusCode).toBe(503);
-      expect(response.headers['retry-after']).toBe(String(ACCOUNT_LOOKUP_RETRY_SECONDS));
+      expect(response.headers['retry-after']).toBe(
+        String(ACCOUNT_LOOKUP_RETRY_SECONDS)
+      );
       expect(response.json()).toMatchObject({ code: 'service_unavailable' });
-      expect(JSON.stringify(response.json())).not.toContain('connection terminated');
+      expect(JSON.stringify(response.json())).not.toContain(
+        'connection terminated'
+      );
       expect(harness.events.map((event) => event.data)).toEqual([
         { operation: 'account.passkeys.delete', reason: 'lookup_failed' },
       ]);

@@ -45,7 +45,9 @@ async function replayed(
 
 describe('replay', () => {
   it.each([0, 1, 2])('gives back the code %i, and asks once', async (code) => {
-    expect(await replayed([{ code, says: 'delurio replay: some reason' }])).toEqual({
+    expect(
+      await replayed([{ code, says: 'delurio replay: some reason' }])
+    ).toEqual({
       code,
       starts: ['replay a.flow --out x'],
     });
@@ -59,7 +61,9 @@ describe('replay', () => {
   });
 
   it('fails as delurio does once it waited long enough', async () => {
-    const { code, starts } = await replayed([{ code: 2, says: FULL }], { patience: 0 });
+    const { code, starts } = await replayed([{ code: 2, says: FULL }], {
+      patience: 0,
+    });
     expect(code).toBe(2);
     expect(starts).toHaveLength(1);
   });
@@ -70,7 +74,10 @@ describe('replay', () => {
     ['starts none again that did not match', [1, 0], 1, 1],
   ])('%s', async (_label, codes, code, starts) => {
     const ended = await replayed(
-      codes.map((of) => ({ code: of, says: 'delurio replay: the tunnel broke' })),
+      codes.map((of) => ({
+        code: of,
+        says: 'delurio replay: the tunnel broke',
+      })),
       { retries: 1 }
     );
     expect(ended.code).toBe(code);
@@ -80,8 +87,15 @@ describe('replay', () => {
   describe('of a delurio that stays after its reports', () => {
     const stays = (reported: () => boolean) => {
       const file = join(directory, 'stays.mjs');
-      writeFileSync(file, "process.on('SIGTERM', () => {}); setTimeout(() => {}, 3000);");
-      return replay([], { command: [process.execPath, file], reported, grace: 50 });
+      writeFileSync(
+        file,
+        "process.on('SIGTERM', () => {}); setTimeout(() => {}, 3000);"
+      );
+      return replay([], {
+        command: [process.execPath, file],
+        reported,
+        grace: 50,
+      });
     };
 
     it('ends it, and says so', async () => {

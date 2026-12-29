@@ -86,7 +86,10 @@ export interface AccountDecisionInput<S extends AccountCandidate> {
    * The request's `id_token_hint`, once verified; {@link UNUSABLE_ID_TOKEN_HINT}
    * when one was sent that cannot be used; `null` or absent when there is none.
    */
-  readonly idTokenHint?: AccountIdTokenHint | typeof UNUSABLE_ID_TOKEN_HINT | null;
+  readonly idTokenHint?:
+    | AccountIdTokenHint
+    | typeof UNUSABLE_ID_TOKEN_HINT
+    | null;
   /** The request's `max_age`, in seconds; `null` or absent when it sent none. */
   readonly maxAge?: number | null;
   /** "Now", in epoch milliseconds. */
@@ -145,18 +148,28 @@ function namesAccount(hint: string, candidate: AccountCandidate): boolean {
   );
 }
 
-function hintMatch<S extends AccountCandidate>(input: AccountDecisionInput<S>): HintMatch<S> {
+function hintMatch<S extends AccountCandidate>(
+  input: AccountDecisionInput<S>
+): HintMatch<S> {
   const { sessions } = input;
-  if (input.idTokenHint === UNUSABLE_ID_TOKEN_HINT) return { kind: 'unmatched' };
+  if (input.idTokenHint === UNUSABLE_ID_TOKEN_HINT)
+    return { kind: 'unmatched' };
   if (input.idTokenHint !== undefined && input.idTokenHint !== null) {
     const { sub } = input.idTokenHint;
     const session = sessions.find((candidate) => candidate.userId === sub);
-    return session === undefined ? { kind: 'unmatched' } : { kind: 'match', session };
+    return session === undefined
+      ? { kind: 'unmatched' }
+      : { kind: 'match', session };
   }
   const loginHint = input.loginHint?.trim();
-  if (loginHint === undefined || loginHint.length === 0) return { kind: 'none' };
-  const session = sessions.find((candidate) => namesAccount(loginHint, candidate));
-  return session === undefined ? { kind: 'unmatched' } : { kind: 'match', session };
+  if (loginHint === undefined || loginHint.length === 0)
+    return { kind: 'none' };
+  const session = sessions.find((candidate) =>
+    namesAccount(loginHint, candidate)
+  );
+  return session === undefined
+    ? { kind: 'unmatched' }
+    : { kind: 'match', session };
 }
 
 /**
@@ -175,17 +188,26 @@ export function decideAccount<S extends AccountCandidate>(
 
   const hint = hintMatch(input);
   const maxAge = input.maxAge ?? null;
-  const tooOld = (session: S) => exceedsMaxAge(session.authTime, input.nowMs, maxAge);
+  const tooOld = (session: S) =>
+    exceedsMaxAge(session.authTime, input.nowMs, maxAge);
 
   if (prompt === 'none') {
     const [only] = sessions;
     if (only === undefined) {
-      return { kind: 'error', error: 'login_required', reason: 'prompt_none_no_session' };
+      return {
+        kind: 'error',
+        error: 'login_required',
+        reason: 'prompt_none_no_session',
+      };
     }
     let chosen: S;
     if (hint.kind === 'match') chosen = hint.session;
     else if (hint.kind === 'unmatched') {
-      return { kind: 'error', error: 'login_required', reason: 'prompt_none_hint_not_signed_in' };
+      return {
+        kind: 'error',
+        error: 'login_required',
+        reason: 'prompt_none_hint_not_signed_in',
+      };
     } else if (sessions.length === 1) chosen = only;
     else {
       return {
@@ -208,7 +230,8 @@ export function decideAccount<S extends AccountCandidate>(
   // The account the request is for: the one a hint names, else the only one,
   // else the active one. A hint that names no signed-in account, or no
   // session at all, is a sign-in to an account the browser does not hold.
-  if (hint.kind === 'unmatched' || sessions.length === 0) return { kind: 'login', session: null };
+  if (hint.kind === 'unmatched' || sessions.length === 0)
+    return { kind: 'login', session: null };
   const chosen =
     hint.kind === 'match'
       ? hint.session
@@ -220,7 +243,11 @@ export function decideAccount<S extends AccountCandidate>(
 
   if (
     prompt === 'login' &&
-    !isFreshAuthentication(chosen.authTime, input.nowMs, input.freshAuthWindowMs)
+    !isFreshAuthentication(
+      chosen.authTime,
+      input.nowMs,
+      input.freshAuthWindowMs
+    )
   ) {
     return { kind: 'login', session: chosen };
   }

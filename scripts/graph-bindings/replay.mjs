@@ -27,16 +27,23 @@ const REPORTS = '.delurio/replay';
 
 /** One run of `--bound`: delurio's code, or 0 where all that is missing is a walk to an exit. */
 async function replayBound(flows, args) {
-  const at = args.findIndex((arg) => arg === '--out' || arg.startsWith('--out='));
+  const at = args.findIndex(
+    (arg) => arg === '--out' || arg.startsWith('--out=')
+  );
   const out = at === -1 ? REPORTS : (args[at].split('=')[1] ?? args[at + 1]);
   const since = Date.now();
   const code = await replay([...flows, ...args], {
     retries: process.env.CI === 'true' ? 1 : 0,
-    reported: (started) => flows.every((id) => isReported(join(out, id), started)),
+    reported: (started) =>
+      flows.every((id) => isReported(join(out, id), started)),
   });
   if (code !== DID_NOT_MATCH && code !== ENDED_AFTER_REPORTS) return code;
-  const outcomes = flows.map((id) => ({ id, ...outcomeOf(join(out, id), since) }));
-  for (const { id, says } of outcomes) console.log(`graphs:replay: ${id}: ${says}`);
+  const outcomes = flows.map((id) => ({
+    id,
+    ...outcomeOf(join(out, id), since),
+  }));
+  for (const { id, says } of outcomes)
+    console.log(`graphs:replay: ${id}: ${says}`);
   return outcomes.every(({ ok }) => ok) ? 0 : DID_NOT_MATCH;
 }
 
@@ -46,7 +53,8 @@ if (process.env.QAUTH_GRAPH_ALLOW_WRITES === '1') {
   const codes = [];
   if (typed.includes(BOUND)) {
     // A run that failed does not stop the next: one job reports every flow.
-    for (const flows of boundRuns(flowsOf())) codes.push(await replayBound(flows, args));
+    for (const flows of boundRuns(flowsOf()))
+      codes.push(await replayBound(flows, args));
   } else {
     codes.push(await replay(args));
   }

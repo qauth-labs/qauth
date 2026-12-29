@@ -43,7 +43,8 @@ const TOOLS: readonly Tool[] = [
   },
   {
     title: 'Resource Servers',
-    description: 'Register an MCP server or an API that accepts this realm’s access tokens.',
+    description:
+      'Register an MCP server or an API that accepts this realm’s access tokens.',
     to: '/resource-servers',
     action: 'Manage resource servers',
   },
@@ -56,7 +57,8 @@ const TOOLS: readonly Tool[] = [
   },
   {
     title: 'Token Inspector',
-    description: 'See what a token issued to one of your clients claims, and whether it was ended.',
+    description:
+      'See what a token issued to one of your clients claims, and whether it was ended.',
     to: '/token-inspector',
     action: 'Inspect a token',
   },
@@ -79,7 +81,10 @@ function DashboardPage() {
               <CardDescription>{tool.description}</CardDescription>
             </CardHeader>
             <CardContent>
-              <Link to={tool.to} className={buttonVariants({ variant: 'outline' })}>
+              <Link
+                to={tool.to}
+                className={buttonVariants({ variant: 'outline' })}
+              >
                 {tool.action}
               </Link>
             </CardContent>

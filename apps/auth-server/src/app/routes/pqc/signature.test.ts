@@ -8,7 +8,10 @@ import {
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The error handler's logger imports `config/env`, which validates required
@@ -26,7 +29,10 @@ vi.mock('../../../config/env', () => ({
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { PROBLEM_TYPE_BASE } from '../../api-conventions/problem';
 import { REDIS_KEYS } from '../../constants/redis-keys';
-import { issueAccessToken, lookupPqcSignature } from '../../helpers/hybrid-token';
+import {
+  issueAccessToken,
+  lookupPqcSignature,
+} from '../../helpers/hybrid-token';
 import {
   PQC_SIGNATURE_ENDPOINT_PATH,
   PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
@@ -74,7 +80,11 @@ afterEach(async () => {
  * pairs, so a token of one can be asked for on the other's issuer.
  */
 async function buildApp(
-  options: { served?: 'first' | 'second'; rateLimited?: boolean; hashBased?: boolean } = {}
+  options: {
+    served?: 'first' | 'second';
+    rateLimited?: boolean;
+    hashBased?: boolean;
+  } = {}
 ) {
   const signer = createTestSigner({ hybridSigning: true });
   const realm: TokenRealm = {
@@ -103,7 +113,11 @@ async function buildApp(
     accessTokenLifespan: 900,
     refreshTokenLifespan: 3600,
     hybridSigningEnabled: true,
-    enabledSignatureAlgorithms: ['EdDSA', PQC_ALG_ML_DSA_65, 'SLH-DSA-SHA2-128f'],
+    enabledSignatureAlgorithms: [
+      'EdDSA',
+      PQC_ALG_ML_DSA_65,
+      'SLH-DSA-SHA2-128f',
+    ],
     pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
   });
   // The error handler first, as the app registers it (#365).
@@ -118,7 +132,10 @@ async function buildApp(
 }
 
 function fetchSignature(app: FastifyInstance, query: string) {
-  return app.inject({ method: 'GET', url: `${PQC_SIGNATURE_ENDPOINT_PATH}${query}` });
+  return app.inject({
+    method: 'GET',
+    url: `${PQC_SIGNATURE_ENDPOINT_PATH}${query}`,
+  });
 }
 
 /** The `max-age` of a `Cache-Control` value, or `undefined` when it has none. */
@@ -132,7 +149,10 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     const { app, realm } = await buildApp();
     const token = await issueAccessToken(app, realm, PAYLOAD);
 
-    const response = await fetchSignature(app, `?digest=${jwsSigningInputDigest(token)}`);
+    const response = await fetchSignature(
+      app,
+      `?digest=${jwsSigningInputDigest(token)}`
+    );
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['content-type']).toMatch(/^application\/json/);
     const body = response.json<Record<string, unknown>>();
@@ -145,7 +165,9 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
       Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
     ) as Record<string, unknown>;
     const jwks = await app.jwtUtils.getJwks(realm);
-    const key = jwks.keys.find((candidate) => candidate['kid'] === header['pqc_kid']);
+    const key = jwks.keys.find(
+      (candidate) => candidate['kid'] === header['pqc_kid']
+    );
     expect(key?.['kty']).toBe('AKP');
     const publicKey = noble.importKey(String(key?.['pub']), 'public');
     expect(() =>
@@ -161,7 +183,10 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     const { app, realm } = await buildApp({ hashBased: true });
     const token = await issueAccessToken(app, realm, PAYLOAD);
 
-    const response = await fetchSignature(app, `?digest=${jwsSigningInputDigest(token)}`);
+    const response = await fetchSignature(
+      app,
+      `?digest=${jwsSigningInputDigest(token)}`
+    );
     expect(response.statusCode, response.body).toBe(200);
     const body = response.json<Record<string, unknown>>();
     expect(Object.keys(body).sort()).toEqual([
@@ -180,14 +205,18 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
       Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
     ) as Record<string, unknown>;
     const jwks = await app.jwtUtils.getJwks(realm);
-    const key = jwks.keys.find((candidate) => candidate['kid'] === header['pqc_hbs_kid']);
+    const key = jwks.keys.find(
+      (candidate) => candidate['kid'] === header['pqc_hbs_kid']
+    );
     expect(key).toMatchObject({ kty: 'AKP', alg: 'SLH-DSA-SHA2-128f' });
     const slh = getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f']);
     expect(() =>
       slh.verify(
         slh.importKey(String(key?.['pub']), 'public'),
         extractJwsSigningInput(token),
-        new Uint8Array(Buffer.from(String(body['pqc_hbs_signature']), 'base64url'))
+        new Uint8Array(
+          Buffer.from(String(body['pqc_hbs_signature']), 'base64url')
+        )
       )
     ).not.toThrow();
   });
@@ -201,14 +230,20 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     const digest = jwsSigningInputDigest(token);
 
     for (const elapsedMs of [0, 400, 299_600, 899_000, 899_999]) {
-      vi.setSystemTime(new Date(Date.parse('2027-01-04T09:00:00.000Z') + elapsedMs));
+      vi.setSystemTime(
+        new Date(Date.parse('2027-01-04T09:00:00.000Z') + elapsedMs)
+      );
       const response = await fetchSignature(app, `?digest=${digest}`);
       expect(response.statusCode, `${elapsedMs} ms`).toBe(200);
       const cacheControl = String(response.headers['cache-control']);
       expect(cacheControl).toMatch(/^public, max-age=\d+, immutable$/);
       const maxAge = maxAgeOf(cacheControl) ?? Number.POSITIVE_INFINITY;
-      expect(maxAge, `${elapsedMs} ms`).toBeLessThanOrEqual(Number(exp) - Date.now() / 1000);
-      expect(maxAge, `${elapsedMs} ms`).toBeGreaterThan(Number(exp) - Date.now() / 1000 - 1);
+      expect(maxAge, `${elapsedMs} ms`).toBeLessThanOrEqual(
+        Number(exp) - Date.now() / 1000
+      );
+      expect(maxAge, `${elapsedMs} ms`).toBeGreaterThan(
+        Number(exp) - Date.now() / 1000 - 1
+      );
     }
   });
 
@@ -245,7 +280,10 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
   it("answers 404 on another realm's issuer: a realm serves the signatures of its own tokens", async () => {
     const { app, realm } = await buildApp({ served: 'second' });
     const token = await issueAccessToken(app, realm, PAYLOAD);
-    const response = await fetchSignature(app, `?digest=${jwsSigningInputDigest(token)}`);
+    const response = await fetchSignature(
+      app,
+      `?digest=${jwsSigningInputDigest(token)}`
+    );
     expect(response.statusCode).toBe(404);
   });
 
@@ -258,7 +296,9 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
     redis.store.set(REDIS_KEYS.PQC_SIGNATURE(String(jti)), entry);
 
-    expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(404);
+    expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(
+      404
+    );
   });
 
   it.each([
@@ -285,10 +325,14 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
 
   it("marks the rate limiter's 429 no-store too, which the handler never sees", async () => {
     const { app, realm } = await buildApp({ rateLimited: true });
-    const digest = jwsSigningInputDigest(await issueAccessToken(app, realm, PAYLOAD));
+    const digest = jwsSigningInputDigest(
+      await issueAccessToken(app, realm, PAYLOAD)
+    );
 
     for (let n = 0; n < PQC_SIGNATURE_RATE_LIMIT.max; n += 1) {
-      expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(200);
+      expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(
+        200
+      );
     }
     const limited = await fetchSignature(app, `?digest=${digest}`);
 
@@ -306,9 +350,15 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     expect(response.statusCode).toBe(503);
     expect(response.headers['retry-after']).toBe('5');
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.json()).toMatchObject({ code: 'service_unavailable', status: 503 });
+    expect(response.json()).toMatchObject({
+      code: 'service_unavailable',
+      status: 503,
+    });
     expect(logged).toHaveBeenCalledWith(
-      expect.objectContaining({ event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT, err: outage }),
+      expect.objectContaining({
+        event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+        err: outage,
+      }),
       expect.any(String)
     );
   });
@@ -320,7 +370,10 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     // What revocation writes (RFC 7009): the endpoint never reads it.
     redis.store.set(REDIS_KEYS.REVOKED_ACCESS_TOKEN(String(jti)), '1');
 
-    const response = await fetchSignature(app, `?digest=${jwsSigningInputDigest(token)}`);
+    const response = await fetchSignature(
+      app,
+      `?digest=${jwsSigningInputDigest(token)}`
+    );
     expect(response.statusCode).toBe(200);
     expect(redis.get.mock.calls.map(([key]) => key)).toEqual([
       REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token)),

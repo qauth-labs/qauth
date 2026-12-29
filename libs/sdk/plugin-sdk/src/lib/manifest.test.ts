@@ -34,7 +34,11 @@ const preset = defineUpstreamOidcPreset({
   }),
   secretDestinationMembers: ['tenant'],
   clientAssertions: [
-    { when: { clientSecret: null }, clientIdMember: 'clientId', algorithm: 'RS256' },
+    {
+      when: { clientSecret: null },
+      clientIdMember: 'clientId',
+      algorithm: 'RS256',
+    },
   ],
 });
 
@@ -56,11 +60,15 @@ function refusal(plugin: Record<string, unknown>): readonly string[] {
 describe('authMethodPluginManifest (#950)', () => {
   it('names the file and the format', () => {
     expect(AUTH_METHOD_PLUGIN_MANIFEST_FILE).toBe('qauth-plugin.json');
-    expect(AUTH_METHOD_PLUGIN_MANIFEST_FORMAT).toBe('qauth-plugin-manifest/1-rc.0');
+    expect(AUTH_METHOD_PLUGIN_MANIFEST_FORMAT).toBe(
+      'qauth-plugin-manifest/1-rc.0'
+    );
   });
 
   it('describes a method as data, the same after the file is written and read', () => {
-    const manifest = authMethodPluginManifest({ authMethod: createSampleAuthMethod() });
+    const manifest = authMethodPluginManifest({
+      authMethod: createSampleAuthMethod(),
+    });
     expect(manifest).toMatchObject({
       format: AUTH_METHOD_PLUGIN_MANIFEST_FORMAT,
       contract: AUTH_METHOD_CONTRACT,
@@ -84,7 +92,11 @@ describe('authMethodPluginManifest (#950)', () => {
       secretPaths: ['clientSecret'],
       secretDestinationMembers: ['tenant'],
       clientAssertions: [
-        { when: { clientSecret: null }, clientIdMember: 'clientId', algorithm: 'RS256' },
+        {
+          when: { clientSecret: null },
+          clientIdMember: 'clientId',
+          algorithm: 'RS256',
+        },
       ],
     });
   });
@@ -92,12 +104,15 @@ describe('authMethodPluginManifest (#950)', () => {
   it('refuses a package that exports neither, or both, or one that fails its checks', () => {
     const one = 'it must export one of authMethod and upstreamOidcPreset';
     expect(refusal({})).toEqual([one]);
-    expect(refusal({ authMethod: createSampleAuthMethod(), upstreamOidcPreset: preset })).toEqual([
-      one,
-    ]);
-    expect(refusal({ authMethod: { ...createSampleAuthMethod(), id: 'Bad Id' } })).toEqual([
-      expect.stringContaining('id must match'),
-    ]);
+    expect(
+      refusal({
+        authMethod: createSampleAuthMethod(),
+        upstreamOidcPreset: preset,
+      })
+    ).toEqual([one]);
+    expect(
+      refusal({ authMethod: { ...createSampleAuthMethod(), id: 'Bad Id' } })
+    ).toEqual([expect.stringContaining('id must match')]);
   });
 
   it('refuses a config schema whose checks the manifest could not carry', () => {
@@ -109,7 +124,9 @@ describe('authMethodPluginManifest (#950)', () => {
     expect(withSchema(z.object({ token: z.jwt() }))).toEqual([
       expect.stringContaining('configSchema holds the format "jwt"'),
     ]);
-    expect(withSchema(z.object({ note: z.string().meta({ unit: 'px' }) }))).toEqual([
+    expect(
+      withSchema(z.object({ note: z.string().meta({ unit: 'px' }) }))
+    ).toEqual([
       expect.stringContaining('configSchema holds the keyword "unit"'),
     ]);
   });
@@ -117,7 +134,9 @@ describe('authMethodPluginManifest (#950)', () => {
   // Zod writes a pattern without its flags: the admin side would refuse what the plugin takes.
   it('refuses a pattern whose flags change what it matches', () => {
     const tenant = (pattern: RegExp) =>
-      z.object({ mtls: z.object({ tenant: z.string().min(1).regex(pattern) }).optional() });
+      z.object({
+        mtls: z.object({ tenant: z.string().min(1).regex(pattern) }).optional(),
+      });
     const manifestOf = (configSchema: z.ZodType) => ({
       authMethod: { ...createSampleAuthMethod(), configSchema },
     });
@@ -127,11 +146,21 @@ describe('authMethodPluginManifest (#950)', () => {
       ]);
     }
     expect(
-      refusal(manifestOf(z.object({ tenant: z.stringFormat('tenant', /^[a-f]+$/i) })))
-    ).toEqual([expect.stringContaining('whose flags JSON Schema cannot carry')]);
+      refusal(
+        manifestOf(z.object({ tenant: z.stringFormat('tenant', /^[a-f]+$/i) }))
+      )
+    ).toEqual([
+      expect.stringContaining('whose flags JSON Schema cannot carry'),
+    ]);
     // As a string: a literal with (?i:...) does not type-check below ES2025.
-    for (const pattern of [/^\p{L}+$/u, /^[a-f]+$/g, new RegExp('^(?i:[a-f]+)$')]) {
-      expect(authMethodPluginManifest(manifestOf(tenant(pattern)))).toBeDefined();
+    for (const pattern of [
+      /^\p{L}+$/u,
+      /^[a-f]+$/g,
+      new RegExp('^(?i:[a-f]+)$'),
+    ]) {
+      expect(
+        authMethodPluginManifest(manifestOf(tenant(pattern)))
+      ).toBeDefined();
     }
   });
 });
@@ -143,7 +172,9 @@ describe('authMethodPluginManifestProblems (#950)', () => {
 
   it('refuses what is no manifest, or one of another format', () => {
     for (const value of [null, [], 'x', 1]) {
-      expect(authMethodPluginManifestProblems(value)).toEqual(['it is not an object']);
+      expect(authMethodPluginManifestProblems(value)).toEqual([
+        'it is not an object',
+      ]);
     }
     expect(problemsWith({ format: 'qauth-plugin-manifest/2' })).toEqual([
       'format must be qauth-plugin-manifest/1-rc.0',
@@ -155,12 +186,16 @@ describe('authMethodPluginManifestProblems (#950)', () => {
       'it holds "secretPath", which is no member of a manifest',
     ]);
     expect(problemsWith({ contract: 'qauth-auth-method/1-rc.0' })).toEqual([
-      expect.stringContaining('it is written against the contract qauth-auth-method/1-rc.0'),
+      expect.stringContaining(
+        'it is written against the contract qauth-auth-method/1-rc.0'
+      ),
     ]);
     expect(problemsWith({ kind: 'method' })).toContain(
       'kind must be auth-method or upstream-oidc-preset'
     );
-    expect(problemsWith({ id: 'Bad Id', type: 'password', displayName: '' })).toHaveLength(3);
+    expect(
+      problemsWith({ id: 'Bad Id', type: 'password', displayName: '' })
+    ).toHaveLength(3);
     expect(problemsWith({ secretPaths: 'clientSecret' })).toEqual([
       'secretPaths must list the paths of the secret members, at most 16, each once',
     ]);
@@ -187,16 +222,18 @@ describe('authMethodPluginManifestProblems (#950)', () => {
         clientSecret: z.string().meta({ writeOnly: true }),
         tenant: z.string(),
         'idp.host': z.string(),
-        mode: z.union([z.object({ 'a.b': z.string() }), z.object({ c: z.string() })]),
+        mode: z.union([
+          z.object({ 'a.b': z.string() }),
+          z.object({ c: z.string() }),
+        ]),
       }),
       { io: 'input' }
     );
     const dotted = (member: string) =>
       `configSchema has the member ${member}, whose name holds a dot: no path of a manifest can name it`;
-    expect(problemsWith({ configSchema, secretDestinationMembers: ['idp.host'] })).toEqual([
-      dotted('idp.host'),
-      dotted('mode.a.b'),
-    ]);
+    expect(
+      problemsWith({ configSchema, secretDestinationMembers: ['idp.host'] })
+    ).toEqual([dotted('idp.host'), dotted('mode.a.b')]);
   });
 
   it('refuses a path that names no member, or a member of the wrong kind', () => {

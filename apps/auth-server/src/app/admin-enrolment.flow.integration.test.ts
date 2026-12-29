@@ -7,9 +7,21 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -22,7 +34,12 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { before, failOnce, failTransactionOnce, keyHolds } from '../testing/flow-faults';
+import {
+  before,
+  failOnce,
+  failTransactionOnce,
+  keyHolds,
+} from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
 
@@ -62,14 +79,21 @@ interface AtStep extends Enrolment {
 interface Step {
   readonly csrf: string;
   readonly error?: string;
-  readonly params: Record<string, { options: { challenge: string; rp: { id: string } } }>;
+  readonly params: Record<
+    string,
+    { options: { challenge: string; rp: { id: string } } }
+  >;
 }
 
 type Answers = (at: AtStep) => Promise<LightMyRequestResponse>;
 
 /** `count` effects that end well before the event after them. */
-const done = (count: number): WalkEvent[] => Array.from({ length: count }, () => 'DONE');
-const failsAfter = (count: number, event = 'FAIL.server') => [...done(count), event];
+const done = (count: number): WalkEvent[] =>
+  Array.from({ length: count }, () => 'DONE');
+const failsAfter = (count: number, event = 'FAIL.server') => [
+  ...done(count),
+  event,
+];
 
 const AT_STEP: WalkEvent[] = ['START', 'READ'];
 
@@ -103,7 +127,9 @@ describe(`${flowId}, on the real server`, () => {
       return;
     }
     await resetE2eState(app);
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
   });
 
   afterEach(() => {
@@ -112,7 +138,10 @@ describe(`${flowId}, on the real server`, () => {
   });
 
   const setRealm = (column: 'enabled' | 'webauthn_rp_id', value: unknown) =>
-    app.dbPool.query(`UPDATE realms SET ${column} = $2 WHERE id = $1`, [realmId, value]);
+    app.dbPool.query(`UPDATE realms SET ${column} = $2 WHERE id = $1`, [
+      realmId,
+      value,
+    ]);
 
   /** Changes the realm's policies, as an admin does. */
   async function setPolicies(patch: Record<string, unknown>): Promise<void> {
@@ -121,12 +150,17 @@ describe(`${flowId}, on the real server`, () => {
     app.realmHostCache.clear();
   }
   /** Passkey sign-in of the whole server, as a deployment sets it: the operator realm's own policy cannot drop passkeys. */
-  const switchPasskeys = (passkeySignIn: boolean) => Object.assign(app, { passkeySignIn });
-  const nameErrorPage = (errorPage: string | null) => setPolicies({ ceremonyApp: { errorPage } });
+  const switchPasskeys = (passkeySignIn: boolean) =>
+    Object.assign(app, { passkeySignIn });
+  const nameErrorPage = (errorPage: string | null) =>
+    setPolicies({ ceremonyApp: { errorPage } });
 
   const disable = ({ accountId }: Enrolment) =>
-    app.db.transaction((tx) => app.repositories.users.setEnabled(realmId, accountId, false, tx));
-  const later = (by: number) => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + by });
+    app.db.transaction((tx) =>
+      app.repositories.users.setEnabled(realmId, accountId, false, tx)
+    );
+  const later = (by: number) =>
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + by });
 
   /** An admin account with no credential, and its one-time token, which lasts an hour. */
   async function enrol(): Promise<Enrolment> {
@@ -142,13 +176,18 @@ describe(`${flowId}, on the real server`, () => {
   /** The page's post of its token, or of a form with none. */
   async function post(
     token: string | undefined,
-    { jar = new CookieJar(), headers = FROM_THE_PAGE as Record<string, string> } = {}
+    {
+      jar = new CookieJar(),
+      headers = FROM_THE_PAGE as Record<string, string>,
+    } = {}
   ): Promise<LightMyRequestResponse> {
     const response = await app.inject({
       method: 'POST',
       url: '/auth/admin-enrolment',
       headers: { ...FORM, ...headers },
-      payload: new URLSearchParams(token === undefined ? {} : { token }).toString(),
+      payload: new URLSearchParams(
+        token === undefined ? {} : { token }
+      ).toString(),
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -160,8 +199,16 @@ describe(`${flowId}, on the real server`, () => {
     const jar = new CookieJar();
     const response = await post(enrolled.token, { jar });
     const { pathname } = new URL(String(response.headers['location']), ORIGIN);
-    expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), response.body || pathname).toBe(true);
-    return { ...enrolled, jar, id: pathname.slice(CEREMONY_PAGE_PREFIX.length), response };
+    expect(
+      pathname.startsWith(CEREMONY_PAGE_PREFIX),
+      response.body || pathname
+    ).toBe(true);
+    return {
+      ...enrolled,
+      jar,
+      id: pathname.slice(CEREMONY_PAGE_PREFIX.length),
+      response,
+    };
   }
 
   const read = ({ id }: AtStep) =>
@@ -195,11 +242,17 @@ describe(`${flowId}, on the real server`, () => {
       passkey = softPasskey(RP_ID, randomBytes(32).toString('base64url')),
       userVerified = true,
       meanwhile = () => undefined as unknown,
-    }: { passkey?: SoftPasskey; userVerified?: boolean; meanwhile?: () => unknown } = {}
+    }: {
+      passkey?: SoftPasskey;
+      userVerified?: boolean;
+      meanwhile?: () => unknown;
+    } = {}
   ): Promise<LightMyRequestResponse> {
     const { csrf, params } = (await read(at)).json<Step>();
     const type = stepUrn('admin_enrolment');
-    const webauthn_response = passkey.create(defined(params[type]).options, { userVerified });
+    const webauthn_response = passkey.create(defined(params[type]).options, {
+      userVerified,
+    });
     await meanwhile();
     return send(at, 'answer', { type, csrf, webauthn_response });
   }
@@ -226,8 +279,12 @@ describe(`${flowId}, on the real server`, () => {
     return rows.length;
   }
 
-  const answers = (given: Given, events: readonly WalkEvent[], ends: string, run: Respond) =>
-    walk({ given, events, ends }, async () => httpAnswer(await run()));
+  const answers = (
+    given: Given,
+    events: readonly WalkEvent[],
+    ends: string,
+    run: Respond
+  ) => walk({ given, events, ends }, async () => httpAnswer(await run()));
 
   /** One walk to a store that fails: `run` is given what makes it fail, to do when the walk is there. */
   const breaks = (
@@ -278,7 +335,9 @@ describe(`${flowId}, on the real server`, () => {
     await refused({ realm: 'unusable' }, 'realm_unusable', async () => {
       const { token } = await enrol();
       // The resolver has read the realm by then.
-      before(app.repositories.adminEnrolments, 'findRedeemable', () => setRealm('enabled', false));
+      before(app.repositories.adminEnrolments, 'findRedeemable', () =>
+        setRealm('enabled', false)
+      );
       try {
         return await post(token);
       } finally {
@@ -287,7 +346,9 @@ describe(`${flowId}, on the real server`, () => {
     });
     switchPasskeys(false);
     try {
-      await refused({ passkeys: 'off' }, 'passkeys_off', async () => post((await enrol()).token));
+      await refused({ passkeys: 'off' }, 'passkeys_off', async () =>
+        post((await enrol()).token)
+      );
     } finally {
       switchPasskeys(true);
     }
@@ -295,14 +356,26 @@ describe(`${flowId}, on the real server`, () => {
 
   describe('the page posts the token of the link', () => {
     it('leads to the step', async () => {
-      await answers({}, ['START'], 'atCeremonyPage', async () => (await start()).response);
+      await answers(
+        {},
+        ['START'],
+        'atCeremonyPage',
+        async () => (await start()).response
+      );
     });
 
     it('is refused from another site', async () => {
-      await answers({ origin: 'other' }, ['START'], 'forbidden.other_origin', async () =>
-        post((await enrol()).token, {
-          headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
-        })
+      await answers(
+        { origin: 'other' },
+        ['START'],
+        'forbidden.other_origin',
+        async () =>
+          post((await enrol()).token, {
+            headers: {
+              origin: 'https://evil.example',
+              'sec-fetch-site': 'cross-site',
+            },
+          })
       );
     });
 
@@ -327,7 +400,9 @@ describe(`${flowId}, on the real server`, () => {
           fail();
           return post(token);
         });
-      await fails(0, 'enrolment_store', () => failOnce(adminEnrolments, 'findRedeemable'));
+      await fails(0, 'enrolment_store', () =>
+        failOnce(adminEnrolments, 'findRedeemable')
+      );
       await fails(1, 'account_store', () => failOnce(users, 'findById'));
       await fails(2, 'realm_store', () => failOnce(realms, 'findById'));
       await fails(3, 'challenge_store', () =>
@@ -345,18 +420,25 @@ describe(`${flowId}, on the real server`, () => {
       run: Answers,
       outcome: readonly WalkEvent[] = []
     ) =>
-      answers({}, [...AT_STEP, { event: 'ANSWER', then }, ...outcome], ends, async () =>
-        run(await start())
+      answers(
+        {},
+        [...AT_STEP, { event: 'ANSWER', then }, ...outcome],
+        ends,
+        async () => run(await start())
       );
 
     it('reads the step and its user', async () => {
       const at = await start();
-      await walk({ events: AT_STEP, ends: 'showingStep' }, () => stepAnswer(at));
-      await walk({ events: [...AT_STEP, 'READ_PERSONAL'], ends: 'showingPersonal' }, async () =>
-        httpAnswer(await personalOf(at))
-      );
-      await walk({ events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' }, () =>
+      await walk({ events: AT_STEP, ends: 'showingStep' }, () =>
         stepAnswer(at)
+      );
+      await walk(
+        { events: [...AT_STEP, 'READ_PERSONAL'], ends: 'showingPersonal' },
+        async () => httpAnswer(await personalOf(at))
+      );
+      await walk(
+        { events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' },
+        () => stepAnswer(at)
       );
     });
 
@@ -397,7 +479,9 @@ describe(`${flowId}, on the real server`, () => {
           ends: 'showingStep',
         },
         async () => {
-          expect((await read(defined(at))).json<Step>().error).toBe('invalid_credentials');
+          expect((await read(defined(at))).json<Step>().error).toBe(
+            'invalid_credentials'
+          );
           return stepAnswer(defined(at));
         }
       );
@@ -412,7 +496,10 @@ describe(`${flowId}, on the real server`, () => {
         failsAfter(2, 'FAIL.held'),
         'askingAfterHeldCredential',
         async (at) => {
-          const passkey = softPasskey(RP_ID, randomBytes(32).toString('base64url'));
+          const passkey = softPasskey(
+            RP_ID,
+            randomBytes(32).toString('base64url')
+          );
           await answer(await start(), { passkey });
           return answer(at, { passkey });
         }
@@ -446,23 +533,34 @@ describe(`${flowId}, on the real server`, () => {
         },
         failsAfter(2, 'FAIL.spent')
       );
-      await answers({ passkeysSince: 'turnedOff' }, ANSWERS, 'refused.spent', async () => {
-        const at = await start();
-        try {
-          const refused = await answer(at, { meanwhile: () => switchPasskeys(false) });
-          expect(await passkeysOf(at)).toBe(0);
-          return refused;
-        } finally {
-          switchPasskeys(true);
+      await answers(
+        { passkeysSince: 'turnedOff' },
+        ANSWERS,
+        'refused.spent',
+        async () => {
+          const at = await start();
+          try {
+            const refused = await answer(at, {
+              meanwhile: () => switchPasskeys(false),
+            });
+            expect(await passkeysOf(at)).toBe(0);
+            return refused;
+          } finally {
+            switchPasskeys(true);
+          }
         }
-      });
+      );
     });
 
     it('is refused an answer of another form', async () => {
-      await answering({ answer: 'malformed' }, 'invalid_answer.grammar', async (at) => {
-        const { csrf } = (await read(at)).json<Step>();
-        return send(at, 'answer', { type: stepUrn('admin_enrolment'), csrf });
-      });
+      await answering(
+        { answer: 'malformed' },
+        'invalid_answer.grammar',
+        async (at) => {
+          const { csrf } = (await read(at)).json<Step>();
+          return send(at, 'answer', { type: stepUrn('admin_enrolment'), csrf });
+        }
+      );
     });
 
     it('cancels, and the link works on', async () => {
@@ -490,7 +588,11 @@ describe(`${flowId}, on the real server`, () => {
         {},
         'interaction_expired.finished_late',
         async (at) => {
-          before(app.repositories.adminEnrolments, 'redeemEnrolment', async () => late());
+          before(
+            app.repositories.adminEnrolments,
+            'redeemEnrolment',
+            async () => late()
+          );
           const refused = await answer(at);
           expect(await passkeysOf(at)).toBe(1);
           return refused;
@@ -508,17 +610,24 @@ describe(`${flowId}, on the real server`, () => {
 
     it('is answered an error while a store fails', async () => {
       const fails = (outcome: number, ends: string, fault: Fault) =>
-        breaks([...ANSWERS, ...failsAfter(outcome)], ends, fault, async (fail) =>
-          answer(await start(), { meanwhile: fail })
+        breaks(
+          [...ANSWERS, ...failsAfter(outcome)],
+          ends,
+          fault,
+          async (fail) => answer(await start(), { meanwhile: fail })
         );
-      await fails(0, 'interaction_store_at_answer', () => failOnce(app.redis, 'getdel'));
+      await fails(0, 'interaction_store_at_answer', () =>
+        failOnce(app.redis, 'getdel')
+      );
       await fails(1, 'challenge_store_at_answer', () =>
         failOnce(app.redis, 'getdel', { when: keyHolds('webauthn-ceremony:') })
       );
       await fails(2, 'credential_store', () =>
         failOnce(app.repositories.adminEnrolments, 'redeemEnrolment')
       );
-      await fails(3, 'interaction_store_at_finish', () => failTransactionOnce(app.redis));
+      await fails(3, 'interaction_store_at_finish', () =>
+        failTransactionOnce(app.redis)
+      );
       await breaks(
         [...AT_STEP, 'CANCEL', 'FAIL.server'],
         'interaction_store_at_cancel',
@@ -547,11 +656,18 @@ describe(`${flowId}, on the real server`, () => {
           return page;
         });
       }
-      await answers({ result: 'other' }, ['STATUS'], 'status.not_a_result', async () => {
-        const page = await status('anything');
-        expect(page.body).toContain('<h1>This enrolment link is no longer valid</h1>');
-        return page;
-      });
+      await answers(
+        { result: 'other' },
+        ['STATUS'],
+        'status.not_a_result',
+        async () => {
+          const page = await status('anything');
+          expect(page.body).toContain(
+            '<h1>This enrolment link is no longer valid</h1>'
+          );
+          return page;
+        }
+      );
     });
   });
 
@@ -564,9 +680,15 @@ describe(`${flowId}, on the real server`, () => {
     afterEach(() => nameErrorPage(null));
 
     /** The browser is sent to the error page with `query`. */
-    async function sentTo(query: Given, run: Respond): Promise<LightMyRequestResponse> {
+    async function sentTo(
+      query: Given,
+      run: Respond
+    ): Promise<LightMyRequestResponse> {
       const sent = await run();
-      const { pathname, searchParams } = new URL(String(sent.headers['location']), ORIGIN);
+      const { pathname, searchParams } = new URL(
+        String(sent.headers['location']),
+        ORIGIN
+      );
       expect(pathname).toBe(ERROR_PAGE);
       const { trace_id, ...rest } = Object.fromEntries(searchParams);
       expect(trace_id).toBeDefined();
@@ -584,10 +706,18 @@ describe(`${flowId}, on the real server`, () => {
 
     it('sends an enrolment that ended there', async () => {
       await answers(NAMED, [...AT_STEP, 'ANSWER'], `${FINISHED}.enrolled`, () =>
-        sentTo({ code: FINISHED, enrolled: 'true' }, async () => answer(await start()))
+        sentTo({ code: FINISHED, enrolled: 'true' }, async () =>
+          answer(await start())
+        )
       );
-      await answers(NAMED, [...AT_STEP, 'CANCEL'], `${FINISHED}.cancelled`, () =>
-        sentTo({ code: FINISHED, enrolled: 'false' }, async () => cancel(await start()))
+      await answers(
+        NAMED,
+        [...AT_STEP, 'CANCEL'],
+        `${FINISHED}.cancelled`,
+        () =>
+          sentTo({ code: FINISHED, enrolled: 'false' }, async () =>
+            cancel(await start())
+          )
       );
       await answers(
         NAMED,
@@ -612,10 +742,17 @@ describe(`${flowId}, on the real server`, () => {
         ['cancelled', { code: FINISHED, enrolled: 'false' }],
         ['refused', { code: REFUSED }],
       ] as const) {
-        await answers({ ...NAMED, result }, ['STATUS'], `status.error_page_${result}`, () =>
-          sentTo(query, () =>
-            app.inject({ method: 'GET', url: `/auth/admin-enrolment/status?result=${result}` })
-          )
+        await answers(
+          { ...NAMED, result },
+          ['STATUS'],
+          `status.error_page_${result}`,
+          () =>
+            sentTo(query, () =>
+              app.inject({
+                method: 'GET',
+                url: `/auth/admin-enrolment/status?result=${result}`,
+              })
+            )
         );
       }
     });

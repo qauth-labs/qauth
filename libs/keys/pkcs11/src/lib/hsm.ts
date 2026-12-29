@@ -39,7 +39,10 @@ export function call<T>(operation: string, run: () => T): T {
 }
 
 /** {@link call} for the binding's asynchronous functions, which run off the event loop. */
-export async function callAsync<T>(operation: string, run: () => Promise<T>): Promise<T> {
+export async function callAsync<T>(
+  operation: string,
+  run: () => Promise<T>
+): Promise<T> {
   try {
     return await run();
   } catch (error) {
@@ -50,7 +53,8 @@ export async function callAsync<T>(operation: string, run: () => Promise<T>): Pr
 /** A `CK_ULONG` the binding returns as bytes in the platform's order (little-endian on every target QAuth builds for). */
 export function ulongOf(bytes: Buffer): bigint {
   let value = 0n;
-  for (let i = bytes.length - 1; i >= 0; i--) value = (value << 8n) | BigInt(bytes.readUInt8(i));
+  for (let i = bytes.length - 1; i >= 0; i--)
+    value = (value << 8n) | BigInt(bytes.readUInt8(i));
   return value;
 }
 
@@ -91,7 +95,8 @@ function initialize(entry: LoadedModule): void {
     entry.initializedHere = true;
   } catch (error) {
     const callError = pkcs11CallError('C_Initialize', error);
-    if (!returned(callError, CKR.CKR_CRYPTOKI_ALREADY_INITIALIZED)) throw callError;
+    if (!returned(callError, CKR.CKR_CRYPTOKI_ALREADY_INITIALIZED))
+      throw callError;
   }
 }
 
@@ -100,12 +105,20 @@ function initialize(entry: LoadedModule): void {
  *
  * @throws Pkcs11CallError when the library does not load or initialize
  */
-export function acquireModule(binding: Pkcs11Binding, path: string): ModuleLease {
+export function acquireModule(
+  binding: Pkcs11Binding,
+  path: string
+): ModuleLease {
   let entry = modules.get(path);
   if (entry === undefined) {
     const pkcs11 = new binding.PKCS11();
     call('load', () => pkcs11.load(path));
-    const created: LoadedModule = { pkcs11, binding, refs: 0, initializedHere: false };
+    const created: LoadedModule = {
+      pkcs11,
+      binding,
+      refs: 0,
+      initializedHere: false,
+    };
     try {
       initialize(created);
     } catch (error) {
@@ -173,7 +186,11 @@ export interface KeyVersions {
 
 /** Whether a failed attribute read says the attribute cannot be read, not that the token failed. */
 function unreadable(error: unknown): boolean {
-  return returned(error, CKR.CKR_ATTRIBUTE_TYPE_INVALID, CKR.CKR_ATTRIBUTE_SENSITIVE);
+  return returned(
+    error,
+    CKR.CKR_ATTRIBUTE_TYPE_INVALID,
+    CKR.CKR_ATTRIBUTE_SENSITIVE
+  );
 }
 
 /** A `CK_BBOOL` that is true: any byte other than zero. A missing value is not. */
@@ -183,7 +200,9 @@ function isTrue(value: Buffer | undefined): boolean {
 
 /** A `CK_BBOOL` that is false; a missing value is not. */
 function isFalse(value: Buffer | undefined): boolean {
-  return value !== undefined && value.length > 0 && value.every((byte) => byte === 0);
+  return (
+    value !== undefined && value.length > 0 && value.every((byte) => byte === 0)
+  );
 }
 
 /** Whether a `CK_ULONG` attribute is `expected`; a missing value is not. */
@@ -214,7 +233,9 @@ function scanKeys(
   const handles: Handle[] = [];
   try {
     for (;;) {
-      const found = call('C_FindObjects', () => pkcs11.C_FindObjects(session, 32));
+      const found = call('C_FindObjects', () =>
+        pkcs11.C_FindObjects(session, 32)
+      );
       handles.push(...found);
       if (found.length < 32) break;
     }
@@ -228,7 +249,8 @@ function scanKeys(
     const [idAttribute] = call('C_GetAttributeValue', () =>
       pkcs11.C_GetAttributeValue(session, handle, [{ type: binding.CKA_ID }])
     );
-    if (idAttribute === undefined) throw new Pkcs11CallError('C_GetAttributeValue', undefined);
+    if (idAttribute === undefined)
+      throw new Pkcs11CallError('C_GetAttributeValue', undefined);
     const id = Buffer.from(idAttribute.value);
     let values: Buffer[];
     try {
@@ -249,21 +271,26 @@ function scanKeys(
       return {
         handle,
         id,
-        unusable: [`has attributes the token does not give (${(error as Error).message})`],
+        unusable: [
+          `has attributes the token does not give (${(error as Error).message})`,
+        ],
         canLeave: [],
         copiedOut: [],
       };
     }
-    const [keyType, valueLength, token, isPrivate, sensitive, extractable] = values;
+    const [keyType, valueLength, token, isPrivate, sensitive, extractable] =
+      values;
     // Whether the value was ever outside the HSM. Not every token keeps
     // these, so a token that does not give them only skips the warning.
     let copiedOut: string[] = [];
     try {
-      const [alwaysSensitive, neverExtractable] = call('C_GetAttributeValue', () =>
-        pkcs11.C_GetAttributeValue(session, handle, [
-          { type: binding.CKA_ALWAYS_SENSITIVE },
-          { type: binding.CKA_NEVER_EXTRACTABLE },
-        ])
+      const [alwaysSensitive, neverExtractable] = call(
+        'C_GetAttributeValue',
+        () =>
+          pkcs11.C_GetAttributeValue(session, handle, [
+            { type: binding.CKA_ALWAYS_SENSITIVE },
+            { type: binding.CKA_NEVER_EXTRACTABLE },
+          ])
       ).map((attribute) => attribute.value);
       copiedOut = [
         ...(isTrue(alwaysSensitive) ? [] : ['CKA_ALWAYS_SENSITIVE is false']),
@@ -280,10 +307,14 @@ function scanKeys(
         ...(id.length > MAX_KEY_ID_BYTES
           ? [`has a CKA_ID longer than ${MAX_KEY_ID_BYTES} bytes`]
           : []),
-        ...(!isUlong(keyType, BigInt(binding.CKK_AES)) ? ['is not an AES key'] : []),
+        ...(!isUlong(keyType, BigInt(binding.CKK_AES))
+          ? ['is not an AES key']
+          : []),
         ...(!isUlong(valueLength, 32n) ? ['is not 256 bits long'] : []),
         ...(isTrue(token) ? [] : ['is a session object, not a token object']),
-        ...(isTrue(isPrivate) ? [] : ['is a public object, usable without logging in']),
+        ...(isTrue(isPrivate)
+          ? []
+          : ['is a public object, usable without logging in']),
       ],
       canLeave: [
         ...(isFalse(extractable) ? [] : ['CKA_EXTRACTABLE is true']),
@@ -295,7 +326,8 @@ function scanKeys(
 
   // Two keys with the same version: neither can say which one a row needs.
   const counts = new Map<bigint, number>();
-  for (const key of read) counts.set(idOrder(key.id), (counts.get(idOrder(key.id)) ?? 0) + 1);
+  for (const key of read)
+    counts.set(idOrder(key.id), (counts.get(idOrder(key.id)) ?? 0) + 1);
 
   const byVersion = new Map<string, KeyVersion>();
   let latest: { order: bigint; key: KeyVersion } | undefined;
@@ -303,10 +335,14 @@ function scanKeys(
     const order = idOrder(key.id);
     const unusable = [
       ...key.unusable,
-      ...((counts.get(order) ?? 0) > 1 ? ['shares its CKA_ID with another key of the label'] : []),
+      ...((counts.get(order) ?? 0) > 1
+        ? ['shares its CKA_ID with another key of the label']
+        : []),
     ];
     const valid = key.id.length > 0 && key.id.length <= MAX_KEY_ID_BYTES;
-    const version = valid ? key.id.toString('hex') : `(CKA_ID ${key.id.length} bytes)`;
+    const version = valid
+      ? key.id.toString('hex')
+      : `(CKA_ID ${key.id.length} bytes)`;
     const entry: KeyVersion = Object.freeze({
       version,
       kekRef: valid ? formatKekRef(label, key.id) : '',
@@ -316,7 +352,8 @@ function scanKeys(
       copiedOut: Object.freeze(key.copiedOut),
     });
     if (valid) byVersion.set(version, entry);
-    if (latest === undefined || order > latest.order) latest = { order, key: entry };
+    if (latest === undefined || order > latest.order)
+      latest = { order, key: entry };
   }
   return Object.freeze({ latest: latest?.key, byVersion, scannedAt: now });
 }
@@ -347,7 +384,10 @@ export const MAX_OPEN_BACKOFF_MS = 30 * 1000;
  * the file changes: each try counts against the token's retry limit, and a
  * locked PIN needs the security officer.
  */
-const refusedLogins = new Map<string, { readonly file: string; readonly error: Pkcs11CallError }>();
+const refusedLogins = new Map<
+  string,
+  { readonly file: string; readonly error: Pkcs11CallError }
+>();
 
 /** What changes when the PIN file is rewritten or replaced. */
 function fileState(path: string): string {
@@ -404,7 +444,9 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   let closing = false;
   let closed = false;
   let tail: Promise<unknown> = Promise.resolve();
-  let openFailure: { error: unknown; delay: number; retryAt: number } | undefined;
+  let openFailure:
+    | { error: unknown; delay: number; retryAt: number }
+    | undefined;
   let wrappingVersion: string | undefined;
   const warnedAt = new Map<string, number>();
   const loginKey = `${options.modulePath}\0${options.slot}\0${options.pinPath}`;
@@ -420,7 +462,8 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   function findSlot(pkcs11: Pkcs11): Handle {
     const slots = call('C_GetSlotList', () => pkcs11.C_GetSlotList(false));
     const slot = slots.find((handle) => ulongOf(handle) === options.slot);
-    if (slot === undefined) throw new Pkcs11CallError('C_GetSlotList', CKR.CKR_SLOT_ID_INVALID);
+    if (slot === undefined)
+      throw new Pkcs11CallError('C_GetSlotList', CKR.CKR_SLOT_ID_INVALID);
     return slot;
   }
 
@@ -442,7 +485,8 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
       // The login is the application's, not the session's: another session
       // of this process may have logged in already.
       if (returned(callError, CKR.CKR_USER_ALREADY_LOGGED_IN)) return;
-      if (isPinRefused(callError)) refusedLogins.set(loginKey, { file, error: callError });
+      if (isPinRefused(callError))
+        refusedLogins.set(loginKey, { file, error: callError });
       throw callError;
     } finally {
       pin.fill(0);
@@ -479,7 +523,8 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   /** Open a session unless one is open, failing at once while a failed open backs off. */
   function ensureOpen(): void {
     if (session !== undefined) return;
-    if (openFailure !== undefined && now() < openFailure.retryAt) throw openFailure.error;
+    if (openFailure !== undefined && now() < openFailure.retryAt)
+      throw openFailure.error;
     try {
       open();
       openFailure = undefined;
@@ -491,7 +536,11 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
         openFailure === undefined
           ? OPEN_BACKOFF_MS
           : Math.min(openFailure.delay * 2, MAX_OPEN_BACKOFF_MS);
-      openFailure = { error, delay, retryAt: finalized ? now() : now() + delay };
+      openFailure = {
+        error,
+        delay,
+        retryAt: finalized ? now() : now() + delay,
+      };
       throw error;
     }
   }
@@ -518,23 +567,28 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   }
 
   function rescan(): KeyVersions {
-    if (lease === undefined || session === undefined) throw new Error('No open session');
+    if (lease === undefined || session === undefined)
+      throw new Error('No open session');
     keys = scanKeys(lease.pkcs11, binding, session, keyLabel, now());
     return keys;
   }
 
   function context(): SessionContext {
-    if (lease === undefined || session === undefined) throw new Error('No open session');
+    if (lease === undefined || session === undefined)
+      throw new Error('No open session');
     return {
       pkcs11: lease.pkcs11,
       binding,
       session,
       wrappingKey() {
         let current = keys ?? rescan();
-        if (now() - current.scannedAt >= KEY_SCAN_MAX_AGE_MS) current = rescan();
+        if (now() - current.scannedAt >= KEY_SCAN_MAX_AGE_MS)
+          current = rescan();
         const key = current.latest;
         if (key === undefined) {
-          throw new Pkcs11KeyRefusedError(`The token holds no secret key labelled ${keyLabel}.`);
+          throw new Pkcs11KeyRefusedError(
+            `The token holds no secret key labelled ${keyLabel}.`
+          );
         }
         if (key.unusable.length > 0) {
           throw new Pkcs11KeyRefusedError(
@@ -589,10 +643,14 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   }
 
   function closedError(): KekUnavailableError {
-    return new KekUnavailableError({ cause: new Error('The PKCS#11 KEK provider is closed') });
+    return new KekUnavailableError({
+      cause: new Error('The PKCS#11 KEK provider is closed'),
+    });
   }
 
-  async function execute<T>(task: (context: SessionContext) => Promise<T>): Promise<T> {
+  async function execute<T>(
+    task: (context: SessionContext) => Promise<T>
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       if (closed) throw closedError();
       try {

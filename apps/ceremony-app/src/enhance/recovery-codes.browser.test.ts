@@ -13,7 +13,10 @@ const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
 const DOWNLOAD = `/interaction/v1-rc.0/${ID}/recovery-codes`;
 const RECOVERY_CODES = 'urn:qauth:ia:recovery_codes:v1-rc.0';
-const CODES = Array.from({ length: 10 }, (_, index) => `k7q${index}-2mvw-x4ra-p6tn`);
+const CODES = Array.from(
+  { length: 10 },
+  (_, index) => `k7q${index}-2mvw-x4ra-p6tn`
+);
 
 const HTML = `
   <div data-codes-unshown>
@@ -63,10 +66,12 @@ function run(body: unknown, status = 200): void {
     return 'blob:http://realm.test/1';
   });
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-  vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
-    if (listener !== null) listeners.push([type, listener]);
-    addListener(type, listener, options);
-  });
+  vi.spyOn(window, 'addEventListener').mockImplementation(
+    (type, listener, options) => {
+      if (listener !== null) listeners.push([type, listener]);
+      addListener(type, listener, options);
+    }
+  );
   new Function(SOURCE)();
 }
 
@@ -78,20 +83,29 @@ const settle = async () => {
   await read;
   await tick();
 };
-const press = (name: string) => userEvent.click(page.getByRole('button', { name }));
+const press = (name: string) =>
+  userEvent.click(page.getByRole('button', { name }));
 const $ = (selector: string) => document.querySelector(selector) as HTMLElement;
 const listed = () =>
-  [...document.querySelectorAll('ol[data-codes] li')].map((li) => li.textContent);
+  [...document.querySelectorAll('ol[data-codes] li')].map(
+    (li) => li.textContent
+  );
 const shownParts = () =>
-  [...document.querySelectorAll<HTMLElement>('[data-codes-shown]')].map((el) => el.hidden);
-const set = () => ({ step: RECOVERY_CODES, data: { [RECOVERY_CODES]: { codes: CODES } } });
+  [...document.querySelectorAll<HTMLElement>('[data-codes-shown]')].map(
+    (el) => el.hidden
+  );
+const set = () => ({
+  step: RECOVERY_CODES,
+  data: { [RECOVERY_CODES]: { codes: CODES } },
+});
 
 beforeEach(() => {
   window.history.replaceState(null, '', `/ui/interaction/${ID}`);
 });
 
 afterEach(() => {
-  for (const [type, listener] of listeners) window.removeEventListener(type, listener);
+  for (const [type, listener] of listeners)
+    window.removeEventListener(type, listener);
   listeners = [];
   document.body.innerHTML = '';
 });
@@ -111,12 +125,18 @@ describe('the recovery codes script (#650)', () => {
   });
 
   it('copies the codes one per line, and says so', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValue();
     run(set());
     await settle();
     await press('Copy the codes');
-    await expect.poll(() => $('[data-codes-status]').textContent).toBe('Codes copied');
-    expect(writeText).toHaveBeenCalledWith(CODES.map((code) => `${code}\n`).join(''));
+    await expect
+      .poll(() => $('[data-codes-status]').textContent)
+      .toBe('Codes copied');
+    expect(writeText).toHaveBeenCalledWith(
+      CODES.map((code) => `${code}\n`).join('')
+    );
   });
 
   it('keeps "Copy the codes" hidden without the Clipboard API', async () => {
@@ -139,9 +159,13 @@ describe('the recovery codes script (#650)', () => {
   it('points the download at the codes it read, since the server keeps them no longer', async () => {
     run(set());
     await settle();
-    expect($('[data-download-codes]').getAttribute('href')).toBe('blob:http://realm.test/1');
+    expect($('[data-download-codes]').getAttribute('href')).toBe(
+      'blob:http://realm.test/1'
+    );
     expect(blobs).toHaveLength(1);
-    expect(await blobs[0]?.text()).toBe(CODES.map((code) => `${code}\n`).join(''));
+    expect(await blobs[0]?.text()).toBe(
+      CODES.map((code) => `${code}\n`).join('')
+    );
     expect(blobs[0]?.type).toBe('text/plain');
   });
 
@@ -183,7 +207,9 @@ describe('the recovery codes script (#650)', () => {
     await settle();
     window.dispatchEvent(new Event('pagehide'));
     expect(listed()).toEqual([]);
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://realm.test/1');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(
+      'blob:http://realm.test/1'
+    );
     expect(shownParts()).toEqual([false, false]);
   });
 });

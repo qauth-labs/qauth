@@ -1,4 +1,9 @@
-import type { EmailOptions, EmailProvider, EmailResult, MockProviderConfig } from '../../types';
+import type {
+  EmailOptions,
+  EmailProvider,
+  EmailResult,
+  MockProviderConfig,
+} from '../../types';
 
 /**
  * Check if running in test environment

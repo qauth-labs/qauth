@@ -19,7 +19,8 @@ export const BACKCHANNEL_LOGOUT_EGRESS_PURPOSE = 'backchannel-logout';
 export const LOGOUT_TOKEN_TYP = 'logout+jwt';
 
 /** The member of a logout token's `events` claim (Back-Channel Logout 1.0 §2.4). */
-export const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+export const BACKCHANNEL_LOGOUT_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
 
 /**
  * How long a logout token is valid, in seconds: two minutes, the most Back-
@@ -41,7 +42,8 @@ export const BACKCHANNEL_LOGOUT_BACKFILL_MS = 24 * 60 * 60 * 1000;
  * The event a session revocation writes for each client to notify, in its
  * own transaction: `user.client_session_ended` of `@qauth-labs/shared-events`.
  */
-export const CLIENT_SESSION_ENDED_EVENT = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+export const CLIENT_SESSION_ENDED_EVENT =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 
 /** The media type of the POST body (Back-Channel Logout 1.0 §2.5). */
 export const LOGOUT_REQUEST_MEDIA_TYPE = 'application/x-www-form-urlencoded';
@@ -58,4 +60,5 @@ export const LOGOUT_TOKEN_PQC_SIGNATURE_MEMBER = 'logout_token_pqc_signature';
  * has an SLH-DSA key (ADR-022, the 2026-12-05 amendment, #1235):
  * `pqcHbsSignatureMemberOf('logout_token')`.
  */
-export const LOGOUT_TOKEN_PQC_HBS_SIGNATURE_MEMBER = 'logout_token_pqc_hbs_signature';
+export const LOGOUT_TOKEN_PQC_HBS_SIGNATURE_MEMBER =
+  'logout_token_pqc_hbs_signature';

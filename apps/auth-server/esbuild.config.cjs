@@ -1,4 +1,10 @@
-const { cpSync, globSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const {
+  cpSync,
+  globSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} = require('node:fs');
 const { createRequire } = require('node:module');
 const { basename, dirname, join, relative, resolve } = require('node:path');
 
@@ -19,11 +25,17 @@ const LOG_OVERRIDE = { 'empty-import-meta': 'error' };
 
 /** The folder of the npm package `name`, as `importer` (from the workspace's root) finds it. */
 function packageDir(name, importer) {
-  const { resolve: find } = createRequire(join(WORKSPACE, importer, 'package.json'));
+  const { resolve: find } = createRequire(
+    join(WORKSPACE, importer, 'package.json')
+  );
   let dir = dirname(find(name));
   while (dir !== dirname(dir)) {
     try {
-      if (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name === name) return dir;
+      if (
+        JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name ===
+        name
+      )
+        return dir;
     } catch {
       // No package.json here, or not one that names a package: look further up.
     }
@@ -73,7 +85,11 @@ function copyRuntimeFiles(out) {
   rmSync(join(out, 'node_modules'), { recursive: true, force: true });
   // Node runs the JavaScript alone: no types, and no TypeScript sources.
   const zod = packageDir('zod', 'apps/auth-server');
-  copy(zod, 'node_modules/zod', (file) => file !== join(zod, 'src') && !/\.[cm]?ts$/.test(file));
+  copy(
+    zod,
+    'node_modules/zod',
+    (file) => file !== join(zod, 'src') && !/\.[cm]?ts$/.test(file)
+  );
   const argon2 = packageDir('@node-rs/argon2', 'libs/server/password');
   for (const name of globSync('argon2*', { cwd: dirname(argon2) })) {
     copy(
@@ -83,24 +99,37 @@ function copyRuntimeFiles(out) {
     );
   }
 
-  copy(join(packageDir('@fastify/swagger-ui', 'apps/auth-server'), 'static'), 'swagger-ui/static');
+  copy(
+    join(packageDir('@fastify/swagger-ui', 'apps/auth-server'), 'static'),
+    'swagger-ui/static'
+  );
 
   const { resolve: fromServer } = createRequire(__filename);
-  copy(fromServer('@qauth-labs/ui/theme.css'), 'ui-assets/@qauth-labs/ui/theme.css');
-  copy(fromServer('@qauth-labs/ui/base.css'), 'ui-assets/@qauth-labs/ui/base.css');
+  copy(
+    fromServer('@qauth-labs/ui/theme.css'),
+    'ui-assets/@qauth-labs/ui/theme.css'
+  );
+  copy(
+    fromServer('@qauth-labs/ui/base.css'),
+    'ui-assets/@qauth-labs/ui/base.css'
+  );
   for (const [name, stylesheet, fonts] of [
     ['@fontsource-variable/dm-sans', 'index.css', '*.woff2'],
     ['@fontsource-variable/jetbrains-mono', 'index.css', '*.woff2'],
     ['@fontsource/instrument-serif', '400.css', '*-400-normal.woff2'],
   ]) {
     const source = packageDir(name, 'libs/ui');
-    for (const file of globSync(['LICENSE', stylesheet, `files/${fonts}`], { cwd: source })) {
+    for (const file of globSync(['LICENSE', stylesheet, `files/${fonts}`], {
+      cwd: source,
+    })) {
       copy(join(source, file), join('ui-assets', name, file));
     }
   }
 
   const native = join(WORKSPACE, 'libs/core/crypto-native');
-  for (const file of globSync('qauth-crypto-native.*.{node,node.sha256}', { cwd: native })) {
+  for (const file of globSync('qauth-crypto-native.*.{node,node.sha256}', {
+    cwd: native,
+  })) {
     copy(join(native, file), basename(file));
   }
 }
@@ -116,20 +145,27 @@ function nameBundledPackages(out, { outputs }) {
   for (const { inputs } of Object.values(outputs)) {
     for (const [file, { bytesInOutput }] of Object.entries(inputs)) {
       const folder = /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(file)?.[0];
-      if (folder !== undefined && bytesInOutput > 0) folders.add(join(WORKSPACE, folder));
+      if (folder !== undefined && bytesInOutput > 0)
+        folders.add(join(WORKSPACE, folder));
     }
   }
   rmSync(join(out, 'bundled-packages'), { recursive: true, force: true });
   for (const folder of folders) {
-    const { name, version } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+    const { name, version } = JSON.parse(
+      readFileSync(join(folder, 'package.json'), 'utf8')
+    );
     const files = globSync('*', { cwd: folder }).filter((file) =>
       /^(?:package\.json|(?:licen[cs]e|notice|copying)(?:[.-].*)?)$/i.test(file)
     );
     for (const file of files) {
-      cpSync(join(folder, file), join(out, 'bundled-packages', `${name}@${version}`, file), {
-        recursive: true,
-        dereference: true,
-      });
+      cpSync(
+        join(folder, file),
+        join(out, 'bundled-packages', `${name}@${version}`, file),
+        {
+          recursive: true,
+          dereference: true,
+        }
+      );
     }
   }
 }
@@ -146,8 +182,14 @@ const runtimeFiles = {
       nameBundledPackages(out, metafile);
       for (const [source, name] of [
         ['libs/server/egress/src/lib/exchange.ts', 'egress-exchange.js'],
-        ['libs/server/email/src/lib/providers/smtp-session.ts', 'smtp-session.js'],
-        ['apps/auth-server/src/app/admin/images/png-upload.ts', 'png-reencode.js'],
+        [
+          'libs/server/email/src/lib/providers/smtp-session.ts',
+          'smtp-session.js',
+        ],
+        [
+          'apps/auth-server/src/app/admin/images/png-upload.ts',
+          'png-reencode.js',
+        ],
       ]) {
         await build.esbuild.build({
           entryPoints: [join(WORKSPACE, source)],
@@ -163,13 +205,22 @@ const runtimeFiles = {
 
     // Swagger UI finds its files from its own `__dirname`, which in a bundle is
     // the bundle's folder: point it at the copy.
-    build.onLoad({ filter: /[\\/]@fastify[\\/]swagger-ui[\\/].*\.js$/ }, ({ path }) => {
-      const contents = readFileSync(path, 'utf8');
-      if (!contents.includes('__dirname')) return;
-      const dir = relative(packageDir('@fastify/swagger-ui', 'apps/auth-server'), dirname(path));
-      const copied = `require('node:path').join(__dirname, 'swagger-ui', ${JSON.stringify(dir)})`;
-      return { contents: contents.replaceAll('__dirname', copied), loader: 'js' };
-    });
+    build.onLoad(
+      { filter: /[\\/]@fastify[\\/]swagger-ui[\\/].*\.js$/ },
+      ({ path }) => {
+        const contents = readFileSync(path, 'utf8');
+        if (!contents.includes('__dirname')) return;
+        const dir = relative(
+          packageDir('@fastify/swagger-ui', 'apps/auth-server'),
+          dirname(path)
+        );
+        const copied = `require('node:path').join(__dirname, 'swagger-ui', ${JSON.stringify(dir)})`;
+        return {
+          contents: contents.replaceAll('__dirname', copied),
+          loader: 'js',
+        };
+      }
+    );
   },
 };
 

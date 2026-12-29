@@ -4,7 +4,14 @@
  * replay, the diff in a repository of its own, and the problem matcher on what delurio prints.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -73,7 +80,11 @@ describe('coverage.mjs', () => {
         env: { PATH: process.env['PATH'] ?? '', GITHUB_STEP_SUMMARY: summary },
       }
     );
-    return { status, output: stdout + stderr, summary: readFileSync(summary, 'utf8') };
+    return {
+      status,
+      output: stdout + stderr,
+      summary: readFileSync(summary, 'utf8'),
+    };
   };
   const both = () => check('--browser', join(directory, 'browser'));
 
@@ -87,8 +98,12 @@ describe('coverage.mjs', () => {
 
       expect(status, output).toBe(0);
       expect(summary).toContain('| `fixtures.health` | HTTP | 4 / 4 | 3 / 3 |');
-      expect(summary).toContain('| `fixture.revoke-consent` | browser | 4 / 4 | 5 / 5 |');
-      expect(readFileSync(join(directory, 'output/coverage.md'), 'utf8')).toBe(summary);
+      expect(summary).toContain(
+        '| `fixture.revoke-consent` | browser | 4 / 4 | 5 / 5 |'
+      );
+      expect(readFileSync(join(directory, 'output/coverage.md'), 'utf8')).toBe(
+        summary
+      );
     },
     TIMEOUT
   );
@@ -96,7 +111,9 @@ describe('coverage.mjs', () => {
   it(
     'fails on one transition no replay reached, and names it with its flow',
     () => {
-      const transitions = CONSENT.transitions.filter((id) => id !== 'asking|CANCEL|0');
+      const transitions = CONSENT.transitions.filter(
+        (id) => id !== 'asking|CANCEL|0'
+      );
       report('http', 'fixtures.health', HEALTH);
       report('browser', 'fixture.revoke-consent', { ...CONSENT, transitions });
 
@@ -106,7 +123,9 @@ describe('coverage.mjs', () => {
       expect(output).toMatch(
         /fixture\.revoke-consent: .* 4 of 5 transitions reached\n {2}not reached: transition asking\|CANCEL\|0/
       );
-      expect(output).toContain('::error::graphs-coverage: 1 states or transitions of 1 flows');
+      expect(output).toContain(
+        '::error::graphs-coverage: 1 states or transitions of 1 flows'
+      );
       expect(summary).toContain('- `transition asking|CANCEL|0`');
     },
     TIMEOUT
@@ -115,9 +134,14 @@ describe('coverage.mjs', () => {
   it(
     'counts what the flow tests reached beside the replays',
     () => {
-      const without = CONSENT.transitions.filter((id) => id !== 'asking|CANCEL|0');
+      const without = CONSENT.transitions.filter(
+        (id) => id !== 'asking|CANCEL|0'
+      );
       report('http', 'fixtures.health', HEALTH);
-      report('browser', 'fixture.revoke-consent', { ...CONSENT, transitions: without });
+      report('browser', 'fixture.revoke-consent', {
+        ...CONSENT,
+        transitions: without,
+      });
       report('tests', 'fixture.revoke-consent', {
         states: ['asking', 'idle'],
         transitions: ['asking|CANCEL|0'],
@@ -132,12 +156,16 @@ describe('coverage.mjs', () => {
       const { status, output, summary } = check(...folders);
 
       expect(status, output).toBe(0);
-      expect(summary).toContain('| `fixture.revoke-consent` | browser, tests | 4 / 4 | 5 / 5 |');
+      expect(summary).toContain(
+        '| `fixture.revoke-consent` | browser, tests | 4 / 4 | 5 / 5 |'
+      );
 
       rmSync(join(directory, 'tests'), { recursive: true });
       expect(check(...folders)).toMatchObject({
         status: 1,
-        output: expect.stringContaining('the flow tests left no coverage report'),
+        output: expect.stringContaining(
+          'the flow tests left no coverage report'
+        ),
       });
     },
     TIMEOUT
@@ -161,8 +189,16 @@ describe('coverage.mjs', () => {
   it.each([
     ['is missing', undefined, 'the browser replay left no coverage report'],
     ['is empty', '', 'the file is empty'],
-    ['is cut off', '{"schema":"delurio-coverage/0","flows":{', 'is no coverage report'],
-    ['names no flow', '{"schema":"delurio-coverage/0","flows":{}}', 'it names no flow'],
+    [
+      'is cut off',
+      '{"schema":"delurio-coverage/0","flows":{',
+      'is no coverage report',
+    ],
+    [
+      'names no flow',
+      '{"schema":"delurio-coverage/0","flows":{}}',
+      'it names no flow',
+    ],
   ])(
     'fails when a report %s',
     (_label, text, why) => {
@@ -181,12 +217,15 @@ describe('coverage.mjs', () => {
     TIMEOUT
   );
 
-  it.each([[[]], [['--no-browser', '--browser', 'x']]])('refuses the arguments %j', (browser) => {
-    const { status, output } = check(...browser);
+  it.each([[[]], [['--no-browser', '--browser', 'x']]])(
+    'refuses the arguments %j',
+    (browser) => {
+      const { status, output } = check(...browser);
 
-    expect(status).toBe(1);
-    expect(output).toContain('usage: coverage.mjs');
-  });
+      expect(status).toBe(1);
+      expect(output).toContain('usage: coverage.mjs');
+    }
+  );
 });
 
 describe('flow-tests.mjs', () => {
@@ -202,8 +241,12 @@ describe('flow-tests.mjs', () => {
   });
 
   it('is what the target runs', () => {
-    const { targets } = JSON.parse(readFileSync(join(ROOT, 'graphs/project.json'), 'utf8'));
-    expect(targets['flow-tests'].options.command).toBe('node scripts/graph-ci/flow-tests.mjs');
+    const { targets } = JSON.parse(
+      readFileSync(join(ROOT, 'graphs/project.json'), 'utf8')
+    );
+    expect(targets['flow-tests'].options.command).toBe(
+      'node scripts/graph-ci/flow-tests.mjs'
+    );
   });
 });
 
@@ -211,7 +254,8 @@ describe('the problem matcher', () => {
   const [{ pattern }] = JSON.parse(
     readFileSync(join(ROOT, '.github/problem-matchers/delurio.json'), 'utf8')
   ).problemMatcher;
-  const matched = (line: string) => new RegExp(pattern[0].regexp).exec(line)?.slice(1);
+  const matched = (line: string) =>
+    new RegExp(pattern[0].regexp).exec(line)?.slice(1);
 
   it(
     'reads the line, the message and the rule of a finding of delurio check',
@@ -220,7 +264,9 @@ describe('the problem matcher', () => {
       const flow = join(directory, 'graphs/health/flow.yaml');
       const lines = readFileSync(flow, 'utf8').split('\n');
       // The finding names the line its branch starts on.
-      const at = lines.findIndex((line) => line.includes("- guard: path == 'health'"));
+      const at = lines.findIndex((line) =>
+        line.includes("- guard: path == 'health'")
+      );
       expect(lines[at + 1]).toContain('target: alive');
       lines[at + 1] = lines[at + 1]?.replace('alive', 'gone') ?? '';
       writeFileSync(flow, lines.join('\n'));
@@ -230,7 +276,10 @@ describe('the problem matcher', () => {
         ['check', 'graphs/health', '--strict'],
         { cwd: directory, encoding: 'utf8' }
       );
-      const findings = (stdout + stderr).split('\n').map(matched).filter(Boolean);
+      const findings = (stdout + stderr)
+        .split('\n')
+        .map(matched)
+        .filter(Boolean);
 
       expect(status).not.toBe(0);
       expect(findings).toContainEqual([
@@ -245,23 +294,29 @@ describe('the problem matcher', () => {
   );
 
   it('passes over a note and a summary', () => {
-    expect(matched('graphs/a/flow.yaml:3:5: note: the path is idle, routing')).toBeUndefined();
+    expect(
+      matched('graphs/a/flow.yaml:3:5: note: the path is idle, routing')
+    ).toBeUndefined();
     expect(matched('134 graphs, 0 errors, 3 warnings')).toBeUndefined();
   });
 
   it('is the file the verify leg adds', () => {
-    expect(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')).toContain(
-      'echo "::add-matcher::.github/problem-matchers/delurio.json"'
-    );
+    expect(
+      readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')
+    ).toContain('echo "::add-matcher::.github/problem-matchers/delurio.json"');
   });
 });
 
 describe('diff.mjs', () => {
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
-      cwd: directory,
-      encoding: 'utf8',
-    });
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
+      {
+        cwd: directory,
+        encoding: 'utf8',
+      }
+    );
   const diff = (...args: string[]) => {
     const summary = join(directory, 'summary.md');
     writeFileSync(summary, '');
@@ -284,7 +339,9 @@ describe('diff.mjs', () => {
 
   beforeEach(() => {
     for (const flow of ['health', 'callers']) {
-      cpSync(join(HTTP_FLOWS, flow), join(directory, 'graphs', flow), { recursive: true });
+      cpSync(join(HTTP_FLOWS, flow), join(directory, 'graphs', flow), {
+        recursive: true,
+      });
     }
     git('init', '--quiet');
     git('add', 'graphs');
@@ -295,7 +352,9 @@ describe('diff.mjs', () => {
     'compares each changed graph, and says of a new and a removed one what they are',
     () => {
       edit('graphs/health/flow.yaml', 'title: Answer that', 'title: Say that');
-      cpSync(join(HTTP_FLOWS, 'health'), join(directory, 'graphs/again'), { recursive: true });
+      cpSync(join(HTTP_FLOWS, 'health'), join(directory, 'graphs/again'), {
+        recursive: true,
+      });
       git('add', '--intent-to-add', 'graphs/again');
       rmSync(join(directory, 'graphs/callers'), { recursive: true });
 
@@ -312,7 +371,11 @@ describe('diff.mjs', () => {
   );
 
   it('says when a change touches no graph, a binding included', () => {
-    edit('graphs/health/binding.yaml', 'kind: binding', 'kind: binding # changed');
+    edit(
+      'graphs/health/binding.yaml',
+      'kind: binding',
+      'kind: binding # changed'
+    );
 
     expect(diff('--base', 'HEAD').stdout).toContain('It changes no graph.');
   });

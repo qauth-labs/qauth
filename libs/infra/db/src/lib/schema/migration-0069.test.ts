@@ -46,9 +46,13 @@ describe('migration 0069 (the plugin binding of a realm plugin state)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0068', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0068_primary_credential');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0068_primary_credential'
+    );
   });
 
   it('adds two nullable columns with no default, and touches no row', () => {
@@ -56,7 +60,9 @@ describe('migration 0069 (the plugin binding of a realm plugin state)', () => {
       'ALTER TABLE "realm_auth_method_plugins" ADD COLUMN "plugin_package" varchar(214);',
       'ALTER TABLE "realm_auth_method_plugins" ADD COLUMN "plugin_type" varchar(63);',
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
     expect(statements.join('\n')).not.toContain('NOT NULL');
   });
 
@@ -74,7 +80,9 @@ describe('migration 0069 (the plugin binding of a realm plugin state)', () => {
       'realm_auth_method_plugins_plugin_type_form',
     ]);
     const table = getTableConfig(realmAuthMethodPlugins);
-    expect(table.checks.map((check) => check.name)).toEqual(expect.arrayContaining(names));
+    expect(table.checks.map((check) => check.name)).toEqual(
+      expect.arrayContaining(names)
+    );
     // Both recorded, or neither: a row written by a release before this one has neither.
     expect(added[0]).toContain(
       'CHECK (("realm_auth_method_plugins"."plugin_package" IS NULL) = ("realm_auth_method_plugins"."plugin_type" IS NULL))'

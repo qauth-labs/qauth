@@ -76,18 +76,23 @@ const ANSWERS = {
   'too-large': {
     status: 200,
     body: (clientId) =>
-      JSON.stringify({ ...documentOf(clientId), padding: 'a'.repeat(TOO_LARGE_BYTES) }),
+      JSON.stringify({
+        ...documentOf(clientId),
+        padding: 'a'.repeat(TOO_LARGE_BYTES),
+      }),
   },
   'not-json': { status: 200, body: () => '<html>not a document</html>' },
   /** A document of another address than its own. */
   'other-client-id': {
     status: 200,
-    body: (clientId) => JSON.stringify(documentOf(new URL('/valid/other.json', clientId).href)),
+    body: (clientId) =>
+      JSON.stringify(documentOf(new URL('/valid/other.json', clientId).href)),
   },
   /** A document with no `redirect_uris`. */
   'missing-fields': {
     status: 200,
-    body: (clientId) => JSON.stringify({ ...documentOf(clientId), redirect_uris: undefined }),
+    body: (clientId) =>
+      JSON.stringify({ ...documentOf(clientId), redirect_uris: undefined }),
   },
   /** A document with a redirect URI no client may register. */
   'broken-rule': {
@@ -104,11 +109,17 @@ const ANSWERS = {
 export type CimdDocumentKind = keyof typeof ANSWERS;
 
 /** Every {@link CimdDocumentKind}. */
-export const CIMD_DOCUMENT_KINDS = Object.keys(ANSWERS) as readonly CimdDocumentKind[];
+export const CIMD_DOCUMENT_KINDS = Object.keys(
+  ANSWERS
+) as readonly CimdDocumentKind[];
 
 const DOCUMENT_PATH = /^\/(then\/)?([a-z-]+)\/[A-Za-z0-9-]+\.json$/;
 
-function answerWith(res: ServerResponse, answer: DocumentAnswer, clientId: string): void {
+function answerWith(
+  res: ServerResponse,
+  answer: DocumentAnswer,
+  clientId: string
+): void {
   const body = answer.body?.(clientId) ?? '';
   res.writeHead(answer.status, {
     'content-type': 'application/json',
@@ -127,7 +138,9 @@ export interface CimdDocumentCertificates {
 }
 
 /** A CA made for this one use, and the certificate of `host`, a DNS name or an IPv4 address. */
-export function createCimdDocumentCertificates(host: string): CimdDocumentCertificates {
+export function createCimdDocumentCertificates(
+  host: string
+): CimdDocumentCertificates {
   const ca = createTestCertificate({
     subject: 'QAuth CIMD document fixture CA',
     ca: true,
@@ -139,7 +152,11 @@ export function createCimdDocumentCertificates(host: string): CimdDocumentCertif
     keyUsage: ['digitalSignature'],
     ...(isIPv4(host) ? { ipAddresses: [host] } : { dnsNames: [host] }),
   });
-  return { ca: ca.pem, certificate: leaf.pem, privateKey: toPkcs8Pem(leaf.privateKey) };
+  return {
+    ca: ca.pem,
+    certificate: leaf.pem,
+    privateKey: toPkcs8Pem(leaf.privateKey),
+  };
 }
 
 export interface CimdDocumentServer {
@@ -154,13 +171,19 @@ export async function startCimdDocumentServer(options: {
   readonly address: string;
   /** 0 for a free one. */
   readonly port: number;
-  readonly certificates: Pick<CimdDocumentCertificates, 'certificate' | 'privateKey'>;
+  readonly certificates: Pick<
+    CimdDocumentCertificates,
+    'certificate' | 'privateKey'
+  >;
 }): Promise<CimdDocumentServer> {
   /** The `/then/` addresses that have had their first request. */
   const asked = new Set<string>();
 
   const server = createServer(
-    { cert: options.certificates.certificate, key: options.certificates.privateKey },
+    {
+      cert: options.certificates.certificate,
+      key: options.certificates.privateKey,
+    },
     (req, res) => {
       const path = req.url ?? '';
       if (req.method === 'POST' && path === '/stop') {
@@ -170,9 +193,17 @@ export async function startCimdDocumentServer(options: {
       }
 
       const [, changes, kind] = DOCUMENT_PATH.exec(path) ?? [];
-      if (req.method !== 'GET' || kind === undefined || !Object.hasOwn(ANSWERS, kind)) {
+      if (
+        req.method !== 'GET' ||
+        kind === undefined ||
+        !Object.hasOwn(ANSWERS, kind)
+      ) {
         // Not a 404, which is an answer a walk may ask for: this is a wrong address in the test.
-        answerWith(res, { status: 400, body: () => 'no such document kind' }, path);
+        answerWith(
+          res,
+          { status: 400, body: () => 'no such document kind' },
+          path
+        );
         return;
       }
       const first = changes !== undefined && !asked.has(path);

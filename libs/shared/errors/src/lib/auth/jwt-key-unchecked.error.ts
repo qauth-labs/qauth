@@ -10,7 +10,9 @@ import { JWTInvalidError } from './jwt-invalid.error';
  * not check.
  */
 export class JWTKeyUncheckedError extends JWTInvalidError {
-  constructor(message = 'Invalid token: its signing key cannot be checked now') {
+  constructor(
+    message = 'Invalid token: its signing key cannot be checked now'
+  ) {
     super(message);
     this.name = 'JWTKeyUncheckedError';
     Object.setPrototypeOf(this, JWTKeyUncheckedError.prototype);

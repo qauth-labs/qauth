@@ -4,7 +4,11 @@ import {
   type SignatureAlgorithm,
   type SlhDsaAlgorithm,
 } from './algorithms';
-import { mlDsa44Backend, mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
+import {
+  mlDsa44Backend,
+  mlDsa65Backend,
+  mlDsa87Backend,
+} from './backends/ml-dsa';
 import { slhDsaSha2128fBackend } from './backends/slh-dsa';
 import type { SignatureBackend, SlhDsaSignatureBackend } from './primitives';
 
@@ -50,7 +54,9 @@ type ByteLevelAlgorithm = Exclude<SignatureAlgorithm, SlhDsaAlgorithm>;
  */
 export function registerSignatureBackend(backend: SignatureBackend): void;
 export function registerSignatureBackend(backend: SlhDsaSignatureBackend): void;
-export function registerSignatureBackend(backend: SignatureBackend | SlhDsaSignatureBackend): void {
+export function registerSignatureBackend(
+  backend: SignatureBackend | SlhDsaSignatureBackend
+): void {
   if (isHybridClassicalAlgorithm(backend.algorithm)) {
     throw new Error(
       `'${backend.algorithm}' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify).`

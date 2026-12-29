@@ -27,7 +27,8 @@ import { EXAMPLE_REDIRECT } from './sign-in';
 const SCOPE_TOKEN_PATTERN = '^[!#-;=?-\\[\\]-~]+$';
 
 /** RFC 8628 §6.1: eight characters of the base-20 consonant alphabet, shown as `XXXX-XXXX`. */
-const USER_CODE_PATTERN = '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
+const USER_CODE_PATTERN =
+  '^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$';
 
 export const consent = defineStep({
   name: 'consent',
@@ -209,7 +210,8 @@ export const deviceConfirm = defineStep({
         minLength: 9,
         maxLength: 9,
         pattern: USER_CODE_PATTERN,
-        description: 'The code being confirmed, so the person can compare it with the device.',
+        description:
+          'The code being confirmed, so the person can compare it with the device.',
       },
       requested_at: dateTime('When the device started the request.'),
     },
@@ -224,9 +226,14 @@ export const deviceConfirm = defineStep({
             minLength: 2,
             maxLength: 2,
             pattern: '^[A-Z]{2}$',
-            description: 'The ISO 3166-1 alpha-2 country of the requesting address.',
+            description:
+              'The ISO 3166-1 alpha-2 country of the requesting address.',
           },
-          region: displayText('server', 64, 'The region of the requesting address.'),
+          region: displayText(
+            'server',
+            64,
+            'The region of the requesting address.'
+          ),
         },
         [],
         'Where the requesting address is, approximately. Absent when the lookup knows nothing.'
@@ -237,7 +244,8 @@ export const deviceConfirm = defineStep({
             type: 'integer',
             minimum: 1,
             maximum: 4294967295,
-            description: 'The autonomous system number of the requesting address.',
+            description:
+              'The autonomous system number of the requesting address.',
           },
           name: displayText(
             'declared',
@@ -256,9 +264,10 @@ export const deviceConfirm = defineStep({
     },
     []
   ),
-  answer: closedObject({ decision: closedEnum(['confirm', 'deny'], 'The decision.') }, [
-    'decision',
-  ]),
+  answer: closedObject(
+    { decision: closedEnum(['confirm', 'deny'], 'The decision.') },
+    ['decision']
+  ),
   errors: [],
   amr: [],
   example: {
@@ -284,7 +293,8 @@ export const logoutConfirm = defineStep({
     {
       accounts: {
         type: 'array',
-        description: 'The accounts signed in on this browser, the one being signed out first.',
+        description:
+          'The accounts signed in on this browser, the one being signed out first.',
         minItems: 1,
         maxItems: 16,
         items: object(
@@ -292,7 +302,8 @@ export const logoutConfirm = defineStep({
             identifier: accountIdentifier,
             current: {
               type: 'boolean',
-              description: 'Whether this is the account the logout request is for.',
+              description:
+                'Whether this is the account the logout request is for.',
             },
           },
           ['identifier', 'current']

@@ -36,8 +36,11 @@ import { parseArgs } from 'node:util';
 /** A console's origin: `https`, or `http` on this machine's loopback, with no path. */
 function consoleOrigin(option, value) {
   const url = URL.canParse(value ?? '') ? new URL(value) : undefined;
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url?.hostname ?? '');
-  const secure = url?.protocol === 'https:' || (url?.protocol === 'http:' && loopback);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(
+    url?.hostname ?? ''
+  );
+  const secure =
+    url?.protocol === 'https:' || (url?.protocol === 'http:' && loopback);
   if (!secure || url.href !== `${url.origin}/`) {
     throw new Error(
       `--${option} must be the console's origin: https, or http on localhost or 127.0.0.1, with no path.`
@@ -48,12 +51,24 @@ function consoleOrigin(option, value) {
 
 /** A new P-256 key pair as two JWKs, each with the `alg` the console signs with. */
 async function keyPair() {
-  const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
-    'sign',
-    'verify',
-  ]);
-  const { kty, crv, x, y, d } = await webcrypto.subtle.exportKey('jwk', pair.privateKey);
-  const publicJwk = { kty, crv, x, y, alg: 'ES256', use: 'sig', kid: randomUUID() };
+  const pair = await webcrypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const { kty, crv, x, y, d } = await webcrypto.subtle.exportKey(
+    'jwk',
+    pair.privateKey
+  );
+  const publicJwk = {
+    kty,
+    crv,
+    x,
+    y,
+    alg: 'ES256',
+    use: 'sig',
+    kid: randomUUID(),
+  };
   return { publicJwk, privateJwk: { ...publicJwk, d } };
 }
 
@@ -93,7 +108,8 @@ async function main(args) {
   });
   const adminOrigin = consoleOrigin('admin-url', values['admin-url']);
   const accountOrigin = consoleOrigin('account-url', values['account-url']);
-  if (!values.manifest) throw new Error('--manifest must name the file to write.');
+  if (!values.manifest)
+    throw new Error('--manifest must name the file to write.');
 
   const admin = await keyPair();
   const account = await keyPair();
@@ -106,7 +122,12 @@ async function main(args) {
         ...signInClient(adminOrigin, admin.publicJwk),
         ...backchannelLogout(adminOrigin),
         audience: ['urn:qauth:aud:admin:v1-rc.0'],
-        scopes: ['openid', 'qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'],
+        scopes: [
+          'openid',
+          'qauth:admin:read',
+          'qauth:admin:write',
+          'qauth:admin:security',
+        ],
       },
       {
         client_id: 'account-console',

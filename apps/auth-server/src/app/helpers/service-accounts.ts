@@ -35,11 +35,15 @@ import type { RealmRow } from './request-realm';
 
 /** A stored service account, as the repository reads it. */
 export type ServiceAccountRow = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['serviceAccounts']['findByUser']>>
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['serviceAccounts']['findByUser']>
+  >
 >;
 
 /** A transaction of the repositories, or none. */
-type Transaction = Parameters<FastifyInstance['repositories']['serviceAccounts']['findByUser']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['serviceAccounts']['findByUser']
+>[2];
 
 /** The service account an admin call comes from, as the admin API records it. */
 export interface ServiceAccountCaller {
@@ -77,7 +81,11 @@ export function serviceAccountRefusal(
   realm: Pick<RealmRow, 'isOperator'>,
   serviceAccount: Pick<ServiceAccountRow, 'enabled'>,
   client:
-    | (Pick<OAuthClientLike, 'enabled' | 'suspended' | 'tokenEndpointAuthMethod'> & object)
+    | (Pick<
+        OAuthClientLike,
+        'enabled' | 'suspended' | 'tokenEndpointAuthMethod'
+      > &
+        object)
     | undefined
 ): ServiceAccountRefusal | null {
   if (!realm.isOperator) return 'realm_not_operator';
@@ -145,7 +153,11 @@ export async function adminCallerAccount(
   tx?: Transaction
 ): Promise<AdminCallerAccount> {
   const { repositories } = fastify;
-  const serviceAccount = await repositories.serviceAccounts.findByUser(realm.id, user.id, tx);
+  const serviceAccount = await repositories.serviceAccounts.findByUser(
+    realm.id,
+    user.id,
+    tx
+  );
   const marked = user.isServiceAccount === true;
   if (serviceAccount === undefined) {
     return marked
@@ -153,15 +165,25 @@ export async function adminCallerAccount(
       : { kind: 'human', serviceAccount: null };
   }
   if (!marked) return { kind: 'refused', reason: 'account_not_marked' };
-  const client = await repositories.oauthClients.findById(realm.id, serviceAccount.clientId, tx);
+  const client = await repositories.oauthClients.findById(
+    realm.id,
+    serviceAccount.clientId,
+    tx
+  );
   const refusal = serviceAccountRefusal(realm, serviceAccount, client);
   if (refusal !== null) return { kind: 'refused', reason: refusal };
-  if (tokenClientId === undefined) return { kind: 'refused', reason: 'no_client' };
+  if (tokenClientId === undefined)
+    return { kind: 'refused', reason: 'no_client' };
   // A `client_id` is public: nothing secret to compare in constant time.
-  if (client?.clientId !== tokenClientId) return { kind: 'refused', reason: 'other_client' };
+  if (client?.clientId !== tokenClientId)
+    return { kind: 'refused', reason: 'other_client' };
   return {
     kind: 'service_account',
-    serviceAccount: { id: serviceAccount.id, name: serviceAccount.name, clientId: client.clientId },
+    serviceAccount: {
+      id: serviceAccount.id,
+      name: serviceAccount.name,
+      clientId: client.clientId,
+    },
     clientSelfRegistered: isSelfRegisteredClient(client),
   };
 }
@@ -181,6 +203,10 @@ export async function isServiceAccountUser(
 ): Promise<boolean> {
   if (user.isServiceAccount === true) return true;
   return (
-    (await fastify.repositories.serviceAccounts.findByUser(realmId, user.id, tx)) !== undefined
+    (await fastify.repositories.serviceAccounts.findByUser(
+      realmId,
+      user.id,
+      tx
+    )) !== undefined
   );
 }

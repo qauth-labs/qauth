@@ -19,7 +19,11 @@ import {
 
 /** The import command's arguments, its report's lines and its refusals, without a database (#648). */
 
-const ARGUMENTS = ['--realm=master', '--file=users.jsonl', '--report=report.jsonl'];
+const ARGUMENTS = [
+  '--realm=master',
+  '--file=users.jsonl',
+  '--report=report.jsonl',
+];
 
 const directories: string[] = [];
 afterEach(() => {
@@ -50,7 +54,10 @@ async function linesOf(content: string | Uint8Array): Promise<string[]> {
 }
 
 /** Run the process and keep what it prints. */
-async function runProcess(argv: readonly string[], environ: Record<string, string> = {}) {
+async function runProcess(
+  argv: readonly string[],
+  environ: Record<string, string> = {}
+) {
   const out: string[] = [];
   const err: string[] = [];
   const code = await runImportProcess(argv, environ, {
@@ -70,7 +77,10 @@ describe('parseImportArguments', () => {
       dryRun: false,
     };
     expect(parseImportArguments(ARGUMENTS)).toEqual(command);
-    expect(parseImportArguments([...ARGUMENTS, '--dry-run'])).toEqual({ ...command, dryRun: true });
+    expect(parseImportArguments([...ARGUMENTS, '--dry-run'])).toEqual({
+      ...command,
+      dryRun: true,
+    });
     expect(parseImportArguments(['-h'])).toBe('help');
   });
 
@@ -78,7 +88,10 @@ describe('parseImportArguments', () => {
     const argv = ['--realm=master', '--retire-imported-hashes'];
     const command = { action: 'retire', realm: 'master', dryRun: false };
     expect(parseImportArguments(argv)).toEqual(command);
-    expect(parseImportArguments([...argv, '--dry-run'])).toEqual({ ...command, dryRun: true });
+    expect(parseImportArguments([...argv, '--dry-run'])).toEqual({
+      ...command,
+      dryRun: true,
+    });
   });
 
   it.each([
@@ -109,7 +122,8 @@ describe('readImportLines', () => {
           `${JSON.stringify({
             email: `user-${index}@example.com`,
             identity_proved: true,
-            password_hash: '$argon2id$v=19$m=64,t=1,p=1$BwcHBwcHBwc$DOHY2OccmBDHWfkela3ctQ',
+            password_hash:
+              '$argon2id$v=19$m=64,t=1,p=1$BwcHBwcHBwc$DOHY2OccmBDHWfkela3ctQ',
           })}\n`
       ).join('');
       const input = await open(temporaryFile(text), 'r');
@@ -119,13 +133,19 @@ describe('readImportLines', () => {
           lines: readImportLines(input),
           store: {
             importedAccounts: () =>
-              new Promise((answer) => setTimeout(() => answer(new Map()), 1000)),
+              new Promise((answer) =>
+                setTimeout(() => answer(new Map()), 1000)
+              ),
             holdersOf: async () => new Map(),
             idsInUse: async () => new Set(),
-            realm: () => Promise.reject(new Error('no record names anything of the realm')),
+            realm: () =>
+              Promise.reject(
+                new Error('no record names anything of the realm')
+              ),
             identityHoldersOf: async () => new Map(),
             sealsTotp: async () => false,
-            create: async (accounts) => accounts.map(({ email }) => ({ sub: email })),
+            create: async (accounts) =>
+              accounts.map(({ email }) => ({ sub: email })),
           },
           report: async (batch) => {
             entries.push(...batch);
@@ -146,12 +166,9 @@ describe('readImportLines', () => {
   );
 
   it('splits at a line feed alone, and drops a byte order mark', async () => {
-    expect(await linesOf('\uFEFF{"a":"x\u2028y\u2029z"}\n\n{"b":1}\r\n{"c":2}')).toEqual([
-      '{"a":"x\u2028y\u2029z"}',
-      '',
-      '{"b":1}\r',
-      '{"c":2}',
-    ]);
+    expect(
+      await linesOf('\uFEFF{"a":"x\u2028y\u2029z"}\n\n{"b":1}\r\n{"c":2}')
+    ).toEqual(['{"a":"x\u2028y\u2029z"}', '', '{"b":1}\r', '{"c":2}']);
     expect(await linesOf('')).toEqual([]);
   });
 
@@ -162,7 +179,9 @@ describe('readImportLines', () => {
   });
 
   it('refuses bytes that are not UTF-8', async () => {
-    await expect(linesOf(Buffer.from([0x7b, 0xe9, 0x7d, 0x0a]))).rejects.toThrow(TypeError);
+    await expect(
+      linesOf(Buffer.from([0x7b, 0xe9, 0x7d, 0x0a]))
+    ).rejects.toThrow(TypeError);
   });
 });
 
@@ -170,7 +189,12 @@ describe('reportLines', () => {
   it('writes one JSON object per record, the source subject beside its new sub', () => {
     const text = reportLines([
       { line: 1, status: 'imported', source_subject: 'src-1', sub: 'new-1' },
-      { line: 2, status: 'refused', reason: 'unsupported_hash', source_subject: 'src-2' },
+      {
+        line: 2,
+        status: 'refused',
+        reason: 'unsupported_hash',
+        source_subject: 'src-2',
+      },
     ]);
     expect(text).toBe(
       '{"line":1,"status":"imported","source_subject":"src-1","sub":"new-1"}\n' +
@@ -181,13 +205,22 @@ describe('reportLines', () => {
 
 describe('importFailure', () => {
   it('says the innermost message and code, never the parameters of a statement', () => {
-    const driver = Object.assign(new Error('permission denied for table users'), { code: '42501' });
+    const driver = Object.assign(
+      new Error('permission denied for table users'),
+      { code: '42501' }
+    );
     const wrapped = Object.assign(
-      new Error('Failed query: insert into users\nparams: $argon2id$v=19$…', { cause: driver }),
+      new Error('Failed query: insert into users\nparams: $argon2id$v=19$…', {
+        cause: driver,
+      }),
       { query: 'insert', params: ['$argon2id$v=19$…'] }
     );
-    expect(importFailure(wrapped)).toBe('permission denied for table users (42501)');
-    const uncaused = Object.assign(new Error('params: $argon2id$v=19$…'), { params: [] });
+    expect(importFailure(wrapped)).toBe(
+      'permission denied for table users (42501)'
+    );
+    const uncaused = Object.assign(new Error('params: $argon2id$v=19$…'), {
+      params: [],
+    });
     expect(importFailure(uncaused)).not.toContain('argon2id');
   });
 });
@@ -210,11 +243,14 @@ describe('runImportProcess', () => {
   });
 
   it('exits 2 for a retirement with a hash cost that is none, before it connects (#1342)', async () => {
-    const result = await runProcess(['--realm=master', '--retire-imported-hashes'], {
-      DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
-      PASSWORD_MEMORY_COST: 'much',
-      PASSWORD_TIME_COST: '0',
-    });
+    const result = await runProcess(
+      ['--realm=master', '--retire-imported-hashes'],
+      {
+        DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
+        PASSWORD_MEMORY_COST: 'much',
+        PASSWORD_TIME_COST: '0',
+      }
+    );
     expect(result).toEqual({
       code: IMPORT_EXIT.usage,
       out: '',
@@ -235,16 +271,23 @@ describe('runImportProcess', () => {
   });
 
   it('exits 3 when a retirement cannot reach the database (#1342)', async () => {
-    const result = await runProcess(['--realm=master', '--retire-imported-hashes'], {
-      DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
-    });
+    const result = await runProcess(
+      ['--realm=master', '--retire-imported-hashes'],
+      {
+        DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
+      }
+    );
     expect(result.code).toBe(IMPORT_EXIT.stopped);
     expect(result.err).toMatch(/^The retirement stopped: /);
   });
 
   it('exits 2 for a file it cannot open, before it connects to anything', async () => {
     const result = await runProcess(
-      ['--realm=master', '--file=/nonexistent/users.jsonl', '--report=/nonexistent/r.jsonl'],
+      [
+        '--realm=master',
+        '--file=/nonexistent/users.jsonl',
+        '--report=/nonexistent/r.jsonl',
+      ],
       { DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none' }
     );
     expect(result).toMatchObject({

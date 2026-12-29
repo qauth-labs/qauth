@@ -63,7 +63,8 @@ const SECOND_EMAIL = 'device-neighbour@example.test';
 const USER_AGENT = 'QAuthDeviceTest/1.0 (living-room TV)';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const RESOURCE_SERVER_ID = 'device-resource-server';
-const RESOURCE_SERVER_SECRET = 'device-resource-server-secret-of-sufficient-length';
+const RESOURCE_SERVER_SECRET =
+  'device-resource-server-secret-of-sufficient-length';
 
 /** The device authorization response (RFC 8628 §3.2). */
 interface DeviceAuthorizationResponse {
@@ -144,7 +145,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
    *
    * @returns the person's user id and the device client's row id
    */
-  async function world(app: FastifyInstance): Promise<{ userId: string; clientRowId: string }> {
+  async function world(
+    app: FastifyInstance
+  ): Promise<{ userId: string; clientRowId: string }> {
     const userId = await registerPasswordAccount(app, EMAIL);
     const realm = await realmId(app);
     const client = await app.repositories.oauthClients.create({
@@ -174,7 +177,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     await app.repositories.oauthClients.create({
       realmId: realm,
       clientId: RESOURCE_SERVER_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(RESOURCE_SERVER_SECRET),
+      clientSecretHash: await app.passwordHasher.hashPassword(
+        RESOURCE_SERVER_SECRET
+      ),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Device resource server',
       redirectUris: [],
@@ -186,24 +191,38 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
   }
 
   /** A device authorization request of `clientId`, as a public client. */
-  function startRequest(app: FastifyInstance, clientId: string): Promise<LightMyRequestResponse> {
+  function startRequest(
+    app: FastifyInstance,
+    clientId: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'POST',
       url: '/oauth/device_authorization',
       headers: { ...FORM, 'user-agent': USER_AGENT },
-      payload: new URLSearchParams({ client_id: clientId, scope: SCOPES.join(' ') }).toString(),
+      payload: new URLSearchParams({
+        client_id: clientId,
+        scope: SCOPES.join(' '),
+      }).toString(),
     });
   }
 
-  async function start(app: FastifyInstance): Promise<DeviceAuthorizationResponse> {
+  async function start(
+    app: FastifyInstance
+  ): Promise<DeviceAuthorizationResponse> {
     const response = await startRequest(app, DEVICE_CLIENT_ID);
     expect(response.statusCode, response.body).toBe(200);
     return response.json() as DeviceAuthorizationResponse;
   }
 
   /** Move the expiry of `deviceCode`'s record into the past, keeping its Redis lifetime. */
-  async function expireCodes(app: FastifyInstance, deviceCode: string): Promise<void> {
-    const key = REDIS_KEYS.DEVICE_AUTHORIZATION(await realmId(app), sha256(deviceCode));
+  async function expireCodes(
+    app: FastifyInstance,
+    deviceCode: string
+  ): Promise<void> {
+    const key = REDIS_KEYS.DEVICE_AUTHORIZATION(
+      await realmId(app),
+      sha256(deviceCode)
+    );
     const stored = await app.redis.get(key);
     if (stored === null) throw new Error('no record');
     await app.redis.set(
@@ -214,7 +233,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
   }
 
   /** One poll of the token endpoint with `deviceCode`, as the device client. */
-  function poll(app: FastifyInstance, deviceCode: string): Promise<LightMyRequestResponse> {
+  function poll(
+    app: FastifyInstance,
+    deviceCode: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -252,7 +274,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
   async function decide(
     app: FastifyInstance,
     deviceCode: string,
-    decision: { kind: 'approved'; approval: DeviceAuthorizationApproval } | { kind: 'denied' }
+    decision:
+      | { kind: 'approved'; approval: DeviceAuthorizationApproval }
+      | { kind: 'denied' }
   ): Promise<void> {
     if (decision.kind === 'approved') {
       const { grantId, userId, remembered, agentClient } = decision.approval;
@@ -276,20 +300,33 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       });
     }
     expect(
-      await decideDeviceAuthorization(app.redis, await realmId(app), sha256(deviceCode), decision)
+      await decideDeviceAuthorization(
+        app.redis,
+        await realmId(app),
+        sha256(deviceCode),
+        decision
+      )
     ).toBe('decided');
   }
 
   /** The interval the store holds the device to, once it has slowed it down. */
-  async function pollInterval(app: FastifyInstance, deviceCode: string): Promise<unknown> {
+  async function pollInterval(
+    app: FastifyInstance,
+    deviceCode: string
+  ): Promise<unknown> {
     const stored = await app.redis.get(
       REDIS_KEYS.DEVICE_POLL_STATE(await realmId(app), sha256(deviceCode))
     );
-    return stored === null ? undefined : (JSON.parse(stored) as { interval: unknown }).interval;
+    return stored === null
+      ? undefined
+      : (JSON.parse(stored) as { interval: unknown }).interval;
   }
 
   /** Every refresh token of `userId`, oldest first. */
-  async function refreshTokensOf(app: FastifyInstance, userId: string): Promise<RefreshRow[]> {
+  async function refreshTokensOf(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<RefreshRow[]> {
     const { rows } = await app.dbPool.query<RefreshRow>(
       `SELECT family_id, revoked, revoked_reason FROM refresh_tokens
        WHERE user_id = $1 ORDER BY created_at, id`,
@@ -299,7 +336,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
   }
 
   /** The `data` of every event of `type`, in the order they were recorded. */
-  async function eventsOf(app: FastifyInstance, type: string): Promise<Record<string, unknown>[]> {
+  async function eventsOf(
+    app: FastifyInstance,
+    type: string
+  ): Promise<Record<string, unknown>[]> {
     const { rows } = await app.dbPool.query<{ data: Record<string, unknown> }>(
       `SELECT data FROM events WHERE type = $1 ORDER BY seq`,
       [`urn:qauth:event:${type}:v1-rc.0`]
@@ -334,7 +374,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     };
   }
 
-  function refresh(app: FastifyInstance, refreshToken: string): Promise<LightMyRequestResponse> {
+  function refresh(
+    app: FastifyInstance,
+    refreshToken: string
+  ): Promise<LightMyRequestResponse> {
     return app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -356,7 +399,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     expect(response.headers['cache-control']).toBe('no-store');
     const body = response.json() as DeviceAuthorizationResponse;
     expect(body.device_code).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(body.user_code).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
+    expect(body.user_code).toMatch(
+      /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/
+    );
     expect(body.verification_uri).toMatch(/\/device$/);
     expect(body.verification_uri_complete).toBe(
       `${body.verification_uri}?user_code=${body.user_code}`
@@ -367,7 +412,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     const refused = await startRequest(app, OTHER_CLIENT_ID);
     expectError(refused, 'unauthorized_client');
     expect(await eventsOf(app, 'authorization.failed')).toEqual([
-      expect.objectContaining({ error: 'unauthorized_client', reason: 'grant_type_not_allowed' }),
+      expect.objectContaining({
+        error: 'unauthorized_client',
+        reason: 'grant_type_not_allowed',
+      }),
     ]);
   });
 
@@ -393,7 +441,8 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     const stored = await app.redis.get(
       REDIS_KEYS.DEVICE_AUTHORIZATION(realm, sha256(started.device_code))
     );
-    if (stored === null) throw new Error('no record under the device code hash');
+    if (stored === null)
+      throw new Error('no record under the device code hash');
     const record = JSON.parse(stored) as {
       clientRowId: string;
       createdAt: number;
@@ -422,8 +471,14 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     expect(await pollInterval(app, started.device_code)).toBe(11);
 
     expect(await eventsOf(app, 'token.request_failed')).toEqual([
-      expect.objectContaining({ error: 'slow_down', reason: 'polling_too_fast' }),
-      expect.objectContaining({ error: 'slow_down', reason: 'polling_too_fast' }),
+      expect.objectContaining({
+        error: 'slow_down',
+        reason: 'polling_too_fast',
+      }),
+      expect.objectContaining({
+        error: 'slow_down',
+        reason: 'polling_too_fast',
+      }),
     ]);
   }, 30_000);
 
@@ -441,7 +496,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     const app = server();
     const { userId } = await world(app);
     const started = await start(app);
-    await decide(app, started.device_code, { kind: 'approved', approval: approvalOf(userId) });
+    await decide(app, started.device_code, {
+      kind: 'approved',
+      approval: approvalOf(userId),
+    });
 
     await expireCodes(app, started.device_code);
 
@@ -491,7 +549,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       SCOPES
     );
     const started = await start(app);
-    await decide(app, started.device_code, { kind: 'approved', approval: approvalOf(userId) });
+    await decide(app, started.device_code, {
+      kind: 'approved',
+      approval: approvalOf(userId),
+    });
 
     const issued = await poll(app, started.device_code);
     expect(issued.statusCode, issued.body).toBe(200);
@@ -504,7 +565,8 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     };
     expect(tokens.id_token).toEqual(expect.any(String));
     expect(tokens.scope?.split(' ').sort()).toEqual([...SCOPES].sort());
-    if (tokens.refresh_token === undefined) throw new Error('the approval issued no refresh token');
+    if (tokens.refresh_token === undefined)
+      throw new Error('the approval issued no refresh token');
     expect(await accessTokenWorks(app, tokens.access_token)).toEqual({
       userinfo: 200,
       active: true,
@@ -516,10 +578,18 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
 
     expectError(replay, 'invalid_grant');
     expect(await refreshTokensOf(app, userId)).toEqual([
-      { family_id: family.family_id, revoked: true, revoked_reason: 'device_code_replay' },
+      {
+        family_id: family.family_id,
+        revoked: true,
+        revoked_reason: 'device_code_replay',
+      },
     ]);
     expect(await eventsOf(app, 'token.family_revoked')).toEqual([
-      { reason: 'device_code_replay', refreshFamilyId: family.family_id, revokedRefreshCount: 1 },
+      {
+        reason: 'device_code_replay',
+        refreshFamilyId: family.family_id,
+        revokedRefreshCount: 1,
+      },
     ]);
     expect(await eventsOf(app, 'token.request_failed')).toEqual([
       expect.objectContaining({
@@ -546,7 +616,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       SCOPES
     );
     const started = await start(app);
-    await decide(app, started.device_code, { kind: 'approved', approval: approvalOf(userId) });
+    await decide(app, started.device_code, {
+      kind: 'approved',
+      approval: approvalOf(userId),
+    });
 
     const responses = await Promise.all([
       poll(app, started.device_code),
@@ -559,8 +632,13 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     expect(refused.length).toBeGreaterThanOrEqual(1);
     for (const response of refused)
       expect(response.json()).toMatchObject({ error: 'invalid_grant' });
-    for (const response of responses.filter((answer) => answer.statusCode === 200)) {
-      const tokens = response.json() as { access_token: string; refresh_token?: string };
+    for (const response of responses.filter(
+      (answer) => answer.statusCode === 200
+    )) {
+      const tokens = response.json() as {
+        access_token: string;
+        refresh_token?: string;
+      };
       expect(await accessTokenWorks(app, tokens.access_token)).toEqual({
         userinfo: 401,
         active: false,
@@ -570,7 +648,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       }
     }
     for (const row of await refreshTokensOf(app, userId)) {
-      expect(row).toMatchObject({ revoked: true, revoked_reason: 'device_code_replay' });
+      expect(row).toMatchObject({
+        revoked: true,
+        revoked_reason: 'device_code_replay',
+      });
     }
   }, 60_000);
 
@@ -633,12 +714,15 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
 
     /** The `i`-th of many well-formed user codes no device authorization holds. */
     function wrongCode(i: number): string {
-      const letter = (n: number) => USER_CODE_ALPHABET[n % USER_CODE_ALPHABET.length] as string;
+      const letter = (n: number) =>
+        USER_CODE_ALPHABET[n % USER_CODE_ALPHABET.length] as string;
       return `ZZZZ-Z${letter(i)}${letter(Math.floor(i / USER_CODE_ALPHABET.length))}Z`;
     }
 
     function cookieOf(jar: CookieJar): Record<string, string> {
-      return jar.header() === undefined ? {} : { cookie: jar.header() as string };
+      return jar.header() === undefined
+        ? {}
+        : { cookie: jar.header() as string };
     }
 
     /** The path of a URI of the realm, as the browser requests it. */
@@ -669,7 +753,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       expect(response.statusCode, response.body).toBe(303);
       const location = new URL(String(response.headers['location']), ORIGIN);
       expect(location.origin, location.href).toBe(ORIGIN);
-      expect(location.pathname.startsWith(CEREMONY_PAGE_PREFIX), location.href).toBe(true);
+      expect(
+        location.pathname.startsWith(CEREMONY_PAGE_PREFIX),
+        location.href
+      ).toBe(true);
       expect(location.search, location.href).toBe('');
       expect(location.hash, location.href).toBe('');
       return location.pathname.slice(CEREMONY_PAGE_PREFIX.length);
@@ -694,7 +781,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     }
 
     /** The `device_confirm` step's personal data, for the browser holding the flow cookie. */
-    async function personalOf(jar: CookieJar, id: string): Promise<Record<string, unknown>> {
+    async function personalOf(
+      jar: CookieJar,
+      id: string
+    ): Promise<Record<string, unknown>> {
       const response = await server().inject({
         method: 'GET',
         url: `${INTERACTION_API_PREFIX}/${id}/personal`,
@@ -702,9 +792,8 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       });
       expect(response.statusCode, response.body).toBe(200);
       return (
-        (response.json() as { data: Record<string, Record<string, unknown>> }).data[
-          DEVICE_CONFIRM
-        ] ?? {}
+        (response.json() as { data: Record<string, Record<string, unknown>> })
+          .data[DEVICE_CONFIRM] ?? {}
       );
     }
 
@@ -724,24 +813,35 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         method: 'POST',
         url: `${INTERACTION_API_PREFIX}/${id}/answer`,
         headers: {
-          ...(options.json === true ? { 'content-type': 'application/json' } : FORM),
+          ...(options.json === true
+            ? { 'content-type': 'application/json' }
+            : FORM),
           ...SAME_ORIGIN,
           ...cookieOf(jar),
         },
         payload:
-          options.json === true ? JSON.stringify(body) : new URLSearchParams(body).toString(),
-        ...(options.remoteAddress === undefined ? {} : { remoteAddress: options.remoteAddress }),
+          options.json === true
+            ? JSON.stringify(body)
+            : new URLSearchParams(body).toString(),
+        ...(options.remoteAddress === undefined
+          ? {}
+          : { remoteAddress: options.remoteAddress }),
       });
       jar.absorb(response.headers['set-cookie']);
       return response;
     }
 
-    async function cancel(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+    async function cancel(
+      jar: CookieJar,
+      id: string
+    ): Promise<LightMyRequestResponse> {
       const response = await server().inject({
         method: 'POST',
         url: `${INTERACTION_API_PREFIX}/${id}/cancel`,
         headers: { ...FORM, ...SAME_ORIGIN, ...cookieOf(jar) },
-        payload: new URLSearchParams({ csrf: (await read(id)).csrf }).toString(),
+        payload: new URLSearchParams({
+          csrf: (await read(id)).csrf,
+        }).toString(),
       });
       jar.absorb(response.headers['set-cookie']);
       return response;
@@ -752,9 +852,13 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       jar: CookieJar,
       started: DeviceAuthorizationResponse
     ): Promise<string> {
-      const confirmId = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      const confirmId = ceremonyIdOf(
+        await open(jar, pathOf(started.verification_uri_complete))
+      );
       expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
-      const consentId = ceremonyIdOf(await answer(jar, confirmId, { decision: 'confirm' }));
+      const consentId = ceremonyIdOf(
+        await answer(jar, confirmId, { decision: 'confirm' })
+      );
       expect((await read(consentId)).step).toBe(CONSENT);
       return consentId;
     }
@@ -776,7 +880,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
 
       // Typed as a person might: in lower case, with a space for the hyphen.
       const typed = started.user_code.toLowerCase().replace('-', ' ');
-      const confirmId = ceremonyIdOf(await answer(jar, codeId, { user_code: typed }));
+      const confirmId = ceremonyIdOf(
+        await answer(jar, codeId, { user_code: typed })
+      );
       expect(confirmId).not.toBe(codeId);
       const confirm = await read(confirmId);
       expect(confirm.step).toBe(DEVICE_CONFIRM);
@@ -788,7 +894,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       expect(JSON.stringify(confirm.client)).toContain('Living-room TV app');
       // No location database is configured: the location is unknown, and the
       // user agent the device sent is shown.
-      expect(await personalOf(jar, confirmId)).toEqual({ user_agent: USER_AGENT });
+      expect(await personalOf(jar, confirmId)).toEqual({
+        user_agent: USER_AGENT,
+      });
       // The same as text, for a page without JavaScript (#661): the same rules.
       const detailsUrl = `${INTERACTION_API_PREFIX}/${confirmId}/device-details`;
       const details = await server().inject({
@@ -817,7 +925,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       expect(elsewhere.statusCode).toBe(403);
       expect(elsewhere.body).not.toContain(USER_AGENT);
 
-      const consentId = ceremonyIdOf(await answer(jar, confirmId, { decision: 'confirm' }));
+      const consentId = ceremonyIdOf(
+        await answer(jar, confirmId, { decision: 'confirm' })
+      );
       // Another step holds no device: the read says so, and changes nothing.
       const past = await server().inject({
         method: 'GET',
@@ -832,9 +942,11 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         scopes: [{ scope: 'openid' }, { scope: 'email' }],
       });
 
-      expect(endOf(await answer(jar, consentId, { decision: 'allow', remember: 'true' }))).toBe(
-        'approved'
-      );
+      expect(
+        endOf(
+          await answer(jar, consentId, { decision: 'allow', remember: 'true' })
+        )
+      ).toBe('approved');
       const tokens = await poll(app, started.device_code);
       expect(tokens.statusCode, tokens.body).toBe(200);
       expect(tokens.json()).toMatchObject({ access_token: expect.any(String) });
@@ -842,12 +954,18 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         expect.objectContaining({ remembered: true }),
       ]);
 
-      const page = await open(new CookieJar(), '/device/status?result=approved');
+      const page = await open(
+        new CookieJar(),
+        '/device/status?result=approved'
+      );
       expect(page.statusCode).toBe(200);
       expect(page.headers['referrer-policy']).toBe('no-referrer');
       expect(page.body).toContain('Return to your device');
       // A value that is no result claims nothing was decided here.
-      const crafted = await open(new CookieJar(), '/device/status?result=%3Cb%3Eapproved');
+      const crafted = await open(
+        new CookieJar(),
+        '/device/status?result=%3Cb%3Eapproved'
+      );
       expect(crafted.body).toContain('This code can no longer be used');
       expect(crafted.body).not.toContain('<b>');
     }, 60_000);
@@ -857,9 +975,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       await world(app);
       const jar = await signInWithPassword(app, EMAIL);
       const started = await start(app);
-      expect(new URL(started.verification_uri_complete).searchParams.get('user_code')).toBe(
-        started.user_code
-      );
+      expect(
+        new URL(started.verification_uri_complete).searchParams.get('user_code')
+      ).toBe(started.user_code);
 
       const opened = await open(jar, pathOf(started.verification_uri_complete));
       expect(opened.headers['referrer-policy']).toBe('no-referrer');
@@ -870,15 +988,25 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
 
       // Denied at the confirmation: the device gets access_denied.
-      expect(endOf(await answer(jar, confirmId, { decision: 'deny' }))).toBe('denied');
+      expect(endOf(await answer(jar, confirmId, { decision: 'deny' }))).toBe(
+        'denied'
+      );
       expectError(await poll(app, started.device_code), 'access_denied');
       expect(await eventsOf(app, 'consent.denied')).toEqual([
-        expect.objectContaining({ error: 'access_denied', reason: 'device_authorization_denied' }),
+        expect.objectContaining({
+          error: 'access_denied',
+          reason: 'device_authorization_denied',
+        }),
       ]);
 
       // The code worked once: brought again, it names nothing.
-      const again = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
-      expect(await read(again)).toMatchObject({ step: DEVICE_CODE, error: 'invalid_user_code' });
+      const again = ceremonyIdOf(
+        await open(jar, pathOf(started.verification_uri_complete))
+      );
+      expect(await read(again)).toMatchObject({
+        step: DEVICE_CODE,
+        error: 'invalid_user_code',
+      });
     }, 60_000);
 
     it('always shows the consent step, also when a stored consent would skip it elsewhere, and never approves a used code again', async () => {
@@ -901,19 +1029,28 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const firstConsent = await consentFor(first, started);
       const secondConsent = await consentFor(second, started);
 
-      expect(endOf(await answer(first, firstConsent, { decision: 'allow' }))).toBe('approved');
+      expect(
+        endOf(await answer(first, firstConsent, { decision: 'allow' }))
+      ).toBe('approved');
       // The second approval finds the code used: it decides nothing.
-      expect(endOf(await answer(second, secondConsent, { decision: 'allow' }))).toBe('expired');
+      expect(
+        endOf(await answer(second, secondConsent, { decision: 'allow' }))
+      ).toBe('expired');
       expect(await eventsOf(app, 'consent.granted')).toHaveLength(1);
       const tokens = await poll(app, started.device_code);
       expect(tokens.statusCode, tokens.body).toBe(200);
 
       // Typed again, the used code names nothing.
       const codeId = ceremonyIdOf(await open(first, '/device'));
-      expect(ceremonyIdOf(await answer(first, codeId, { user_code: started.user_code }))).toBe(
-        codeId
-      );
-      expect(await read(codeId)).toMatchObject({ step: DEVICE_CODE, error: 'invalid_user_code' });
+      expect(
+        ceremonyIdOf(
+          await answer(first, codeId, { user_code: started.user_code })
+        )
+      ).toBe(codeId);
+      expect(await read(codeId)).toMatchObject({
+        step: DEVICE_CODE,
+        error: 'invalid_user_code',
+      });
     }, 60_000);
 
     it.each([
@@ -931,7 +1068,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         const id =
           screen === 'consent'
             ? await consentFor(jar, started)
-            : ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+            : ceremonyIdOf(
+                await open(jar, pathOf(started.verification_uri_complete))
+              );
         // The step outlives the codes, so a late answer gets the page that says why.
         expect(Date.parse((await read(id)).expiresAt)).toBeGreaterThan(
           Date.now() + started.expires_in * 1000
@@ -940,7 +1079,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
 
         expect(endOf(await answer(jar, id, given))).toBe('expired');
         expect(await eventsOf(app, 'authorization.failed')).toContainEqual(
-          expect.objectContaining({ error: 'expired_token', reason: 'device_authorization_ended' })
+          expect.objectContaining({
+            error: 'expired_token',
+            reason: 'device_authorization_ended',
+          })
         );
         expect(await eventsOf(app, 'consent.granted')).toEqual([]);
         expect(await eventsOf(app, 'consent.denied')).toEqual([]);
@@ -955,11 +1097,17 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const started = await start(app);
       const jar = new CookieJar();
 
-      const signInId = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      const signInId = ceremonyIdOf(
+        await open(jar, pathOf(started.verification_uri_complete))
+      );
       expect((await read(signInId)).step).toBe(IDENTIFIER);
-      expect((await answer(jar, signInId, { login_hint: EMAIL })).statusCode).toBe(303);
+      expect(
+        (await answer(jar, signInId, { login_hint: EMAIL })).statusCode
+      ).toBe(303);
       expect((await read(signInId)).step).toBe(PASSWORD);
-      const confirmId = ceremonyIdOf(await answer(jar, signInId, { password: E2E_PASSWORD }));
+      const confirmId = ceremonyIdOf(
+        await answer(jar, signInId, { password: E2E_PASSWORD })
+      );
       expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
     }, 60_000);
 
@@ -969,10 +1117,17 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const jar = await signInWithPassword(app, EMAIL);
       const started = await start(app);
 
-      const confirmId = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      const confirmId = ceremonyIdOf(
+        await open(jar, pathOf(started.verification_uri_complete))
+      );
       expect(endOf(await cancel(jar, confirmId))).toBe('cancelled');
-      expectError(await poll(app, started.device_code), 'authorization_pending');
-      const again = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      expectError(
+        await poll(app, started.device_code),
+        'authorization_pending'
+      );
+      const again = ceremonyIdOf(
+        await open(jar, pathOf(started.verification_uri_complete))
+      );
       expect((await read(again)).step).toBe(DEVICE_CONFIRM);
     }, 60_000);
 
@@ -998,11 +1153,21 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const aId = ceremonyIdOf(await open(a, '/device', here));
       for (let i = 0; i < 10; i++) {
         await expectWrong(
-          await answer(a, aId, { user_code: wrongCode(i) }, { json: true, remoteAddress: here })
+          await answer(
+            a,
+            aId,
+            { user_code: wrongCode(i) },
+            { json: true, remoteAddress: here }
+          )
         );
       }
       expectStopped(
-        await answer(a, aId, { user_code: started.user_code }, { json: true, remoteAddress: here })
+        await answer(
+          a,
+          aId,
+          { user_code: started.user_code },
+          { json: true, remoteAddress: here }
+        )
       );
 
       // One address: a session of another account from it brings the
@@ -1014,13 +1179,23 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const bId = ceremonyIdOf(await open(b, '/device', here));
       for (let i = 10; i < 20; i++) {
         await expectWrong(
-          await answer(b, bId, { user_code: wrongCode(i) }, { json: true, remoteAddress: here })
+          await answer(
+            b,
+            bId,
+            { user_code: wrongCode(i) },
+            { json: true, remoteAddress: here }
+          )
         );
       }
       const c = await signInWithPassword(app, EMAIL);
       const cId = ceremonyIdOf(await open(c, '/device', here));
       expectStopped(
-        await answer(c, cId, { user_code: started.user_code }, { json: true, remoteAddress: here })
+        await answer(
+          c,
+          cId,
+          { user_code: started.user_code },
+          { json: true, remoteAddress: here }
+        )
       );
       const elsewhere = await answer(
         c,
@@ -1036,7 +1211,11 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       const d = await signInWithPassword(app, EMAIL);
       for (let i = 0; i < 4; i++) {
         const confirmId = ceremonyIdOf(
-          await open(d, pathOf(started.verification_uri_complete), `203.0.113.${i + 1}`)
+          await open(
+            d,
+            pathOf(started.verification_uri_complete),
+            `203.0.113.${i + 1}`
+          )
         );
         expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
       }
@@ -1056,11 +1235,17 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       );
       expect(await eventsOf(app, 'authorization.failed')).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ error: 'slow_down', reason: 'user_code_entry_throttled' }),
+          expect.objectContaining({
+            error: 'slow_down',
+            reason: 'user_code_entry_throttled',
+          }),
         ])
       );
       // Nothing was decided: the device still waits.
-      expectError(await poll(app, started.device_code), 'authorization_pending');
+      expectError(
+        await poll(app, started.device_code),
+        'authorization_pending'
+      );
     }, 120_000);
 
     // Whatever ends the person's codes and refresh families ends an approval
@@ -1122,7 +1307,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         }
       }
 
-      const endings: Record<string, (app: FastifyInstance, ids: Ids) => Promise<void>> = {
+      const endings: Record<
+        string,
+        (app: FastifyInstance, ids: Ids) => Promise<void>
+      > = {
         'sign out everywhere': async (app, { userId }) => {
           const ended = await call(
             app,
@@ -1146,14 +1334,26 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         'sign-in address change': async (app, { userId }) =>
           withMail(app, async (code) => {
             const bearer = await accountToken(app, userId);
-            const started = await call(app, 'POST', `${ACCOUNT}/address-change`, bearer, {
-              use: 'sign_in',
-              address: 'device-owner-moved@example.test',
-            });
+            const started = await call(
+              app,
+              'POST',
+              `${ACCOUNT}/address-change`,
+              bearer,
+              {
+                use: 'sign_in',
+                address: 'device-owner-moved@example.test',
+              }
+            );
             expect(started.statusCode, started.body).toBe(202);
-            const confirmed = await call(app, 'POST', `${ACCOUNT}/address-change/confirm`, bearer, {
-              code: await code(),
-            });
+            const confirmed = await call(
+              app,
+              'POST',
+              `${ACCOUNT}/address-change/confirm`,
+              bearer,
+              {
+                code: await code(),
+              }
+            );
             expect(confirmed.statusCode, confirmed.body).toBe(200);
           }),
         'password reset': async (app, { userId }) =>
@@ -1164,12 +1364,19 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
               client_id: OTHER_CLIENT_ID,
               redirect_uri: 'https://client.example.com/callback',
               scope: 'openid',
-              code_challenge: createHash('sha256').update('v'.repeat(43)).digest('base64url'),
+              code_challenge: createHash('sha256')
+                .update('v'.repeat(43))
+                .digest('base64url'),
               code_challenge_method: 'S256',
               state: 's',
             });
-            const opened = await open(jar, `/oauth/authorize?${authorize.toString()}`);
-            const id = String(opened.headers['location']).split('/').at(-1) as string;
+            const opened = await open(
+              jar,
+              `/oauth/authorize?${authorize.toString()}`
+            );
+            const id = String(opened.headers['location'])
+              .split('/')
+              .at(-1) as string;
             await answer(jar, id, { login_hint: EMAIL });
             await answer(jar, id, { type: stepUrn('password_reset') });
             await answer(jar, id, { otp: await code() });
@@ -1194,11 +1401,14 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
           );
           expect(revoked.statusCode, revoked.body).toBeLessThan(300);
         },
-        'revoke all access of the client': async (app, { userId, clientRowId }) => {
-          await app.dbPool.query('UPDATE oauth_clients SET developer_id = $1 WHERE id = $2', [
-            userId,
-            clientRowId,
-          ]);
+        'revoke all access of the client': async (
+          app,
+          { userId, clientRowId }
+        ) => {
+          await app.dbPool.query(
+            'UPDATE oauth_clients SET developer_id = $1 WHERE id = $2',
+            [userId, clientRowId]
+          );
           const developer = await signTestAccessToken(
             app,
             { id: await realmId(app) },
@@ -1228,9 +1438,14 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
           const jar = await signInWithPassword(app, EMAIL);
           const started = await start(app);
           const consentId = await consentFor(jar, started);
-          expect(endOf(await answer(jar, consentId, { decision: 'allow', remember: 'true' }))).toBe(
-            'approved'
-          );
+          expect(
+            endOf(
+              await answer(jar, consentId, {
+                decision: 'allow',
+                remember: 'true',
+              })
+            )
+          ).toBe('approved');
 
           await endings[name]?.(app, ids);
 

@@ -6,11 +6,19 @@ import {
   PreconditionFailedError,
 } from '@qauth-labs/shared-errors';
 import { SECURITY_EFFECTS } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { decodeCursor, encodeCursor, type PagePosition } from '../../api-conventions/cursor';
+import {
+  decodeCursor,
+  encodeCursor,
+  type PagePosition,
+} from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import {
   type AdminOperation,
@@ -20,7 +28,10 @@ import {
   operationStateVersion,
 } from '../../helpers/admin-operations';
 import { InvalidCursorError } from '../../helpers/api-request-errors';
-import { ApprovalStateError, ApprovalUnavailableError } from '../../helpers/approval-required';
+import {
+  ApprovalStateError,
+  ApprovalUnavailableError,
+} from '../../helpers/approval-required';
 import type { RealmRow } from '../../helpers/request-realm';
 import { requestClassification } from '../../plugins/admin-operations';
 import { pathIdSchema } from '../path-id';
@@ -40,14 +51,21 @@ import {
   opHashOf,
 } from './canonical-request';
 import { renderOperation } from './display';
-import { approverJudge, eligibleApprovers, type JudgedRefusal } from './eligibility';
+import {
+  approverJudge,
+  eligibleApprovers,
+  type JudgedRefusal,
+} from './eligibility';
 import {
   APPROVAL_LIFETIME_MS,
   approvalResource,
   approvalUrlOf,
   openApprovalDisplay,
 } from './engine';
-import { APPROVAL_OPERATION_IDS, isApprovalEngineOperation } from './operations';
+import {
+  APPROVAL_OPERATION_IDS,
+  isApprovalEngineOperation,
+} from './operations';
 import {
   approvalStanding,
   approvalVersion,
@@ -55,7 +73,11 @@ import {
   parseApprovalVersion,
   shownStatus,
 } from './standing';
-import { approvalsFromOthers, APPROVE_PERMISSION, operationApprovalRequirement } from './two-admin';
+import {
+  approvalsFromOthers,
+  APPROVE_PERMISSION,
+  operationApprovalRequirement,
+} from './two-admin';
 
 /**
  * THE APPROVAL ROUTES OF THE ADMIN API (ADR-019 Decision 7, issue #512).
@@ -79,7 +101,8 @@ import { approvalsFromOthers, APPROVE_PERMISSION, operationApprovalRequirement }
  */
 
 const APPROVALS_PATH = '/admin/v1-rc.0/realms/:realmId/approvals';
-const SECURITY_OPERATIONS_PATH = '/admin/v1-rc.0/realms/:realmId/security-operations';
+const SECURITY_OPERATIONS_PATH =
+  '/admin/v1-rc.0/realms/:realmId/security-operations';
 
 /** The cursors of the approval list carry this name. */
 const APPROVAL_LIST = 'admin.approvals';
@@ -108,33 +131,43 @@ const APPROVAL_STATUSES = [
 ] as const;
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const approvalParams = z.object({ realmId: pathIdSchema, approvalId: pathIdSchema });
+const approvalParams = z.object({
+  realmId: pathIdSchema,
+  approvalId: pathIdSchema,
+});
 
 /** A path parameter or a query value, as HTTP carries it: text. */
 const textValue = z.string().max(2048);
 
 const createBody = z
   .strictObject({
-    operation: z
-      .string()
-      .max(128)
-      .regex(OPERATION_ID_PATTERN)
-      .meta({ description: 'The id of the security operation the approval is for.' }),
+    operation: z.string().max(128).regex(OPERATION_ID_PATTERN).meta({
+      description: 'The id of the security operation the approval is for.',
+    }),
     params: z.record(z.string().max(128), textValue).optional().meta({
       description:
         "The operation's path parameters but `realmId`, which is the realm of the approval's path.",
     }),
     query: z
-      .record(z.string().max(128), z.union([textValue, z.array(textValue).max(32)]))
+      .record(
+        z.string().max(128),
+        z.union([textValue, z.array(textValue).max(32)])
+      )
       .optional()
       .meta({ description: "The operation's query, as its URL carries it." }),
-    body: z.unknown().optional().meta({ description: "The operation's body, as it will be sent." }),
+    body: z
+      .unknown()
+      .optional()
+      .meta({ description: "The operation's body, as it will be sent." }),
     reason: z.string().min(1).max(500).optional().meta({
       description:
         'Why the requester asks. An approver sees it as quoted text, never as the operation.',
     }),
   })
-  .meta({ description: 'The request of a security operation an approval is filed for.' });
+  .meta({
+    description:
+      'The request of a security operation an approval is filed for.',
+  });
 
 const isoTime = z.iso.datetime();
 
@@ -175,10 +208,18 @@ const approvalSchema = z
         operation: z.string(),
         title: z.string(),
         fields: z.array(
-          z.object({ label: z.string(), value: z.string(), before: z.string().optional() })
+          z.object({
+            label: z.string(),
+            value: z.string(),
+            before: z.string().optional(),
+          })
         ),
         reason: z
-          .object({ type: z.literal('quote'), source: z.literal('requester'), text: z.string() })
+          .object({
+            type: z.literal('quote'),
+            source: z.literal('requester'),
+            text: z.string(),
+          })
           .nullable(),
       })
       .nullable()
@@ -187,7 +228,9 @@ const approvalSchema = z
           "The operation as an approver sees it, rendered when the approval was filed and stored then: from the request, and for an operation that reads state from the state it changes, whose version the approval binds; a field's `before`, the value it replaces, comes from that state, never from the request. Typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead.",
       }),
   })
-  .meta({ description: 'An approval request for one request of a security operation.' });
+  .meta({
+    description: 'An approval request for one request of a security operation.',
+  });
 
 /** A filed approval: the approval, and what the two-admin rule makes of it (#521). */
 const filedApprovalSchema = approvalSchema
@@ -298,9 +341,12 @@ const securityOperationSchema = z
       description:
         "The operation's id, its operationId in the admin API's OpenAPI document, as the mandatory two-admin set names it.",
     }),
-    description: z.string().meta({ description: 'What the operation does, in one sentence.' }),
+    description: z
+      .string()
+      .meta({ description: 'What the operation does, in one sentence.' }),
     effects: z.array(z.enum(SECURITY_EFFECTS)).meta({
-      description: 'The effects that make it a security operation (ADR-019 Decision 7).',
+      description:
+        'The effects that make it a security operation (ADR-019 Decision 7).',
     }),
   })
   .meta({ description: 'A security operation of this server.' });
@@ -326,12 +372,15 @@ function securityOperationStart(
   }
   const { l, i } = (parsed ?? {}) as { l?: unknown; i?: unknown };
   const index = operations.findIndex((operation) => operation.id === i);
-  if (l !== SECURITY_OPERATION_LIST || index < 0) throw new InvalidCursorError();
+  if (l !== SECURITY_OPERATION_LIST || index < 0)
+    throw new InvalidCursorError();
   return index + 1;
 }
 
 /** The audit diff of an approval: what was filed, never the body it was filed with. */
-function approvalSummary(approval: AdminApproval): NonNullable<AdminChange['change']['after']> {
+function approvalSummary(
+  approval: AdminApproval
+): NonNullable<AdminChange['change']['after']> {
   return {
     id: approval.id,
     operation: approval.operationId,
@@ -373,7 +422,11 @@ function customReasons(error: unknown): string[] {
  * `value` as the route's schema part parses it, or a refusal naming the part
  * and the reasons the route's own refinements give ({@link customReasons}).
  */
-function parsedPart(part: RouteSchemaPart | undefined, value: unknown, name: string): unknown {
+function parsedPart(
+  part: RouteSchemaPart | undefined,
+  value: unknown,
+  name: string
+): unknown {
   if (part === undefined) return value;
   const parsed = part.safeParse(value);
   if (!parsed.success) {
@@ -407,7 +460,8 @@ async function approvalUrlFor(
     }
     realm = await read;
   }
-  if (realm === undefined) throw new Error("The approval's requester realm is gone");
+  if (realm === undefined)
+    throw new Error("The approval's requester realm is gone");
   return approvalUrlOf(realm, approval);
 }
 
@@ -448,7 +502,9 @@ function engineOperations(fastify: FastifyInstance): {
   const get = registry.get(APPROVAL_OPERATION_IDS.get);
   const cancel = registry.get(APPROVAL_OPERATION_IDS.cancel);
   const list = registry.get(APPROVAL_OPERATION_IDS.list);
-  const listSecurityOperations = registry.get(APPROVAL_OPERATION_IDS.listSecurityOperations);
+  const listSecurityOperations = registry.get(
+    APPROVAL_OPERATION_IDS.listSecurityOperations
+  );
   if (
     !isApprovalEngineOperation(create) ||
     get === undefined ||
@@ -503,11 +559,15 @@ async function readFiling(request: FastifyRequest): Promise<void> {
     operation.class !== 'security' ||
     isApprovalEngineOperation(operation)
   ) {
-    throw new BadRequestError('The approval names no security operation of this server');
+    throw new BadRequestError(
+      'The approval names no security operation of this server'
+    );
   }
   const route = request.server.adminApi.routeOf(operation.id);
   if (route === undefined) {
-    throw new BadRequestError('No route of this listener performs the operation');
+    throw new BadRequestError(
+      'No route of this listener performs the operation'
+    );
   }
   if (Object.hasOwn(params, 'realmId')) {
     throw new BadRequestError(
@@ -574,7 +634,8 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       const { reason } = request.body;
       const realmId = caller.targetRealm.id;
       const filing = filings.get(request);
-      if (filing === undefined) throw new Error('The state of the filed request was not read');
+      if (filing === undefined)
+        throw new Error('The state of the filed request was not read');
       const { operation, filed, state, stateVersion } = filing;
 
       let canonical;
@@ -587,7 +648,8 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
           stateVersion,
         });
       } catch (error) {
-        if (error instanceof CanonicalRequestError) throw new BadRequestError(error.message);
+        if (error instanceof CanonicalRequestError)
+          throw new BadRequestError(error.message);
         throw error;
       }
 
@@ -615,7 +677,13 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
           operation,
           realm: caller.targetRealm,
           body: filed.body,
-          effects: classifyRequest(registry, operation, filed, state, stateVersion).effects,
+          effects: classifyRequest(
+            registry,
+            operation,
+            filed,
+            state,
+            stateVersion
+          ).effects,
         },
         adminTransaction(request)
       );
@@ -628,8 +696,10 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         now,
       });
       if (
-        approvalsFromOthers(requirement.approvalsRequired, callerAccount(caller).kind) >
-        approvers.total
+        approvalsFromOthers(
+          requirement.approvalsRequired,
+          callerAccount(caller).kind
+        ) > approvers.total
       ) {
         throw new ApprovalUnavailableError();
       }
@@ -669,7 +739,10 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       reply
         .code(201)
         .header('etag', `"${approvalVersion(approval)}"`)
-        .header('location', `/admin/v1-rc.0/realms/${realmId}/approvals/${approval.id}`);
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realmId}/approvals/${approval.id}`
+        );
       return {
         ...approvalResource(approval, {
           now,
@@ -738,7 +811,12 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         return {
           ...approvalResource(approval, {
             now,
-            approvalUrl: await approvalUrlFor(request, caller, approval, realms),
+            approvalUrl: await approvalUrlFor(
+              request,
+              caller,
+              approval,
+              realms
+            ),
             display: openApprovalDisplay(approval, now),
           }),
           caller: { mayApprove: refusal === null, refusal },
@@ -747,23 +825,25 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
 
       const items: NonNullable<Awaited<ReturnType<typeof itemOf>>>[] = [];
       let last: PagePosition | undefined;
-      let after = cursor === undefined ? undefined : decodeCursor(APPROVAL_LIST, cursor);
+      let after =
+        cursor === undefined ? undefined : decodeCursor(APPROVAL_LIST, cursor);
       let scanned = 0;
       let nextCursor: string | null = null;
       const batch = Math.max(limit + 1, SCAN_BATCH);
       scan: for (;;) {
-        const rows = await request.server.repositories.adminApprovals.pageReadable(
-          caller.targetRealm.id,
-          { ...account, holdsApprove },
-          {
-            now,
-            ...(view === 'mine' ? { requestedByReader: true } : {}),
-            ...(view === 'waiting' ? { awaitingReader: true } : {}),
-            ...(status === undefined ? {} : { status }),
-          },
-          { limit: batch, ...(after === undefined ? {} : { after }) },
-          tx
-        );
+        const rows =
+          await request.server.repositories.adminApprovals.pageReadable(
+            caller.targetRealm.id,
+            { ...account, holdsApprove },
+            {
+              now,
+              ...(view === 'mine' ? { requestedByReader: true } : {}),
+              ...(view === 'waiting' ? { awaitingReader: true } : {}),
+              ...(status === undefined ? {} : { status }),
+            },
+            { limit: batch, ...(after === undefined ? {} : { after }) },
+            tx
+          );
         for (const row of rows) {
           if (scanned === MAX_SCANNED_APPROVALS && after !== undefined) {
             // Bounded: the rest of the list is read on from where this stopped.
@@ -775,7 +855,8 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
             if (items.length === limit) {
               // One more than the page holds: the next page starts after
               // the last one it holds.
-              nextCursor = last === undefined ? null : encodeCursor(APPROVAL_LIST, last);
+              nextCursor =
+                last === undefined ? null : encodeCursor(APPROVAL_LIST, last);
               break scan;
             }
             items.push(item);
@@ -810,7 +891,9 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const security = registry.all
         .filter(
-          (operation) => operation.class === 'security' && !isApprovalEngineOperation(operation)
+          (operation) =>
+            operation.class === 'security' &&
+            !isApprovalEngineOperation(operation)
         )
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       const start = securityOperationStart(security, request.query.cursor);
@@ -849,7 +932,11 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const caller = requestAdminCaller(request);
-      const { approval } = await readableApproval(request, caller, request.params.approvalId);
+      const { approval } = await readableApproval(
+        request,
+        caller,
+        request.params.approvalId
+      );
       reply.header('etag', `"${approvalVersion(approval)}"`);
       const now = Date.now();
       return approvalResource(approval, {
@@ -883,7 +970,9 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       const version = requestClassification(request).stateVersion ?? '';
       const expected = parseApprovalVersion(version);
       if (expected === undefined) {
-        throw new Error('approvals.cancel was classified against no version of its approval');
+        throw new Error(
+          'approvals.cancel was classified against no version of its approval'
+        );
       }
       const { approval, isRequester } = await readableApproval(
         request,
@@ -910,12 +999,17 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       if (cancelled === undefined) {
         // The write is conditional on the version the classification read.
         if (approvalVersion(approval) !== version) {
-          throw new PreconditionFailedError({ operation: operations.cancel.id });
+          throw new PreconditionFailedError({
+            operation: operations.cancel.id,
+          });
         }
         throw new ApprovalStateError();
       }
       recordAdminChange(request, {
-        change: { before: approvalSummary(approval), after: approvalSummary(cancelled) },
+        change: {
+          before: approvalSummary(approval),
+          after: approvalSummary(cancelled),
+        },
         annotations: {},
       });
       reply.header('etag', `"${approvalVersion(cancelled)}"`);

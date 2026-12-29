@@ -1,4 +1,7 @@
-import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidRequestError,
+  JWTInvalidError,
+} from '@qauth-labs/shared-errors';
 
 /**
  * THE REFUSAL OF A TOKEN WHOSE SUBJECT IS NOT AN ACTIVE USER (#513).
@@ -22,10 +25,12 @@ import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors'
  */
 
 /** What a caller is told about an access token whose subject is not an active user. */
-export const INACTIVE_SUBJECT_DESCRIPTION = 'Access token subject is not an active user';
+export const INACTIVE_SUBJECT_DESCRIPTION =
+  'Access token subject is not an active user';
 
 /** What a caller is told about a `subject_token` whose subject is not an active user. */
-export const INACTIVE_SUBJECT_TOKEN_DESCRIPTION = 'subject_token subject is not an active user';
+export const INACTIVE_SUBJECT_TOKEN_DESCRIPTION =
+  'subject_token subject is not an active user';
 
 /** The refusal of an access token whose subject is not an active user. */
 export function inactiveSubjectError(): JWTInvalidError {

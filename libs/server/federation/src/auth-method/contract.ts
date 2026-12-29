@@ -3,11 +3,20 @@ import {
   RESERVED_AUTH_METHOD_TYPES,
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/plugin-sdk';
-import { DISPLAY_TEXT_PATTERN, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  DISPLAY_TEXT_PATTERN,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { ExperimentalItemId } from '@qauth-labs/shared-stability';
-import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+import {
+  IMPORTED_PROFILE_SOURCE,
+  PROFILE_SOURCES,
+} from '@qauth-labs/shared-user-profile';
 
-import { PASSWORD_PROVIDER_TYPE, SELF_REPORTED_SOURCE } from '../providers/password.provider';
+import {
+  PASSWORD_PROVIDER_TYPE,
+  SELF_REPORTED_SOURCE,
+} from '../providers/password.provider';
 import { WALLET_PROVIDER_TYPE } from '../providers/wallet.provider';
 import { WEBAUTHN_PROVIDER_TYPE } from '../providers/webauthn.provider';
 
@@ -47,13 +56,17 @@ export const AUTH_METHOD_STABILITY = Object.freeze({
 function sharedValueDrift(): string[] {
   const drift: string[] = [];
   if (UPSTREAM_STEP_URN !== stepUrn('upstream')) {
-    drift.push('UPSTREAM_STEP_URN does not match the Interaction API step name rule');
+    drift.push(
+      'UPSTREAM_STEP_URN does not match the Interaction API step name rule'
+    );
   }
   if (
     AUTH_METHOD_DISPLAY_NAME_PATTERN.source !== DISPLAY_TEXT_PATTERN ||
     AUTH_METHOD_DISPLAY_NAME_PATTERN.flags !== 'u'
   ) {
-    drift.push("AUTH_METHOD_DISPLAY_NAME_PATTERN is not the Interaction API's display rule");
+    drift.push(
+      "AUTH_METHOD_DISPLAY_NAME_PATTERN is not the Interaction API's display rule"
+    );
   }
   const builtIn = [
     PASSWORD_PROVIDER_TYPE,
@@ -64,12 +77,16 @@ function sharedValueDrift(): string[] {
     IMPORTED_PROFILE_SOURCE,
   ];
   if (!builtIn.every((type) => RESERVED_AUTH_METHOD_TYPES.includes(type))) {
-    drift.push('RESERVED_AUTH_METHOD_TYPES does not reserve every credential type QAuth writes');
+    drift.push(
+      'RESERVED_AUTH_METHOD_TYPES does not reserve every credential type QAuth writes'
+    );
   }
   return drift;
 }
 
 const drift = sharedValueDrift();
 if (drift.length > 0) {
-  throw new Error(`@qauth-labs/plugin-sdk has drifted from the server:\n- ${drift.join('\n- ')}`);
+  throw new Error(
+    `@qauth-labs/plugin-sdk has drifted from the server:\n- ${drift.join('\n- ')}`
+  );
 }

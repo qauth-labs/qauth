@@ -21,8 +21,16 @@ import {
 import { encryptionContextOf } from './encryption-context';
 import { kmsErrorName, toKeyCustodyError } from './errors';
 import { formatKekRef, parseKekRef } from './kek-ref';
-import { createKmsClient, type KmsOperations, kmsOperationsOf } from './kms-client';
-import { AWS_KMS_KEK_PROVIDER, readAwsKmsSettings, REGION_VARIABLE } from './settings';
+import {
+  createKmsClient,
+  type KmsOperations,
+  kmsOperationsOf,
+} from './kms-client';
+import {
+  AWS_KMS_KEK_PROVIDER,
+  readAwsKmsSettings,
+  REGION_VARIABLE,
+} from './settings';
 
 /** What {@link createAwsKmsKekProvider} needs. */
 export interface AwsKmsKekProviderOptions {
@@ -94,14 +102,19 @@ function healthReason(error: unknown): string {
  * for EdDSA and ML-DSA varies. Every KMS failure is a typed error
  * (`errors.ts`), after the KMS client's bounded retries (`kms-client.ts`).
  */
-export function createAwsKmsKekProvider(options: AwsKmsKekProviderOptions): KekProvider {
+export function createAwsKmsKekProvider(
+  options: AwsKmsKekProviderOptions
+): KekProvider {
   const { keyArn, kms } = options;
 
   /** Decrypt `wrapped` under the KEK and `context`: a data key the caller owns. */
   async function decryptDataKey(
     wrapped: Uint8Array,
     context: Record<string, string>
-  ): Promise<{ readonly dek: Buffer; readonly keyMaterialId: string | undefined }> {
+  ): Promise<{
+    readonly dek: Buffer;
+    readonly keyMaterialId: string | undefined;
+  }> {
     const answer = await kmsCall(() =>
       kms.decrypt({
         CiphertextBlob: wrapped,
@@ -112,13 +125,17 @@ export function createAwsKmsKekProvider(options: AwsKmsKekProviderOptions): KekP
     );
     const plaintext = answer.Plaintext;
     if (plaintext === undefined) {
-      throw new KekUnavailableError({ cause: new Error('KMS Decrypt returned no plaintext') });
+      throw new KekUnavailableError({
+        cause: new Error('KMS Decrypt returned no plaintext'),
+      });
     }
     const dek = Buffer.from(plaintext);
     plaintext.fill(0);
     if (dek.length !== DATA_KEY_BYTES) {
       dek.fill(0);
-      throw new KeyDecryptionError({ detail: 'the wrapped value is not a data key' });
+      throw new KeyDecryptionError({
+        detail: 'the wrapped value is not a data key',
+      });
     }
     return { dek, keyMaterialId: answer.KeyMaterialId };
   }
@@ -136,20 +153,30 @@ export function createAwsKmsKekProvider(options: AwsKmsKekProviderOptions): KekP
         EncryptionAlgorithm: ALGORITHM,
       })
     );
-    if (answer.CiphertextBlob === undefined || answer.CiphertextBlob.length === 0) {
-      throw new KekUnavailableError({ cause: new Error('KMS Encrypt returned no ciphertext') });
+    if (
+      answer.CiphertextBlob === undefined ||
+      answer.CiphertextBlob.length === 0
+    ) {
+      throw new KekUnavailableError({
+        cause: new Error('KMS Encrypt returned no ciphertext'),
+      });
     }
     const wrapped = Buffer.from(answer.CiphertextBlob);
 
     const opened = await decryptDataKey(wrapped, context);
     try {
       if (!sameBytes(opened.dek, dek)) {
-        throw new KeyDecryptionError({ detail: 'the wrapped data key opened to other bytes' });
+        throw new KeyDecryptionError({
+          detail: 'the wrapped data key opened to other bytes',
+        });
       }
     } finally {
       opened.dek.fill(0);
     }
-    return Object.freeze({ wrapped, kekRef: formatKekRef(keyArn, opened.keyMaterialId) });
+    return Object.freeze({
+      wrapped,
+      kekRef: formatKekRef(keyArn, opened.keyMaterialId),
+    });
   }
 
   return Object.freeze({
@@ -157,14 +184,22 @@ export function createAwsKmsKekProvider(options: AwsKmsKekProviderOptions): KekP
 
     wrap,
 
-    async unwrap(wrapped: Uint8Array, aad: KeyAad, kekRef: string): Promise<Uint8Array> {
-      if (parseKekRef(kekRef).keyArn !== keyArn) throw new UnknownKekRefError(kekRef);
+    async unwrap(
+      wrapped: Uint8Array,
+      aad: KeyAad,
+      kekRef: string
+    ): Promise<Uint8Array> {
+      if (parseKekRef(kekRef).keyArn !== keyArn)
+        throw new UnknownKekRefError(kekRef);
 
       let context: Record<string, string>;
       try {
         context = encryptionContextOf(aad);
       } catch (error) {
-        throw new KeyDecryptionError({ detail: 'unusable associated data', cause: error });
+        throw new KeyDecryptionError({
+          detail: 'unusable associated data',
+          cause: error,
+        });
       }
       if (wrapped.length === 0 || wrapped.length > MAX_CIPHERTEXT_BYTES) {
         throw new KeyDecryptionError({ detail: 'malformed wrapped data key' });
@@ -176,7 +211,11 @@ export function createAwsKmsKekProvider(options: AwsKmsKekProviderOptions): KekP
       const probe = randomBytes(DATA_KEY_BYTES);
       try {
         const { kekRef } = await wrap(probe, HEALTH_AAD);
-        return Object.freeze({ ok: true, provider: AWS_KMS_KEK_PROVIDER, kekRef });
+        return Object.freeze({
+          ok: true,
+          provider: AWS_KMS_KEK_PROVIDER,
+          kekRef,
+        });
       } catch (error) {
         return Object.freeze({
           ok: false,

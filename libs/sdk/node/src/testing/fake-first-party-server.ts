@@ -6,7 +6,13 @@
  * request parameter after round 0, and the DPoP nonce when it is told to ask
  * for one. Never shipped (tsconfig.npm.json leaves `src/testing/` out).
  */
-import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  decodeJwt,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 
 import type { FetchLike } from '../lib/http.js';
 import {
@@ -46,7 +52,10 @@ export interface FakeFirstPartyServer extends FakeServer {
   answer(
     status: number,
     body: Readonly<Record<string, unknown>>,
-    options?: { readonly headers?: Record<string, string>; readonly renew?: boolean }
+    options?: {
+      readonly headers?: Record<string, string>;
+      readonly renew?: boolean;
+    }
   ): ScriptedReply;
 }
 
@@ -81,7 +90,9 @@ export async function createFakeFirstPartyServer(
     readonly challengeNonce?: string;
   } = {}
 ): Promise<FakeFirstPartyServer> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const kid = 'throwaway-test-first-party';
   const signingKey = { ...(await exportJWK(privateKey)), alg: 'ES256', kid };
   const endpoint = `${options.issuer ?? ISSUER}/oauth/authorize-challenge`;
@@ -89,7 +100,10 @@ export async function createFakeFirstPartyServer(
   const server = await createFakeServer({
     ...rest,
     clientKey: { ...(await exportJWK(publicKey)), alg: 'ES256', kid },
-    metadata: { authorization_challenge_endpoint: endpoint, ...options.metadata },
+    metadata: {
+      authorization_challenge_endpoint: endpoint,
+      ...options.metadata,
+    },
   });
   const rounds: ChallengeRound[] = [];
   const replies: ScriptedReply[] = [];
@@ -97,7 +111,11 @@ export async function createFakeFirstPartyServer(
   let live: string | undefined;
   let request: URLSearchParams | undefined;
 
-  const json = (status: number, body: Record<string, unknown>, headers = {}): Response =>
+  const json = (
+    status: number,
+    body: Record<string, unknown>,
+    headers = {}
+  ): Response =>
     Response.json({ iss: server.issuer, ...body }, { status, headers });
 
   async function challenge(init: RequestInit): Promise<Response> {
@@ -111,13 +129,18 @@ export async function createFakeFirstPartyServer(
       header: { ...decodeProtectedHeader(assertion) },
     };
     rounds.push(round);
-    if (seenAssertions.has(round.claims['jti'])) return json(401, { error: 'invalid_client' });
+    if (seenAssertions.has(round.claims['jti']))
+      return json(401, { error: 'invalid_client' });
     seenAssertions.add(round.claims['jti']);
     if (challengeNonce !== undefined) {
       const proof = headers.get('dpop');
       if (proof === null) return json(400, { error: 'invalid_dpop_proof' });
       if (decodeJwt(proof)['nonce'] !== challengeNonce) {
-        return json(400, { error: 'use_dpop_nonce' }, { 'dpop-nonce': challengeNonce });
+        return json(
+          400,
+          { error: 'use_dpop_nonce' },
+          { 'dpop-nonce': challengeNonce }
+        );
       }
     }
     const presented = body.get('auth_session');
@@ -130,7 +153,8 @@ export async function createFakeFirstPartyServer(
       if (presented !== live) return json(400, { error: 'invalid_session' });
     }
     const reply = replies.shift();
-    if (reply === undefined) throw new Error('the challenge endpoint has no scripted answer left');
+    if (reply === undefined)
+      throw new Error('the challenge endpoint has no scripted answer left');
     const answer = await reply(round);
     if (answer === 'network_error') throw new TypeError('fetch failed');
     return answer;
@@ -176,7 +200,11 @@ export async function createFakeFirstPartyServer(
       (status, body, { headers = {}, renew = false } = {}) =>
       () => {
         if (renew) live = newHandle();
-        return json(status, { ...(renew ? { auth_session: live } : {}), ...body }, headers);
+        return json(
+          status,
+          { ...(renew ? { auth_session: live } : {}), ...body },
+          headers
+        );
       },
     fetch: (input, init = {}) => {
       if (input === endpoint && init.method === 'POST') return challenge(init);

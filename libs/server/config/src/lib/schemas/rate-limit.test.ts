@@ -9,8 +9,9 @@ import { ceremonyAppPeerProblems, rateLimitEnvSchema } from './rate-limit';
  */
 describe('rateLimitEnvSchema CEREMONY_APP_PEERS', () => {
   const peers = (raw: string | undefined) =>
-    rateLimitEnvSchema.parse(raw === undefined ? {} : { CEREMONY_APP_PEERS: raw })
-      .CEREMONY_APP_PEERS;
+    rateLimitEnvSchema.parse(
+      raw === undefined ? {} : { CEREMONY_APP_PEERS: raw }
+    ).CEREMONY_APP_PEERS;
 
   it('lists no address by default', () => {
     expect(peers(undefined)).toEqual([]);
@@ -19,31 +20,35 @@ describe('rateLimitEnvSchema CEREMONY_APP_PEERS', () => {
   });
 
   it('accepts addresses and CIDR ranges of either family', () => {
-    expect(peers('10.0.4.12, 10.0.5.0/28,2001:db8::7, 2001:db8:1::/64')).toEqual([
-      '10.0.4.12',
-      '10.0.5.0/28',
-      '2001:db8::7',
-      '2001:db8:1::/64',
-    ]);
+    expect(
+      peers('10.0.4.12, 10.0.5.0/28,2001:db8::7, 2001:db8:1::/64')
+    ).toEqual(['10.0.4.12', '10.0.5.0/28', '2001:db8::7', '2001:db8:1::/64']);
   });
 
   it('refuses a named range, which lists every private address rather than one server', () => {
-    expect(() => peers('uniquelocal')).toThrow(/CEREMONY_APP_PEERS.*invalid: uniquelocal/);
+    expect(() => peers('uniquelocal')).toThrow(
+      /CEREMONY_APP_PEERS.*invalid: uniquelocal/
+    );
     expect(() => peers('10.0.4.12,loopback')).toThrow(/invalid: loopback/);
   });
 
   it('refuses malformed entries and names them', () => {
     expect(() => peers('true')).toThrow(/invalid: true/);
     expect(() => peers('10.0.4.0/33')).toThrow(/invalid: 10\.0\.4\.0\/33/);
-    expect(() => peers('ceremony.internal')).toThrow(/invalid: ceremony\.internal/);
-    expect(() => peers('fe80::1%eth0')).toThrow(/without a zone id.*invalid: fe80::1%eth0/);
+    expect(() => peers('ceremony.internal')).toThrow(
+      /invalid: ceremony\.internal/
+    );
+    expect(() => peers('fe80::1%eth0')).toThrow(
+      /without a zone id.*invalid: fe80::1%eth0/
+    );
   });
 });
 
 describe('rateLimitEnvSchema CEREMONY_APP_PEER_RATE_LIMIT', () => {
   const cap = (raw: string | undefined) =>
-    rateLimitEnvSchema.parse(raw === undefined ? {} : { CEREMONY_APP_PEER_RATE_LIMIT: raw })
-      .CEREMONY_APP_PEER_RATE_LIMIT;
+    rateLimitEnvSchema.parse(
+      raw === undefined ? {} : { CEREMONY_APP_PEER_RATE_LIMIT: raw }
+    ).CEREMONY_APP_PEER_RATE_LIMIT;
 
   it('has no default, and reads blank as unset', () => {
     expect(cap(undefined)).toBeUndefined();
@@ -70,7 +75,9 @@ describe('ceremonyAppPeerProblems', () => {
   });
 
   it('refuses a list without its cap, naming both settings', () => {
-    const problems = ceremonyAppPeerProblems({ CEREMONY_APP_PEERS: ['10.0.4.12'] });
+    const problems = ceremonyAppPeerProblems({
+      CEREMONY_APP_PEERS: ['10.0.4.12'],
+    });
     expect(problems).toHaveLength(1);
     expect(problems[0]?.variable).toBe('CEREMONY_APP_PEER_RATE_LIMIT');
     expect(problems[0]?.message).toMatch(/CEREMONY_APP_PEERS/);
@@ -82,7 +89,11 @@ describe('ceremonyAppPeerProblems', () => {
       CEREMONY_APP_PEERS: [],
       CEREMONY_APP_PEER_RATE_LIMIT: 600,
     });
-    expect(problems.map((problem) => problem.variable)).toEqual(['CEREMONY_APP_PEERS']);
-    expect(problems[0]?.message).toMatch(/CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT/);
+    expect(problems.map((problem) => problem.variable)).toEqual([
+      'CEREMONY_APP_PEERS',
+    ]);
+    expect(problems[0]?.message).toMatch(
+      /CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT/
+    );
   });
 });

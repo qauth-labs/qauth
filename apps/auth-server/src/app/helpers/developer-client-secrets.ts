@@ -76,13 +76,24 @@ export async function addDeveloperClientSecret(
   );
   const generated = await generateClientSecret(fastify);
   const secret = await fastify.db.transaction(async (tx) => {
-    const client = await resolveOwnedClient(fastify, request, developerId, clientId, tx);
-    const added = await addClientSecret(fastify, client, generated, label, tx);
-    await emitSecretEvent(request, 'urn:qauth:event:client.secret_added:v1-rc.0', added, {
+    const client = await resolveOwnedClient(
+      fastify,
+      request,
       developerId,
-      client,
-      tx,
-    });
+      clientId,
+      tx
+    );
+    const added = await addClientSecret(fastify, client, generated, label, tx);
+    await emitSecretEvent(
+      request,
+      'urn:qauth:event:client.secret_added:v1-rc.0',
+      added,
+      {
+        developerId,
+        client,
+        tx,
+      }
+    );
     return added;
   });
   return { secret, plaintext: generated.plaintext };
@@ -103,13 +114,24 @@ export async function retireDeveloperClientSecret(
   secretId: string
 ): Promise<ClientSecretRow> {
   return fastify.db.transaction(async (tx) => {
-    const client = await resolveOwnedClient(fastify, request, developerId, clientId, tx);
-    const retired = await retireClientSecret(fastify, client, secretId, tx);
-    await emitSecretEvent(request, 'urn:qauth:event:client.secret_retired:v1-rc.0', retired, {
+    const client = await resolveOwnedClient(
+      fastify,
+      request,
       developerId,
-      client,
-      tx,
-    });
+      clientId,
+      tx
+    );
+    const retired = await retireClientSecret(fastify, client, secretId, tx);
+    await emitSecretEvent(
+      request,
+      'urn:qauth:event:client.secret_retired:v1-rc.0',
+      retired,
+      {
+        developerId,
+        client,
+        tx,
+      }
+    );
     return retired;
   });
 }
@@ -131,12 +153,23 @@ export async function regenerateDeveloperClientSecret(
   clientId: string,
   options: { readonly retireOlder: boolean }
 ): Promise<{ client: OAuthClientRow; clientSecret: string }> {
-  const existing = await resolveOwnedClient(fastify, request, developerId, clientId);
+  const existing = await resolveOwnedClient(
+    fastify,
+    request,
+    developerId,
+    clientId
+  );
   if (options.retireOlder) assertTakesSecret(existing);
   else await assertMayAddClientSecret(fastify, existing);
   const generated = await generateClientSecret(fastify);
   const client = await fastify.db.transaction(async (tx) => {
-    const locked = await resolveOwnedClient(fastify, request, developerId, clientId, tx);
+    const locked = await resolveOwnedClient(
+      fastify,
+      request,
+      developerId,
+      clientId,
+      tx
+    );
     const { added, retired } = await regenerateClientSecret(
       fastify,
       locked,
@@ -145,7 +178,12 @@ export async function regenerateDeveloperClientSecret(
       tx
     );
     const event = { developerId, client: locked, tx };
-    await emitSecretEvent(request, 'urn:qauth:event:client.secret_added:v1-rc.0', added, event);
+    await emitSecretEvent(
+      request,
+      'urn:qauth:event:client.secret_added:v1-rc.0',
+      added,
+      event
+    );
     for (const secret of retired) {
       await emitSecretEvent(
         request,

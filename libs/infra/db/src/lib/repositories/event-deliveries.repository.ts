@@ -58,7 +58,8 @@ export const ATTEMPT_INTERRUPTED = 'attempt_interrupted';
 /** An error class: a short machine-readable word, never a message. */
 const ERROR_CLASS_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The back-channel logout route's kind: its destinations are clients (`eachClient`). */
 const BACKCHANNEL_LOGOUT_KIND = 'backchannel_logout';
@@ -113,14 +114,21 @@ function checkRealmId(realmId: string, caller: string): string {
 }
 
 function checkKind(kind: string, caller: string): void {
-  if (typeof kind !== 'string' || kind === '' || kind.length > KIND_MAX_LENGTH) {
+  if (
+    typeof kind !== 'string' ||
+    kind === '' ||
+    kind.length > KIND_MAX_LENGTH
+  ) {
     throw new TypeError(
       `eventDeliveries.${caller}: a route kind must be 1 to ${KIND_MAX_LENGTH} characters`
     );
   }
 }
 
-function checkDestination(destination: EventDeliveryDestination, kinds: ReadonlySet<string>): void {
+function checkDestination(
+  destination: EventDeliveryDestination,
+  kinds: ReadonlySet<string>
+): void {
   checkKind(destination.kind, 'fanOut');
   if (!kinds.has(destination.kind)) {
     throw new TypeError(
@@ -146,7 +154,9 @@ export const FAN_OUT_BACKFILL_MAX_MS = 30 * 24 * 60 * 60 * 1000;
  * The event types a backfilled position may start at: every type the
  * destinations take, or `null` when one of them takes every type.
  */
-function backfillTypes(destinations: readonly EventDeliveryDestination[]): string[] | null {
+function backfillTypes(
+  destinations: readonly EventDeliveryDestination[]
+): string[] | null {
   const types = new Set<string>();
   for (const destination of destinations) {
     if (destination.types === undefined) return null;
@@ -155,9 +165,16 @@ function backfillTypes(destinations: readonly EventDeliveryDestination[]): strin
   return [...types];
 }
 
-function checkCount(value: number, min: number, max: number, what: string): number {
+function checkCount(
+  value: number,
+  min: number,
+  max: number,
+  what: string
+): number {
   if (!Number.isSafeInteger(value) || value < min || value > max) {
-    throw new TypeError(`eventDeliveries: ${what} must be an integer from ${min} to ${max}`);
+    throw new TypeError(
+      `eventDeliveries: ${what} must be an integer from ${min} to ${max}`
+    );
   }
   return value;
 }
@@ -175,16 +192,26 @@ function checkOutcome(outcome: EventDeliveryAttemptRecord): void {
     return;
   }
   const code = outcome.statusCode;
-  if (code !== undefined && (!Number.isInteger(code) || code < 100 || code > 599)) {
-    throw new TypeError('eventDeliveries.record: a status code must be an integer from 100 to 599');
+  if (
+    code !== undefined &&
+    (!Number.isInteger(code) || code < 100 || code > 599)
+  ) {
+    throw new TypeError(
+      'eventDeliveries.record: a status code must be an integer from 100 to 599'
+    );
   }
-  if (outcome.result !== 'delivered' && !ERROR_CLASS_PATTERN.test(outcome.errorClass)) {
+  if (
+    outcome.result !== 'delivered' &&
+    !ERROR_CLASS_PATTERN.test(outcome.errorClass)
+  ) {
     throw new TypeError(
       'eventDeliveries.record: an error class must be lower-case letters, digits and _, at most 64'
     );
   }
-  if (outcome.result === 'retry') checkTime(outcome.nextAttemptAt, 'nextAttemptAt');
-  if (outcome.startedAt !== undefined) checkTime(outcome.startedAt, 'startedAt');
+  if (outcome.result === 'retry')
+    checkTime(outcome.nextAttemptAt, 'nextAttemptAt');
+  if (outcome.startedAt !== undefined)
+    checkTime(outcome.startedAt, 'startedAt');
   const excerpt = outcome.responseExcerpt;
   if (
     excerpt !== undefined &&
@@ -215,7 +242,11 @@ function fanOutFilter(destination: EventDeliveryDestination): FanOutFilter {
     subjects:
       destination.subjects === undefined
         ? undefined
-        : new Set(destination.subjects.map((subject) => subjectKey(subject.type, subject.id))),
+        : new Set(
+            destination.subjects.map((subject) =>
+              subjectKey(subject.type, subject.id)
+            )
+          ),
   };
 }
 
@@ -228,8 +259,11 @@ function matches(filter: FanOutFilter, event: FanOutEventRow): boolean {
   const { destination, subjects } = filter;
   const rules = destination.typeRules;
   const rule =
-    rules !== undefined && Object.hasOwn(rules, event.type) ? rules[event.type] : undefined;
-  if (rule?.clientId !== undefined && event.client_id !== rule.clientId) return false;
+    rules !== undefined && Object.hasOwn(rules, event.type)
+      ? rules[event.type]
+      : undefined;
+  if (rule?.clientId !== undefined && event.client_id !== rule.clientId)
+    return false;
   const from = rule?.subjectFrom ?? 'subject';
   const about =
     from === 'client'
@@ -240,9 +274,13 @@ function matches(filter: FanOutFilter, event: FanOutEventRow): boolean {
         ? null
         : subjectKey(event.subject_type, event.subject_id);
   return (
-    (destination.types === undefined || destination.types.includes(event.type)) &&
-    (destination.categories === undefined || destination.categories.includes(event.category)) &&
-    (subjects === undefined || from === 'none' || (about !== null && subjects.has(about)))
+    (destination.types === undefined ||
+      destination.types.includes(event.type)) &&
+    (destination.categories === undefined ||
+      destination.categories.includes(event.category)) &&
+    (subjects === undefined ||
+      from === 'none' ||
+      (about !== null && subjects.has(about)))
   );
 }
 
@@ -290,7 +328,8 @@ export async function offeredPosition(
   const servedKinds = [...new Set(served?.kinds ?? [])];
   const listed = (served?.destinations ?? []).filter(
     (destination) =>
-      destination.realmId.toLowerCase() === realmId && servedKinds.includes(destination.kind)
+      destination.realmId.toLowerCase() === realmId &&
+      servedKinds.includes(destination.kind)
   );
   const wholeKinds = sql.param(
     listed.flatMap((destination) =>
@@ -334,7 +373,10 @@ export async function offeredPosition(
       limit 1
     ) as "waiting" on true
   `);
-  const row = returnedRow(rows, 'eventDeliveries: reading the offered position');
+  const row = returnedRow(
+    rows,
+    'eventDeliveries: reading the offered position'
+  );
   // The lowest position of the realm's route kinds. Without one the realm
   // has no destination: nothing below the horizon is fanned out any more.
   let xid = BigInt(row.position_xid ?? row.horizon);
@@ -359,7 +401,9 @@ export async function offeredPosition(
  *   (`eventDeliveryGrantStatements`).
  * @returns Repository implementing {@link EventDeliveriesRepository}
  */
-export function createEventDeliveriesRepository(db: Database): EventDeliveriesRepository {
+export function createEventDeliveriesRepository(
+  db: Database
+): EventDeliveriesRepository {
   /**
    * One page of one realm for one route kind, in one transaction: read the
    * events after the position and below the horizon, write their delivery
@@ -450,7 +494,9 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
             limit ${pageSize}
           ) as "page" on true
         `);
-        const read = rows.filter((row): row is FanOutEventRow & { id: string } => row.id !== null);
+        const read = rows.filter(
+          (row): row is FanOutEventRow & { id: string } => row.id !== null
+        );
 
         const kinds: string[] = [];
         const ids: string[] = [];
@@ -458,7 +504,10 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
         const xids: string[] = [];
         const seqs: string[] = [];
         const times: string[] = [];
-        const add = (destinationId: string, event: FanOutEventRow & { id: string }): void => {
+        const add = (
+          destinationId: string,
+          event: FanOutEventRow & { id: string }
+        ): void => {
           kinds.push(kind);
           ids.push(destinationId);
           eventIds.push(event.id);
@@ -467,16 +516,24 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
           times.push(event.time);
         };
         const filters = destinations.map(fanOutFilter);
-        const listed = filters.filter(({ destination }) => destination.eachClient === undefined);
+        const listed = filters.filter(
+          ({ destination }) => destination.eachClient === undefined
+        );
         const eachClient = filters.filter(
           ({ destination }) => destination.eachClient !== undefined
         );
-        const named: Array<{ clientId: string; event: FanOutEventRow & { id: string } }> = [];
+        const named: Array<{
+          clientId: string;
+          event: FanOutEventRow & { id: string };
+        }> = [];
         for (const event of read) {
           for (const filter of listed) {
             if (matches(filter, event)) add(filter.destination.id, event);
           }
-          if (event.client_id !== null && eachClient.some((filter) => matches(filter, event))) {
+          if (
+            event.client_id !== null &&
+            eachClient.some((filter) => matches(filter, event))
+          ) {
             named.push({ clientId: event.client_id, event });
           }
         }
@@ -489,11 +546,15 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
             .where(
               and(
                 eq(oauthClients.realmId, realmId),
-                inArray(oauthClients.clientId, [...new Set(named.map(({ clientId }) => clientId))]),
+                inArray(oauthClients.clientId, [
+                  ...new Set(named.map(({ clientId }) => clientId)),
+                ]),
                 receivesBackchannelLogout
               )
             );
-          const rowIds = new Map(receivers.map((client) => [client.clientId, client.id]));
+          const rowIds = new Map(
+            receivers.map((client) => [client.clientId, client.id])
+          );
           for (const { clientId, event } of named) {
             const id = rowIds.get(clientId);
             if (id !== undefined) add(id, event);
@@ -525,7 +586,8 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
           next = { xid: BigInt(last.xid), seq: BigInt(last.seq) };
         } else {
           const horizon = BigInt(
-            returnedRow(rows, 'eventDeliveries: reading the events to fan out').horizon
+            returnedRow(rows, 'eventDeliveries: reading the events to fan out')
+              .horizon
           );
           if (horizon > next.xid) next = { xid: horizon, seq: 0n };
         }
@@ -567,22 +629,39 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
       const backfill = new Map<string, number>();
       for (const [kind, ms] of Object.entries(request.backfillMs ?? {})) {
         checkKind(kind, 'fanOut');
-        backfill.set(kind, checkCount(ms, 0, FAN_OUT_BACKFILL_MAX_MS, `backfillMs.${kind}`));
+        backfill.set(
+          kind,
+          checkCount(ms, 0, FAN_OUT_BACKFILL_MAX_MS, `backfillMs.${kind}`)
+        );
       }
       // One stream per realm and kind: its destinations and its position.
       const streams = new Map<
         string,
-        { realmId: string; kind: string; destinations: EventDeliveryDestination[] }
+        {
+          realmId: string;
+          kind: string;
+          destinations: EventDeliveryDestination[];
+        }
       >();
       for (const destination of request.destinations) {
         checkDestination(destination, kinds);
         const realmId = destination.realmId.toLowerCase();
         const key = `${realmId}:${destination.kind}`;
-        const stream = streams.get(key) ?? { realmId, kind: destination.kind, destinations: [] };
+        const stream = streams.get(key) ?? {
+          realmId,
+          kind: destination.kind,
+          destinations: [],
+        };
         stream.destinations.push(destination);
         streams.set(key, stream);
       }
-      const result = { realms: 0, skippedRealms: 0, events: 0, deliveries: 0, more: false };
+      const result = {
+        realms: 0,
+        skippedRealms: 0,
+        events: 0,
+        deliveries: 0,
+        more: false,
+      };
       // A node that serves no kind touches no position: another node may.
       if (kinds.size === 0) return result;
       const pairs = [...streams.values()];
@@ -604,7 +683,10 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
       if (pairs.length === 0) return result;
 
       // Only the streams with work: no position yet, or a final event after it.
-      const { rows: waiting } = await db.execute<{ realm_id: string; kind: string }>(sql`
+      const { rows: waiting } = await db.execute<{
+        realm_id: string;
+        kind: string;
+      }>(sql`
         select "pair"."realm"::text as "realm_id", "pair"."kind" as "kind"
         from unnest(${pairRealms}::uuid[], ${pairKinds}::text[]) as "pair"("realm", "kind")
         left join ${eventDeliveryPositions}
@@ -619,7 +701,8 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
       `);
 
       for (const { realm_id: realmId, kind } of waiting) {
-        const destinations = streams.get(`${realmId}:${kind}`)?.destinations ?? [];
+        const destinations =
+          streams.get(`${realmId}:${kind}`)?.destinations ?? [];
         let pages = 0;
         for (;;) {
           const page = await fanOutPage(
@@ -678,7 +761,10 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
                   and ${oauthClients.backchannelLogoutUriSource} is distinct from 'admin'
               ) as "owners" on true`
             : sql`cross join (select null::text as "owner") as "owners"`;
-        const { rows } = await db.execute<{ id: string; owner: string | null }>(sql`
+        const { rows } = await db.execute<{
+          id: string;
+          owner: string | null;
+        }>(sql`
           with recursive "heads" as (
             (select ${eventDeliveries.destinationId} as "id", ${eventDeliveries.nextAttemptAt} as "due",
                ${eventDeliveries.eventId} as "event_id"
@@ -701,7 +787,11 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
           select "heads"."id", "owners"."owner" from "heads" ${owners} where "heads"."due" <= ${now}
         `);
         for (const row of rows) {
-          due.push({ kind, id: row.id, ...(row.owner === null ? {} : { owner: row.owner }) });
+          due.push({
+            kind,
+            id: row.id,
+            ...(row.owner === null ? {} : { owner: row.owner }),
+          });
         }
       }
       return due;
@@ -709,8 +799,18 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
 
     async claim(request): Promise<ClaimedEventDelivery[]> {
       const now = checkTime(request.now, 'now');
-      const leaseMs = checkCount(request.leaseMs, 1, 24 * 60 * 60_000, 'leaseMs');
-      const maxAttempts = checkCount(request.maxAttempts, 1, 1000, 'maxAttempts');
+      const leaseMs = checkCount(
+        request.leaseMs,
+        1,
+        24 * 60 * 60_000,
+        'leaseMs'
+      );
+      const maxAttempts = checkCount(
+        request.maxAttempts,
+        1,
+        1000,
+        'maxAttempts'
+      );
       const picks = request.picks.filter((pick) => pick.limit > 0);
       if (picks.length === 0) return [];
       for (const pick of picks) {
@@ -811,7 +911,8 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
       }
       const done = outcome.result !== 'retry';
       const statusCode = outcome.statusCode ?? null;
-      const errorClass = outcome.result === 'delivered' ? null : outcome.errorClass;
+      const errorClass =
+        outcome.result === 'delivered' ? null : outcome.errorClass;
       // The outcome and its row of the delivery history, in one statement:
       // the history row is written exactly when the claim still held the
       // delivery and the outcome was stored (#538).
@@ -871,7 +972,10 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
 
     async pendingByKind(): Promise<Record<string, number>> {
       const rows = await db
-        .select({ kind: eventDeliveries.destinationKind, count: sql<number>`count(*)::int` })
+        .select({
+          kind: eventDeliveries.destinationKind,
+          count: sql<number>`count(*)::int`,
+        })
         .from(eventDeliveries)
         .where(eq(eventDeliveries.status, 'pending'))
         .groupBy(eventDeliveries.destinationKind);
@@ -902,7 +1006,9 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
 
     async listForEvent(eventId) {
       if (typeof eventId !== 'string' || !UUID_PATTERN.test(eventId)) {
-        throw new TypeError('eventDeliveries.listForEvent: an event id must be a UUID');
+        throw new TypeError(
+          'eventDeliveries.listForEvent: an event id must be a UUID'
+        );
       }
       return db
         .select()
@@ -924,6 +1030,8 @@ function claimed(claim: EventDeliveryClaimRef) {
     eq(eventDeliveries.attemptCount, claim.attempt),
     eq(eventDeliveries.status, 'pending'),
     isNotNull(eventDeliveries.lockedUntil),
-    claim.lockedUntil === undefined ? undefined : eq(eventDeliveries.lockedUntil, claim.lockedUntil)
+    claim.lockedUntil === undefined
+      ? undefined
+      : eq(eventDeliveries.lockedUntil, claim.lockedUntil)
   );
 }

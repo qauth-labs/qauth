@@ -36,7 +36,10 @@ const RFC9964_EXAMPLE_KIDS: Readonly<Record<AkpAlgorithm, string>> = {
 /** The raw public key of `alg` from a 32-byte seed (FIPS 204 ML-DSA.KeyGen_internal). */
 function publicKeyOf(alg: AkpAlgorithm, seed: Uint8Array): Buffer {
   const backend = getSignatureBackend(alg, [alg]);
-  const privateKey = backend.importKey(Buffer.from(seed).toString('base64url'), 'private');
+  const privateKey = backend.importKey(
+    Buffer.from(seed).toString('base64url'),
+    'private'
+  );
   return Buffer.from(deriveMlDsaPublicKey(privateKey).material());
 }
 
@@ -47,7 +50,9 @@ const thumbprintOf = (alg: string, pub: string): string =>
     .digest('base64url');
 
 type Reason = 'key-type' | 'algorithm' | 'private-key' | 'public-key';
-type Expected = { valid: true; thumbprint: string } | { valid: false; reason: Reason };
+type Expected =
+  | { valid: true; thumbprint: string }
+  | { valid: false; reason: Reason };
 
 function cases(): VectorCase<{ jwk: Record<string, unknown> }, Expected>[] {
   const throwaway = (alg: AkpAlgorithm) => {
@@ -72,10 +77,17 @@ function cases(): VectorCase<{ jwk: Record<string, unknown> }, Expected>[] {
     const pub = publicKeyOf(alg, new Uint8Array(32)).toString('base64url');
     const kid = RFC9964_EXAMPLE_KIDS[alg];
     if (thumbprintOf(alg, pub) !== kid) {
-      throw new Error(`${alg}: the all-zero-seed key's thumbprint is not RFC 9964's kid ${kid}`);
+      throw new Error(
+        `${alg}: the all-zero-seed key's thumbprint is not RFC 9964's kid ${kid}`
+      );
     }
     // Its seed is public, so the key is a throwaway one; the RFC's kid is the expected thumbprint.
-    return { kid: `throwaway-test-rfc9964-example-${alg.toLowerCase()}`, kty: 'AKP', alg, pub };
+    return {
+      kid: `throwaway-test-rfc9964-example-${alg.toLowerCase()}`,
+      kty: 'AKP',
+      alg,
+      pub,
+    };
   };
   const valid = (
     id: string,
@@ -84,10 +96,18 @@ function cases(): VectorCase<{ jwk: Record<string, unknown> }, Expected>[] {
   ) => ({
     id,
     input: { jwk },
-    expected: { valid: true as const, thumbprint: thumbprintOf(jwk.alg, jwk.pub) },
+    expected: {
+      valid: true as const,
+      thumbprint: thumbprintOf(jwk.alg, jwk.pub),
+    },
     notes,
   });
-  const invalid = (id: string, jwk: Record<string, unknown>, reason: Reason, notes: string) => ({
+  const invalid = (
+    id: string,
+    jwk: Record<string, unknown>,
+    reason: Reason,
+    notes: string
+  ) => ({
     id,
     input: { jwk },
     expected: { valid: false as const, reason },
@@ -102,7 +122,11 @@ function cases(): VectorCase<{ jwk: Record<string, unknown> }, Expected>[] {
 
   return [
     valid('ml-dsa-44', k44.jwk, 'An ML-DSA-44 public key: 1312 bytes.'),
-    valid('ml-dsa-65', k65.jwk, 'An ML-DSA-65 public key, the shape QAuth publishes: 1952 bytes.'),
+    valid(
+      'ml-dsa-65',
+      k65.jwk,
+      'An ML-DSA-65 public key, the shape QAuth publishes: 1952 bytes.'
+    ),
     valid('ml-dsa-87', k87.jwk, 'An ML-DSA-87 public key: 2592 bytes.'),
     valid(
       'rfc9964-example-ml-dsa-44',
@@ -127,13 +151,19 @@ function cases(): VectorCase<{ jwk: Record<string, unknown> }, Expected>[] {
     ),
     invalid(
       'pub-one-byte-short',
-      { ...k65.jwk, pub: raw65.subarray(0, raw65.length - 1).toString('base64url') },
+      {
+        ...k65.jwk,
+        pub: raw65.subarray(0, raw65.length - 1).toString('base64url'),
+      },
       'public-key',
       'The ML-DSA-65 key without its last byte: 1951 bytes.'
     ),
     invalid(
       'pub-one-byte-long',
-      { ...k65.jwk, pub: Buffer.concat([raw65, Buffer.alloc(1)]).toString('base64url') },
+      {
+        ...k65.jwk,
+        pub: Buffer.concat([raw65, Buffer.alloc(1)]).toString('base64url'),
+      },
       'public-key',
       'The ML-DSA-65 key with a zero byte appended: 1953 bytes.'
     ),
@@ -151,11 +181,19 @@ function cases(): VectorCase<{ jwk: Record<string, unknown> }, Expected>[] {
     ),
     invalid(
       'pub-padded',
-      { ...k65.jwk, pub: raw65.toString('base64').replaceAll('+', '-').replaceAll('/', '_') },
+      {
+        ...k65.jwk,
+        pub: raw65.toString('base64').replaceAll('+', '-').replaceAll('/', '_'),
+      },
       'public-key',
       'The ML-DSA-65 key in base64url with its = padding, which JOSE leaves out (RFC 7515 §2).'
     ),
-    invalid('pub-missing', withoutPub, 'public-key', 'No pub member (RFC 9964 §3: REQUIRED).'),
+    invalid(
+      'pub-missing',
+      withoutPub,
+      'public-key',
+      'No pub member (RFC 9964 §3: REQUIRED).'
+    ),
     invalid(
       'alg-missing',
       { kty: 'AKP', pub: k65.pub, kid: k65.jwk.kid },

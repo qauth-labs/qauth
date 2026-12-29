@@ -58,12 +58,15 @@ async function sendOnce(
     {
       method: request.method,
       url: request.url,
-      ...(request.accessToken === undefined ? {} : { accessToken: request.accessToken }),
+      ...(request.accessToken === undefined
+        ? {}
+        : { accessToken: request.accessToken }),
       ...(nonce === undefined ? {} : { nonce }),
     },
     runtime.now()
   );
-  const body = typeof request.body === 'function' ? request.body() : request.body;
+  const body =
+    typeof request.body === 'function' ? request.body() : request.body;
   try {
     return await runtime.fetch(request.url, {
       method: request.method,

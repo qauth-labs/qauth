@@ -1,4 +1,10 @@
-import { closeSync, fstatSync, openSync, readFileSync, type Stats } from 'node:fs';
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  type Stats,
+} from 'node:fs';
 import { isIP } from 'node:net';
 
 import {
@@ -106,10 +112,14 @@ interface CompiledEntry {
 const COMPILED = Symbol.for('@qauth-labs/server-egress/allowlist');
 
 /** The compiled entries of a parsed allowlist, or `undefined` for anything else. */
-function compiledEntries(allowlist: unknown): readonly CompiledEntry[] | undefined {
+function compiledEntries(
+  allowlist: unknown
+): readonly CompiledEntry[] | undefined {
   if (typeof allowlist !== 'object' || allowlist === null) return undefined;
   const entries: unknown = Reflect.get(allowlist, COMPILED);
-  return Array.isArray(entries) ? (entries as readonly CompiledEntry[]) : undefined;
+  return Array.isArray(entries)
+    ? (entries as readonly CompiledEntry[])
+    : undefined;
 }
 
 const MAX_ENTRIES = 1000;
@@ -123,7 +133,11 @@ const MIN_IPV6_PREFIX = 32;
  * An entry may not overlap one: it would open whatever the translator reaches,
  * and an IPv4-mapped address is judged by its IPv4 address anyway.
  */
-const TRANSLATION_RANGES: readonly { name: string; prefix: readonly number[]; bits: number }[] = [
+const TRANSLATION_RANGES: readonly {
+  name: string;
+  prefix: readonly number[];
+  bits: number;
+}[] = [
   {
     name: 'IPv4-mapped ::ffff:0:0/96',
     prefix: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff],
@@ -134,7 +148,11 @@ const TRANSLATION_RANGES: readonly { name: string; prefix: readonly number[]; bi
     prefix: [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0],
     bits: 96,
   },
-  { name: 'local-use NAT64 64:ff9b:1::/48', prefix: [0, 0x64, 0xff, 0x9b, 0, 1], bits: 48 },
+  {
+    name: 'local-use NAT64 64:ff9b:1::/48',
+    prefix: [0, 0x64, 0xff, 0x9b, 0, 1],
+    bits: 48,
+  },
   { name: '6to4 2002::/16', prefix: [0x20, 0x02], bits: 16 },
   { name: 'Teredo 2001::/32', prefix: [0x20, 0x01, 0, 0], bits: 32 },
 ];
@@ -142,7 +160,12 @@ const MAX_REALMS_PER_ENTRY = 100;
 /** The `realms.name` column's length. */
 const MAX_REALM_NAME_LENGTH = 255;
 const MAX_NOTE_LENGTH = 1000;
-const ENTRY_KEYS: ReadonlySet<string> = new Set(['host', 'cidr', 'realms', 'note']);
+const ENTRY_KEYS: ReadonlySet<string> = new Set([
+  'host',
+  'cidr',
+  'realms',
+  'note',
+]);
 
 /**
  * A host name as URLs carry it after parsing: lower-case ASCII labels of
@@ -161,7 +184,9 @@ function parseHost(value: unknown, at: string): string {
     throw new EgressAllowlistError(`${at}.host must be a string`);
   }
   if (value.includes('*')) {
-    throw new EgressAllowlistError(`${at}.host must name one host; a wildcard is not allowed`);
+    throw new EgressAllowlistError(
+      `${at}.host must name one host; a wildcard is not allowed`
+    );
   }
   const host = value.toLowerCase().replace(/\.$/, '');
   const literal = isIP(host.replace(/^\[|\]$/g, ''));
@@ -192,13 +217,17 @@ function parseCidr(value: unknown, at: string): CompiledRange {
   const v4 = parseIpv4(address);
   const v6 = v4 === null ? parseIpv6(address) : null;
   if (v4 === null && v6 === null) {
-    throw new EgressAllowlistError(`${at}.cidr does not start with an IPv4 or IPv6 address`);
+    throw new EgressAllowlistError(
+      `${at}.cidr does not start with an IPv4 or IPv6 address`
+    );
   }
   const family = v4 === null ? 6 : 4;
   const bytes = v4 ?? (v6 as number[]);
   const maxBits = family === 4 ? 32 : 128;
   if (!/^\d{1,3}$/.test(length) || Number(length) > maxBits) {
-    throw new EgressAllowlistError(`${at}.cidr must end in a prefix length from 0 to ${maxBits}`);
+    throw new EgressAllowlistError(
+      `${at}.cidr must end in a prefix length from 0 to ${maxBits}`
+    );
   }
   const bits = Number(length);
   // Bits below the prefix length would be ignored, and an entry that does not
@@ -233,10 +262,14 @@ function parseCidr(value: unknown, at: string): CompiledRange {
 
 function parseRealms(value: unknown, at: string): string[] {
   if (!Array.isArray(value) || value.length === 0) {
-    throw new EgressAllowlistError(`${at}.realms must list at least one realm name`);
+    throw new EgressAllowlistError(
+      `${at}.realms must list at least one realm name`
+    );
   }
   if (value.length > MAX_REALMS_PER_ENTRY) {
-    throw new EgressAllowlistError(`${at}.realms lists more than ${MAX_REALMS_PER_ENTRY} realms`);
+    throw new EgressAllowlistError(
+      `${at}.realms lists more than ${MAX_REALMS_PER_ENTRY} realms`
+    );
   }
   return value.map((realm, i) => {
     if (
@@ -269,7 +302,9 @@ export function parseEgressAllowlist(
   what = 'the egress allowlist'
 ): EgressAllowlist {
   if (!isRecord(value)) {
-    throw new EgressAllowlistError(`${what}: must be a JSON object with an "entries" list`);
+    throw new EgressAllowlistError(
+      `${what}: must be a JSON object with an "entries" list`
+    );
   }
   for (const key of Object.keys(value)) {
     if (key !== 'entries') {
@@ -299,13 +334,18 @@ export function parseEgressAllowlist(
     const hasHost = item['host'] !== undefined;
     const hasCidr = item['cidr'] !== undefined;
     if (hasHost && hasCidr) {
-      throw new EgressAllowlistError(`${at} names both a "host" and a "cidr"; split it in two`);
+      throw new EgressAllowlistError(
+        `${at} names both a "host" and a "cidr"; split it in two`
+      );
     }
     if (!hasHost && !hasCidr) {
       throw new EgressAllowlistError(`${at} must name a "host" or a "cidr"`);
     }
     const note = item['note'];
-    if (note !== undefined && (typeof note !== 'string' || note.length > MAX_NOTE_LENGTH)) {
+    if (
+      note !== undefined &&
+      (typeof note !== 'string' || note.length > MAX_NOTE_LENGTH)
+    ) {
       throw new EgressAllowlistError(
         `${at}.note must be a string of at most ${MAX_NOTE_LENGTH} characters`
       );
@@ -326,12 +366,16 @@ export function parseEgressAllowlist(
   });
 
   const allowlist: EgressAllowlist = { entries: Object.freeze(entries) };
-  Object.defineProperty(allowlist, COMPILED, { value: Object.freeze(compiledList) });
+  Object.defineProperty(allowlist, COMPILED, {
+    value: Object.freeze(compiledList),
+  });
   return Object.freeze(allowlist);
 }
 
 /** The allowlist of a deployment that names none: every non-public address is refused. */
-export const EMPTY_EGRESS_ALLOWLIST: EgressAllowlist = parseEgressAllowlist({ entries: [] });
+export const EMPTY_EGRESS_ALLOWLIST: EgressAllowlist = parseEgressAllowlist({
+  entries: [],
+});
 
 /**
  * Read the allowlist file at `path` (`EGRESS_ALLOWLIST_PATH`). Called once, at
@@ -351,7 +395,9 @@ export function loadEgressAllowlist(
   const what = `EGRESS_ALLOWLIST_PATH (${path})`;
   const unreadable = (err: unknown) => {
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
-    return new EgressAllowlistError(`${what}: the file cannot be read${code ? ` (${code})` : ''}`);
+    return new EgressAllowlistError(
+      `${what}: the file cannot be read${code ? ` (${code})` : ''}`
+    );
   };
   let fd: number;
   try {
@@ -386,14 +432,17 @@ export function loadEgressAllowlist(
 }
 
 /** Whether `allowlist` came from {@link parseEgressAllowlist}. */
-export function isEgressAllowlist(allowlist: unknown): allowlist is EgressAllowlist {
+export function isEgressAllowlist(
+  allowlist: unknown
+): allowlist is EgressAllowlist {
   return compiledEntries(allowlist) !== undefined;
 }
 
 /** Whether an IP literal lies in `range`, an IPv4-mapped one judged as its IPv4 address too. */
 function rangeHolds(range: CompiledRange, address: string): boolean {
   const v4 = parseIpv4(address);
-  if (v4 !== null) return range.family === 4 && inRange(v4, range.bytes, range.bits);
+  if (v4 !== null)
+    return range.family === 4 && inRange(v4, range.bytes, range.bits);
   const v6 = parseIpv6(address);
   if (v6 === null) return false;
   if (range.family === 6) return inRange(v6, range.bytes, range.bits);
@@ -410,7 +459,9 @@ export function allowlistPermit(
   allowlist: EgressAllowlist,
   realm: string
 ): AddressPermit | undefined {
-  const entries = (compiledEntries(allowlist) ?? []).filter((entry) => entry.realms.has(realm));
+  const entries = (compiledEntries(allowlist) ?? []).filter((entry) =>
+    entry.realms.has(realm)
+  );
   if (entries.length === 0) return undefined;
   return (hostname, address) =>
     entries.some(

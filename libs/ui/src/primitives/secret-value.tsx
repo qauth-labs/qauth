@@ -7,7 +7,8 @@ import { cn } from '../lib/utils';
  * `not set` are not set, every other value is.
  */
 export function isSecretSet(value: unknown): boolean {
-  if (value === null || value === undefined || value === false || value === '') return false;
+  if (value === null || value === undefined || value === false || value === '')
+    return false;
   return value !== 'not set';
 }
 
@@ -32,7 +33,10 @@ export function SecretValue({ value, className }: SecretValueProps) {
   const { t } = useTranslator();
   const set = isSecretSet(value);
   return (
-    <span data-secret={set ? 'set' : 'not-set'} className={cn('italic', className)}>
+    <span
+      data-secret={set ? 'set' : 'not-set'}
+      className={cn('italic', className)}
+    >
       {set ? t('ui.secret-value.set') : t('ui.secret-value.not-set')}
     </span>
   );

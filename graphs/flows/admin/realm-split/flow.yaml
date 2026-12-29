@@ -49,7 +49,8 @@ claims:
 
 context:
   caller:
-    values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
+    values:
+      [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
     initial: any
     say:
       operatorSecurityAdmin: >-
@@ -141,7 +142,7 @@ states:
     description: >-
       The default realm is also the operator realm, unless `deployment` says otherwise: its admins administer the
       deployment, and its accounts are the deployment's users.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:990
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1119
     on:
       SPLIT:
         target: preauthorizing
@@ -154,20 +155,20 @@ states:
       permission realms.security, which a token uses only with qauth:admin:security. realms.security is an
       operator-realm permission: the authority stage drops it from a realm-local admin's permissions on its own realm,
       whatever its role lists.
-    source: apps/auth-server/src/app/admin/pipeline.ts:865
+    source: apps/auth-server/src/app/admin/pipeline.ts:955
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:849
+        source: apps/auth-server/src/app/admin/pipeline.ts:939
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
-        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:240
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:849
+        source: apps/auth-server/src/app/admin/pipeline.ts:939
       - target: checkingApproval
         say: 'the caller holds the permission, and its token the scope'
 
@@ -179,12 +180,12 @@ states:
       was shown the realm that is the operator realm now, the new realm's name, issuer and issuer host, what moves
       and what the former operator realm keeps, the grants on every realm that are revoked, the service accounts that
       stop, the first admin it enrols with the lifetime of the enrolment URL, and that the host never changes.
-    source: apps/auth-server/src/app/admin/pipeline.ts:942
+    source: apps/auth-server/src/app/admin/pipeline.ts:1032
     always:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:988
+        source: apps/auth-server/src/app/admin/pipeline.ts:1083
       - target: checkingPath
         say: 'the approval holds, and the handler transaction consumes it'
 
@@ -193,12 +194,12 @@ states:
     description: >-
       The split acts on the deployment, so it runs under the operator realm's path, whose audit chain records it;
       under another realm's path it does not exist.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1007
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1136
     always:
       - guard: notOperatorPath
         target: not_found.not_the_operator_realm
         say: 'the path names a realm that is not the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:483
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:525
       - target: checkingKeyCustody
         say: 'the path names the operator realm'
 
@@ -207,12 +208,12 @@ states:
     description: >-
       The new operator realm's keys are created and sealed in the call's transaction, under the signer's KEK, which
       only a process of the signer role holds; any other process changes nothing.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1008
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1137
     always:
       - guard: noSigner
         target: service_unavailable.no_signer
         say: 'this process holds no signer'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:407
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:444
       - target: checkingIssuer
         say: 'the signer is here'
 
@@ -221,12 +222,12 @@ states:
     description: >-
       The new operator realm's issuer host is the issuer's host: the call names no host of its own, so the two cannot
       differ.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1010
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1139
     always:
       - guard: issuerNotUrl
         target: unprocessable_content.issuer
         say: 'the issuer is not a URL'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:450
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:487
       - target: checkingDeployment
         say: 'the issuer has a host'
 
@@ -236,12 +237,12 @@ states:
       Under the realm provisioning lock, which a node's boot and every realm creation take too, the realm the path
       names is read again: it must still be the operator realm, and the deployment's only realm. Read under the lock,
       two splits sent at once cannot both pass.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1012
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1143
     always:
       - guard: splitAlready
         target: conflict.operator_realm_split
         say: 'a realm other than the operator realm exists: there is nothing to split'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1020
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1162
       - target: creatingRealm
         say: 'the operator realm is the only realm'
 
@@ -252,20 +253,20 @@ states:
       stored form refuses a wildcard, an IP address and http off localhost. Its keys are created as for any new
       realm, and the former operator realm's two-admin set is copied into its policies, so the split loosens no
       operation's approval. A refusal rolls the whole call back.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1044
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1187
     always:
       - guard: hostRefused
         target: unprocessable_content.issuer
         say: "the issuer's host cannot be a realm's primary host"
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1050
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1193
       - guard: hostTaken
         target: already_exists.host
         say: 'a realm has the host'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1050
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1193
       - guard: nameOrIssuerTaken
         target: already_exists.name_or_issuer
         say: 'a realm has the name or the issuer'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1050
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1193
       - target: movingOperator
         effect: [createRealm]
         say: 'the realm, its permanent issuer host, its keys and its two-admin set are stored'
@@ -317,7 +318,7 @@ states:
       Two admin.change_applied events, one for each realm, and one audit row, in the former operator realm's chain,
       naming the approval; none holds the enrolment token. Once the call commits, this process forgets its cached
       hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1115
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1277
     always:
       - target: split
         say: 'the transaction commits'
@@ -332,14 +333,14 @@ states:
       realm, the first admin's account, grant, enrolment URL on the new host (its token in the fragment, shown this
       once and never stored), when the URL expires and the earliest time the admin approves, the revoked grants, the former
       realm's service accounts that are refused from now on, and `notices` that say what the operator does next.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1146
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1308
     response:
       status: 201
 
   forbidden.no_permission:
     type: final
     title: Refuse a caller that does not hold realms.security
-    source: apps/auth-server/src/app/admin/pipeline.ts:849
+    source: apps/auth-server/src/app/admin/pipeline.ts:939
     response:
       status: 403
       body:
@@ -353,7 +354,7 @@ states:
     description: >-
       The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
       scope="qauth:admin:security".
-    source: apps/auth-server/src/app/admin/pipeline.ts:849
+    source: apps/auth-server/src/app/admin/pipeline.ts:939
     response:
       status: 403
       body:
@@ -364,7 +365,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:988
+    source: apps/auth-server/src/app/admin/pipeline.ts:1083
     response:
       status: 403
       body:
@@ -375,7 +376,7 @@ states:
   not_found.not_the_operator_realm:
     type: final
     title: Answer the split under another realm's path as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:483
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:525
     response:
       status: 404
       body:
@@ -389,7 +390,7 @@ states:
     description: >-
       The problem's `reason` is `signer_service_not_reachable`, with `Retry-After`; the call changes nothing. The
       operator sends it to a process of the signer role.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:407
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:444
     response:
       status: 503
       body:
@@ -401,7 +402,7 @@ states:
     type: final
     title: Refuse an issuer whose host cannot be a realm's
     description: 'The problem names the member `/issuer`, with a fixed message that repeats no part of the value.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:450
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:487
     response:
       status: 422
       body:
@@ -413,7 +414,7 @@ states:
     type: final
     title: Refuse a second split
     description: 'A fixed message: the operator realm is already a realm of its own, and there is nothing to split.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1020
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1162
     response:
       status: 409
       body:
@@ -424,7 +425,7 @@ states:
   already_exists.host:
     type: final
     title: Refuse a host another realm has
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1050
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1193
     response:
       status: 409
       body:
@@ -435,7 +436,7 @@ states:
   already_exists.name_or_issuer:
     type: final
     title: Refuse a name or an issuer another realm has
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1050
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1193
     response:
       status: 409
       body:
@@ -447,30 +448,30 @@ assertions:
   - id: no-split-without-approval
     never: 'operatorMoved and noApproval'
     say: 'The operator flag moves only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:988
+    source: apps/auth-server/src/app/admin/pipeline.ts:1083
   - id: realm-local-admins-split-nothing
     never: 'operatorMoved and operatorOnlyWithheld'
     say: 'A realm-local admin never splits the operator realm, whatever its role lists'
-    source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:240
   - id: write-scope-never-splits
     never: 'operatorMoved and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never splits the operator realm'
-    source: apps/auth-server/src/app/admin/pipeline.ts:849
+    source: apps/auth-server/src/app/admin/pipeline.ts:939
   - id: the-split-runs-once
     never: 'operatorMoved and splitAlready'
     say: "The operator flag moves only while the operator realm is the deployment's only realm"
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1020
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1162
   - id: split-only-under-the-operator-realm
     never: 'operatorMoved and notOperatorPath'
     say: "The split runs only under the operator realm's path"
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:483
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:525
   - id: a-host-belongs-to-one-realm
     never: 'realmCreated and (hostTaken or nameOrIssuerTaken or hostRefused)'
     say: "The new operator realm is created only on a host no realm has and that can be a realm's"
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1050
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1193
   - id: no-split-without-its-first-admin
     never: "state == 'split' and not (operatorMoved and grantsRevoked and adminEnrolled)"
     say: >-
       The split is answered only with the flag moved, the void grants revoked and the first admin enrolled, in one
       transaction
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1146
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:1308

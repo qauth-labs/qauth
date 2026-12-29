@@ -5,7 +5,10 @@ import { z } from 'zod';
 
 import { redirectHost } from './consent';
 import { html, render, safe, safeUrl } from './html';
-import { type AuthorizationResponseParams, buildRedirectUrl } from './oauth-redirect';
+import {
+  type AuthorizationResponseParams,
+  buildRedirectUrl,
+} from './oauth-redirect';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { uiStylesheetLink } from './ui-assets';
@@ -21,7 +24,10 @@ export interface ClientOriginLike {
 }
 
 /** An RFC 6749 §4.1.2.1 error response, with the RFC 9207 `iss`. */
-export type AuthorizationErrorParams = Extract<AuthorizationResponseParams, { error: string }>;
+export type AuthorizationErrorParams = Extract<
+  AuthorizationResponseParams,
+  { error: string }
+>;
 
 /**
  * True only for a client an operator provisioned (the system client, the
@@ -64,9 +70,13 @@ function untrustedRedirectPage(
   // registration also accepts RFC 8252 private-use schemes for native apps,
   // and the bare schemes listed in REDIRECT_URI_CUSTOM_SCHEMES (#774).
   const href = safeUrl(location);
-  const description = params.error_description ? html`: ${params.error_description}` : safe('');
+  const description = params.error_description
+    ? html`: ${params.error_description}`
+    : safe('');
   const continueLink = href
-    ? html`<p><a href="${href}" rel="noopener noreferrer">Continue to ${host}</a></p>`
+    ? html`<p>
+        <a href="${href}" rel="noopener noreferrer">Continue to ${host}</a>
+      </p>`
     : safe('');
   return render(
     html`<!doctype html>
@@ -86,8 +96,8 @@ function untrustedRedirectPage(
               <code>${params.error}</code>${description}.
             </p>
             <p>
-              ${SHOWN_ERROR_REASONS[why]} Continue only if you started this sign-in and expected to
-              return to <code>${host}</code>.
+              ${SHOWN_ERROR_REASONS[why]} Continue only if you started this
+              sign-in and expected to return to <code>${host}</code>.
             </p>
             ${continueLink}
           </main>
@@ -127,7 +137,10 @@ export function sendAuthorizationError(
 /** An error response a person sees on the issuer, and where its link leads. */
 export interface ShownAuthorizationError {
   readonly location: string;
-  readonly params: Pick<AuthorizationErrorParams, 'error' | 'error_description'>;
+  readonly params: Pick<
+    AuthorizationErrorParams,
+    'error' | 'error_description'
+  >;
 }
 
 /** Answer with the page that shows an error and links to its destination. */
@@ -143,7 +156,8 @@ export function sendUntrustedRedirectPage(
 }
 
 /** Where the page of an error at the end of an interaction is, before its id. */
-export const AUTHORIZATION_ERROR_PATH = '/interaction/v1-rc.0/authorization-error';
+export const AUTHORIZATION_ERROR_PATH =
+  '/interaction/v1-rc.0/authorization-error';
 
 /** How long the page of an error at the end of an interaction can be opened. */
 const AUTHORIZATION_ERROR_TTL_SECONDS = 600;
@@ -210,9 +224,14 @@ export async function readAuthorizationError(
   if (!AUTHORIZATION_ERROR_ID_PATTERN.test(id)) return undefined;
   const stored = await fastify.redis.get(keptErrorKey(realmId, id));
   if (stored === null) return undefined;
-  const { location, error, error_description } = keptErrorSchema.parse(JSON.parse(stored));
+  const { location, error, error_description } = keptErrorSchema.parse(
+    JSON.parse(stored)
+  );
   return {
     location,
-    params: { error, ...(error_description === undefined ? {} : { error_description }) },
+    params: {
+      error,
+      ...(error_description === undefined ? {} : { error_description }),
+    },
   };
 }

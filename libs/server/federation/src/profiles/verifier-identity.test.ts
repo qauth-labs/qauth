@@ -18,7 +18,9 @@ const haip = VERIFIER_PROFILES['haip-1.0'];
 const LEAF_CERT: ProvisionedVerifierMaterial = { available: ['leaf-cert'] };
 
 /** The non-self-signed WRPAC chain `x509_hash` needs (#296 Q4). */
-const WRPAC: ProvisionedVerifierMaterial = { available: ['non-self-signed-chain'] };
+const WRPAC: ProvisionedVerifierMaterial = {
+  available: ['non-self-signed-chain'],
+};
 
 /**
  * The message a guard refused with. Asserting on message CONTENT (not just that
@@ -39,15 +41,17 @@ function messageOf(run: () => void): string {
 describe('assertVerifierIdentityProvisioned (issue #299)', () => {
   describe('the shipped profiles, with nothing provisioned (today’s state)', () => {
     it('lets oid4vp-1.0-base start — its preferred redirect_uri prefix needs no certificate', () => {
-      expect(() => assertVerifierIdentityProvisioned(base, NO_VERIFIER_MATERIAL)).not.toThrow();
+      expect(() =>
+        assertVerifierIdentityProvisioned(base, NO_VERIFIER_MATERIAL)
+      ).not.toThrow();
     });
 
     it('refuses haip-1.0 — the WRPAC chain it presents is not provisioned', () => {
       // The #299 fail-closed AC. Selecting HAIP without the certificate material
       // must refuse rather than silently downgrade to a weaker prefix or profile.
-      expect(() => assertVerifierIdentityProvisioned(haip, NO_VERIFIER_MATERIAL)).toThrow(
-        /non-self-signed-chain/
-      );
+      expect(() =>
+        assertVerifierIdentityProvisioned(haip, NO_VERIFIER_MATERIAL)
+      ).toThrow(/non-self-signed-chain/);
     });
 
     it('defaults to "nothing provisioned" when the argument is omitted', () => {
@@ -58,13 +62,17 @@ describe('assertVerifierIdentityProvisioned (issue #299)', () => {
     });
 
     it('names the issues that unblock the refusal, so the operator is not stuck', () => {
-      expect(() => assertVerifierIdentityProvisioned(haip)).toThrow(/#298.*#233|#233.*#298/s);
+      expect(() => assertVerifierIdentityProvisioned(haip)).toThrow(
+        /#298.*#233|#233.*#298/s
+      );
     });
   });
 
   describe('once material is provisioned (the #298/#233 future)', () => {
     it('accepts haip-1.0 when the non-self-signed chain is available', () => {
-      expect(() => assertVerifierIdentityProvisioned(haip, WRPAC)).not.toThrow();
+      expect(() =>
+        assertVerifierIdentityProvisioned(haip, WRPAC)
+      ).not.toThrow();
     });
 
     it('does not accept the wrong material kind', () => {
@@ -96,33 +104,43 @@ describe('assertVerifierIdentityProvisioned (issue #299)', () => {
     // prefix is certificate-free — while still PERMITTING `x509_san_dns`, whose
     // leaf certificate does not exist. Boot-time is therefore the wrong place to
     // ask "may this prefix be used"; `assertPrefixProvisioned` is.
-    expect(() => assertVerifierIdentityProvisioned(base, NO_VERIFIER_MATERIAL)).not.toThrow();
+    expect(() =>
+      assertVerifierIdentityProvisioned(base, NO_VERIFIER_MATERIAL)
+    ).not.toThrow();
     expect(base.clientIdPrefixes).toContain('x509_san_dns');
-    expect(() => assertPrefixProvisioned(base, 'x509_san_dns', NO_VERIFIER_MATERIAL)).toThrow(
-      /leaf-cert/
-    );
+    expect(() =>
+      assertPrefixProvisioned(base, 'x509_san_dns', NO_VERIFIER_MATERIAL)
+    ).toThrow(/leaf-cert/);
   });
 });
 
 describe('assertPrefixProvisioned (issue #299)', () => {
   it('permits redirect_uri with nothing provisioned — it needs no certificate', () => {
-    expect(() => assertPrefixProvisioned(base, 'redirect_uri', NO_VERIFIER_MATERIAL)).not.toThrow();
+    expect(() =>
+      assertPrefixProvisioned(base, 'redirect_uri', NO_VERIFIER_MATERIAL)
+    ).not.toThrow();
   });
 
   it('accepts x509_san_dns once its leaf certificate is provisioned', () => {
-    expect(() => assertPrefixProvisioned(base, 'x509_san_dns', LEAF_CERT)).not.toThrow();
+    expect(() =>
+      assertPrefixProvisioned(base, 'x509_san_dns', LEAF_CERT)
+    ).not.toThrow();
   });
 
   it('refuses x509_san_dns when only a WRPAC chain is provisioned', () => {
     // Material kinds are not interchangeable: a chain issued for `x509_hash` is
     // not the origin-matching leaf `x509_san_dns` puts in its `x5c` header.
-    expect(() => assertPrefixProvisioned(base, 'x509_san_dns', WRPAC)).toThrow(/leaf-cert/);
+    expect(() => assertPrefixProvisioned(base, 'x509_san_dns', WRPAC)).toThrow(
+      /leaf-cert/
+    );
   });
 
   it('defaults to "nothing provisioned" when the argument is omitted', () => {
     // Same fail-closed default as the boot-time check: an unthreaded caller must
     // be refused, not trusted.
-    expect(() => assertPrefixProvisioned(base, 'x509_san_dns')).toThrow(/leaf-cert/);
+    expect(() => assertPrefixProvisioned(base, 'x509_san_dns')).toThrow(
+      /leaf-cert/
+    );
   });
 
   it('refuses a prefix the profile declares no binding for', () => {
@@ -144,7 +162,9 @@ describe('assertRequestSigningPosture (issue #299)', () => {
     ["'permitted' accepts an unsigned request", base, false],
     ["'forbidden' accepts an unsigned request", forbidding, false],
   ])('%s', (_label, profile, signed) => {
-    expect(() => assertRequestSigningPosture(profile, { signed })).not.toThrow();
+    expect(() =>
+      assertRequestSigningPosture(profile, { signed })
+    ).not.toThrow();
   });
 
   it('refuses an unsigned request under a profile that requires signing', () => {
@@ -157,17 +177,17 @@ describe('assertRequestSigningPosture (issue #299)', () => {
   });
 
   it('refuses a signed request under a profile that forbids signing', () => {
-    expect(() => assertRequestSigningPosture(forbidding, { signed: true })).toThrow(
-      /forbids request signing/
-    );
+    expect(() =>
+      assertRequestSigningPosture(forbidding, { signed: true })
+    ).toThrow(/forbids request signing/);
   });
 
   it('is the single place the posture is written down, not a second copy', () => {
     // `assertRequestSigningAllowed` implies `signed: true` and delegates here. If
     // the two ever drift, one call path permits what the other refuses.
-    expect(() => assertRequestSigningAllowed(forbidding, 'x509_san_dns', LEAF_CERT)).toThrow(
-      /forbids request signing/
-    );
+    expect(() =>
+      assertRequestSigningAllowed(forbidding, 'x509_san_dns', LEAF_CERT)
+    ).toThrow(/forbids request signing/);
   });
 });
 
@@ -175,7 +195,9 @@ describe('assertRequestSigningAllowed (issue #299)', () => {
   it('refuses to sign a redirect_uri request (OID4VP 1.0 §5.9.3)', () => {
     // The concrete example #299 gives: such a request is unverifiable, so a
     // signature over it proves nothing.
-    expect(() => assertRequestSigningAllowed(base, 'redirect_uri')).toThrow(/5\.9\.3/);
+    expect(() => assertRequestSigningAllowed(base, 'redirect_uri')).toThrow(
+      /5\.9\.3/
+    );
   });
 
   it('applies the §5.9.3 prohibition before the profile’s own prefix set', () => {
@@ -184,16 +206,23 @@ describe('assertRequestSigningAllowed (issue #299)', () => {
     // protocol prohibition entirely. That wording invites a #233 implementer to
     // "fix" it by widening haip-1.0's `clientIdPrefixes` — the exact HAIP
     // violation this table exists to prevent.
-    expect(() => assertRequestSigningAllowed(haip, 'redirect_uri', WRPAC)).toThrow(/5\.9\.3/);
+    expect(() =>
+      assertRequestSigningAllowed(haip, 'redirect_uri', WRPAC)
+    ).toThrow(/5\.9\.3/);
   });
 
   it('applies the §5.9.3 prohibition before the profile’s signing posture', () => {
     // The prohibition is protocol-level and holds regardless of configuration,
     // so a profile that "requires" signing must still be refused for this prefix
     // rather than being allowed to override the spec.
-    const requiresSigning: VerifierProfile = { ...base, requestSigning: 'required' };
+    const requiresSigning: VerifierProfile = {
+      ...base,
+      requestSigning: 'required',
+    };
 
-    expect(() => assertRequestSigningAllowed(requiresSigning, 'redirect_uri')).toThrow(/5\.9\.3/);
+    expect(() =>
+      assertRequestSigningAllowed(requiresSigning, 'redirect_uri')
+    ).toThrow(/5\.9\.3/);
   });
 
   it('suggests only prefixes the ACTIVE profile actually presents', () => {
@@ -202,8 +231,12 @@ describe('assertRequestSigningAllowed (issue #299)', () => {
     // profiles — base does not present `x509_hash`, HAIP does not present
     // `x509_san_dns` — and pointing an operator at a prefix their profile cannot
     // use is an invitation to widen the profile until the advice becomes true.
-    const underBase = messageOf(() => assertRequestSigningAllowed(base, 'redirect_uri'));
-    const underHaip = messageOf(() => assertRequestSigningAllowed(haip, 'redirect_uri', WRPAC));
+    const underBase = messageOf(() =>
+      assertRequestSigningAllowed(base, 'redirect_uri')
+    );
+    const underHaip = messageOf(() =>
+      assertRequestSigningAllowed(haip, 'redirect_uri', WRPAC)
+    );
 
     expect(underBase).toContain("'x509_san_dns'");
     expect(underBase).not.toContain('x509_hash');
@@ -222,13 +255,15 @@ describe('assertRequestSigningAllowed (issue #299)', () => {
       verifierIdentity: { presentedPrefixes: [{ prefix: 'redirect_uri' }] },
     };
 
-    expect(messageOf(() => assertRequestSigningAllowed(redirectOnly, 'redirect_uri'))).toContain(
-      'cannot sign any request'
-    );
+    expect(
+      messageOf(() => assertRequestSigningAllowed(redirectOnly, 'redirect_uri'))
+    ).toContain('cannot sign any request');
   });
 
   it('permits signing x509_san_dns under the base profile once its certificate exists', () => {
-    expect(() => assertRequestSigningAllowed(base, 'x509_san_dns', LEAF_CERT)).not.toThrow();
+    expect(() =>
+      assertRequestSigningAllowed(base, 'x509_san_dns', LEAF_CERT)
+    ).not.toThrow();
   });
 
   it('refuses to sign x509_san_dns on a base deployment with no certificate at all', () => {
@@ -236,39 +271,45 @@ describe('assertRequestSigningAllowed (issue #299)', () => {
     // certificate-free, and the profile still PERMITS `x509_san_dns`. Allowing
     // this call would build an `x5c` header out of a leaf certificate nobody
     // provisioned — a verifier identity QAuth names but cannot prove (#299).
-    expect(() => assertVerifierIdentityProvisioned(base, NO_VERIFIER_MATERIAL)).not.toThrow();
-    expect(() => assertRequestSigningAllowed(base, 'x509_san_dns', NO_VERIFIER_MATERIAL)).toThrow(
+    expect(() =>
+      assertVerifierIdentityProvisioned(base, NO_VERIFIER_MATERIAL)
+    ).not.toThrow();
+    expect(() =>
+      assertRequestSigningAllowed(base, 'x509_san_dns', NO_VERIFIER_MATERIAL)
+    ).toThrow(/leaf-cert/);
+  });
+
+  it('defaults to "nothing provisioned", so an unthreaded caller cannot sign', () => {
+    expect(() => assertRequestSigningAllowed(base, 'x509_san_dns')).toThrow(
       /leaf-cert/
     );
   });
 
-  it('defaults to "nothing provisioned", so an unthreaded caller cannot sign', () => {
-    expect(() => assertRequestSigningAllowed(base, 'x509_san_dns')).toThrow(/leaf-cert/);
-  });
-
   it('permits signing x509_hash under haip-1.0 once the WRPAC chain exists', () => {
-    expect(() => assertRequestSigningAllowed(haip, 'x509_hash', WRPAC)).not.toThrow();
+    expect(() =>
+      assertRequestSigningAllowed(haip, 'x509_hash', WRPAC)
+    ).not.toThrow();
   });
 
   it('refuses to sign x509_hash under haip-1.0 before the WRPAC chain is provisioned', () => {
-    expect(() => assertRequestSigningAllowed(haip, 'x509_hash', NO_VERIFIER_MATERIAL)).toThrow(
-      /non-self-signed-chain/
-    );
+    expect(() =>
+      assertRequestSigningAllowed(haip, 'x509_hash', NO_VERIFIER_MATERIAL)
+    ).toThrow(/non-self-signed-chain/);
   });
 
   it('refuses a prefix the profile does not present', () => {
     // haip-1.0 presents only x509_hash; asking it to sign an x509_san_dns request
     // is a caller bug, and must not silently succeed because signing is required.
-    expect(() => assertRequestSigningAllowed(haip, 'x509_san_dns', WRPAC)).toThrow(
-      /does not present the 'x509_san_dns'/
-    );
+    expect(() =>
+      assertRequestSigningAllowed(haip, 'x509_san_dns', WRPAC)
+    ).toThrow(/does not present the 'x509_san_dns'/);
   });
 
   it('refuses when the profile forbids signing outright', () => {
     const noSigning: VerifierProfile = { ...base, requestSigning: 'forbidden' };
-    expect(() => assertRequestSigningAllowed(noSigning, 'x509_san_dns', LEAF_CERT)).toThrow(
-      /forbids request signing/
-    );
+    expect(() =>
+      assertRequestSigningAllowed(noSigning, 'x509_san_dns', LEAF_CERT)
+    ).toThrow(/forbids request signing/);
   });
 });
 
@@ -297,7 +338,9 @@ function findIssuerDirectionKeys(value: unknown, path = ''): string[] {
   if (value === null || typeof value !== 'object') return [];
 
   if (Array.isArray(value)) {
-    return value.flatMap((entry, index) => findIssuerDirectionKeys(entry, `${path}[${index}]`));
+    return value.flatMap((entry, index) =>
+      findIssuerDirectionKeys(entry, `${path}[${index}]`)
+    );
   }
 
   return Object.entries(value).flatMap(([key, child]) => {
@@ -312,13 +355,16 @@ function findIssuerDirectionKeys(value: unknown, path = ''): string[] {
 }
 
 describe('the VERIFIER trust direction is not issuer trust (#236)', () => {
-  it.each(VERIFIER_PROFILE_IDS)("'%s' carries no issuer-direction field", (id) => {
-    // #299 AC: the two directions must share no code path. The scan covers the
-    // WHOLE profile — `issuerKeyResolution` lives at profile level, so scanning
-    // only `verifierIdentity` would exclude the one place issuers are mentioned
-    // and could never catch a sibling field like `trustedIssuers`.
-    expect(findIssuerDirectionKeys(VERIFIER_PROFILES[id])).toEqual([]);
-  });
+  it.each(VERIFIER_PROFILE_IDS)(
+    "'%s' carries no issuer-direction field",
+    (id) => {
+      // #299 AC: the two directions must share no code path. The scan covers the
+      // WHOLE profile — `issuerKeyResolution` lives at profile level, so scanning
+      // only `verifierIdentity` would exclude the one place issuers are mentioned
+      // and could never catch a sibling field like `trustedIssuers`.
+      expect(findIssuerDirectionKeys(VERIFIER_PROFILES[id])).toEqual([]);
+    }
+  );
 
   it('detects an issuer-trust field added at profile level', () => {
     // Positive control. Without it this test is tautological: it would assert
@@ -334,7 +380,9 @@ describe('the VERIFIER trust direction is not issuer trust (#236)', () => {
       verifierIdentity: { ...base.verifierIdentity, trustAnchors: [] },
     };
 
-    expect(findIssuerDirectionKeys(conflated)).toEqual(['verifierIdentity.trustAnchors']);
+    expect(findIssuerDirectionKeys(conflated)).toEqual([
+      'verifierIdentity.trustAnchors',
+    ]);
   });
 
   it('does not flag issuerKeyResolution, the one acknowledged mention of issuers', () => {

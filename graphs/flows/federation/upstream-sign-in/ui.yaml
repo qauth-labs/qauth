@@ -69,7 +69,11 @@ nodes:
     text:
       {
         oneOf:
-          [UpstreamSignIn.heading, UpstreamSignIn.again.heading, UpstreamSignIn.register.heading],
+          [
+            UpstreamSignIn.heading,
+            UpstreamSignIn.again.heading,
+            UpstreamSignIn.register.heading,
+          ],
       }
     in:
       [
@@ -86,10 +90,10 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
-        oneOf: [UpstreamSignIn.error.declined.named, UpstreamSignIn.error.declined],
+        oneOf:
+          [UpstreamSignIn.error.declined.named, UpstreamSignIn.error.declined],
         params: { provider: provider },
       }
     in: [step_continues.provider_declined]
@@ -98,7 +102,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
         oneOf: [UpstreamSignIn.error.failed.named, UpstreamSignIn.error.failed],
@@ -110,10 +113,13 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
-        oneOf: [UpstreamSignIn.error.unavailable.named, UpstreamSignIn.error.unavailable],
+        oneOf:
+          [
+            UpstreamSignIn.error.unavailable.named,
+            UpstreamSignIn.error.unavailable,
+          ],
         params: { provider: provider },
       }
     in: [step_continues.provider_unavailable]
@@ -122,10 +128,10 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.error.title }
     text:
       {
-        oneOf: [UpstreamSignIn.error.unknown.named, UpstreamSignIn.error.unknown],
+        oneOf:
+          [UpstreamSignIn.error.unknown.named, UpstreamSignIn.error.unknown],
         params: { provider: provider },
       }
     in: [step_continues.unknown_identity]
@@ -134,7 +140,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.throttled.title }
     text: { key: UpstreamSignIn.error.throttled }
     in: [step_continues.too_many_requests]
     source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx
@@ -142,7 +147,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: UpstreamSignIn.service.title }
     text: { key: UpstreamSignIn.service.description }
     in: [step_continues.service_unavailable]
     source: apps/ceremony-app/src/screens/upstream/upstream-screen.tsx

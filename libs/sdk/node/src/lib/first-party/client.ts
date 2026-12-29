@@ -32,7 +32,12 @@ import {
   dpopProof,
   generateDpopKey,
 } from '../dpop.js';
-import { base64urlEncode, randomToken, sha256, timingSafeEqual } from '../encoding.js';
+import {
+  base64urlEncode,
+  randomToken,
+  sha256,
+  timingSafeEqual,
+} from '../encoding.js';
 import { ConfigurationError, LoginError, oauthErrorCode } from '../errors.js';
 import {
   boundedFetch,
@@ -317,7 +322,11 @@ export type FailedResult =
       readonly field: 'identifier' | 'password';
     }
   /** The browser leg came back without a code: the person cancelled, or the server refused. */
-  | { readonly kind: 'failed'; readonly reason: 'web_refused'; readonly oauthError?: string };
+  | {
+      readonly kind: 'failed';
+      readonly reason: 'web_refused';
+      readonly oauthError?: string;
+    };
 
 /**
  * Continue in the system browser, never in a web view.
@@ -347,7 +356,11 @@ export interface StepResult {
  *
  * @experimental
  */
-export type FirstPartyResult = TokensResult | StepResult | RedirectToWebResult | FailedResult;
+export type FirstPartyResult =
+  | TokensResult
+  | StepResult
+  | RedirectToWebResult
+  | FailedResult;
 
 /**
  * What `signOut` returns.
@@ -398,14 +411,18 @@ export interface FirstPartyClient {
   signOut(options: SessionOptions): Promise<SignOutResult>;
   readonly redirectToWeb: {
     /** Start a browser leg without being told to, such as for a "sign in with your browser" link. */
-    start(options: RedirectToWebStartOptions): Promise<RedirectToWebResult | FailedResult>;
+    start(
+      options: RedirectToWebStartOptions
+    ): Promise<RedirectToWebResult | FailedResult>;
     /**
      * Finish the browser leg of this `sessionKey`. Call it only for a request
      * that came over the app session the leg was started in: a `state` of
      * another session throws `state_mismatch`, and nothing is redeemed. A
      * session with no leg under way is `session_expired`, whatever the `state`.
      */
-    complete(options: RedirectToWebCompleteOptions): Promise<TokensResult | FailedResult>;
+    complete(
+      options: RedirectToWebCompleteOptions
+    ): Promise<TokensResult | FailedResult>;
   };
 }
 
@@ -430,9 +447,13 @@ const EXPIRED: FailedResult = { kind: 'failed', reason: 'session_expired' };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const unavailable = (resumable: boolean, retryAfter?: number): FailedResult => ({
+const unavailable = (
+  resumable: boolean,
+  retryAfter?: number
+): FailedResult => ({
   kind: 'failed',
   reason: 'unavailable',
   ...(retryAfter === undefined ? {} : { retryAfter }),
@@ -451,11 +472,18 @@ function isAppRedirectUri(value: unknown): value is string {
   if (url.username !== '' || url.password !== '') return false;
   // A private-use scheme is a reversed domain name (§7.1), so it has a dot;
   // `javascript:`, `data:` and the like have none.
-  return url.protocol === 'https:' || isPlainLoopback(url) || url.protocol.includes('.');
+  return (
+    url.protocol === 'https:' ||
+    isPlainLoopback(url) ||
+    url.protocol.includes('.')
+  );
 }
 
 /** `value` without its members `names`. */
-function without<T extends object, K extends keyof T>(value: T, ...names: K[]): Omit<T, K> {
+function without<T extends object, K extends keyof T>(
+  value: T,
+  ...names: K[]
+): Omit<T, K> {
   const rest = { ...value };
   for (const name of names) delete rest[name];
   return rest;
@@ -468,7 +496,10 @@ function refusedView(
   reasons: readonly PasswordRejection[] | undefined
 ): StepView {
   const { alternatives } = view;
-  const steps = [without(view, 'alternatives', 'error') as Step, ...alternatives];
+  const steps = [
+    without(view, 'alternatives', 'error') as Step,
+    ...alternatives,
+  ];
   const answered = steps.find((step) => step.type === name) as Step;
   return {
     ...answered,
@@ -490,15 +521,28 @@ export async function createFirstPartyClient(
   config: FirstPartyClientConfig
 ): Promise<FirstPartyClient> {
   if (typeof config !== 'object' || config === null) {
-    throw new ConfigurationError('invalid_config', 'createFirstPartyClient needs a configuration');
+    throw new ConfigurationError(
+      'invalid_config',
+      'createFirstPartyClient needs a configuration'
+    );
   }
   const issuerUrl = configUrl(config.issuer, 'issuer', false);
   const { issuer, clientId, steps, logger } = config;
   if (issuerUrl.href.replace(/\/$/, '') !== issuer.replace(/\/$/, '')) {
-    throw new ConfigurationError('invalid_config', 'issuer must be written in its normal form');
+    throw new ConfigurationError(
+      'invalid_config',
+      'issuer must be written in its normal form'
+    );
   }
-  if (typeof clientId !== 'string' || clientId === '' || clientId.length > 2048) {
-    throw new ConfigurationError('invalid_config', 'clientId must be a non-empty string');
+  if (
+    typeof clientId !== 'string' ||
+    clientId === '' ||
+    clientId.length > 2048
+  ) {
+    throw new ConfigurationError(
+      'invalid_config',
+      'clientId must be a non-empty string'
+    );
   }
   if (!isAppRedirectUri(config.redirectUri)) {
     throw new ConfigurationError(
@@ -521,13 +565,20 @@ export async function createFirstPartyClient(
   const listing = steps.map(stepUrn).join(',');
   const defaultScope = scopeOf(config.scopes ?? ['openid']);
   if (defaultScope === undefined) {
-    throw new ConfigurationError('invalid_config', 'scopes must be non-empty scope tokens');
+    throw new ConfigurationError(
+      'invalid_config',
+      'scopes must be non-empty scope tokens'
+    );
   }
   const authenticator = clientAuthenticator(clientId, {
     method: 'private_key_jwt',
     privateKey: config.signingKey,
-    ...(config.signingAlgorithm === undefined ? {} : { algorithm: config.signingAlgorithm }),
-    ...(config.signingKeyId === undefined ? {} : { keyId: config.signingKeyId }),
+    ...(config.signingAlgorithm === undefined
+      ? {}
+      : { algorithm: config.signingAlgorithm }),
+    ...(config.signingKeyId === undefined
+      ? {}
+      : { keyId: config.signingKeyId }),
   });
   const configuredAlgorithms = config.idTokenSigningAlgorithms;
   if (
@@ -546,10 +597,14 @@ export async function createFirstPartyClient(
     typeof dpopSetting !== 'boolean' &&
     (typeof dpopSetting !== 'object' || dpopSetting === null)
   ) {
-    throw new ConfigurationError('invalid_config', 'dpop must be a boolean or { algorithm }');
+    throw new ConfigurationError(
+      'invalid_config',
+      'dpop must be a boolean or { algorithm }'
+    );
   }
   const dpopAlgorithm: DpopAlgorithm =
-    (typeof dpopSetting === 'object' ? dpopSetting.algorithm : undefined) ?? 'ES256';
+    (typeof dpopSetting === 'object' ? dpopSetting.algorithm : undefined) ??
+    'ES256';
   if (!DPOP_ALGORITHMS.includes(dpopAlgorithm)) {
     throw new ConfigurationError(
       'unsupported_alg',
@@ -577,7 +632,13 @@ export async function createFirstPartyClient(
     DISCOVERY_CACHE_MAX_SECONDS,
     DISCOVERY_CACHE_DEFAULT_SECONDS
   );
-  const timeoutMs = bounded(config.httpTimeoutMs, 'httpTimeoutMs', 100, 120_000, 10_000);
+  const timeoutMs = bounded(
+    config.httpTimeoutMs,
+    'httpTimeoutMs',
+    100,
+    120_000,
+    10_000
+  );
   const lockMs = LOCKED_CALLS * timeoutMs + LOCK_STORE_MS;
 
   const given = config.store ?? createMemoryFirstPartyStore();
@@ -613,8 +674,10 @@ export async function createFirstPartyClient(
   }> {
     const metadata = await discovery.get();
     const challengeEndpoint = metadata['authorization_challenge_endpoint'];
-    if (challengeEndpoint === undefined) throw new FirstPartyError('endpoint_not_advertised');
-    if (!isEndpoint(challengeEndpoint, issuerUrl)) throw new FirstPartyError('discovery_failed');
+    if (challengeEndpoint === undefined)
+      throw new FirstPartyError('endpoint_not_advertised');
+    if (!isEndpoint(challengeEndpoint, issuerUrl))
+      throw new FirstPartyError('discovery_failed');
     return { metadata, challengeEndpoint };
   }
 
@@ -629,14 +692,18 @@ export async function createFirstPartyClient(
     logger?.warn('qauth first-party call refused', {
       code: error.code,
       ...(error.reason === undefined ? {} : { reason: error.reason }),
-      ...(error.oauthError === undefined ? {} : { oauthError: error.oauthError }),
+      ...(error.oauthError === undefined
+        ? {}
+        : { oauthError: error.oauthError }),
     });
     throw error;
   };
 
   /** `call` with a failure as a fault of fixed text: a store's own error may hold the record. */
   const guarded =
-    <Args extends unknown[], Result>(call: (...args: Args) => Promise<Result> | Result) =>
+    <Args extends unknown[], Result>(
+      call: (...args: Args) => Promise<Result> | Result
+    ) =>
     async (...args: Args): Promise<Result> => {
       try {
         return await call(...args);
@@ -666,7 +733,9 @@ export async function createFirstPartyClient(
     ) {
       return refuse(new FirstPartyError('invalid_session_key'));
     }
-    return base64urlEncode(await sha256(JSON.stringify([issuer, clientId, sessionKey])));
+    return base64urlEncode(
+      await sha256(JSON.stringify([issuer, clientId, sessionKey]))
+    );
   }
 
   const read = async (key: string): Promise<FirstPartyRecord | undefined> =>
@@ -678,14 +747,18 @@ export async function createFirstPartyClient(
     issuer,
     clientId,
     ...(record?.tokens === undefined ? {} : { tokens: record.tokens }),
-    ...(record?.lastAuthSession === undefined ? {} : { lastAuthSession: record.lastAuthSession }),
+    ...(record?.lastAuthSession === undefined
+      ? {}
+      : { lastAuthSession: record.lastAuthSession }),
   });
 
   const ttlOf = (record: FirstPartyRecord): number =>
     record.tokens === undefined ? PENDING_TTL_SECONDS : sessionTtl;
 
-  const replace = async (key: string, record: FirstPartyRecord): Promise<boolean> =>
-    store.replace(key, record, ttlOf(record));
+  const replace = async (
+    key: string,
+    record: FirstPartyRecord
+  ): Promise<boolean> => store.replace(key, record, ttlOf(record));
 
   /**
    * What a new sign-in or browser leg of `key` starts from, written before
@@ -704,7 +777,11 @@ export async function createFirstPartyClient(
   }
 
   /** Run `body` as the only one holding `token`, the lock of `key`. */
-  async function holding<T>(key: string, token: string, body: () => Promise<T>): Promise<T> {
+  async function holding<T>(
+    key: string,
+    token: string,
+    body: () => Promise<T>
+  ): Promise<T> {
     try {
       return await body();
     } finally {
@@ -718,11 +795,15 @@ export async function createFirstPartyClient(
   }
 
   /** Run `body` as the one round in flight of `key`; another one is refused, not queued. */
-  async function exclusively<T>(key: string, body: () => Promise<T>): Promise<T> {
+  async function exclusively<T>(
+    key: string,
+    body: () => Promise<T>
+  ): Promise<T> {
     // A refresh is not a round: one that runs in this process is waited for.
     if (refreshing.has(key)) await refreshes.get(key)?.catch(() => undefined);
     const token = await store.lock(key, lockMs);
-    if (token === undefined) return refuse(new FirstPartyError('round_in_flight'));
+    if (token === undefined)
+      return refuse(new FirstPartyError('round_in_flight'));
     return holding(key, token, body);
   }
 
@@ -744,11 +825,18 @@ export async function createFirstPartyClient(
     const { dpopKey, claims } = options;
     for (let attempt = 1; ; attempt += 1) {
       const body = new URLSearchParams(params);
-      const headers = new Headers({ 'content-type': FORM, accept: 'application/json' });
+      const headers = new Headers({
+        'content-type': FORM,
+        accept: 'application/json',
+      });
       await authenticator.apply(body, headers, issuer, claims);
       if (dpopKey !== undefined) {
         const nonce = nonces.get(url);
-        const proof = { method: 'POST', url, ...(nonce === undefined ? {} : { nonce }) };
+        const proof = {
+          method: 'POST',
+          url,
+          ...(nonce === undefined ? {} : { nonce }),
+        };
         headers.set('dpop', await dpopProof(dpopKey, proof));
       }
       const response = await requestJson(
@@ -773,7 +861,8 @@ export async function createFirstPartyClient(
     readonly resource?: string;
     readonly redirectUri?: string;
   }) {
-    const scope = options.scope === undefined ? defaultScope : scopeOf(options.scope);
+    const scope =
+      options.scope === undefined ? defaultScope : scopeOf(options.scope);
     const redirectUri = options.redirectUri ?? configuredRedirectUri;
     const { resource } = options;
     if (
@@ -783,7 +872,11 @@ export async function createFirstPartyClient(
     ) {
       return refuse(new FirstPartyError('invalid_request'));
     }
-    return { scope, redirectUri, ...(resource === undefined ? {} : { resource }) };
+    return {
+      scope,
+      redirectUri,
+      ...(resource === undefined ? {} : { resource }),
+    };
   }
 
   /** A new authorization request: its PKCE verifier and nonce, and the parameters both flows send. */
@@ -800,7 +893,8 @@ export async function createFirstPartyClient(
       code_challenge_method: 'S256',
     });
     if (nonce !== undefined) params.set('nonce', nonce);
-    if (options.resource !== undefined) params.set('resource', options.resource);
+    if (options.resource !== undefined)
+      params.set('resource', options.resource);
     return {
       pending: {
         codeVerifier,
@@ -823,7 +917,8 @@ export async function createFirstPartyClient(
   ): Promise<RedirectToWebResult | FailedResult> {
     const { pending, params } = await newRequest(options);
     const state = randomToken(32);
-    if (!(await replace(key, { ...base, webLeg: { ...pending, state } }))) return EXPIRED;
+    if (!(await replace(key, { ...base, webLeg: { ...pending, state } })))
+      return EXPIRED;
     const url = new URL(metadata.authorization_endpoint);
     params.set('client_id', clientId);
     params.set('redirect_uri', options.redirectUri);
@@ -835,13 +930,21 @@ export async function createFirstPartyClient(
   }
 
   /** `create` for the browser leg of a registration, where the server offers it. */
-  const webPromptOf = (metadata: AuthorizationServerMetadata, register: boolean) => {
+  const webPromptOf = (
+    metadata: AuthorizationServerMetadata,
+    register: boolean
+  ) => {
     const prompts = metadata['prompt_values_supported'];
-    return register && Array.isArray(prompts) && prompts.includes('create') ? 'create' : 'login';
+    return register && Array.isArray(prompts) && prompts.includes('create')
+      ? 'create'
+      : 'login';
   };
 
   /** Revoke `token`; whether the server accepted it. It never throws. */
-  async function revoke(token: string, hint: 'refresh_token' | 'access_token'): Promise<boolean> {
+  async function revoke(
+    token: string,
+    hint: 'refresh_token' | 'access_token'
+  ): Promise<boolean> {
     let refused: string | undefined;
     try {
       const { revocation_endpoint: endpoint } = await discovery.get();
@@ -853,7 +956,8 @@ export async function createFirstPartyClient(
       }
     } catch (error) {
       // RFC 7009: a 200 is the answer; its body, if any, says nothing.
-      if (error instanceof LoginError && error.upstreamStatus === 200) return true;
+      if (error instanceof LoginError && error.upstreamStatus === 200)
+        return true;
     }
     logger?.warn('qauth first-party token not revoked', {
       ...(refused === undefined ? {} : { oauthError: refused }),
@@ -875,7 +979,9 @@ export async function createFirstPartyClient(
     tokens: {
       accessToken: tokens.accessToken,
       tokenType: tokens.tokenType,
-      ...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
+      ...(tokens.expiresAt === undefined
+        ? {}
+        : { expiresAt: tokens.expiresAt }),
       ...(tokens.scope === undefined ? {} : { scope: tokens.scope }),
       ...(idToken === undefined ? {} : { idToken }),
       ...(tokens.dpop === undefined ? {} : { dpopKey: tokens.dpop }),
@@ -922,12 +1028,16 @@ export async function createFirstPartyClient(
       }
       return refuse(new FirstPartyError('request_refused', { oauthError }));
     }
-    const set = answer === undefined ? undefined : tokenSetOf(answer, keepIdToken);
-    if (set === undefined) return refuse(new FirstPartyError('invalid_response'));
+    const set =
+      answer === undefined ? undefined : tokenSetOf(answer, keepIdToken);
+    if (set === undefined)
+      return refuse(new FirstPartyError('invalid_response'));
     if (isDpopTokenType(set.tokenType) !== (dpop !== undefined)) {
       await revokeTokens(set);
       return refuse(
-        new FirstPartyError(dpop === undefined ? 'invalid_response' : 'dpop_unsupported')
+        new FirstPartyError(
+          dpop === undefined ? 'invalid_response' : 'dpop_unsupported'
+        )
       );
     }
     return {
@@ -935,7 +1045,9 @@ export async function createFirstPartyClient(
         accessToken: set.accessToken,
         tokenType: set.tokenType,
         ...(set.expiresAt === undefined ? {} : { expiresAt: set.expiresAt }),
-        ...(set.refreshToken === undefined ? {} : { refreshToken: set.refreshToken }),
+        ...(set.refreshToken === undefined
+          ? {}
+          : { refreshToken: set.refreshToken }),
         ...(set.scope === undefined ? {} : { scope: set.scope }),
         ...(dpop === undefined ? {} : { dpop }),
       },
@@ -949,10 +1061,14 @@ export async function createFirstPartyClient(
     idToken: string | undefined,
     nonce: string
   ): Promise<IdTokenClaims | FailedResult> {
-    if (idToken === undefined) return refuse(new FirstPartyError('invalid_response'));
+    if (idToken === undefined)
+      return refuse(new FirstPartyError('invalid_response'));
     const algorithms =
       configuredAlgorithms ??
-      (metadata.id_token_signing_alg_values_supported ?? DEFAULT_ID_TOKEN_ALGORITHMS).filter(
+      (
+        metadata.id_token_signing_alg_values_supported ??
+        DEFAULT_ID_TOKEN_ALGORITHMS
+      ).filter(
         (alg) => !isForbiddenAlgorithm(alg) && ID_TOKEN_ALGORITHMS.includes(alg)
       );
     try {
@@ -994,22 +1110,35 @@ export async function createFirstPartyClient(
       code,
       code_verifier: pending.codeVerifier,
     });
-    if (rest.redirectUri !== undefined) params.set('redirect_uri', rest.redirectUri);
-    if (pending.resource !== undefined) params.set('resource', pending.resource);
-    const answer = await requestTokens(metadata, params, dpop, pending.nonce !== undefined);
+    if (rest.redirectUri !== undefined)
+      params.set('redirect_uri', rest.redirectUri);
+    if (pending.resource !== undefined)
+      params.set('resource', pending.resource);
+    const answer = await requestTokens(
+      metadata,
+      params,
+      dpop,
+      pending.nonce !== undefined
+    );
     if ('kind' in answer) return answer;
     let claims: IdTokenClaims | undefined;
     let kept = false;
     try {
       if (pending.nonce !== undefined) {
-        const verified = await verifiedClaims(metadata, answer.idToken, pending.nonce);
+        const verified = await verifiedClaims(
+          metadata,
+          answer.idToken,
+          pending.nonce
+        );
         if ('kind' in verified) return verified as FailedResult;
         claims = verified;
       }
       kept = await replace(key, {
         ...settled(undefined),
         tokens: answer.tokens,
-        ...(rest.lastAuthSession === undefined ? {} : { lastAuthSession: rest.lastAuthSession }),
+        ...(rest.lastAuthSession === undefined
+          ? {}
+          : { lastAuthSession: rest.lastAuthSession }),
       });
       // Signed out while the code was redeemed: the sign-out wins.
       if (!kept) return EXPIRED;
@@ -1064,7 +1193,9 @@ export async function createFirstPartyClient(
       case 'code':
         return redeem(key, metadata, answer.code, pending, pending.dpop, {
           previous: base.tokens,
-          ...(before === undefined ? {} : { lastAuthSession: before.authSession }),
+          ...(before === undefined
+            ? {}
+            : { lastAuthSession: before.authSession }),
         });
       case 'redirect_to_web': {
         const { scope, redirectUri, resource } = pending;
@@ -1072,7 +1203,11 @@ export async function createFirstPartyClient(
           key,
           base,
           metadata,
-          { scope, redirectUri, ...(resource === undefined ? {} : { resource }) },
+          {
+            scope,
+            redirectUri,
+            ...(resource === undefined ? {} : { resource }),
+          },
           webPromptOf(metadata, pending.register),
           pending.identifier
         );
@@ -1084,7 +1219,8 @@ export async function createFirstPartyClient(
         const resumable = before !== undefined;
         if (before !== undefined) {
           // Without a new handle, the request was refused before its own was taken.
-          const next = authSession === undefined ? before : { ...before, authSession };
+          const next =
+            authSession === undefined ? before : { ...before, authSession };
           if (!(await keep(next))) return EXPIRED;
         }
         return { kind: 'failed', reason: 'throttled', retryAfter, resumable };
@@ -1098,7 +1234,9 @@ export async function createFirstPartyClient(
       case 'fault':
         return refuse(
           new FirstPartyError(answer.code, {
-            ...(answer.oauthError === undefined ? {} : { oauthError: answer.oauthError }),
+            ...(answer.oauthError === undefined
+              ? {}
+              : { oauthError: answer.oauthError }),
           })
         );
     }
@@ -1140,7 +1278,11 @@ export async function createFirstPartyClient(
       return refuse(new FirstPartyError('invalid_request'));
     }
     let identifier: string | undefined;
-    if (options.identifier !== undefined || flow !== 'sign_in' || password !== undefined) {
+    if (
+      options.identifier !== undefined ||
+      flow !== 'sign_in' ||
+      password !== undefined
+    ) {
       if (typeof options.identifier !== 'string') {
         return refuse(new FirstPartyError('invalid_request'));
       }
@@ -1154,12 +1296,15 @@ export async function createFirstPartyClient(
       if ('kind' in found) return found;
       const { metadata, challengeEndpoint } = found;
       const base = await begin(key);
-      const dpop = usesDpop(metadata) ? await generateDpopKey(dpopAlgorithm) : undefined;
+      const dpop = usesDpop(metadata)
+        ? await generateDpopKey(dpopAlgorithm)
+        : undefined;
       const { pending, params } = await newRequest(request);
       params.set('interaction_types_supported', listing);
       if (identifier !== undefined) params.set('login_hint', identifier);
       if (flow === 'register') params.set('prompt', 'create');
-      if (flow === 'reset') params.set('qauth_interaction_type', stepUrn('password_reset'));
+      if (flow === 'reset')
+        params.set('qauth_interaction_type', stepUrn('password_reset'));
       if (password !== undefined) {
         params.set('qauth_interaction_type', stepUrn('password'));
         params.set('password', password);
@@ -1181,7 +1326,9 @@ export async function createFirstPartyClient(
     });
   }
 
-  async function continueSignIn(options: SignInContinueOptions): Promise<FirstPartyResult> {
+  async function continueSignIn(
+    options: SignInContinueOptions
+  ): Promise<FirstPartyResult> {
     const key = await keyOf(options);
     const ip = addressOf(options);
     const { answer } = options;
@@ -1190,15 +1337,20 @@ export async function createFirstPartyClient(
     return exclusively(key, async () => {
       const record = await read(key);
       const before = record?.signIn;
-      if (before === undefined || before.expiresAt <= nowSeconds()) return EXPIRED;
+      if (before === undefined || before.expiresAt <= nowSeconds())
+        return EXPIRED;
       const step = offeredStep(before.step, name);
-      if (step === undefined) return refuse(new FirstPartyError('invalid_answer'));
+      if (step === undefined)
+        return refuse(new FirstPartyError('invalid_answer'));
       const encoded = encodeAnswer(step, answer);
       if ('refused' in encoded) {
         // Sent, it would end the sign-in: a malformed answer always does.
         return encoded.refused === 'invalid_answer'
           ? refuse(new FirstPartyError('invalid_answer'))
-          : { kind: 'step', step: refusedView(before.step, name, encoded.reasons) };
+          : {
+              kind: 'step',
+              step: refusedView(before.step, name, encoded.reasons),
+            };
       }
       const found = await metadataFor(true);
       if ('kind' in found) return found;
@@ -1219,13 +1371,18 @@ export async function createFirstPartyClient(
         ip,
         base,
         params,
-        pending: { ...pending, ...(identifier === undefined ? {} : { identifier }) },
+        pending: {
+          ...pending,
+          ...(identifier === undefined ? {} : { identifier }),
+        },
         before,
       });
     });
   }
 
-  async function refreshOnce(key: string): Promise<TokensResult | FailedResult> {
+  async function refreshOnce(
+    key: string
+  ): Promise<TokensResult | FailedResult> {
     const asked = (await read(key))?.tokens;
     if (asked?.refreshToken === undefined) return EXPIRED;
     const deadline = Date.now() + lockMs;
@@ -1239,7 +1396,8 @@ export async function createFirstPartyClient(
     return holding(key, lock, async () => {
       const record = await read(key);
       const tokens = record?.tokens;
-      if (record === undefined || tokens?.refreshToken === undefined) return EXPIRED;
+      if (record === undefined || tokens?.refreshToken === undefined)
+        return EXPIRED;
       // Another instance refreshed, or the user signed in again, meanwhile.
       if (tokens.accessToken !== asked.accessToken) return signedIn(tokens);
       const found = await metadataFor(true);
@@ -1248,7 +1406,12 @@ export async function createFirstPartyClient(
         grant_type: 'refresh_token',
         refresh_token: tokens.refreshToken,
       });
-      const answer = await requestTokens(found.metadata, params, tokens.dpop, false);
+      const answer = await requestTokens(
+        found.metadata,
+        params,
+        tokens.dpop,
+        false
+      );
       if ('kind' in answer) {
         if (answer.reason === 'session_expired') {
           // The refresh token is no longer good: the session is over, and a
@@ -1275,7 +1438,9 @@ export async function createFirstPartyClient(
     });
   }
 
-  async function refresh(options: SessionOptions): Promise<TokensResult | FailedResult> {
+  async function refresh(
+    options: SessionOptions
+  ): Promise<TokensResult | FailedResult> {
     const key = await keyOf(options);
     let running = refreshes.get(key);
     if (running === undefined) {
@@ -1295,7 +1460,11 @@ export async function createFirstPartyClient(
     // A round or a refresh may have stored newer tokens while the revocation
     // was out: what is removed says so. One that is still out finds the record
     // gone, and revokes its own.
-    const last = asFirstPartyRecord(await store.delete(key), issuer, clientId)?.tokens;
+    const last = asFirstPartyRecord(
+      await store.delete(key),
+      issuer,
+      clientId
+    )?.tokens;
     if (last !== undefined && last.accessToken !== tokens?.accessToken) {
       revoked = await revokeTokens(last);
     }
@@ -1311,7 +1480,8 @@ export async function createFirstPartyClient(
     if (
       (prompt !== 'login' && prompt !== 'create') ||
       (prompt === 'create' && !hasOpenid(request.scope)) ||
-      (options.identifier !== undefined && typeof options.identifier !== 'string')
+      (options.identifier !== undefined &&
+        typeof options.identifier !== 'string')
     ) {
       return refuse(new FirstPartyError('invalid_request'));
     }
@@ -1323,7 +1493,14 @@ export async function createFirstPartyClient(
       const found = await metadataFor(false);
       if ('kind' in found) return found;
       const base = await begin(key);
-      return startWebLeg(key, base, found.metadata, request, prompt, identifier);
+      return startWebLeg(
+        key,
+        base,
+        found.metadata,
+        request,
+        prompt,
+        identifier
+      );
     });
   }
 
@@ -1335,7 +1512,9 @@ export async function createFirstPartyClient(
     const { state, iss, code, error } = response ?? {};
     if (
       response === undefined ||
-      ![state, iss, code, error].every((value) => value === undefined || typeof value === 'string')
+      ![state, iss, code, error].every(
+        (value) => value === undefined || typeof value === 'string'
+      )
     ) {
       return refuse(new FirstPartyError('invalid_request'));
     }
@@ -1365,8 +1544,11 @@ export async function createFirstPartyClient(
           ...(oauthError === undefined ? {} : { oauthError }),
         };
       }
-      if (!isTokenValue(code)) return refuse(new FirstPartyError('invalid_response'));
-      const dpop = usesDpop(metadata) ? await generateDpopKey(dpopAlgorithm) : undefined;
+      if (!isTokenValue(code))
+        return refuse(new FirstPartyError('invalid_response'));
+      const dpop = usesDpop(metadata)
+        ? await generateDpopKey(dpopAlgorithm)
+        : undefined;
       return redeem(key, metadata, code, leg, dpop, {
         previous: record?.tokens,
         redirectUri: leg.redirectUri,
@@ -1378,7 +1560,8 @@ export async function createFirstPartyClient(
   try {
     await serverMetadata();
   } catch (error) {
-    if (error instanceof LoginError) return refuse(new FirstPartyError('discovery_failed'));
+    if (error instanceof LoginError)
+      return refuse(new FirstPartyError('discovery_failed'));
     if (error instanceof FirstPartyError) refuse(error);
     throw error;
   }
@@ -1386,9 +1569,15 @@ export async function createFirstPartyClient(
   return {
     issuer,
     clientId,
-    signIn: { start: (options) => start(options, 'sign_in'), continue: continueSignIn },
+    signIn: {
+      start: (options) => start(options, 'sign_in'),
+      continue: continueSignIn,
+    },
     async signInWithPassword(options) {
-      if (typeof options?.password !== 'string' || !steps.includes('password')) {
+      if (
+        typeof options?.password !== 'string' ||
+        !steps.includes('password')
+      ) {
         return refuse(new FirstPartyError('invalid_request'));
       }
       if (!isPasswordInput(options.password)) {
@@ -1407,13 +1596,16 @@ export async function createFirstPartyClient(
 /** `value` as a `scope` parameter, or `undefined` when it is not one. */
 function scopeOf(value: string | readonly string[]): string | undefined {
   const scopes =
-    typeof value === 'string' ? value.split(' ').filter((scope) => scope !== '') : value;
+    typeof value === 'string'
+      ? value.split(' ').filter((scope) => scope !== '')
+      : value;
   return Array.isArray(scopes) && scopes.length > 0 && scopes.every(isToken)
     ? scopes.join(' ')
     : undefined;
 }
 
-const hasOpenid = (scope: string): boolean => scope.split(' ').includes('openid');
+const hasOpenid = (scope: string): boolean =>
+  scope.split(' ').includes('openid');
 
 /** Whether `value` is a resource indicator: an absolute URI without a fragment (RFC 8707 §2). */
 function isResource(value: unknown): boolean {

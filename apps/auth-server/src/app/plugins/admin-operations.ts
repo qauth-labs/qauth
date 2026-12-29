@@ -1,6 +1,14 @@
 import rateLimit from '@fastify/rate-limit';
-import { PreconditionFailedError, PreconditionRequiredError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginOptions, FastifyRequest, RouteOptions } from 'fastify';
+import {
+  PreconditionFailedError,
+  PreconditionRequiredError,
+} from '@qauth-labs/shared-errors';
+import type {
+  FastifyInstance,
+  FastifyPluginOptions,
+  FastifyRequest,
+  RouteOptions,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import {
@@ -48,7 +56,10 @@ export interface AdminOperationsPluginOptions extends FastifyPluginOptions {
    * after classifying, before any later stage or the handler, so no route of
    * the admin listener runs on a classification nothing checked.
    */
-  authorize: (request: FastifyRequest, classification: OperationClassification) => unknown;
+  authorize: (
+    request: FastifyRequest,
+    classification: OperationClassification
+  ) => unknown;
   /**
    * The check before the state is read: refuses, by throwing, a caller that
    * holds none of the permissions `operation` declares, before its
@@ -57,7 +68,10 @@ export interface AdminOperationsPluginOptions extends FastifyPluginOptions {
    * would be valid against it, and costs no read. The admin pipeline passes
    * it; an instance without it reads the state of every caller.
    */
-  preauthorize?: (request: FastifyRequest, operation: AdminOperation) => unknown;
+  preauthorize?: (
+    request: FastifyRequest,
+    operation: AdminOperation
+  ) => unknown;
   /**
    * The request ceiling of the admin listener when it has none of its own
    * (`@fastify/rate-limit` not registered before this stage). A listener
@@ -68,7 +82,10 @@ export interface AdminOperationsPluginOptions extends FastifyPluginOptions {
 }
 
 /** The ceiling the stage applies on a listener that has no rate limit of its own. */
-export const DEFAULT_ADMIN_RATE_LIMIT = Object.freeze({ max: 100, timeWindow: 60_000 });
+export const DEFAULT_ADMIN_RATE_LIMIT = Object.freeze({
+  max: 100,
+  timeWindow: 60_000,
+});
 
 export const ADMIN_OPERATIONS_PLUGIN_NAME = '@qauth-labs/admin-operations';
 
@@ -90,7 +107,10 @@ const asSortedList = (value: unknown): unknown =>
       : value;
 
 /** The members compared as sets: their order says nothing. */
-const LIST_MEMBERS: ReadonlySet<string> = new Set(['x-qauth-permission', 'x-qauth-effects']);
+const LIST_MEMBERS: ReadonlySet<string> = new Set([
+  'x-qauth-permission',
+  'x-qauth-effects',
+]);
 
 /** The parts of a request `classify` saw, which no later stage may change. */
 const CLASSIFIED_PARTS = ['params', 'query', 'body'] as const;
@@ -107,7 +127,9 @@ export function adminRouteProblem(
   route: Pick<RouteOptions, 'method' | 'url' | 'config' | 'schema'>,
   registry: OperationRegistry
 ): string | undefined {
-  const methods = Array.isArray(route.method) ? route.method.join(',') : route.method;
+  const methods = Array.isArray(route.method)
+    ? route.method.join(',')
+    : route.method;
   const where = `${methods} ${route.url}`;
   const id = route.config?.operation;
   if (id === undefined) {
@@ -118,11 +140,17 @@ export function adminRouteProblem(
   if (operation === undefined) {
     return `${where} names the admin operation ${JSON.stringify(id)}, which the operation registry does not hold`;
   }
-  const expected: Record<string, unknown> = { ...operationSchemaExtensions(operation) };
+  const expected: Record<string, unknown> = {
+    ...operationSchemaExtensions(operation),
+  };
   const schema = (route.schema ?? {}) as Record<string, unknown>;
   for (const member of SCHEMA_MEMBERS) {
-    const want = LIST_MEMBERS.has(member) ? asSortedList(expected[member]) : expected[member];
-    const have = LIST_MEMBERS.has(member) ? asSortedList(schema[member]) : schema[member];
+    const want = LIST_MEMBERS.has(member)
+      ? asSortedList(expected[member])
+      : expected[member];
+    const have = LIST_MEMBERS.has(member)
+      ? asSortedList(schema[member])
+      : schema[member];
     if (JSON.stringify(have) !== JSON.stringify(want)) {
       return `${where}: its schema's ${member} is ${JSON.stringify(schema[member])}, but the registry's ${operation.id} gives ${JSON.stringify(expected[member])}; spread operationSchemaExtensions(operation) into the schema`;
     }
@@ -136,7 +164,9 @@ export function adminRouteProblem(
  * @throws {Error} when the request has none: the route is not on an admin
  *   listener, or the stage has not run yet. Never a lower default.
  */
-export function requestClassification(request: FastifyRequest): OperationClassification {
+export function requestClassification(
+  request: FastifyRequest
+): OperationClassification {
   const classification = request.adminOperation;
   if (classification === undefined || (classification as unknown) === null) {
     throw new Error('The request has no admin operation classification');
@@ -259,9 +289,14 @@ export const adminOperationsPlugin = fp<AdminOperationsPluginOptions>(
       }
       const problem = checkedRoutes.get(key);
       const operation =
-        problem === undefined ? registry.get(route.config.operation as string) : undefined;
+        problem === undefined
+          ? registry.get(route.config.operation as string)
+          : undefined;
       if (operation === undefined) {
-        throw new Error(problem ?? `${request.method} ${route.url ?? ''} has no admin operation`);
+        throw new Error(
+          problem ??
+            `${request.method} ${route.url ?? ''} has no admin operation`
+        );
       }
       return operation;
     };
@@ -269,7 +304,10 @@ export const adminOperationsPlugin = fp<AdminOperationsPluginOptions>(
     fastify.addHook('preValidation', async (request: FastifyRequest) => {
       if (request.is404) return;
       const operation = operationOf(request);
-      if (operation.loadState !== undefined && request.headers['if-match'] === undefined) {
+      if (
+        operation.loadState !== undefined &&
+        request.headers['if-match'] === undefined
+      ) {
         throw new PreconditionRequiredError({ operation: operation.id });
       }
     });
@@ -337,7 +375,10 @@ export const adminOperationsPlugin = fp<AdminOperationsPluginOptions>(
         });
       }
 
-      await (authorize as AdminOperationsPluginOptions['authorize'])(request, classification);
+      await (authorize as AdminOperationsPluginOptions['authorize'])(
+        request,
+        classification
+      );
     });
   },
   { name: ADMIN_OPERATIONS_PLUGIN_NAME }

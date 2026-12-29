@@ -47,9 +47,15 @@ describe('EmailService', () => {
   describe('the brand of the mail', () => {
     it('renders an engine mail with the service’s brand when it is given none', async () => {
       const provider = new MockEmailProvider();
-      const named = createEmailService(provider, { brand: resolveMailBrand({ name: 'delur.io' }) });
+      const named = createEmailService(provider, {
+        brand: resolveMailBrand({ name: 'delur.io' }),
+      });
 
-      await named.sendEngineMail('a@example.com', { template: 'password_changed' }, LINK);
+      await named.sendEngineMail(
+        'a@example.com',
+        { template: 'password_changed' },
+        LINK
+      );
 
       const [mail] = provider.getSentEmails();
       expect(mail?.text).toContain('This email was sent by delur.io');
@@ -59,7 +65,9 @@ describe('EmailService', () => {
 
     it('uses the brand an engine mail is sent with over the service’s', async () => {
       const provider = new MockEmailProvider();
-      const named = createEmailService(provider, { brand: resolveMailBrand({ name: 'delur.io' }) });
+      const named = createEmailService(provider, {
+        brand: resolveMailBrand({ name: 'delur.io' }),
+      });
 
       await named.sendEngineMail(
         'a@example.com',

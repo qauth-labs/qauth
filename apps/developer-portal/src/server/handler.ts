@@ -38,13 +38,19 @@ export function createPortalHandler(
   // Vite gives everything under /assets a content hash in its name, so a hit can
   // be cached for good. Anything else in public/ keeps revalidating. A miss falls
   // through to Start, which renders the 404 page without any of these headers.
-  const hashedAssets = staticMiddleware({ dir: publicDir, maxAge: 31_536_000, immutable: true });
+  const hashedAssets = staticMiddleware({
+    dir: publicDir,
+    maxAge: 31_536_000,
+    immutable: true,
+  });
   const otherFiles = staticMiddleware({ dir: publicDir });
   // public/'s other top-level entries (none today; Vite copies an app public/ dir
   // here if one is added), read once. Every other path goes straight to Start, so
   // rendering a page costs no filesystem lookups: probing public/ for `/login`
   // (login, login.html, login/index.html) cut SSR throughput under concurrency.
-  const otherEntries = new Set(readdirSync(publicDir).filter((name) => name !== 'assets'));
+  const otherEntries = new Set(
+    readdirSync(publicDir).filter((name) => name !== 'assets')
+  );
 
   return async (request) => {
     const nonce = makeNonce();
@@ -55,7 +61,10 @@ export function createPortalHandler(
       log('a request failed', error);
       response = new Response('The portal could not answer this request.', {
         status: 500,
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+        },
       });
     }
     return withSecurityHeaders(response, nonce, formTargets);
@@ -65,13 +74,19 @@ export function createPortalHandler(
     // A body declared larger than the limit is refused before any handler
     // runs. `Connection: close` ends the connection after the response, so
     // the server does not go on reading the body it refused.
-    if (Number(request.headers.get('content-length')) > MAX_REQUEST_BODY_BYTES) {
-      return new Response(null, { status: 413, headers: { Connection: 'close' } });
+    if (
+      Number(request.headers.get('content-length')) > MAX_REQUEST_BODY_BYTES
+    ) {
+      return new Response(null, {
+        status: 413,
+        headers: { Connection: 'close' },
+      });
     }
     const next = async () => render(request);
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/assets/')) return hashedAssets(request, next);
-    if (otherEntries.has(pathname.split('/')[1] ?? '')) return otherFiles(request, next);
+    if (otherEntries.has(pathname.split('/')[1] ?? ''))
+      return otherFiles(request, next);
     return next();
   }
 }

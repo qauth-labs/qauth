@@ -37,15 +37,26 @@ export function createMemoryRoundLimits(
   const marks = new Map<string, number>();
   const decisions: RoundLimitDecision[] = [];
 
-  const log = (key: string, windowMs: number, at: number): Map<string, number> => {
+  const log = (
+    key: string,
+    windowMs: number,
+    at: number
+  ): Map<string, number> => {
     const kept = new Map(
-      [...(logs.get(key) ?? new Map<string, number>())].filter(([, time]) => time > at - windowMs)
+      [...(logs.get(key) ?? new Map<string, number>())].filter(
+        ([, time]) => time > at - windowMs
+      )
     );
     logs.set(key, kept);
     return kept;
   };
   /** When the slot of a full log frees: its entry `limit` from the newest leaves the window. */
-  const retry = (entries: Map<string, number>, limit: number, windowMs: number, at: number) => {
+  const retry = (
+    entries: Map<string, number>,
+    limit: number,
+    windowMs: number,
+    at: number
+  ) => {
     const times = [...entries.values()].sort((a, b) => a - b);
     const leaving = times[times.length - limit] ?? at;
     return Math.max(1, leaving + windowMs - at);
@@ -83,10 +94,15 @@ export function createMemoryRoundLimits(
     return decision;
   };
 
-  const k = (keys: RoundLimitKeys, ...parts: string[]) => [keys.realmId, ...parts].join(':');
+  const k = (keys: RoundLimitKeys, ...parts: string[]) =>
+    [keys.realmId, ...parts].join(':');
   /** The distinct identifiers among a bucket log's members (`<identifier>:<reservation>`). */
   const distinct = (entries: Map<string, number>) =>
-    new Set([...entries.keys()].map((member) => member.slice(0, member.lastIndexOf(':')))).size;
+    new Set(
+      [...entries.keys()].map((member) =>
+        member.slice(0, member.lastIndexOf(':'))
+      )
+    ).size;
 
   const store: MemoryRoundLimits = {
     decisions,
@@ -136,8 +152,16 @@ export function createMemoryRoundLimits(
       }
       if (keys.clientKey !== undefined) {
         const client = keys.clientKey;
-        const credential = log(k(keys, 'client', client, 'credential'), p.client.windowMs, at);
-        const failures = log(k(keys, 'client', client, 'failures'), p.client.windowMs, at);
+        const credential = log(
+          k(keys, 'client', client, 'credential'),
+          p.client.windowMs,
+          at
+        );
+        const failures = log(
+          k(keys, 'client', client, 'failures'),
+          p.client.windowMs,
+          at
+        );
         soft ||=
           failures.size > p.client.failureBudget ||
           (credential.size >= p.client.ratioMinRounds &&
@@ -156,7 +180,11 @@ export function createMemoryRoundLimits(
         const ip = round.endUserIpHmac;
         const block = markUntil(k(round, 'ip', ip, 'block'));
         if (block > at) return refused('end_user_ip', block - at);
-        const failures = log(k(round, 'ip', ip, 'failures'), p.endUserIp.windowMs, at);
+        const failures = log(
+          k(round, 'ip', ip, 'failures'),
+          p.endUserIp.windowMs,
+          at
+        );
         if (failures.size >= p.endUserIp.hardFailures) {
           return refused(
             'end_user_ip',
@@ -176,12 +204,21 @@ export function createMemoryRoundLimits(
         // past its identifiers paces each of its IPs, never the bucket as one.
         const pace = markUntil(k(round, 'ip', ip, 'pace'));
         if (ipSoft && pace > at) return refused('end_user_ip_delay', pace - at);
-        if (bucketSoft && pace > at) return refused('ip_bucket_delay', pace - at);
+        if (bucketSoft && pace > at)
+          return refused('ip_bucket_delay', pace - at);
       }
       if (round.clientKey !== undefined) {
         const client = round.clientKey;
-        const credential = log(k(round, 'client', client, 'credential'), p.client.windowMs, at);
-        const failures = log(k(round, 'client', client, 'failures'), p.client.windowMs, at);
+        const credential = log(
+          k(round, 'client', client, 'credential'),
+          p.client.windowMs,
+          at
+        );
+        const failures = log(
+          k(round, 'client', client, 'failures'),
+          p.client.windowMs,
+          at
+        );
         clientSoft =
           failures.size > p.client.failureBudget ||
           (credential.size >= p.client.ratioMinRounds &&
@@ -193,9 +230,14 @@ export function createMemoryRoundLimits(
       if (round.endUserIpHmac !== undefined) {
         const ip = round.endUserIpHmac;
         logs.get(k(round, 'ip', ip, 'failures'))?.set(round.reservation, at);
-        if (ipSoft) extend(k(round, 'ip', ip, 'pace'), at + p.endUserIp.delayMs);
-        if (bucketSoft) extend(k(round, 'ip', ip, 'pace'), at + p.ipBucket.delayMs);
-        if (round.ipBucketHmac !== undefined && round.identifierHmac !== undefined) {
+        if (ipSoft)
+          extend(k(round, 'ip', ip, 'pace'), at + p.endUserIp.delayMs);
+        if (bucketSoft)
+          extend(k(round, 'ip', ip, 'pace'), at + p.ipBucket.delayMs);
+        if (
+          round.ipBucketHmac !== undefined &&
+          round.identifierHmac !== undefined
+        ) {
           logs
             .get(k(round, 'bucket', round.ipBucketHmac, 'failures'))
             ?.set(`${round.identifierHmac}:${round.reservation}`, at);
@@ -203,9 +245,14 @@ export function createMemoryRoundLimits(
       }
       if (round.clientKey !== undefined) {
         const client = round.clientKey;
-        logs.get(k(round, 'client', client, 'credential'))?.set(round.reservation, at);
-        logs.get(k(round, 'client', client, 'failures'))?.set(round.reservation, at);
-        if (clientSoft) extend(k(round, 'client', client, 'pace'), at + p.client.delayMs);
+        logs
+          .get(k(round, 'client', client, 'credential'))
+          ?.set(round.reservation, at);
+        logs
+          .get(k(round, 'client', client, 'failures'))
+          ?.set(round.reservation, at);
+        if (clientSoft)
+          extend(k(round, 'client', client, 'pace'), at + p.client.delayMs);
       }
       return admitted();
     },
@@ -222,7 +269,11 @@ export function createMemoryRoundLimits(
       if (outcome === 'failure') {
         if (round.endUserIpHmac !== undefined) {
           const ip = round.endUserIpHmac;
-          const failures = log(k(round, 'ip', ip, 'failures'), p.endUserIp.windowMs, at);
+          const failures = log(
+            k(round, 'ip', ip, 'failures'),
+            p.endUserIp.windowMs,
+            at
+          );
           if (failures.size >= p.endUserIp.hardFailures) {
             const blockKey = k(round, 'ip', ip, 'block');
             if (markUntil(blockKey) <= at) {
@@ -235,10 +286,20 @@ export function createMemoryRoundLimits(
           }
           if (round.ipBucketHmac !== undefined) {
             const bucket = round.ipBucketHmac;
-            const entries = log(k(round, 'bucket', bucket, 'failures'), p.ipBucket.windowMs, at);
+            const entries = log(
+              k(round, 'bucket', bucket, 'failures'),
+              p.ipBucket.windowMs,
+              at
+            );
             if (distinct(entries) > p.ipBucket.maxIdentifiers) {
               extend(k(round, 'ip', ip, 'pace'), at + p.ipBucket.delayMs);
-              if (claim(k(round, 'bucket', bucket, 'alert'), p.ipBucket.windowMs, at)) {
+              if (
+                claim(
+                  k(round, 'bucket', bucket, 'alert'),
+                  p.ipBucket.windowMs,
+                  at
+                )
+              ) {
                 alerts.push('ip_bucket_identifiers');
               }
             }
@@ -246,19 +307,39 @@ export function createMemoryRoundLimits(
         }
         if (round.clientKey !== undefined) {
           const client = round.clientKey;
-          const credential = log(k(round, 'client', client, 'credential'), p.client.windowMs, at);
-          const failures = log(k(round, 'client', client, 'failures'), p.client.windowMs, at);
+          const credential = log(
+            k(round, 'client', client, 'credential'),
+            p.client.windowMs,
+            at
+          );
+          const failures = log(
+            k(round, 'client', client, 'failures'),
+            p.client.windowMs,
+            at
+          );
           const ratio =
             credential.size >= p.client.ratioMinRounds &&
             failures.size * 100 > p.client.ratioPercent * credential.size;
           const budget = failures.size > p.client.failureBudget;
-          if (ratio || budget) extend(k(round, 'client', client, 'pace'), at + p.client.delayMs);
-          if (ratio && claim(k(round, 'client', client, 'alert', 'ratio'), p.client.windowMs, at)) {
+          if (ratio || budget)
+            extend(k(round, 'client', client, 'pace'), at + p.client.delayMs);
+          if (
+            ratio &&
+            claim(
+              k(round, 'client', client, 'alert', 'ratio'),
+              p.client.windowMs,
+              at
+            )
+          ) {
             alerts.push('client_failure_ratio');
           }
           if (
             budget &&
-            claim(k(round, 'client', client, 'alert', 'budget'), p.client.windowMs, at)
+            claim(
+              k(round, 'client', client, 'alert', 'budget'),
+              p.client.windowMs,
+              at
+            )
           ) {
             alerts.push('client_failure_budget');
           }
@@ -267,14 +348,20 @@ export function createMemoryRoundLimits(
       }
       // A success or a withdrawal takes the failure back from every row.
       if (round.endUserIpHmac !== undefined) {
-        logs.get(k(round, 'ip', round.endUserIpHmac, 'failures'))?.delete(round.reservation);
+        logs
+          .get(k(round, 'ip', round.endUserIpHmac, 'failures'))
+          ?.delete(round.reservation);
         if (round.ipBucketHmac !== undefined && bucketMember !== undefined) {
-          logs.get(k(round, 'bucket', round.ipBucketHmac, 'failures'))?.delete(bucketMember);
+          logs
+            .get(k(round, 'bucket', round.ipBucketHmac, 'failures'))
+            ?.delete(bucketMember);
         }
       }
       if (round.clientKey !== undefined) {
         const client = round.clientKey;
-        logs.get(k(round, 'client', client, 'failures'))?.delete(round.reservation);
+        logs
+          .get(k(round, 'client', client, 'failures'))
+          ?.delete(round.reservation);
         const credential = logs.get(k(round, 'client', client, 'credential'));
         if (outcome === 'withdrawn') {
           credential?.delete(round.reservation);
@@ -289,11 +376,18 @@ export function createMemoryRoundLimits(
 
     async reserveRegistrationStart(keys) {
       const at = now();
-      const p = roundLimitPolicyFor(keys.environment, policies).registrationStarts;
+      const p = roundLimitPolicyFor(
+        keys.environment,
+        policies
+      ).registrationStarts;
       const ipLog =
         keys.endUserIpHmac === undefined
           ? undefined
-          : log(k(keys, 'registration', 'ip', keys.endUserIpHmac), p.endUserIp.windowMs, at);
+          : log(
+              k(keys, 'registration', 'ip', keys.endUserIpHmac),
+              p.endUserIp.windowMs,
+              at
+            );
       if (ipLog !== undefined && ipLog.size >= p.endUserIp.limit) {
         return refused(
           'registration_end_user_ip',
@@ -303,7 +397,11 @@ export function createMemoryRoundLimits(
       const clientLog =
         keys.clientKey === undefined
           ? undefined
-          : log(k(keys, 'registration', 'client', keys.clientKey), p.client.windowMs, at);
+          : log(
+              k(keys, 'registration', 'client', keys.clientKey),
+              p.client.windowMs,
+              at
+            );
       if (clientLog !== undefined && clientLog.size >= p.client.limit) {
         return refused(
           'registration_client',

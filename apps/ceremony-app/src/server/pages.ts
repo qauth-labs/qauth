@@ -18,7 +18,10 @@ import { screenFor } from '../screens/registry';
 import { CAPTCHA_STEP } from '../screens/sign-up/steps';
 import { withProviderIcons } from '../screens/upstream/provider-icons';
 import { pageTextOverrides } from '../text-overrides';
-import { challengeFrameUrl, isHostedChallengeProvider } from './challenge-frame';
+import {
+  challengeFrameUrl,
+  isHostedChallengeProvider,
+} from './challenge-frame';
 import { challengeOrigin, interactionApiUrl } from './config';
 import { createStepReader, type StepRead } from './interaction-api';
 import { currentRequest } from './request-context';
@@ -80,13 +83,16 @@ function hostedChallengeFrame(
   interaction: Interaction,
   origin: string | undefined
 ): string | undefined {
-  if (origin === undefined || interaction.step !== CAPTCHA_STEP) return undefined;
+  if (origin === undefined || interaction.step !== CAPTCHA_STEP)
+    return undefined;
   const params = interaction.params[CAPTCHA_STEP];
-  if (params?.provider !== 'hosted' || !isHostedChallengeProvider(params.name)) return undefined;
+  if (params?.provider !== 'hosted' || !isHostedChallengeProvider(params.name))
+    return undefined;
   // A challenge host that is the page's own host would run the provider's script on the realm
   // origin, beside the pages where secrets are typed: none is framed, and the step shows its
   // error state.
-  if (new URL(origin).host === currentRequest().host.toLowerCase()) return undefined;
+  if (new URL(origin).host === currentRequest().host.toLowerCase())
+    return undefined;
   return challengeFrameUrl(origin);
 }
 
@@ -99,7 +105,10 @@ export type StartPageData = StepPageData | ErrorPageData;
  * A step page's own data names the locale its step read chose
  * (`StepPageData.locale`), which the document takes instead.
  */
-export function loadRoot(): { readonly traceId: string; readonly locale: string } {
+export function loadRoot(): {
+  readonly traceId: string;
+  readonly locale: string;
+} {
   const { traceId, locale } = currentRequest();
   return { traceId, locale };
 }
@@ -129,10 +138,18 @@ export function readStep(interactionId: string): Promise<StepRead> {
  * server logged the read under, which an operator finds in its log. Else it
  * shows this request's own id, which this app logs.
  */
-function errorPage(error: CeremonyErrorKind, status: number, apiTraceId?: string): ErrorPageData {
+function errorPage(
+  error: CeremonyErrorKind,
+  status: number,
+  apiTraceId?: string
+): ErrorPageData {
   const request = currentRequest();
   request.status = status;
-  return { kind: 'error', error, traceId: isTraceId(apiTraceId) ? apiTraceId : request.traceId };
+  return {
+    kind: 'error',
+    error,
+    traceId: isTraceId(apiTraceId) ? apiTraceId : request.traceId,
+  };
 }
 
 /**
@@ -162,14 +179,24 @@ export async function loadStartPage(
     const decision = request.stepReadLimit(request.client);
     if (!decision.allowed) {
       if (decision.firstRefusal) {
-        log('warn', 'refused a step read: the browser has spent its step reads for now', {
-          traceId,
-          client: request.client,
-        });
+        log(
+          'warn',
+          'refused a step read: the browser has spent its step reads for now',
+          {
+            traceId,
+            client: request.client,
+          }
+        );
       }
-      request.headers = { ...request.headers, 'retry-after': String(decision.retryAfterSeconds) };
+      request.headers = {
+        ...request.headers,
+        'retry-after': String(decision.retryAfterSeconds),
+      };
       return request.fromAnotherSite
-        ? { ...errorPage('other-site', 429), continueTo: `/ui/interaction/${interactionId}` }
+        ? {
+            ...errorPage('other-site', 429),
+            continueTo: `/ui/interaction/${interactionId}`,
+          }
         : errorPage('rate-limited', 429);
     }
   }
@@ -187,7 +214,10 @@ export async function loadStartPage(
       // The person's choice first, then the request's languages: always a
       // locale the app has installed, so a choice it has none for changes nothing.
       const locale = resolveLocale({
-        chosen: typeof interaction.chosenLocale === 'string' ? interaction.chosenLocale : null,
+        chosen:
+          typeof interaction.chosenLocale === 'string'
+            ? interaction.chosenLocale
+            : null,
         acceptLanguage: request.acceptLanguage,
         installed: request.locales,
       });
@@ -204,7 +234,9 @@ export async function loadStartPage(
         brand: pageBrand(interaction.brand, {
           locale,
           host: request.host,
-          ...(Array.isArray(interaction.uiLocales) ? { uiLocales: interaction.uiLocales } : {}),
+          ...(Array.isArray(interaction.uiLocales)
+            ? { uiLocales: interaction.uiLocales }
+            : {}),
         }),
         traceId,
         ...(challengeFrame === undefined ? {} : { challengeFrame }),
@@ -213,7 +245,8 @@ export async function loadStartPage(
     case 'ended':
       return errorPage('ended', 410, result.apiTraceId);
     case 'refused':
-      if (result.status === 429) return errorPage('rate-limited', 429, result.apiTraceId);
+      if (result.status === 429)
+        return errorPage('rate-limited', 429, result.apiTraceId);
       log('error', 'the Interaction API refused a step read', {
         traceId,
         status: result.status,
@@ -242,7 +275,11 @@ const HOST_MAX_LENGTH = 259;
 
 /** `value` when it is a host the page may show as text, else `undefined`. */
 function shownHost(value: string | null): string | undefined {
-  if (value === null || value.length > HOST_MAX_LENGTH || !HOST_PATTERN.test(value)) {
+  if (
+    value === null ||
+    value.length > HOST_MAX_LENGTH ||
+    !HOST_PATTERN.test(value)
+  ) {
     return undefined;
   }
   return value.toLowerCase();
@@ -263,7 +300,9 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
     case ERROR_PAGE_CODE.interactionExpired:
       return 'ended';
     case ERROR_PAGE_CODE.authorizationRefused:
-      return query.get(ERROR_PAGE_PARAMETER.reason) === 'client' ? 'client' : 'invalid-request';
+      return query.get(ERROR_PAGE_PARAMETER.reason) === 'client'
+        ? 'client'
+        : 'invalid-request';
     case ERROR_PAGE_CODE.tooManyRequests:
       return 'too-many-requests';
     case ERROR_PAGE_CODE.logoutRefused:
@@ -271,7 +310,8 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
     case ERROR_PAGE_CODE.logoutFinished: {
       const signedOut = query.get(ERROR_PAGE_PARAMETER.signedOut);
       const accounts = query.get(ERROR_PAGE_PARAMETER.accounts);
-      if (signedOut === 'false') return accounts === 'one' ? 'signed-out-one' : 'signed-in';
+      if (signedOut === 'false')
+        return accounts === 'one' ? 'signed-out-one' : 'signed-in';
       if (signedOut !== 'true') return 'nothing-to-continue';
       return accounts === 'all' ? 'signed-out-all' : 'signed-out';
     }
@@ -321,7 +361,9 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
     case ERROR_PAGE_CODE.adminEnrolmentFinished: {
       const enrolled = query.get(ERROR_PAGE_PARAMETER.enrolled);
       if (enrolled === 'true') return 'admin-enrolled';
-      return enrolled === 'false' ? 'admin-enrolment-cancelled' : 'nothing-to-continue';
+      return enrolled === 'false'
+        ? 'admin-enrolment-cancelled'
+        : 'nothing-to-continue';
     }
     case ERROR_PAGE_CODE.adminEnrolmentRefused:
       return 'admin-enrolment-refused';
@@ -342,7 +384,10 @@ export function loadErrorPage(searchStr: string): ErrorPageData {
   const query = new URLSearchParams(searchStr);
   const sent = query.get(ERROR_PAGE_PARAMETER.traceId);
   const error = errorPageKind(query);
-  const host = error === 'signed-out' ? shownHost(query.get(ERROR_PAGE_PARAMETER.host)) : undefined;
+  const host =
+    error === 'signed-out'
+      ? shownHost(query.get(ERROR_PAGE_PARAMETER.host))
+      : undefined;
   return {
     kind: 'error',
     error,

@@ -1,6 +1,9 @@
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({ env: { SSF_TRANSMITTER_ENABLED: true } }));
@@ -35,7 +38,9 @@ describe('the rate limits of the public documents and signatures', () => {
     app = Fastify({ logger: false });
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
-    app.decorate('repositories', { realmScopes: { listByRealm: async () => [] } } as never);
+    app.decorate('repositories', {
+      realmScopes: { listByRealm: async () => [] },
+    } as never);
     app.decorate('jwtUtils', {
       getJwks: async () => ({ keys: [] }),
       getIdTokenSigningAlgValuesSupported: async () => ['EdDSA'],
@@ -77,7 +82,8 @@ describe('the rate limits of the public documents and signatures', () => {
         expect((await get(url)).statusCode, `${url} ${n}`).not.toBe(429);
       }
     }
-    for (let n = 0; n < GENERAL; n += 1) expect((await get('/other')).statusCode).toBe(200);
+    for (let n = 0; n < GENERAL; n += 1)
+      expect((await get('/other')).statusCode).toBe(200);
     expect((await get('/other')).statusCode).toBe(429);
   });
 

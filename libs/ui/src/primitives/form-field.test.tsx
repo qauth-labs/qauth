@@ -45,7 +45,11 @@ describe('FormField', () => {
 
   it('shows helperText when no error is provided', () => {
     const html = renderToString(
-      <FormField label="Email" htmlFor="email" helperText="We will never share your email">
+      <FormField
+        label="Email"
+        htmlFor="email"
+        helperText="We will never share your email"
+      >
         <Input id="email" />
       </FormField>
     );

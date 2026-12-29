@@ -33,19 +33,37 @@ const KID = 'kid-1';
  * A `pg` client that records queries instead of running them. Every query
  * answers with `rows`; `create` needs one row back from its first insert.
  */
-function createRecordingDb(rows: unknown[] = []): { db: DbClient; queries: CapturedQuery[] } {
+function createRecordingDb(rows: unknown[] = []): {
+  db: DbClient;
+  queries: CapturedQuery[];
+} {
   const queries: CapturedQuery[] = [];
 
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
+      return Promise.resolve({
+        rows,
+        rowCount: rows.length,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
 
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 /**
@@ -132,15 +150,26 @@ const CALLS: Record<
   (repo: RealmKeysRepository, db: DbClient) => Promise<unknown>
 > = {
   create: (repo) =>
-    repo.create({ key: NEW_KEY, publicJwk: { kty: 'OKP', crv: 'Ed25519', x: 'AAAA' } }),
+    repo.create({
+      key: NEW_KEY,
+      publicJwk: { kty: 'OKP', crv: 'Ed25519', x: 'AAAA' },
+    }),
   findByKid: (repo) => repo.findByKid(REALM_ID, KID),
   listByRealm: (repo) =>
-    repo.listByRealm(REALM_ID, { purpose: 'token_signing', scopeId: null, status: 'active' }),
+    repo.listByRealm(REALM_ID, {
+      purpose: 'token_signing',
+      scopeId: null,
+      status: 'active',
+    }),
   listKekCanaries: (repo) => repo.listKekCanaries(8),
   listRealmIds: (repo) => repo.listRealmIds(REALM_ID, 100),
   listPublicByRealm: (repo) => repo.listPublicByRealm(REALM_ID),
   anotherRealmPublishes: (repo) =>
-    repo.anotherRealmPublishes(REALM_ID, { kty: 'OKP', crv: 'Ed25519', x: 'AAAA' }),
+    repo.anotherRealmPublishes(REALM_ID, {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: 'AAAA',
+    }),
   getWrappedForSigner: (repo) => repo.getWrappedForSigner(REALM_ID, KID),
   updateStatus: (repo) =>
     repo.updateStatus(REALM_ID, KID, {
@@ -148,8 +177,10 @@ const CALLS: Record<
       retireAt: 1_800_000_000_000,
       unpublishAt: 1_801_209_600_000,
     }),
-  markCompromised: (repo) => repo.markCompromised(REALM_ID, KID, 1_800_000_000_000),
-  deleteByScope: (repo) => repo.deleteByScope(REALM_ID, 'webhook_signing', 'subscription-1'),
+  markCompromised: (repo) =>
+    repo.markCompromised(REALM_ID, KID, 1_800_000_000_000),
+  deleteByScope: (repo) =>
+    repo.deleteByScope(REALM_ID, 'webhook_signing', 'subscription-1'),
   // The lock takes the caller's transaction; the recording client stands in for it.
   lockRealm: (repo, tx) => repo.lockRealm(REALM_ID, tx),
   countByKekRef: (repo) => repo.countByKekRef(),
@@ -163,7 +194,9 @@ const CALLS: Record<
     }),
 };
 
-async function run(method: keyof RealmKeysRepository): Promise<CapturedQuery[]> {
+async function run(
+  method: keyof RealmKeysRepository
+): Promise<CapturedQuery[]> {
   const { db, queries } = createRecordingDb([CREATED_ROW]);
   await CALLS[method](createRealmKeysRepository(db), db);
   return queries;
@@ -181,13 +214,18 @@ describe('createRealmKeysRepository — wrapped material', () => {
     (method) => method !== 'getWrappedForSigner'
   );
 
-  it.each(others)('%s never selects ciphertext, iv or wrapped_dek', async (method) => {
-    const queries = await run(method);
+  it.each(others)(
+    '%s never selects ciphertext, iv or wrapped_dek',
+    async (method) => {
+      const queries = await run(method);
 
-    // The method must have read something, or the check below proves nothing.
-    expect(queries.some((query) => readList(query.text).length > 0)).toBe(true);
-    expect(wrappedColumnsRead(queries)).toEqual([]);
-  });
+      // The method must have read something, or the check below proves nothing.
+      expect(queries.some((query) => readList(query.text).length > 0)).toBe(
+        true
+      );
+      expect(wrappedColumnsRead(queries)).toEqual([]);
+    }
+  );
 
   it('getWrappedForSigner selects all three wrapped columns', async () => {
     // Also proves the detection above works: the same check finds them here.
@@ -202,7 +240,9 @@ describe('createRealmKeysRepository — statements', () => {
     const queries = await run('lockRealm');
 
     expect(queries).toHaveLength(1);
-    expect(queries[0]?.text).toContain('pg_advisory_xact_lock(hashtextextended(');
+    expect(queries[0]?.text).toContain(
+      'pg_advisory_xact_lock(hashtextextended('
+    );
     expect(queries[0]?.values).toEqual([`qauth:realm-keys:${REALM_ID}`]);
   });
 
@@ -214,12 +254,17 @@ describe('createRealmKeysRepository — statements', () => {
     expect(query.text).toContain('<>');
     expect(query.text).toContain('@>');
     expect(query.values).toEqual(
-      expect.arrayContaining([REALM_ID, JSON.stringify({ kty: 'OKP', crv: 'Ed25519', x: 'AAAA' })])
+      expect.arrayContaining([
+        REALM_ID,
+        JSON.stringify({ kty: 'OKP', crv: 'Ed25519', x: 'AAAA' }),
+      ])
     );
   });
 
   it('create writes the key and its public row inside one transaction', async () => {
-    const queries = (await run('create')).map((query) => query.text.toLowerCase());
+    const queries = (await run('create')).map((query) =>
+      query.text.toLowerCase()
+    );
 
     expect(queries).toHaveLength(4);
     expect(queries[0]).toBe('begin');
@@ -244,7 +289,13 @@ describe('createRealmKeysRepository — statements', () => {
         JSON.stringify({ kty: 'OKP', crv: 'Ed25519', x: 'AAAA' }),
       ])
     );
-    for (const input of [KID, REALM_ID, NEW_KEY.purpose, NEW_KEY.algorithm, NEW_KEY.status]) {
+    for (const input of [
+      KID,
+      REALM_ID,
+      NEW_KEY.purpose,
+      NEW_KEY.algorithm,
+      NEW_KEY.status,
+    ]) {
       expect(publicInsert.values).not.toContain(input);
     }
   });
@@ -253,12 +304,21 @@ describe('createRealmKeysRepository — statements', () => {
     const { db, queries } = createRecordingDb([CREATED_ROW]);
 
     await createRealmKeysRepository(db).create({
-      key: { ...NEW_KEY, purpose: 'cookie_hmac', algorithm: 'HS256', publishAt: undefined },
+      key: {
+        ...NEW_KEY,
+        purpose: 'cookie_hmac',
+        algorithm: 'HS256',
+        publishAt: undefined,
+      },
     });
 
     const texts = queries.map((query) => query.text.toLowerCase());
-    expect(texts.some((text) => text.includes('"realm_public_keys"'))).toBe(false);
-    expect(texts.filter((text) => text.includes('insert into "realm_keys"'))).toHaveLength(1);
+    expect(texts.some((text) => text.includes('"realm_public_keys"'))).toBe(
+      false
+    );
+    expect(
+      texts.filter((text) => text.includes('insert into "realm_keys"'))
+    ).toHaveLength(1);
   });
 
   it.each(['findByKid', 'getWrappedForSigner'] as const)(
@@ -344,7 +404,9 @@ describe('createRealmKeysRepository — statements', () => {
     ]);
     // The status reaches the public row through the foreign key; only the
     // window is written there.
-    expect(texts[2]).toContain('update "realm_public_keys" set "unpublish_at" = $1');
+    expect(texts[2]).toContain(
+      'update "realm_public_keys" set "unpublish_at" = $1'
+    );
     expect(texts[2]).not.toContain('"status"');
     expect(queries[2]?.values).toEqual([1_801_209_600_000, REALM_ID, KID]);
     expect(texts[3]).toBe('commit');
@@ -356,7 +418,9 @@ describe('createRealmKeysRepository — statements', () => {
 
     expect(texts).toHaveLength(5);
     expect(texts[0]).toBe('begin');
-    expect(texts[1]).toContain('update "realm_keys" set "status" = $1, "retire_at" = least(');
+    expect(texts[1]).toContain(
+      'update "realm_keys" set "status" = $1, "retire_at" = least('
+    );
     expect(texts[1]).toContain('"compromised_at" = $');
     expect(texts[1]).toContain('"unpublish_at" = greatest(');
     // A key compromised already matches nothing: two retirements cannot both write.
@@ -364,7 +428,9 @@ describe('createRealmKeysRepository — statements', () => {
     expect(queries[1]?.values).toContain('compromised');
     expect(queries[1]?.values).toContain(REALM_ID);
     expect(queries[1]?.values).toContain(KID);
-    expect(texts[2]).toContain('update "realm_public_keys" set "unpublish_at" = greatest(');
+    expect(texts[2]).toContain(
+      'update "realm_public_keys" set "unpublish_at" = greatest('
+    );
     expect(texts[2]).not.toContain('"status"');
     expect(texts[3]).toContain('insert into "realm_key_denylist"');
     expect(texts[3]).toContain('on conflict do nothing');
@@ -377,7 +443,11 @@ describe('createRealmKeysRepository — statements', () => {
   it('markCompromised writes nothing more when no key moved', async () => {
     const { db, queries } = createRecordingDb([]);
     await expect(
-      createRealmKeysRepository(db).markCompromised(REALM_ID, KID, 1_800_000_000_000)
+      createRealmKeysRepository(db).markCompromised(
+        REALM_ID,
+        KID,
+        1_800_000_000_000
+      )
     ).resolves.toBeUndefined();
     expect(queries.map((query) => query.text.toLowerCase())).toEqual([
       'begin',
@@ -396,8 +466,16 @@ describe('createRealmKeysRepository — statements', () => {
 
     const texts = queries.map((query) => query.text.toLowerCase());
     expect(texts.filter((text) => text.startsWith('update'))).toHaveLength(1);
-    expect(texts[1]).toContain('update "realm_keys" set "status" = $1, "activate_at" = $2');
-    expect(queries[1]?.values).toEqual(['active', 1_800_000_000_000, REALM_ID, KID, 'next']);
+    expect(texts[1]).toContain(
+      'update "realm_keys" set "status" = $1, "activate_at" = $2'
+    );
+    expect(queries[1]?.values).toEqual([
+      'active',
+      1_800_000_000_000,
+      REALM_ID,
+      KID,
+      'next',
+    ]);
   });
 
   it('updateStatus writes no public row for an unpublished key, nor for a key it did not move', async () => {
@@ -410,7 +488,9 @@ describe('createRealmKeysRepository — statements', () => {
         unpublishAt: rows.length === 0 ? 1_801_209_600_000 : null,
       });
 
-      expect(queries.some((query) => query.text.includes('"realm_public_keys"'))).toBe(false);
+      expect(
+        queries.some((query) => query.text.includes('"realm_public_keys"'))
+      ).toBe(false);
     }
   });
 
@@ -423,7 +503,11 @@ describe('createRealmKeysRepository — statements', () => {
     expect(text).toContain('"realm_keys"."realm_id" = $1');
     expect(text).toContain('"realm_keys"."purpose" = $2');
     expect(text).toContain('"realm_keys"."scope_id" = $3');
-    expect(query.values).toEqual([REALM_ID, 'webhook_signing', 'subscription-1']);
+    expect(query.values).toEqual([
+      REALM_ID,
+      'webhook_signing',
+      'subscription-1',
+    ]);
   });
 
   it('listByRealm without a filter narrows by realm only', async () => {

@@ -28,12 +28,19 @@ const OPTIONS: UpstreamOidcPresetOptions<Config> = {
   upstreamConfig: (config) => ({
     issuer: 'https://idp.example.com',
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: config.clientSecret,
+    },
   }),
 };
 
 function problemsOf(changes: Record<string, unknown>): string[] {
-  return upstreamOidcPresetProblems({ ...OPTIONS, contract: AUTH_METHOD_CONTRACT, ...changes });
+  return upstreamOidcPresetProblems({
+    ...OPTIONS,
+    contract: AUTH_METHOD_CONTRACT,
+    ...changes,
+  });
 }
 
 describe('defineUpstreamOidcPreset (#671)', () => {
@@ -64,15 +71,25 @@ describe('defineUpstreamOidcPreset (#671)', () => {
       clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }],
     });
     expect(preset.secretDestinationMembers).toEqual([]);
-    expect(preset.clientAssertions).toEqual([{ clientIdMember: 'clientId', algorithm: 'RS256' }]);
-    expect(defineUpstreamOidcPreset(OPTIONS)).not.toHaveProperty('secretDestinationMembers');
-    expect(defineUpstreamOidcPreset(OPTIONS)).not.toHaveProperty('clientAssertions');
+    expect(preset.clientAssertions).toEqual([
+      { clientIdMember: 'clientId', algorithm: 'RS256' },
+    ]);
+    expect(defineUpstreamOidcPreset(OPTIONS)).not.toHaveProperty(
+      'secretDestinationMembers'
+    );
+    expect(defineUpstreamOidcPreset(OPTIONS)).not.toHaveProperty(
+      'clientAssertions'
+    );
   });
 
   it('refuses options with problems, listing each', () => {
     let error: unknown;
     try {
-      defineUpstreamOidcPreset({ ...OPTIONS, id: 'oidc', origins: ['http://idp.example.com'] });
+      defineUpstreamOidcPreset({
+        ...OPTIONS,
+        id: 'oidc',
+        origins: ['http://idp.example.com'],
+      });
     } catch (caught) {
       error = caught;
     }
@@ -121,19 +138,31 @@ describe('upstreamOidcPresetProblems (#671)', () => {
   it('refuses origins that are not one to eight distinct bare https origins', () => {
     expect(problemsOf({ origins: [] })).toHaveLength(1);
     expect(
-      problemsOf({ origins: Array.from({ length: 9 }, (_, n) => `https://idp${n}.example.com`) })
+      problemsOf({
+        origins: Array.from(
+          { length: 9 },
+          (_, n) => `https://idp${n}.example.com`
+        ),
+      })
     ).toHaveLength(1);
     expect(problemsOf({ origins: ['https://idp.example.com/path'] })).toEqual([
       'origins[0] must be a bare https origin, such as https://idp.example.com',
     ]);
-    expect(problemsOf({ origins: ['https://idp.example.com', 'https://idp.example.com'] })).toEqual(
-      ['origins must not repeat']
-    );
+    expect(
+      problemsOf({
+        origins: ['https://idp.example.com', 'https://idp.example.com'],
+      })
+    ).toEqual(['origins must not repeat']);
   });
 
   it('refuses members of the wrong kind', () => {
     expect(
-      problemsOf({ configSchema: {}, upstreamConfig: 'x', identityClaims: 1, display: {} })
+      problemsOf({
+        configSchema: {},
+        upstreamConfig: 'x',
+        identityClaims: 1,
+        display: {},
+      })
     ).toEqual([
       expect.stringContaining('display.name must be'),
       'configSchema must be a Zod schema',
@@ -154,9 +183,11 @@ describe('upstreamOidcPresetProblems (#671)', () => {
     expect(problemsOf({ responseMembers: {} })).toEqual([
       'responseMembers must name one to 4 members',
     ]);
-    expect(problemsOf({ responseMembers: { a: map, b: map, c: map, d: map, e: map } })).toEqual([
-      'responseMembers must name one to 4 members',
-    ]);
+    expect(
+      problemsOf({
+        responseMembers: { a: map, b: map, c: map, d: map, e: map },
+      })
+    ).toEqual(['responseMembers must name one to 4 members']);
   });
 
   it('refuses attribute rules without a claim, with a bad key or a verified that is no function', () => {
@@ -165,7 +196,11 @@ describe('upstreamOidcPresetProblems (#671)', () => {
     ]);
     expect(
       problemsOf({
-        attributes: [{ claim: '' }, { claim: 'Name' }, { claim: 'email', verified: true }],
+        attributes: [
+          { claim: '' },
+          { claim: 'Name' },
+          { claim: 'email', verified: true },
+        ],
       })
     ).toEqual([
       'attributes[0].claim must name a claim',
@@ -173,7 +208,9 @@ describe('upstreamOidcPresetProblems (#671)', () => {
       expect.stringContaining('attributes[1] must map to an attribute key'),
       'attributes[2].verified must be a function when the rule has it',
     ]);
-    expect(problemsOf({ attributes: [{ claim: 'Name', attribute: 'name' }] })).toEqual([]);
+    expect(
+      problemsOf({ attributes: [{ claim: 'Name', attribute: 'name' }] })
+    ).toEqual([]);
   });
 });
 
@@ -213,7 +250,11 @@ describe('clientAssertions (#950)', () => {
 
   it('names the client of the first entry that is for the config', () => {
     const assertions = [
-      { when: { clientSecret: null }, clientIdMember: 'app.id', algorithm: 'EdDSA' },
+      {
+        when: { clientSecret: null },
+        clientIdMember: 'app.id',
+        algorithm: 'EdDSA',
+      },
       {
         when: { 'auth.method': 'signed', rotate: true },
         clientIdMember: 'app.id',
@@ -221,8 +262,12 @@ describe('clientAssertions (#950)', () => {
         algorithm: 'ES256',
       },
     ] as const;
-    const of = (config: unknown) => upstreamClientAssertionOf(assertions, config);
-    expect(of({ app: { id: 'a' } })).toEqual({ clientId: 'a', algorithm: 'EdDSA' });
+    const of = (config: unknown) =>
+      upstreamClientAssertionOf(assertions, config);
+    expect(of({ app: { id: 'a' } })).toEqual({
+      clientId: 'a',
+      algorithm: 'EdDSA',
+    });
     expect(
       of({
         clientSecret: 's',
@@ -233,20 +278,35 @@ describe('clientAssertions (#950)', () => {
       })
     ).toEqual({ clientId: 'a', assertionIssuer: 'T', algorithm: 'ES256' });
     expect(
-      of({ clientSecret: 's', auth: { method: 'signed' }, rotate: false, app: { id: 'a' } })
+      of({
+        clientSecret: 's',
+        auth: { method: 'signed' },
+        rotate: false,
+        app: { id: 'a' },
+      })
     ).toBeUndefined();
     // A client id that is no string is not made up.
-    expect(of({ app: { id: 7 } })).toEqual({ clientId: undefined, algorithm: 'EdDSA' });
+    expect(of({ app: { id: 7 } })).toEqual({
+      clientId: undefined,
+      algorithm: 'EdDSA',
+    });
     expect(upstreamClientAssertionOf([], { clientId: 'a' })).toBeUndefined();
   });
 });
 
 describe('upstreamClaimIsTrue', () => {
   it('is true only for the boolean true of an own member', () => {
-    expect(upstreamClaimIsTrue({ email_verified: true }, 'email_verified')).toBe(true);
-    expect(upstreamClaimIsTrue({ email_verified: 'true' }, 'email_verified')).toBe(false);
-    expect(upstreamClaimIsTrue(Object.create({ email_verified: true }), 'email_verified')).toBe(
-      false
-    );
+    expect(
+      upstreamClaimIsTrue({ email_verified: true }, 'email_verified')
+    ).toBe(true);
+    expect(
+      upstreamClaimIsTrue({ email_verified: 'true' }, 'email_verified')
+    ).toBe(false);
+    expect(
+      upstreamClaimIsTrue(
+        Object.create({ email_verified: true }),
+        'email_verified'
+      )
+    ).toBe(false);
   });
 });

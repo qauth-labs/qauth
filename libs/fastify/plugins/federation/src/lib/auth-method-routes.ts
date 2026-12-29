@@ -11,7 +11,12 @@ import {
   routeProblems,
   upstreamBindingMatches,
 } from '@qauth-labs/server-federation';
-import type { FastifyInstance, FastifyReply, FastifyRequest, FastifySchema } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+  FastifySchema,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import packageJson from '../../package.json';
@@ -47,7 +52,10 @@ export interface AuthMethodRouteHost {
    * The method's context for the realm the request was resolved to: its
    * config, egress, signer and logger (`createAuthMethodContext`).
    */
-  contextFor(method: AuthMethod, request: FastifyRequest): Promise<AuthMethodContext>;
+  contextFor(
+    method: AuthMethod,
+    request: FastifyRequest
+  ): Promise<AuthMethodContext>;
   /**
    * Read, without taking it, the pending transaction of `method` that the
    * request's flow cookie names: the `PendingUpstreamTransaction`
@@ -145,7 +153,10 @@ export interface AuthMethodFamily {
    * realm has none of that type: the route then answers as a path no route
    * serves, through {@link notFound}.
    */
-  resolve(type: string, request: FastifyRequest): Promise<AuthMethod | undefined>;
+  resolve(
+    type: string,
+    request: FastifyRequest
+  ): Promise<AuthMethod | undefined>;
   /** Answer a request for a type the realm has not: the `not_found` a path no route serves gets. */
   notFound(request: FastifyRequest, reply: FastifyReply): Promise<unknown>;
 }
@@ -162,7 +173,10 @@ export const authMethodRoutesPlugin = fp<AuthMethodRoutesOptions>(
       mountAuthMethodRoutes(fastify, method, options.host);
     }
   },
-  { name: `${packageJson.name}/auth-method-routes`, dependencies: [packageJson.name] }
+  {
+    name: `${packageJson.name}/auth-method-routes`,
+    dependencies: [packageJson.name],
+  }
 );
 
 /**
@@ -193,12 +207,22 @@ export function mountAuthMethodRoutes(
     const url = `${prefix}${route.path}`;
     // The path pattern already rules out dot segments and encodings; this
     // checks the joined URL the way a router would read it, once more.
-    if (!url.startsWith(`${prefix}/`) || new URL(url, 'https://realm.invalid').pathname !== url) {
+    if (
+      !url.startsWith(`${prefix}/`) ||
+      new URL(url, 'https://realm.invalid').pathname !== url
+    ) {
       throw new AuthMethodContractError(`The AuthMethod ${type}`, [
         `${route.method} ${route.path} would leave ${prefix}`,
       ]);
     }
-    const mounted: MountedMethod = { method, type, prefix, routes, route, host };
+    const mounted: MountedMethod = {
+      method,
+      type,
+      prefix,
+      routes,
+      route,
+      host,
+    };
     fastify.route({
       method: route.method,
       url,
@@ -255,7 +279,10 @@ export function mountAuthMethodFamilyRoutes(
       schema: hiddenFromOpenapi(),
       handler: async (request, reply) => {
         const { type } = request.params as { type?: unknown };
-        if (typeof type !== 'string' || authMethodTypeProblems(type).length > 0) {
+        if (
+          typeof type !== 'string' ||
+          authMethodTypeProblems(type).length > 0
+        ) {
           return family.notFound(request, reply);
         }
         const method = await family.resolve(type, request);
@@ -277,7 +304,10 @@ export function mountAuthMethodFamilyRoutes(
         ) {
           return host.complete(
             method,
-            new AuthMethodFaultError(type, 'the resolved method does not declare this route'),
+            new AuthMethodFaultError(
+              type,
+              'the resolved method does not declare this route'
+            ),
             request,
             reply
           );
@@ -301,7 +331,10 @@ function routeConfig(
   options: AuthMethodRouteMountOptions,
   route: AuthMethodRoute
 ): Record<string, unknown> {
-  const config = typeof options.config === 'function' ? options.config(route) : options.config;
+  const config =
+    typeof options.config === 'function'
+      ? options.config(route)
+      : options.config;
   // `as const`: the auth server types `surface` as its RouteSurface union.
   return { ...config, surface: 'browser' as const };
 }
@@ -312,7 +345,8 @@ function routeConfig(
  * swagger plugin, whose types declare the member, hence the cast. A new
  * object per route: Fastify marks the schema object it compiles.
  */
-const hiddenFromOpenapi = (): FastifySchema => ({ hide: true }) as unknown as FastifySchema;
+const hiddenFromOpenapi = (): FastifySchema =>
+  ({ hide: true }) as unknown as FastifySchema;
 
 /** The largest body a method's route reads, in bytes. */
 const MAX_ROUTE_BODY_BYTES = 64 * 1024;
@@ -348,7 +382,12 @@ async function handle(
     try {
       location = bounceLocation(mounted, await route.handle(seen));
     } catch (error) {
-      return host.complete(method, fault(type, 'the bounce route failed', error), request, reply);
+      return host.complete(
+        method,
+        fault(type, 'the bounce route failed', error),
+        request,
+        reply
+      );
     }
     reply.header('cache-control', 'no-store');
     return reply.redirect(location, 303);
@@ -362,9 +401,19 @@ async function handle(
   // runs, and the pending sign-in stays pending, so another site cannot
   // cancel it.
   const mismatch = () =>
-    host.complete(method, { kind: 'failed', reason: 'transaction_mismatch' }, request, reply);
+    host.complete(
+      method,
+      { kind: 'failed', reason: 'transaction_mismatch' },
+      request,
+      reply
+    );
   const presented = presentedUpstreamBinding(route, seen);
-  if (!bindingMatches(await host.peekTransaction(method, request, presented), presented)) {
+  if (
+    !bindingMatches(
+      await host.peekTransaction(method, request, presented),
+      presented
+    )
+  ) {
     return mismatch();
   }
   const taken = await host.takeTransaction(method, request, presented);
@@ -374,7 +423,8 @@ async function handle(
   // A stored transaction is always an object (`startUpstreamStep` refuses
   // anything else); `null` is a cache's "no such key".
   const transaction = (taken as { transaction?: unknown }).transaction;
-  if (typeof transaction !== 'object' || transaction === null) return mismatch();
+  if (typeof transaction !== 'object' || transaction === null)
+    return mismatch();
   // The transaction is spent from here on: whatever goes wrong now ends the
   // step through the engine, never as an error that escapes the route.
   let context: AuthMethodContext;
@@ -398,13 +448,23 @@ async function handle(
 }
 
 /** Whether `pending` is a stored transaction whose binding `presented` is. */
-function bindingMatches(pending: unknown, presented: string | undefined): boolean {
+function bindingMatches(
+  pending: unknown,
+  presented: string | undefined
+): boolean {
   if (typeof pending !== 'object' || pending === null) return false;
-  return upstreamBindingMatches((pending as { binding?: unknown }).binding, presented);
+  return upstreamBindingMatches(
+    (pending as { binding?: unknown }).binding,
+    presented
+  );
 }
 
 /** `error` as a fault of the method: itself when it already is one, else wrapped. */
-function fault(type: string, problem: string, error: unknown): AuthMethodFaultError {
+function fault(
+  type: string,
+  problem: string,
+  error: unknown
+): AuthMethodFaultError {
   return error instanceof AuthMethodFaultError && error.methodType === type
     ? error
     : new AuthMethodFaultError(type, problem, { cause: error });
@@ -413,7 +473,10 @@ function fault(type: string, problem: string, error: unknown): AuthMethodFaultEr
 /** Whether a POST carries a form: a provider's `form_post` is urlencoded. */
 function isFormPost(request: FastifyRequest): boolean {
   const type = request.headers['content-type'];
-  return typeof type === 'string' && /^application\/x-www-form-urlencoded\s*(?:;|$)/i.test(type);
+  return (
+    typeof type === 'string' &&
+    /^application\/x-www-form-urlencoded\s*(?:;|$)/i.test(type)
+  );
 }
 
 /**
@@ -422,12 +485,15 @@ function isFormPost(request: FastifyRequest): boolean {
  * strings.
  */
 function bounceLocation(mounted: MountedMethod, bounce: unknown): string {
-  const { to, query } = (typeof bounce === 'object' && bounce !== null ? bounce : {}) as {
+  const { to, query } = (
+    typeof bounce === 'object' && bounce !== null ? bounce : {}
+  ) as {
     to?: unknown;
     query?: unknown;
   };
   const target = mounted.routes.find(
-    (route) => route.kind === 'callback' && route.method === 'GET' && route.path === to
+    (route) =>
+      route.kind === 'callback' && route.method === 'GET' && route.path === to
   );
   if (target === undefined) {
     throw new AuthMethodFaultError(
@@ -435,13 +501,18 @@ function bounceLocation(mounted: MountedMethod, bounce: unknown): string {
       "a bounce went somewhere other than the method's own GET callback routes"
     );
   }
-  if (!isPlainObject(query) || !Object.values(query).every((value) => typeof value === 'string')) {
+  if (
+    !isPlainObject(query) ||
+    !Object.values(query).every((value) => typeof value === 'string')
+  ) {
     throw new AuthMethodFaultError(
       mounted.type,
       'a bounce carried a query that is not a plain object of strings'
     );
   }
-  const search = new URLSearchParams(query as Record<string, string>).toString();
+  const search = new URLSearchParams(
+    query as Record<string, string>
+  ).toString();
   return search === ''
     ? `${mounted.prefix}${target.path}`
     : `${mounted.prefix}${target.path}?${search}`;
@@ -449,7 +520,8 @@ function bounceLocation(mounted: MountedMethod, bounce: unknown): string {
 
 /** An object with the plain prototype or none: not a list, not a class instance. */
 function isPlainObject(value: unknown): value is object {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const prototype = Object.getPrototypeOf(value) as unknown;
   return prototype === Object.prototype || prototype === null;
 }

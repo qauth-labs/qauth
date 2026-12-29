@@ -28,7 +28,8 @@ export const ROLE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
  * A group's name: words of letters, digits, `.`, `_`, `:` or `-`, joined by
  * single spaces, starting with a letter or digit.
  */
-export const GROUP_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$/;
+export const GROUP_NAME_PATTERN =
+  /^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$/;
 
 /** The most characters a role's or a group's description holds. */
 export const ROLE_DESCRIPTION_MAX_LENGTH = 500;
@@ -53,16 +54,22 @@ const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/u;
 const isShowable = (text: string): boolean => !UNSHOWABLE.test(text);
 
 /** A role's name. */
-export const roleNameSchema = z.string().max(ROLE_NAME_MAX_LENGTH).regex(ROLE_NAME_PATTERN, {
-  message:
-    'a role name is 1 to 100 ASCII letters, digits, ".", "_", ":" or "-", starting with a letter or digit',
-});
+export const roleNameSchema = z
+  .string()
+  .max(ROLE_NAME_MAX_LENGTH)
+  .regex(ROLE_NAME_PATTERN, {
+    message:
+      'a role name is 1 to 100 ASCII letters, digits, ".", "_", ":" or "-", starting with a letter or digit',
+  });
 
 /** A group's name. */
-export const groupNameSchema = z.string().max(ROLE_NAME_MAX_LENGTH).regex(GROUP_NAME_PATTERN, {
-  message:
-    'a group name is 1 to 100 ASCII letters, digits, ".", "_", ":" or "-", in words joined by single spaces, starting with a letter or digit',
-});
+export const groupNameSchema = z
+  .string()
+  .max(ROLE_NAME_MAX_LENGTH)
+  .regex(GROUP_NAME_PATTERN, {
+    message:
+      'a group name is 1 to 100 ASCII letters, digits, ".", "_", ":" or "-", in words joined by single spaces, starting with a letter or digit',
+  });
 
 /** A role's or a group's description: one line of shown text. */
 export const roleDescriptionSchema = z
@@ -75,9 +82,12 @@ export const roleDescriptionSchema = z
   });
 
 /** An attribute's value: shown text, possibly empty. */
-const attributeValueSchema = z.string().max(GROUP_ATTRIBUTE_VALUE_MAX_LENGTH).refine(isShowable, {
-  message: 'an attribute value holds no control or invisible character',
-});
+const attributeValueSchema = z
+  .string()
+  .max(GROUP_ATTRIBUTE_VALUE_MAX_LENGTH)
+  .refine(isShowable, {
+    message: 'an attribute value holds no control or invisible character',
+  });
 
 /**
  * A group's attributes: each a name and one string, at most
@@ -91,9 +101,12 @@ export const groupAttributesSchema = z
     }),
     attributeValueSchema
   )
-  .refine((attributes) => Object.keys(attributes).length <= GROUP_ATTRIBUTES_MAX, {
-    message: `a group holds at most ${GROUP_ATTRIBUTES_MAX} attributes`,
-  });
+  .refine(
+    (attributes) => Object.keys(attributes).length <= GROUP_ATTRIBUTES_MAX,
+    {
+      message: `a group holds at most ${GROUP_ATTRIBUTES_MAX} attributes`,
+    }
+  );
 
 /** A group's attributes, as stored and shown. */
 export type GroupAttributes = Readonly<Record<string, string>>;

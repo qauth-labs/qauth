@@ -14,7 +14,11 @@ import {
   recordingAudit,
   signInPolicy,
 } from '../testing/fakes';
-import { createMemoryPasskeys, fakeAssertion, fakeRegistration } from '../testing/memory-passkeys';
+import {
+  createMemoryPasskeys,
+  fakeAssertion,
+  fakeRegistration,
+} from '../testing/memory-passkeys';
 import { createMemoryRecoveryCodes } from '../testing/memory-recovery-codes';
 import { createMemoryTotp } from '../testing/memory-totp';
 import { createProofOfWorkProvider } from './bot-challenge';
@@ -45,9 +49,18 @@ const CLIENT = 'web-app';
 const USER = '0199fa20-5e1a-7000-8000-000000000001';
 const ADDRESS = 'alice@example.com';
 const T0 = 1_800_000_000_000;
-const CORP: UpstreamProviderEntry = { provider: 'oidc_corp', name: 'Example Corp' };
-const PARTNER: UpstreamProviderEntry = { provider: 'oidc_partner', name: 'Partner SSO' };
-const HIDDEN: UpstreamProviderEntry = { provider: 'oidc_staff', name: 'Example Corp Staff' };
+const CORP: UpstreamProviderEntry = {
+  provider: 'oidc_corp',
+  name: 'Example Corp',
+};
+const PARTNER: UpstreamProviderEntry = {
+  provider: 'oidc_partner',
+  name: 'Partner SSO',
+};
+const HIDDEN: UpstreamProviderEntry = {
+  provider: 'oidc_staff',
+  name: 'Example Corp Staff',
+};
 const PROVIDER_URL = 'https://idp.example.com/authorize?state=s';
 const PASSKEY_PARAMS = {
   challenge: 'C'.repeat(43),
@@ -58,7 +71,11 @@ const WEBAUTHN_RESPONSE = JSON.stringify({
   id: 'credential',
   rawId: 'credential',
   type: 'public-key',
-  response: { clientDataJSON: 'e30', authenticatorData: 'AAAA', signature: 'AAAA' },
+  response: {
+    clientDataJSON: 'e30',
+    authenticatorData: 'AAAA',
+    signature: 'AAAA',
+  },
   clientExtensionResults: {},
 });
 
@@ -93,7 +110,9 @@ function fakePasskey(userId: string): AnyStepHandler {
     factor: 'passkey',
     discoverable: true,
     usableBy: (account: SignInAccount) =>
-      account.factors.some((bound) => bound.type === 'passkey' && !bound.disabled),
+      account.factors.some(
+        (bound) => bound.type === 'passkey' && !bound.disabled
+      ),
     params: () => PASSKEY_PARAMS,
     personal: () => ({}),
     verify: async () => ({
@@ -135,7 +154,14 @@ function build(
     clock: manualClock(),
     ...rest,
   });
-  return { engine, directory, addresses, policy, sender: new FakeCodeSender(), offered };
+  return {
+    engine,
+    directory,
+    addresses,
+    policy,
+    sender: new FakeCodeSender(),
+    offered,
+  };
 }
 
 type Ctx = RoundContext & {
@@ -146,7 +172,10 @@ type Ctx = RoundContext & {
 function context(
   built: Built,
   overrides: Partial<RoundContext> = {},
-  outcome: Awaited<ReturnType<UpstreamStarter>> = { kind: 'started', redirectTo: PROVIDER_URL }
+  outcome: Awaited<ReturnType<UpstreamStarter>> = {
+    kind: 'started',
+    redirectTo: PROVIDER_URL,
+  }
 ): Ctx {
   const audit = recordingAudit();
   const started: UpstreamProviderEntry[] = [];
@@ -171,12 +200,17 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
 
 /** The transaction a result keeps; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
 /** Round 0, then the pick of `provider`: the transaction the callback completes. */
-async function picked(built: Built, ctx: Ctx, provider = CORP): Promise<SignInTransaction> {
+async function picked(
+  built: Built,
+  ctx: Ctx,
+  provider = CORP
+): Promise<SignInTransaction> {
   const first = await built.engine.advance(null, null, ctx);
   const pick = await built.engine.advance(
     kept(first),
@@ -203,10 +237,15 @@ describe('the upstream step offered (#639)', () => {
       kind: 'step',
       offer: {
         current: { step: 'identifier' },
-        alternatives: [{ step: 'upstream', params: { providers: [CORP, PARTNER] } }],
+        alternatives: [
+          { step: 'upstream', params: { providers: [CORP, PARTNER] } },
+        ],
       },
     });
-    expect(built.offered).toHaveBeenCalledWith({ realmId: REALM, clientId: CLIENT });
+    expect(built.offered).toHaveBeenCalledWith({
+      realmId: REALM,
+      clientId: CLIENT,
+    });
     expect(ctx.started).toEqual([]);
   });
 
@@ -217,7 +256,11 @@ describe('the upstream step offered (#639)', () => {
       [build(), { serves: ['identifier', 'password'] }],
     ];
     for (const [built, overrides] of cases) {
-      const first = await built.engine.advance(null, null, context(built, overrides));
+      const first = await built.engine.advance(
+        null,
+        null,
+        context(built, overrides)
+      );
       expect(first).toMatchObject({
         kind: 'step',
         offer: { current: { step: 'identifier' }, alternatives: [] },
@@ -229,20 +272,28 @@ describe('the upstream step offered (#639)', () => {
     const built = build(passwordAccount(USER, 'correct horse battery staple'));
     const ctx = context(built, { loginHint: ADDRESS });
     const first = await built.engine.advance(null, null, ctx);
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     expect(JSON.stringify(first)).not.toContain('upstream');
   });
 
   it('leaves out and reports a provider outside the step’s schema', async () => {
     const reported: string[] = [];
     const built = build(undefined, {
-      providers: [{ provider: 'Not A Type', name: 'Bad' }, CORP] as UpstreamProviderEntry[],
+      providers: [
+        { provider: 'Not A Type', name: 'Bad' },
+        CORP,
+      ] as UpstreamProviderEntry[],
       onUnavailable: (error) => reported.push(error.port),
     });
     const first = await built.engine.advance(null, null, context(built));
     expect(first).toMatchObject({
       kind: 'step',
-      offer: { alternatives: [{ step: 'upstream', params: { providers: [CORP] } }] },
+      offer: {
+        alternatives: [{ step: 'upstream', params: { providers: [CORP] } }],
+      },
     });
     expect(reported).toEqual(['upstream']);
   });
@@ -255,12 +306,16 @@ describe('the upstream step offered (#639)', () => {
     const built = build(undefined, { providers: many });
     const first = await built.engine.advance(null, null, context(built));
     if (first.kind !== 'step') throw new Error('not a step');
-    expect(first.offer.alternatives[0]?.params).toEqual({ providers: many.slice(0, 16) });
+    expect(first.offer.alternatives[0]?.params).toEqual({
+      providers: many.slice(0, 16),
+    });
   });
 
   it('leaves out the provider the round withholds, with no report, and the step when none is left (#1080)', async () => {
     const reported: string[] = [];
-    const built = build(undefined, { onUnavailable: (error) => reported.push(error.port) });
+    const built = build(undefined, {
+      onUnavailable: (error) => reported.push(error.port),
+    });
     const first = await built.engine.advance(
       null,
       null,
@@ -268,7 +323,9 @@ describe('the upstream step offered (#639)', () => {
     );
     expect(first).toMatchObject({
       kind: 'step',
-      offer: { alternatives: [{ step: 'upstream', params: { providers: [PARTNER] } }] },
+      offer: {
+        alternatives: [{ step: 'upstream', params: { providers: [PARTNER] } }],
+      },
     });
     expect(reported).toEqual([]);
 
@@ -285,7 +342,9 @@ describe('the upstream step offered (#639)', () => {
   });
 
   it('refuses a directory that answers no list as a store fault', async () => {
-    const built = build(undefined, { providers: 'nope' as unknown as UpstreamProviderEntry[] });
+    const built = build(undefined, {
+      providers: 'nope' as unknown as UpstreamProviderEntry[],
+    });
     const first = await built.engine.advance(null, null, context(built));
     expect(first).toMatchObject({ kind: 'refused', reason: 'unavailable' });
   });
@@ -339,7 +398,10 @@ describe('picking an upstream provider (#639)', () => {
       answer('upstream', { provider: CORP.provider }),
       ctx
     );
-    expect(withheld).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
+    expect(withheld).toMatchObject({
+      kind: 'refused',
+      reason: 'invalid_answer',
+    });
     expect(ctx.started).toEqual([]);
 
     const other = await built.engine.advance(
@@ -347,7 +409,10 @@ describe('picking an upstream provider (#639)', () => {
       answer('upstream', { provider: PARTNER.provider }),
       ctx
     );
-    expect(other).toMatchObject({ kind: 'upstream', provider: PARTNER.provider });
+    expect(other).toMatchObject({
+      kind: 'upstream',
+      provider: PARTNER.provider,
+    });
     expect(ctx.started).toEqual([PARTNER]);
     const done = await built.engine.completeUpstream(
       kept(other),
@@ -398,13 +463,18 @@ describe('picking an upstream provider (#639)', () => {
       // The way back lists only the providers the realm shows.
       offer: {
         current: { step: 'identifier' },
-        alternatives: [{ step: 'upstream', params: { providers: [CORP, PARTNER] } }],
+        alternatives: [
+          { step: 'upstream', params: { providers: [CORP, PARTNER] } },
+        ],
       },
     });
     expect(kept(routed).upstream).toEqual({ provider: 'oidc_staff' });
 
     const later = await built.engine.advance(kept(routed), null, ctx);
-    expect(later).toMatchObject({ kind: 'step', offer: { current: { step: 'identifier' } } });
+    expect(later).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'identifier' } },
+    });
     expect(ctx.started).toEqual([HIDDEN]);
   });
 });
@@ -413,20 +483,30 @@ describe('the upstream provider’s callback (#639)', () => {
   it('completes an account without a passkey through the provider alone, with no amr', async () => {
     const built = build();
     const ctx = context(built);
-    const done = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     expect(done).toMatchObject({
       kind: 'complete',
       signIn: { subject: USER, amr: [] },
     });
     if (done.kind !== 'complete') throw new Error('not complete');
     expect(done.signIn.identifier).toBeUndefined();
-    expect(ctx.records).toContainEqual({ outcome: 'passed', step: 'upstream', userId: USER });
+    expect(ctx.records).toContainEqual({
+      outcome: 'passed',
+      step: 'upstream',
+      userId: USER,
+    });
   });
 
   it('completes the callback when a bot challenge came due after the pick: the proof is not thrown away (#643)', async () => {
     let due = false;
     const built = build(upstreamAccount(), {
-      steps: [createCaptchaStep(createProofOfWorkProvider({ difficulty: () => 4 }))],
+      steps: [
+        createCaptchaStep(createProofOfWorkProvider({ difficulty: () => 4 })),
+      ],
       hooks: { botChallenge: async () => ({ kind: due ? 'due' : 'not_due' }) },
     });
     const ctx = context(built);
@@ -443,10 +523,16 @@ describe('the upstream provider’s callback (#639)', () => {
   });
 
   it('asks an account with a passkey for it, MFA off: upstream ranks below a passkey', async () => {
-    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: false }] });
+    const account = upstreamAccount({
+      others: [{ type: 'passkey', disabled: false }],
+    });
     const built = build(account, { steps: [fakePasskey(USER)] });
     const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     expect(next).toMatchObject({
       kind: 'step',
       offer: { current: { step: 'webauthn_get' }, alternatives: [] },
@@ -461,16 +547,24 @@ describe('the upstream provider’s callback (#639)', () => {
   });
 
   it('asks for the passkey after another provider on a passkey-first sign-in that withholds one (#1080)', async () => {
-    const passkeys = createMemoryPasskeys([{ id: 'credential-1', userId: USER, disabled: false }]);
+    const passkeys = createMemoryPasskeys([
+      { id: 'credential-1', userId: USER, disabled: false },
+    ]);
     const codes = createMemoryRecoveryCodes(() => T0);
     const set = await codes.replace({ realmId: REALM, userId: USER });
     await codes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
-    const built = build(upstreamAccount({ others: [{ type: 'passkey', disabled: false }] }), {
-      passkeys,
-      recoveryCodes: codes,
-    });
+    const built = build(
+      upstreamAccount({ others: [{ type: 'passkey', disabled: false }] }),
+      {
+        passkeys,
+        recoveryCodes: codes,
+      }
+    );
     // The sign-in to the account an identity of CORP joins: a fresh one.
-    const ctx = context(built, { withheldUpstream: CORP.provider, freshSignIn: true });
+    const ctx = context(built, {
+      withheldUpstream: CORP.provider,
+      freshSignIn: true,
+    });
 
     const first = await built.engine.advance(null, null, ctx);
     if (first.kind !== 'step') throw new Error(`a ${first.kind}, not a step`);
@@ -484,8 +578,15 @@ describe('the upstream provider’s callback (#639)', () => {
       answer('upstream', { provider: PARTNER.provider }),
       ctx
     );
-    expect(pick).toMatchObject({ kind: 'upstream', provider: PARTNER.provider });
-    const next = await built.engine.completeUpstream(kept(pick), proof({ provider: PARTNER }), ctx);
+    expect(pick).toMatchObject({
+      kind: 'upstream',
+      provider: PARTNER.provider,
+    });
+    const next = await built.engine.completeUpstream(
+      kept(pick),
+      proof({ provider: PARTNER }),
+      ctx
+    );
 
     if (next.kind !== 'step') throw new Error(`a ${next.kind}, not a step`);
     expect(next.offer.current).toMatchObject({ step: 'webauthn_get' });
@@ -493,7 +594,10 @@ describe('the upstream provider’s callback (#639)', () => {
     const done = await built.engine.advance(
       kept(next),
       answer('webauthn_get', {
-        webauthn_response: fakeAssertion('credential-1', next.offer.current.params),
+        webauthn_response: fakeAssertion(
+          'credential-1',
+          next.offer.current.params
+        ),
       }),
       ctx
     );
@@ -501,23 +605,45 @@ describe('the upstream provider’s callback (#639)', () => {
   });
 
   it('never completes a passkey account the transport cannot ask for its passkey', async () => {
-    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: true }] });
+    const account = upstreamAccount({
+      others: [{ type: 'passkey', disabled: true }],
+    });
     const built = build(account);
     const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
+    expect(next).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
   });
 
   it('lets a recovery code stand in for the disabled passkey after the provider, and completes (#655)', async () => {
     const clock = manualClock();
     const recoveryCodes = createMemoryRecoveryCodes(clock.now);
     const set = await recoveryCodes.replace({ realmId: REALM, userId: USER });
-    await recoveryCodes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
-    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: true }] });
+    await recoveryCodes.confirm({
+      realmId: REALM,
+      userId: USER,
+      setId: set.setId,
+    });
+    const account = upstreamAccount({
+      others: [{ type: 'passkey', disabled: true }],
+    });
     const built = build(account, { clock, recoveryCodes });
     const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    expect(next).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_code' } } });
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
+    expect(next).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'recovery_code' } },
+    });
 
     // The provider named the account: the code stands in for its passkey, as
     // after any first factor, and binds no new one.
@@ -526,14 +652,21 @@ describe('the upstream provider’s callback (#639)', () => {
       answer('recovery_code', { recovery_code: set.codes[0] }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: [] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: [] },
+    });
   });
 
   it('applies the MFA policy as after any first factor', async () => {
     const built = build();
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     // No second factor is bound and none can be set up here: the sign-in cannot complete.
     expect(next.kind).not.toBe('complete');
   });
@@ -548,19 +681,34 @@ describe('the upstream provider’s callback (#639)', () => {
     });
     built.policy.policy = signInPolicy({ mfa: 'required' });
     const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     // An authenticator app makes no mfa after the provider, and this engine
     // has no passkeys to set up instead (#1466): the account is sent on, and
     // binds nothing it could not use.
-    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(next).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
     expect(totp.sealed).toEqual([]);
     expect(totp.rows.size).toBe(0);
   });
 
   // #1343: an imported account may have no password and owe `setup_mfa`.
   it.each([
-    ['sets up the authenticator app an admin required, named by the address', ADDRESS, 'step'],
-    ['cannot name the app of an account whose provider has no address', undefined, 'redirect'],
+    [
+      'sets up the authenticator app an admin required, named by the address',
+      ADDRESS,
+      'step',
+    ],
+    [
+      'cannot name the app of an account whose provider has no address',
+      undefined,
+      'redirect',
+    ],
   ] as const)('%s', async (_name, address, kind) => {
     const clock = manualClock();
     const totp = createMemoryTotp(clock);
@@ -577,7 +725,11 @@ describe('the upstream provider’s callback (#639)', () => {
     );
     expect(next).toMatchObject(
       kind === 'step'
-        ? { kind, offer: { current: { step: 'totp_setup' } }, personal: { identifier: ADDRESS } }
+        ? {
+            kind,
+            offer: { current: { step: 'totp_setup' } },
+            personal: { identifier: ADDRESS },
+          }
         : { kind, reason: 'step_not_available' }
     );
   });
@@ -589,8 +741,15 @@ describe('the upstream provider’s callback (#639)', () => {
     const built = build();
     const ctx = context(built);
     const transaction = await picked(built, ctx);
-    const refused = await built.engine.completeUpstream(transaction, other, ctx);
-    expect(refused).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
+    const refused = await built.engine.completeUpstream(
+      transaction,
+      other,
+      ctx
+    );
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      reason: 'invalid_answer',
+    });
     expect(kept(refused).subject).toBeUndefined();
     expect(ctx.records).toContainEqual({
       outcome: 'refused',
@@ -602,16 +761,24 @@ describe('the upstream provider’s callback (#639)', () => {
   it('refuses a proof no pick sent, or one already taken', async () => {
     const built = build();
     const ctx = context(built);
-    expect(await built.engine.completeUpstream(null, proof(), ctx)).toMatchObject({
+    expect(
+      await built.engine.completeUpstream(null, proof(), ctx)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'invalid_answer',
     });
     const first = await built.engine.advance(null, null, ctx);
-    expect(await built.engine.completeUpstream(kept(first), proof(), ctx)).toMatchObject({
+    expect(
+      await built.engine.completeUpstream(kept(first), proof(), ctx)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'invalid_answer',
     });
-    const done = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     expect(done.kind).toBe('complete');
   });
 
@@ -623,7 +790,10 @@ describe('the upstream provider’s callback (#639)', () => {
       proof({ account: { userId: USER, enabled: false, verified: true } }),
       ctx
     );
-    expect(refused).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      reason: 'invalid_answer',
+    });
     expect(ctx.records).toContainEqual({
       outcome: 'refused',
       step: 'upstream',
@@ -641,7 +811,9 @@ describe('the upstream provider’s callback (#639)', () => {
     );
     expect(next).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'email_code', params: { purpose: 'verify_account' } } },
+      offer: {
+        current: { step: 'email_code', params: { purpose: 'verify_account' } },
+      },
       personal: { identifier: ADDRESS },
     });
     expect(built.sender.sent).toMatchObject([{ address: ADDRESS }]);
@@ -652,7 +824,12 @@ describe('the upstream provider’s callback (#639)', () => {
     );
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
     expect(built.addresses.calls).toEqual([
-      { realmId: REALM, userId: USER, identifier: ADDRESS, upstream: 'oidc_corp' },
+      {
+        realmId: REALM,
+        userId: USER,
+        identifier: ADDRESS,
+        upstream: 'oidc_corp',
+      },
     ]);
   });
 
@@ -661,10 +838,16 @@ describe('the upstream provider’s callback (#639)', () => {
     const ctx = context(built);
     const next = await built.engine.completeUpstream(
       await picked(built, ctx),
-      proof({ account: { userId: USER, enabled: true, verified: false }, address: undefined }),
+      proof({
+        account: { userId: USER, enabled: true, verified: false },
+        address: undefined,
+      }),
       ctx
     );
-    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(next).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
     expect(built.sender.sent).toEqual([]);
   });
 });
@@ -685,10 +868,16 @@ describe('the provider a completed sign-in names (#1176)', () => {
   });
 
   it('keeps naming the provider after the passkey the account is asked for, beside its amr', async () => {
-    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: false }] });
+    const account = upstreamAccount({
+      others: [{ type: 'passkey', disabled: false }],
+    });
     const built = build(account, { steps: [fakePasskey(USER)] });
     const ctx = context(built);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     const done = await built.engine.advance(
       kept(next),
       answer('webauthn_get', { webauthn_response: WEBAUTHN_RESPONSE }),
@@ -715,9 +904,19 @@ describe('the provider a completed sign-in names (#1176)', () => {
       answer('identifier', { login_hint: ADDRESS }),
       ctx
     );
-    expect(named).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
-    const done = await built.engine.advance(kept(named), answer('password', { password }), ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(named).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
+    const done = await built.engine.advance(
+      kept(named),
+      answer('password', { password }),
+      ctx
+    );
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     if (done.kind !== 'complete') throw new Error('not complete');
     expect(done.signIn).not.toHaveProperty('upstream');
   });
@@ -733,11 +932,21 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     const passkeys = createMemoryPasskeys(
       account.others
         .filter((factor) => factor.type === 'passkey')
-        .map((factor) => ({ id: 'credential-old', userId: USER, disabled: factor.disabled }))
+        .map((factor) => ({
+          id: 'credential-old',
+          userId: USER,
+          disabled: factor.disabled,
+        }))
     );
     const recoveryCodes = createMemoryRecoveryCodes(clock.now);
     const totp = createMemoryTotp(clock);
-    const built = build(account, { clock, passkeys, recoveryCodes, totp, ...options });
+    const built = build(account, {
+      clock,
+      passkeys,
+      recoveryCodes,
+      totp,
+      ...options,
+    });
     built.policy.policy = signInPolicy({ mfa: 'required' });
     passkeys.onBind = () => {
       const held = built.directory.accounts.get(`upstream:${USER}`) ?? account;
@@ -757,36 +966,60 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
   }
 
   const create = (params: unknown, id = 'credential-new') =>
-    answer('webauthn_create', { webauthn_response: fakeRegistration(id, params) });
+    answer('webauthn_create', {
+      webauthn_response: fakeRegistration(id, params),
+    });
   const assert = (params: unknown, id = 'credential-new') =>
     answer('webauthn_get', { webauthn_response: fakeAssertion(id, params) });
 
   it.each(['required', 'required_for_admins'] as const)(
     'binds a passkey with no way past it, and completes only once it answers: %s',
     async (mfa) => {
-      const { built, passkeys, totp } = buildMfa(upstreamAccount({ admin: true }));
+      const { built, passkeys, totp } = buildMfa(
+        upstreamAccount({ admin: true })
+      );
       built.policy.policy = signInPolicy({ mfa });
       const ctx = context(built);
-      const asked = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+      const asked = await built.engine.completeUpstream(
+        await picked(built, ctx),
+        proof(),
+        ctx
+      );
       const options = paramsOf(asked, 'webauthn_create');
       expect(options).toMatchObject({ optional: false });
       expect(asked).toMatchObject({ offer: { alternatives: [] } });
       // An answer with no response declines nothing.
       expect(
-        await built.engine.advance(kept(asked), answer('webauthn_create', {}), ctx)
+        await built.engine.advance(
+          kept(asked),
+          answer('webauthn_create', {}),
+          ctx
+        )
       ).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
 
-      const bound = await built.engine.advance(kept(asked), create(options), ctx);
+      const bound = await built.engine.advance(
+        kept(asked),
+        create(options),
+        ctx
+      );
       // The registration proves no possession: the new passkey is asked for.
       const request = paramsOf(bound, 'webauthn_get');
       expect(bound).toMatchObject({ offer: { alternatives: [] } });
-      expect(passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
-      expect(passkeys.bindings).toEqual([{ id: 'credential-new', isNew: false }]);
+      expect(passkeys.passkeys.get('credential-new')).toMatchObject({
+        userId: USER,
+      });
+      expect(passkeys.bindings).toEqual([
+        { id: 'credential-new', isNew: false },
+      ]);
       // A round with no answer asks again, and binds nothing more.
       const again = await built.engine.advance(kept(bound), null, ctx);
       paramsOf(again, 'webauthn_get');
 
-      const codes = await built.engine.advance(kept(again), assert(request), ctx);
+      const codes = await built.engine.advance(
+        kept(again),
+        assert(request),
+        ctx
+      );
       // The account's first set of recovery codes comes with its first factor.
       paramsOf(codes, 'recovery_codes');
       const done = await built.engine.advance(
@@ -807,37 +1040,78 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     const { built } = buildMfa();
     built.policy.policy = signInPolicy({ mfa: 'required_for_admins' });
     const ctx = context(built);
-    const done = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     expect(done).toMatchObject({ kind: 'complete', signIn: { amr: [] } });
   });
 
   it('asks the next sign-in for the passkey a person who left had bound', async () => {
     const { built } = buildMfa();
     const ctx = context(built);
-    const asked = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    await built.engine.advance(kept(asked), create(paramsOf(asked, 'webauthn_create')), ctx);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const asked = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
+    await built.engine.advance(
+      kept(asked),
+      create(paramsOf(asked, 'webauthn_create')),
+      ctx
+    );
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     paramsOf(next, 'webauthn_get');
   });
 
   it.each([
-    ['the realm allows no passkey', { methods: ['password', 'upstream'] as const }, {}],
+    [
+      'the realm allows no passkey',
+      { methods: ['password', 'upstream'] as const },
+      {},
+    ],
     [
       'the transport cannot ask for the new passkey',
       {},
-      { serves: ['identifier', 'upstream', 'webauthn_create', 'recovery_codes'] as const },
+      {
+        serves: [
+          'identifier',
+          'upstream',
+          'webauthn_create',
+          'recovery_codes',
+        ] as const,
+      },
     ],
     [
       'the transport cannot show the recovery codes',
       {},
-      { serves: ['identifier', 'upstream', 'webauthn_create', 'webauthn_get'] as const },
+      {
+        serves: [
+          'identifier',
+          'upstream',
+          'webauthn_create',
+          'webauthn_get',
+        ] as const,
+      },
     ],
   ])('starts no registration where %s', async (_name, policy, overrides) => {
     const { built, passkeys, totp } = buildMfa();
     built.policy.policy = signInPolicy({ mfa: 'required', ...policy });
     const ctx = context(built, overrides);
-    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    const next = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
+    expect(next).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
     expect(passkeys.calls).not.toContain('startRegistration');
     expect(totp.sealed).toEqual([]);
   });
@@ -850,7 +1124,10 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
       proof({ account: { userId: USER, enabled: true, verified: false } }),
       ctx
     );
-    expect(next).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(next).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(passkeys.calls).not.toContain('startRegistration');
     const asked = await built.engine.advance(
       kept(next),
@@ -870,24 +1147,37 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
       proof({ account: { userId: USER, enabled: true, verified: false } }),
       ctx
     );
-    expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(next).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
     expect(passkeys.calls).not.toContain('startRegistration');
   });
 
   it('ends the sign-in when the provider’s proof is too old to bind one', async () => {
     const { built, clock, passkeys } = buildMfa();
     const ctx = context(built);
-    const asked = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const asked = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     const options = paramsOf(asked, 'webauthn_create');
     await clock.sleep(5 * 60_000 + 1);
     const late = await built.engine.advance(kept(asked), create(options), ctx);
-    expect(late).toMatchObject({ kind: 'refused', reason: 'transaction_ended' });
+    expect(late).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+    });
     expect(passkeys.bindings).toEqual([]);
   });
 
   it.each([
     ['a disabled passkey', { others: [{ type: 'passkey', disabled: true }] }],
-    ['a disabled authenticator app', { others: [{ type: 'totp', disabled: true }] }],
+    [
+      'a disabled authenticator app',
+      { others: [{ type: 'totp', disabled: true }] },
+    ],
     [
       // The rules that read settled factors alone pass it by (#1064).
       'a disabled authenticator app that is still new',
@@ -900,10 +1190,20 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     'sets up none in place of %s',
     async (_name, held) => {
       const { built, passkeys } = buildMfa(upstreamAccount(held));
-      built.policy.policy = signInPolicy({ mfa: 'required', methods: ['passkey', 'upstream'] });
+      built.policy.policy = signInPolicy({
+        mfa: 'required',
+        methods: ['passkey', 'upstream'],
+      });
       const ctx = context(built);
-      const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
-      expect(next).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+      const next = await built.engine.completeUpstream(
+        await picked(built, ctx),
+        proof(),
+        ctx
+      );
+      expect(next).toMatchObject({
+        kind: 'redirect',
+        reason: 'step_not_available',
+      });
       expect(passkeys.calls).not.toContain('startRegistration');
     }
   );
@@ -913,9 +1213,17 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
       upstreamAccount({ others: [{ type: 'passkey', disabled: false }] })
     );
     const set = await recoveryCodes.replace({ realmId: REALM, userId: USER });
-    await recoveryCodes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
+    await recoveryCodes.confirm({
+      realmId: REALM,
+      userId: USER,
+      setId: set.setId,
+    });
     const ctx = context(built);
-    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const owed = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     paramsOf(owed, 'webauthn_get');
     const asked = await built.engine.advance(
       kept(owed),
@@ -930,10 +1238,17 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     const request = paramsOf(bound, 'webauthn_get');
     expect(bound).toMatchObject({ offer: { alternatives: [] } });
     // The lost one signs in no more, here or anywhere.
-    expect(passkeys.passkeys.get('credential-old')).toMatchObject({ disabled: true });
-    expect(passkeys.passkeys.get('credential-new')).toMatchObject({ disabled: false });
+    expect(passkeys.passkeys.get('credential-old')).toMatchObject({
+      disabled: true,
+    });
+    expect(passkeys.passkeys.get('credential-new')).toMatchObject({
+      disabled: false,
+    });
     const done = await built.engine.advance(kept(bound), assert(request), ctx);
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pop', 'mfa'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pop', 'mfa'] },
+    });
   });
 
   it('asks an account that holds an authenticator app for it first, then for a passkey', async () => {
@@ -942,7 +1257,11 @@ describe('the passkey an MFA policy asks of an account with only an upstream ide
     );
     const secret = totp.enrol(USER, { realmId: REALM });
     const ctx = context(built);
-    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const owed = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     paramsOf(owed, 'totp');
     const asked = await built.engine.advance(
       kept(owed),
@@ -969,18 +1288,24 @@ describe('the passkey an account with no factor of its own asks for (#844)', () 
       proof({ address: undefined, fresh: true }),
       ctx
     );
-    if (offered.kind !== 'step') throw new Error(`a ${offered.kind}, not a step`);
+    if (offered.kind !== 'step')
+      throw new Error(`a ${offered.kind}, not a step`);
     expect(offered.offer.current).toMatchObject({ step: 'webauthn_create' });
     const done = await built.engine.advance(
       kept(offered),
       answer('webauthn_create', {
-        webauthn_response: fakeRegistration('credential-new', offered.offer.current.params),
+        webauthn_response: fakeRegistration(
+          'credential-new',
+          offered.offer.current.params
+        ),
       }),
       ctx
     );
 
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
-    expect(passkeys.passkeys.get('credential-new')).toMatchObject({ userId: USER });
+    expect(passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+    });
     expect(built.sender.sent).toEqual([]);
   });
 });
@@ -991,7 +1316,11 @@ describe('a sign-in that must be a new one', () => {
     const built = build(upstreamAccount(), { passkeys });
     for (const extra of [{ newSignIn: true }, { enrol: 'passkey' as const }]) {
       const ctx = context(built, extra);
-      const refused = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+      const refused = await built.engine.completeUpstream(
+        await picked(built, ctx),
+        proof(),
+        ctx
+      );
       expect(refused).toMatchObject({
         kind: 'refused',
         reason: 'request_refused',
@@ -1015,10 +1344,17 @@ describe('a sign-in that must be a new one', () => {
 
   it('completes for a proof that shows none beside a factor of the account', async () => {
     const totp = createMemoryTotp(manualClock());
-    const built = build(upstreamAccount({ others: [{ type: 'totp', disabled: false }] }), { totp });
+    const built = build(
+      upstreamAccount({ others: [{ type: 'totp', disabled: false }] }),
+      { totp }
+    );
     const secret = totp.enrol(USER, { realmId: REALM });
     const ctx = context(built, { newSignIn: true });
-    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const owed = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     const done = await built.engine.advance(
       kept(owed),
       answer('totp', { otp: totp.codeFor(secret) }),
@@ -1032,11 +1368,21 @@ describe('a sign-in that must be a new one', () => {
     const clock = manualClock();
     const recoveryCodes = createMemoryRecoveryCodes(clock.now);
     const set = await recoveryCodes.replace({ realmId: REALM, userId: USER });
-    await recoveryCodes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
-    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: true }] });
+    await recoveryCodes.confirm({
+      realmId: REALM,
+      userId: USER,
+      setId: set.setId,
+    });
+    const account = upstreamAccount({
+      others: [{ type: 'passkey', disabled: true }],
+    });
     const built = build(account, { clock, recoveryCodes });
     const ctx = context(built, { newSignIn: true });
-    const owed = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const owed = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     const done = await built.engine.advance(
       kept(owed),
       answer('recovery_code', { recovery_code: set.codes[0] }),
@@ -1049,7 +1395,11 @@ describe('a sign-in that must be a new one', () => {
   it('is not asked of an ordinary sign-in, which says that it is silent', async () => {
     const built = build(upstreamAccount());
     const ctx = context(built);
-    const done = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.completeUpstream(
+      await picked(built, ctx),
+      proof(),
+      ctx
+    );
     expect(done).toMatchObject({ kind: 'complete', signIn: { silent: true } });
   });
 });

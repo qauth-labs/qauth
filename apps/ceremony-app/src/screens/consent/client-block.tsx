@@ -45,17 +45,26 @@ const NOTE = 'note';
  * Every screen that names a client draws this block: the consent, and the
  * device grant's screens that lead to it (#661).
  */
-export function ClientBlock({ client = UNKNOWN_CLIENT }: { readonly client?: ClientDisplay }) {
+export function ClientBlock({
+  client = UNKNOWN_CLIENT,
+}: {
+  readonly client?: ClientDisplay;
+}) {
   const { t, rich } = useTranslator();
   const { redirect } = client;
   return (
-    <div className="border-border rounded-surface flex flex-col gap-3 border p-4" data-client="">
+    <div
+      className="border-border rounded-surface flex flex-col gap-3 border p-4"
+      data-client=""
+    >
       <ClientIdentity client={client} />
       {redirect?.target === 'host' && redirect.host !== undefined ? (
         <Text size="sm" data-redirect="host">
           {rich('ceremony.consent.redirect.host', {
             host: () => (
-              <code className="font-mono wrap-anywhere">{asciiHost(redirect.host ?? '')}</code>
+              <code className="font-mono wrap-anywhere">
+                {asciiHost(redirect.host ?? '')}
+              </code>
             ),
           })}
         </Text>
@@ -74,7 +83,9 @@ export function ClientBlock({ client = UNKNOWN_CLIENT }: { readonly client?: Cli
         <Text size="sm" data-redirect="app">
           {rich('ceremony.consent.redirect.app', {
             scheme: () => (
-              <code className="font-mono wrap-anywhere">{plainText(redirect.scheme ?? '')}</code>
+              <code className="font-mono wrap-anywhere">
+                {plainText(redirect.scheme ?? '')}
+              </code>
             ),
           })}
         </Text>
@@ -115,7 +126,10 @@ const LEAD = 'text-foreground text-lg leading-snug wrap-anywhere';
 function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
   const { t, rich } = useTranslator();
   const { verifiedDomain, federation } = client;
-  if ((client.kind === 'cimd' || client.kind === 'admin_registered') && verifiedDomain) {
+  if (
+    (client.kind === 'cimd' || client.kind === 'admin_registered') &&
+    verifiedDomain
+  ) {
     const { prefix, registrable } = hostParts(
       verifiedDomain.host,
       verifiedDomain.registrableDomain
@@ -128,7 +142,9 @@ function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
             prefix
           ) : (
             <>
-              {prefix === '' ? null : <span className="text-muted-foreground">{prefix}</span>}
+              {prefix === '' ? null : (
+                <span className="text-muted-foreground">{prefix}</span>
+              )}
               <strong className="font-semibold">{registrable}</strong>
             </>
           )}
@@ -163,7 +179,9 @@ function ClientIdentity({ client }: { readonly client: ClientDisplay }) {
     return (
       <>
         <p className={LEAD} data-client-lead="federation">
-          <span className="font-semibold">{plainText(federation.entityId)}</span>
+          <span className="font-semibold">
+            {plainText(federation.entityId)}
+          </span>
         </p>
         <Text size="sm" tone="muted">
           {t('ceremony.consent.verified.federation')}

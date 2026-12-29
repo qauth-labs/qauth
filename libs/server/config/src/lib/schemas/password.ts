@@ -29,7 +29,10 @@ export const passwordEnvSchema = z.object({
    * `0`, the weakest score, and it seeds a new realm's `password.minScore`
    * (#514), which reads blank as unset.
    */
-  PASSWORD_MIN_SCORE: z.preprocess(blankAsUnset, z.coerce.number().int().min(0).max(4).default(2)),
+  PASSWORD_MIN_SCORE: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().min(0).max(4).default(2)
+  ),
 
   /**
    * The fewest characters (Unicode code points, after NFC normalisation) a new
@@ -72,7 +75,10 @@ export const passwordEnvSchema = z.object({
    * realm whose source is `local` gets a failed check, which never blocks a
    * sign-in.
    */
-  BREACHED_PASSWORD_LIST_PATH: z.preprocess(blankAsUnset, z.string().optional()),
+  BREACHED_PASSWORD_LIST_PATH: z.preprocess(
+    blankAsUnset,
+    z.string().optional()
+  ),
 
   /**
    * The URL of the k-anonymity range lookup (#635), such as
@@ -93,7 +99,10 @@ export const passwordEnvSchema = z.object({
       .superRefine((value, ctx) => {
         const problem = breachRangeUrlProblem(value);
         if (problem !== undefined) {
-          ctx.addIssue({ code: 'custom', message: `BREACHED_PASSWORD_RANGE_URL ${problem}` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `BREACHED_PASSWORD_RANGE_URL ${problem}`,
+          });
         }
       })
       .transform((value) => new URL(value).href)

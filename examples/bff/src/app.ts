@@ -26,7 +26,11 @@ import {
   TokenError,
 } from '@qauth-labs/node';
 import { qauthLogin, toWebRequest } from '@qauth-labs/node/fastify';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from 'fastify';
 
 export interface BffOptions {
   /** The QAuth realm's issuer, exactly as its discovery document names it. */
@@ -53,8 +57,18 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
     clientId: options.clientId,
     redirectUri: `${origin}/callback`,
     // offline_access: a refresh token, so the session outlives one access token.
-    scopes: ['openid', 'profile', 'email', 'offline_access', 'notes:read', 'notes:write'],
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: options.clientSecret },
+    scopes: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+      'notes:read',
+      'notes:write',
+    ],
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: options.clientSecret,
+    },
     // Every token is bound to a key the session keeps (RFC 9449): a token
     // copied out of the store is useless without it.
     dpop: true,
@@ -80,7 +94,10 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
   await app.register(qauthLogin, {
     client: qauth,
     onLogin: async (result, request, reply) => {
-      const { cookie } = await sessions.create(result, toWebRequest(request, origin));
+      const { cookie } = await sessions.create(
+        result,
+        toWebRequest(request, origin)
+      );
       reply.header('set-cookie', cookie);
     },
   });
@@ -92,13 +109,19 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
   ): Promise<Session | undefined> {
     const session = await sessions.get(toWebRequest(request, origin));
     if (session === undefined) {
-      await reply.code(401).header('cache-control', 'no-store').send({ signedIn: false });
+      await reply
+        .code(401)
+        .header('cache-control', 'no-store')
+        .send({ signedIn: false });
     }
     return session;
   }
 
   /** Send the API's answer on to the browser, or end a session QAuth no longer honours. */
-  async function relay(reply: FastifyReply, call: () => Promise<Response>): Promise<FastifyReply> {
+  async function relay(
+    reply: FastifyReply,
+    call: () => Promise<Response>
+  ): Promise<FastifyReply> {
     let response: Response;
     try {
       response = await call();
@@ -141,18 +164,22 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
     return relay(reply, () => session.fetch(`${apiUrl}/notes`));
   });
 
-  app.post<{ Body: { text?: unknown } }>('/api/notes', async (request, reply) => {
-    const session = await sessionOf(request, reply);
-    if (session === undefined) return reply;
-    const text = typeof request.body?.text === 'string' ? request.body.text : '';
-    return relay(reply, () =>
-      session.fetch(`${apiUrl}/notes`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text }),
-      })
-    );
-  });
+  app.post<{ Body: { text?: unknown } }>(
+    '/api/notes',
+    async (request, reply) => {
+      const session = await sessionOf(request, reply);
+      if (session === undefined) return reply;
+      const text =
+        typeof request.body?.text === 'string' ? request.body.text : '';
+      return relay(reply, () =>
+        session.fetch(`${apiUrl}/notes`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text }),
+        })
+      );
+    }
+  );
 
   app.get('/api/whoami', async (request, reply) => {
     const session = await sessionOf(request, reply);
@@ -172,18 +199,26 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
         scope: ['notes:read'],
       });
       // Bound to the session's DPoP key, so it goes out through session.fetch.
-      return session.fetch(`${apiUrl}/whoami`, {}, { accessToken: delegated.accessToken });
+      return session.fetch(
+        `${apiUrl}/whoami`,
+        {},
+        { accessToken: delegated.accessToken }
+      );
     });
   });
 
   app.post('/logout', async (request, reply) => {
     const session = await sessions.get(toWebRequest(request, origin));
     if (session === undefined) {
-      return reply.header('set-cookie', sessions.clearCookie()).redirect('/', 303);
+      return reply
+        .header('set-cookie', sessions.clearCookie())
+        .redirect('/', 303);
     }
     // Revokes the refresh token, drops the session, and builds QAuth's
     // end-session URL; the post-logout URI is registered for the client.
-    const result = await sessions.logout(session, { postLogoutRedirectUri: `${origin}/` });
+    const result = await sessions.logout(session, {
+      postLogoutRedirectUri: `${origin}/`,
+    });
     return reply
       .header('set-cookie', result.clearCookie)
       .header('cache-control', 'no-store')

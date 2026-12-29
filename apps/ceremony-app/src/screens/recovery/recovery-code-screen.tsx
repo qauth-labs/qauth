@@ -34,9 +34,13 @@ import { RecoveryCodeForm } from './recovery-code-form';
  *   (`StepNotice`, #1369).
  * - The form works without JavaScript: a plain form post, as every screen's.
  */
-export function RecoveryCodeScreen({ interactionId, interaction }: ScreenProps) {
+export function RecoveryCodeScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t, rich } = useTranslator();
-  const errorId = interaction.error === undefined ? undefined : 'recovery-code-error';
+  const errorId =
+    interaction.error === undefined ? undefined : 'recovery-code-error';
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -46,15 +50,24 @@ export function RecoveryCodeScreen({ interactionId, interaction }: ScreenProps) 
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.recovery-code.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {offers(interaction.alternatives, IDENTIFIER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
       <StepError
         id="recovery-code-error"

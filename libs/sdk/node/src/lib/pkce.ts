@@ -26,7 +26,9 @@ export function isCodeVerifier(verifier: string): boolean {
  */
 export async function codeChallengeS256(verifier: string): Promise<string> {
   if (!isCodeVerifier(verifier)) {
-    throw new TypeError('a code verifier is 43 to 128 unreserved characters (RFC 7636 §4.1)');
+    throw new TypeError(
+      'a code verifier is 43 to 128 unreserved characters (RFC 7636 §4.1)'
+    );
   }
   return base64urlEncode(await sha256(verifier));
 }

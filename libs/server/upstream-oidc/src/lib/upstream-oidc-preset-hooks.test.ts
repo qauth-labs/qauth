@@ -40,7 +40,10 @@ const plainSchema = z.strictObject({
   clientSecret: z.string().min(1).max(1024).meta({ writeOnly: true }),
 });
 type PlainConfig = z.output<typeof plainSchema>;
-const PLAIN_CONFIG: PlainConfig = { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET };
+const PLAIN_CONFIG: PlainConfig = {
+  clientId: CLIENT_ID,
+  clientSecret: CLIENT_SECRET,
+};
 
 function preset<TConfig>(
   options: Partial<UpstreamOidcPresetOptions<TConfig>> &
@@ -60,7 +63,9 @@ function routes(method: AuthMethod) {
     callback: method.routes.find(
       (route) => route.kind === 'callback' && route.method === 'GET'
     ) as AuthMethodCallbackRoute,
-    bounce: method.routes.find((route) => route.kind === 'bounce') as AuthMethodBounceRoute,
+    bounce: method.routes.find(
+      (route) => route.kind === 'bounce'
+    ) as AuthMethodBounceRoute,
   };
 }
 
@@ -72,8 +77,15 @@ async function signIn(
   person: FakeSignIn,
   extra: Record<string, string> = {}
 ) {
-  const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
-  const response = { ...provider.authorize(new URL(start.redirectTo), person), ...extra };
+  const start = await startUpstreamStep(
+    method,
+    { uiLocales: [] },
+    host.context
+  );
+  const response = {
+    ...provider.authorize(new URL(start.redirectTo), person),
+    ...extra,
+  };
   const outcome = await routes(method).callback.handle(
     {
       method: 'GET',
@@ -83,7 +95,11 @@ async function signIn(
     },
     host.context as never
   );
-  return { start, outcome, completion: await completeUpstreamStep(method, outcome) };
+  return {
+    start,
+    outcome,
+    completion: await completeUpstreamStep(method, outcome),
+  };
 }
 
 function identityOf(completion: unknown): VerifiedIdentity {
@@ -94,9 +110,14 @@ function identityOf(completion: unknown): VerifiedIdentity {
 /** The attributes the host mapped from the identity, as the sign-in stores them. */
 function attributesOf(completion: unknown) {
   expect(completion).toMatchObject({ kind: 'identity' });
-  return (completion as { attributes: readonly UserAttribute[] }).attributes.map(
-    ({ source, attrKey, attrValue, verified }) => ({ source, attrKey, attrValue, verified })
-  );
+  return (
+    completion as { attributes: readonly UserAttribute[] }
+  ).attributes.map(({ source, attrKey, attrValue, verified }) => ({
+    source,
+    attrKey,
+    attrValue,
+    verified,
+  }));
 }
 
 describe('a signed client secret (#671)', () => {
@@ -136,7 +157,9 @@ describe('a signed client secret (#671)', () => {
 
   it('sends, as client_secret, a short-lived JWT the signer role signed with ES256', async () => {
     const { provider, method, host } = await signedHost();
-    const { completion } = await signIn(method, host, provider, { sub: 'user-1' });
+    const { completion } = await signIn(method, host, provider, {
+      sub: 'user-1',
+    });
     expect(identityOf(completion).externalSub).toBe('user-1');
 
     expect(host.signerCalls).toEqual([
@@ -144,7 +167,10 @@ describe('a signed client secret (#671)', () => {
         operation: 'signClientAssertion',
         caller: 'api',
         providerId: TYPE,
-        request: expect.objectContaining({ audience: ORIGIN, algorithm: 'ES256' }),
+        request: expect.objectContaining({
+          audience: ORIGIN,
+          algorithm: 'ES256',
+        }),
       }),
     ]);
     const form = provider.tokenRequests[0];
@@ -152,10 +178,16 @@ describe('a signed client secret (#671)', () => {
     expect(form.get('client_id')).toBe(CLIENT_ID);
     expect(form.get('client_secret')).toBe(host.signedAssertions[0]);
     expect(form.has('client_assertion')).toBe(false);
-    expect(decodeProtectedHeader(host.signedAssertions[0] ?? '').alg).toBe('ES256');
+    expect(decodeProtectedHeader(host.signedAssertions[0] ?? '').alg).toBe(
+      'ES256'
+    );
     const [claims] = provider.assertions;
     assert.isDefined(claims);
-    expect(claims).toMatchObject({ iss: 'TEAM123456', sub: CLIENT_ID, aud: ORIGIN });
+    expect(claims).toMatchObject({
+      iss: 'TEAM123456',
+      sub: CLIENT_ID,
+      aud: ORIGIN,
+    });
     expect(typeof claims['jti']).toBe('string');
     // Sixty seconds: the client sets `exp`, and the signer stamps `iat` a moment later.
     const life = (claims['exp'] as number) - (claims['iat'] as number);
@@ -164,10 +196,12 @@ describe('a signed client secret (#671)', () => {
   });
 
   it('is refused at discovery by a provider that takes no client_secret_post', async () => {
-    const { provider, method, host } = await signedHost(['client_secret_basic']);
-    await expect(startUpstreamStep(method, { uiLocales: [] }, host.context)).rejects.toThrow(
-      /client_secret_post/
-    );
+    const { provider, method, host } = await signedHost([
+      'client_secret_basic',
+    ]);
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, host.context)
+    ).rejects.toThrow(/client_secret_post/);
     expect(provider.tokenRequests).toEqual([]);
   });
 
@@ -194,7 +228,10 @@ describe('a multi-tenant issuer template (#671)', () => {
         issuer: COMMON,
         tenantIssuer: { template, tenantClaim: 'tid' },
         clientId: config.clientId,
-        clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
+        clientAuthentication: {
+          method: 'client_secret_post',
+          clientSecret: config.clientSecret,
+        },
       }),
     });
 
@@ -232,14 +269,23 @@ describe('a multi-tenant issuer template (#671)', () => {
   });
 
   it.each([
-    ['names another tenant than its tid', { iss: tenantIssuer(TENANT_B), tid: TENANT_A }],
+    [
+      'names another tenant than its tid',
+      { iss: tenantIssuer(TENANT_B), tid: TENANT_A },
+    ],
     ['carries no tid', { iss: tenantIssuer(TENANT_A) }],
     ['is the template itself', { iss: TEMPLATE, tid: TENANT_A }],
     ['is the common endpoint', { iss: COMMON, tid: TENANT_A }],
-    ['has a tid that reaches past its segment', { iss: `${ORIGIN}/a/b/v2.0`, tid: 'a/b' }],
+    [
+      'has a tid that reaches past its segment',
+      { iss: `${ORIGIN}/a/b/v2.0`, tid: 'a/b' },
+    ],
   ])('refuses a token whose issuer %s', async (_name, claims) => {
     const { provider, method, host } = await tenantHost();
-    const { outcome } = await signIn(method, host, provider, { sub: 'user-a', claims });
+    const { outcome } = await signIn(method, host, provider, {
+      sub: 'user-a',
+      claims,
+    });
     expect(outcome).toEqual({ kind: 'failed', reason: 'invalid_response' });
   });
 
@@ -258,16 +304,16 @@ describe('a multi-tenant issuer template (#671)', () => {
   it('refuses a discovery document that names no template', async () => {
     const { provider, method, host } = await tenantHost();
     provider.tamper.discovery = { issuer: COMMON };
-    await expect(startUpstreamStep(method, { uiLocales: [] }, host.context)).rejects.toThrow(
-      /issuer/
-    );
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, host.context)
+    ).rejects.toThrow(/issuer/);
   });
 
   it("refuses a template off the preset's origins, or with the tenant in its host", () => {
     expect(
-      tenantPreset('https://elsewhere.example.com/{tenantid}/v2.0').configSchema.safeParse(
-        PLAIN_CONFIG
-      ).success
+      tenantPreset(
+        'https://elsewhere.example.com/{tenantid}/v2.0'
+      ).configSchema.safeParse(PLAIN_CONFIG).success
     ).toBe(false);
     expect(
       tenantPreset('https://{tenantid}.example.com/v2.0', [
@@ -276,13 +322,17 @@ describe('a multi-tenant issuer template (#671)', () => {
       ]).configSchema.safeParse(PLAIN_CONFIG).success
     ).toBe(false);
     expect(
-      tenantPreset(`${ORIGIN}/{tenantid}/{tenantid}`).configSchema.safeParse(PLAIN_CONFIG).success
+      tenantPreset(`${ORIGIN}/{tenantid}/{tenantid}`).configSchema.safeParse(
+        PLAIN_CONFIG
+      ).success
     ).toBe(false);
   });
 
   it('matches a tenant id only within its own path segment', () => {
     const template = { template: TEMPLATE, tenantClaim: 'tid' };
-    expect(tenantIssuerOf(template, { tid: TENANT_A })).toBe(tenantIssuer(TENANT_A));
+    expect(tenantIssuerOf(template, { tid: TENANT_A })).toBe(
+      tenantIssuer(TENANT_A)
+    );
     expect(tenantIssuerOf(template, { tid: '../x' })).toBeUndefined();
     expect(tenantIssuerOf(template, { tid: 7 })).toBeUndefined();
     expect(isTenantIssuer(template, tenantIssuer(TENANT_A))).toBe(true);
@@ -333,14 +383,22 @@ describe('response members and identity claims (#671)', () => {
       upstreamConfig: (config: PlainConfig) => ({
         issuer: ORIGIN,
         clientId: config.clientId,
-        clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
+        clientAuthentication: {
+          method: 'client_secret_post',
+          clientSecret: config.clientSecret,
+        },
         responseMode: 'form_post',
       }),
-      responseMembers: { user: (value) => (value.startsWith('{') ? value : undefined) },
+      responseMembers: {
+        user: (value) => (value.startsWith('{') ? value : undefined),
+      },
       identityClaims:
         identityClaims ??
         (({ response }) => ({
-          nickname: response['user'] === undefined ? undefined : JSON.parse(response['user']).n,
+          nickname:
+            response['user'] === undefined
+              ? undefined
+              : JSON.parse(response['user']).n,
           sub: 'forged',
           iss: 'https://forged.example.com',
           email: undefined,
@@ -390,7 +448,11 @@ describe('response members and identity claims (#671)', () => {
     const long = await routes(method).bounce.handle({
       method: 'POST',
       query: authMethodParameters(undefined),
-      form: authMethodParameters({ code: 'c', state: 's', user: `{${'x'.repeat(1100)}}` }),
+      form: authMethodParameters({
+        code: 'c',
+        state: 's',
+        user: `{${'x'.repeat(1100)}}`,
+      }),
     });
     expect(long.query).toEqual({ code: 'c', state: 's' });
   });
@@ -401,16 +463,23 @@ describe('response members and identity claims (#671)', () => {
       method,
       host,
       provider,
-      { sub: 'user-1', claims: { email: 'ada@example.com', email_verified: true } },
+      {
+        sub: 'user-1',
+        claims: { email: 'ada@example.com', email_verified: true },
+      },
       { user: '{"n":"Ada"}' }
     );
     const identity = identityOf(completion);
     expect(identity.externalSub).toBe('user-1');
-    expect(identity.rawClaims).toMatchObject({ sub: 'user-1', iss: ORIGIN, nickname: 'Ada' });
+    expect(identity.rawClaims).toMatchObject({
+      sub: 'user-1',
+      iss: ORIGIN,
+      nickname: 'Ada',
+    });
     expect(identity.rawClaims).not.toHaveProperty('email');
-    expect(method.extractAttributes(identity).map((attribute) => attribute.attrKey)).toEqual([
-      'nickname',
-    ]);
+    expect(
+      method.extractAttributes(identity).map((attribute) => attribute.attrKey)
+    ).toEqual(['nickname']);
   });
 
   it("calls identityClaims as the preset's own method, so it may read `this`", async () => {
@@ -419,13 +488,20 @@ describe('response members and identity claims (#671)', () => {
     }) {
       return { nickname: this.origins[0] };
     });
-    const { completion } = await signIn(method, host, provider, { sub: 'user-1' });
-    expect(identityOf(completion).rawClaims).toMatchObject({ nickname: ORIGIN });
+    const { completion } = await signIn(method, host, provider, {
+      sub: 'user-1',
+    });
+    expect(identityOf(completion).rawClaims).toMatchObject({
+      nickname: ORIGIN,
+    });
   });
 
   it('never sets a claim the provider vouches for, or its flag, from the preset', async () => {
     const { provider, method, host } = await memberHost(({ response }) => ({
-      email: response['user'] === undefined ? undefined : JSON.parse(response['user']).email,
+      email:
+        response['user'] === undefined
+          ? undefined
+          : JSON.parse(response['user']).email,
       email_verified: true,
       phone_number: '+15550100',
       phone_number_verified: true,
@@ -434,45 +510,76 @@ describe('response members and identity claims (#671)', () => {
       method,
       host,
       provider,
-      { sub: 'user-1', claims: { email: 'ada@example.com', email_verified: true } },
+      {
+        sub: 'user-1',
+        claims: { email: 'ada@example.com', email_verified: true },
+      },
       { user: '{"email":"mallory@example.com"}' }
     );
     const identity = identityOf(completion);
-    expect(identity.rawClaims).toMatchObject({ email: 'ada@example.com', email_verified: true });
+    expect(identity.rawClaims).toMatchObject({
+      email: 'ada@example.com',
+      email_verified: true,
+    });
     expect(identity.rawClaims).not.toHaveProperty('phone_number');
     expect(identity.rawClaims).not.toHaveProperty('phone_number_verified');
   });
 
   /** Rules whose flags a preset could try to set: only the provider's own may vouch. */
   const flaggedRules: UpstreamOidcPresetOptions<PlainConfig>['attributes'] = [
-    { claim: 'nickname', verified: (claims) => upstreamClaimIsTrue(claims, 'nickname_verified') },
-    { claim: 'locale', verified: (claims) => upstreamClaimIsTrue(claims, 'locale_checked') },
-    { claim: 'name', verified: (claims) => upstreamClaimIsTrue(claims, 'name_checked') },
+    {
+      claim: 'nickname',
+      verified: (claims) => upstreamClaimIsTrue(claims, 'nickname_verified'),
+    },
+    {
+      claim: 'locale',
+      verified: (claims) => upstreamClaimIsTrue(claims, 'locale_checked'),
+    },
+    {
+      claim: 'name',
+      verified: (claims) => upstreamClaimIsTrue(claims, 'name_checked'),
+    },
   ];
 
   /** Sets a nickname from the member, and the flags the rules read. */
-  const flaggingClaims: UpstreamOidcPresetOptions<PlainConfig>['identityClaims'] = ({
-    response,
-  }) => ({
-    nickname: response['user'] === undefined ? undefined : JSON.parse(response['user']).n,
-    nickname_verified: true,
-    locale_checked: true,
-  });
+  const flaggingClaims: UpstreamOidcPresetOptions<PlainConfig>['identityClaims'] =
+    ({ response }) => ({
+      nickname:
+        response['user'] === undefined
+          ? undefined
+          : JSON.parse(response['user']).n,
+      nickname_verified: true,
+      locale_checked: true,
+    });
 
   it('never makes an attribute verified from a claim the preset set, whatever its rule reads', async () => {
-    const { provider, method, host } = await memberHost(flaggingClaims, flaggedRules);
+    const { provider, method, host } = await memberHost(
+      flaggingClaims,
+      flaggedRules
+    );
     const { completion } = await signIn(
       method,
       host,
       provider,
-      { sub: 'user-1', claims: { locale: 'en', name: 'Ada', name_checked: true } },
+      {
+        sub: 'user-1',
+        claims: { locale: 'en', name: 'Ada', name_checked: true },
+      },
       { user: '{"n":"Ada L."}' }
     );
     const identity = identityOf(completion);
-    expect(identity.rawClaims).toMatchObject({ nickname: 'Ada L.', nickname_verified: true });
+    expect(identity.rawClaims).toMatchObject({
+      nickname: 'Ada L.',
+      nickname_verified: true,
+    });
     expect(attributesOf(completion)).toEqual([
       // Set by the preset from a member the browser carried.
-      { source: TYPE, attrKey: 'nickname', attrValue: 'Ada L.', verified: false },
+      {
+        source: TYPE,
+        attrKey: 'nickname',
+        attrValue: 'Ada L.',
+        verified: false,
+      },
       // The provider's, but the flag its rule reads is the preset's.
       { source: TYPE, attrKey: 'locale', attrValue: 'en', verified: false },
       // The provider's, and so is its flag.
@@ -481,7 +588,10 @@ describe('response members and identity claims (#671)', () => {
   });
 
   it("takes every claim as unverified for an identity this method's callback did not resolve", async () => {
-    const { provider, method, host } = await memberHost(flaggingClaims, flaggedRules);
+    const { provider, method, host } = await memberHost(
+      flaggingClaims,
+      flaggedRules
+    );
     const { completion } = await signIn(method, host, provider, {
       sub: 'user-1',
       claims: { name: 'Ada', name_checked: true },
@@ -493,20 +603,27 @@ describe('response members and identity claims (#671)', () => {
       { source: TYPE, attrKey: 'name', attrValue: 'Ada', verified: true },
     ]);
     // Once only: a second read finds nothing kept, so nothing is verified.
-    expect(method.extractAttributes(identity).map((a) => a.verified)).toEqual([false]);
+    expect(method.extractAttributes(identity).map((a) => a.verified)).toEqual([
+      false,
+    ]);
     // Nor is anything for an identity it never resolved: the same claims
     // under another subject.
     expect(
-      method.extractAttributes({ ...identity, externalSub: 'user-2' }).map((a) => a.verified)
+      method
+        .extractAttributes({ ...identity, externalSub: 'user-2' })
+        .map((a) => a.verified)
     ).toEqual([false]);
   });
 
   it("hands the hook a copy, so a nested claim it changes stays the provider's", async () => {
-    const { provider, method, host } = await memberHost(({ claims, response }) => {
-      // A hook that writes a member into a nested provider claim.
-      (claims['address'] as Record<string, unknown>)['country'] = response['user'] ?? 'XX';
-      return {};
-    });
+    const { provider, method, host } = await memberHost(
+      ({ claims, response }) => {
+        // A hook that writes a member into a nested provider claim.
+        (claims['address'] as Record<string, unknown>)['country'] =
+          response['user'] ?? 'XX';
+        return {};
+      }
+    );
     const { completion } = await signIn(
       method,
       host,
@@ -514,7 +631,9 @@ describe('response members and identity claims (#671)', () => {
       { sub: 'user-1', claims: { address: { country: 'NL' } } },
       { user: '{"n":"Ada"}' }
     );
-    expect(identityOf(completion).rawClaims).toMatchObject({ address: { country: 'NL' } });
+    expect(identityOf(completion).rawClaims).toMatchObject({
+      address: { country: 'NL' },
+    });
   });
 
   it('fails the callback when the identity claims throw', async () => {
@@ -544,10 +663,16 @@ describe("a preset's attribute rules (#671)", () => {
       upstreamConfig: (config: PlainConfig) => ({
         issuer: ORIGIN,
         clientId: config.clientId,
-        clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
+        clientAuthentication: {
+          method: 'client_secret_post',
+          clientSecret: config.clientSecret,
+        },
       }),
       attributes: [
-        { claim: 'email', verified: (claims) => upstreamClaimIsTrue(claims, 'domain_verified') },
+        {
+          claim: 'email',
+          verified: (claims) => upstreamClaimIsTrue(claims, 'domain_verified'),
+        },
         { claim: 'hd' },
         { claim: 'org', attribute: 'organization' },
       ],
@@ -572,9 +697,24 @@ describe("a preset's attribute rules (#671)", () => {
       },
     });
     expect(method.extractAttributes(identityOf(completion))).toEqual([
-      { source: TYPE, attrKey: 'email', attrValue: 'ada@example.com', verified: false },
-      { source: TYPE, attrKey: 'hd', attrValue: 'example.com', verified: false },
-      { source: TYPE, attrKey: 'organization', attrValue: 'Example', verified: false },
+      {
+        source: TYPE,
+        attrKey: 'email',
+        attrValue: 'ada@example.com',
+        verified: false,
+      },
+      {
+        source: TYPE,
+        attrKey: 'hd',
+        attrValue: 'example.com',
+        verified: false,
+      },
+      {
+        source: TYPE,
+        attrKey: 'organization',
+        attrValue: 'Example',
+        verified: false,
+      },
     ]);
   });
 });
@@ -584,6 +724,8 @@ describe('the redirect URI of a preset (#671)', () => {
     expect(upstreamOidcRedirectUri(TEST_ORIGIN, 'acme_idp')).toBe(
       `${TEST_ORIGIN}/upstream/acme_idp/callback`
     );
-    expect(() => upstreamOidcRedirectUri(TEST_ORIGIN, 'Acme_idp')).toThrow(TypeError);
+    expect(() => upstreamOidcRedirectUri(TEST_ORIGIN, 'Acme_idp')).toThrow(
+      TypeError
+    );
   });
 });

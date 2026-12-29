@@ -123,12 +123,19 @@ export function addressChangeSendKey(userId: string): string {
 }
 
 /** The account's password credential in the realm, if it has one. */
-async function passwordOf(fastify: FastifyInstance, realmId: string, userId: string) {
-  const credential = await fastify.repositories.userCredentials.findByUserIdAndType(
-    userId,
-    PASSWORD_PROVIDER_TYPE
-  );
-  return credential !== undefined && credential.realmId === realmId ? credential : undefined;
+async function passwordOf(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string
+) {
+  const credential =
+    await fastify.repositories.userCredentials.findByUserIdAndType(
+      userId,
+      PASSWORD_PROVIDER_TYPE
+    );
+  return credential !== undefined && credential.realmId === realmId
+    ? credential
+    : undefined;
 }
 
 /** The account's addresses (`account.addresses.get`). */
@@ -137,7 +144,8 @@ export async function readAddresses(
   realm: RealmRow,
   userId: string
 ): Promise<AccountAddresses> {
-  const signInAddressChange = accountPoliciesOf(fastify, realm).allowIdentifierChange
+  const signInAddressChange = accountPoliciesOf(fastify, realm)
+    .allowIdentifierChange
     ? 'allowed'
     : 'blocked';
   const password = await passwordOf(fastify, realm.id, userId);
@@ -150,7 +158,10 @@ export async function readAddresses(
   }
   return {
     signInAddress: null,
-    contactAddress: await fastify.repositories.users.ownContactAddress(realm.id, userId),
+    contactAddress: await fastify.repositories.users.ownContactAddress(
+      realm.id,
+      userId
+    ),
     signInAddressChange,
   };
 }
@@ -180,15 +191,16 @@ function heldChangeOf(raw: string | null): HeldAddressChange | undefined {
   } catch {
     return undefined;
   }
-  const { use, address, from, salt, hmac, issuedAt, taken } = (parsed ?? {}) as Partial<
-    Record<keyof HeldAddressChange, unknown>
-  >;
+  const { use, address, from, salt, hmac, issuedAt, taken } = (parsed ??
+    {}) as Partial<Record<keyof HeldAddressChange, unknown>>;
   if (use !== 'sign_in' && use !== 'contact') return undefined;
   if (typeof address !== 'string' || address.length === 0) return undefined;
   if (from !== null && typeof from !== 'string') return undefined;
-  if (typeof salt !== 'string' || !EMAIL_CODE_SALT_PATTERN.test(salt)) return undefined;
+  if (typeof salt !== 'string' || !EMAIL_CODE_SALT_PATTERN.test(salt))
+    return undefined;
   if (typeof hmac !== 'string' || hmac.length === 0) return undefined;
-  if (typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt)) return undefined;
+  if (typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt))
+    return undefined;
   if (typeof taken !== 'boolean') return undefined;
   return { use, address, from, salt, hmac, issuedAt, taken };
 }
@@ -236,8 +248,14 @@ end
 return 0
 `;
 
-function storeUnavailable(fastify: FastifyInstance, cause: unknown): TemporarilyUnavailableError {
-  fastify.log.error({ err: cause }, 'the address change store could not be reached');
+function storeUnavailable(
+  fastify: FastifyInstance,
+  cause: unknown
+): TemporarilyUnavailableError {
+  fastify.log.error(
+    { err: cause },
+    'the address change store could not be reached'
+  );
   return new TemporarilyUnavailableError(ADDRESS_CHANGE_RETRY_SECONDS, {
     reason: 'address change unavailable',
   });
@@ -256,7 +274,10 @@ async function answersUsedUpFor(
 ): Promise<number | null> {
   const key = REDIS_KEYS.ACCOUNT_ADDRESS_CHANGE_ANSWERS(realmId, userId);
   try {
-    if (Number((await fastify.redis.get(key)) ?? 0) < ADDRESS_CHANGE_ANSWERS_MAX) return null;
+    if (
+      Number((await fastify.redis.get(key)) ?? 0) < ADDRESS_CHANGE_ANSWERS_MAX
+    )
+      return null;
     return Math.max(0, await fastify.redis.pttl(key));
   } catch (cause) {
     throw storeUnavailable(fastify, cause);
@@ -267,7 +288,11 @@ async function answersUsedUpFor(
 
 /** What starting an address change did. */
 export type AddressChangeStart =
-  | { readonly kind: 'started'; readonly use: AddressUse; readonly expiresAt: number }
+  | {
+      readonly kind: 'started';
+      readonly use: AddressUse;
+      readonly expiresAt: number;
+    }
   /**
    * The account does not take the change: `use` is the other address
    * (`wrong_use`), or the address is the one it has (`same_address`).
@@ -302,27 +327,36 @@ export async function startAddressChange(
   const address = normalizeEmail(input.address);
   const current = await readAddresses(fastify, realm, userId);
   if (input.use === 'sign_in') {
-    if (current.signInAddress === null) return { kind: 'conflict', reason: 'wrong_use' };
+    if (current.signInAddress === null)
+      return { kind: 'conflict', reason: 'wrong_use' };
     if (current.signInAddressChange === 'blocked') return { kind: 'blocked' };
-    if (address === current.signInAddress) return { kind: 'conflict', reason: 'same_address' };
+    if (address === current.signInAddress)
+      return { kind: 'conflict', reason: 'same_address' };
   } else {
-    if (current.signInAddress !== null) return { kind: 'conflict', reason: 'wrong_use' };
-    if (address === current.contactAddress) return { kind: 'conflict', reason: 'same_address' };
+    if (current.signInAddress !== null)
+      return { kind: 'conflict', reason: 'wrong_use' };
+    if (address === current.contactAddress)
+      return { kind: 'conflict', reason: 'same_address' };
   }
-  const from = input.use === 'sign_in' ? current.signInAddress : current.contactAddress;
+  const from =
+    input.use === 'sign_in' ? current.signInAddress : current.contactAddress;
 
   // A code no answer could be compared with is not sent.
   const usedUpMs = await answersUsedUpFor(fastify, realm.id, userId);
   if (usedUpMs !== null) {
-    return { kind: 'capped', retryAfterSeconds: Math.max(1, Math.ceil(usedUpMs / 1000)) };
+    return {
+      kind: 'capped',
+      retryAfterSeconds: Math.max(1, Math.ceil(usedUpMs / 1000)),
+    };
   }
 
   // The same lookup, code and HMAC whether or not the address is taken.
-  const holder = await fastify.repositories.userCredentials.findByRealmProviderSub(
-    realm.id,
-    PASSWORD_PROVIDER_TYPE,
-    address
-  );
+  const holder =
+    await fastify.repositories.userCredentials.findByRealmProviderSub(
+      realm.id,
+      PASSWORD_PROVIDER_TYPE,
+      address
+    );
   const taken = holder !== undefined && holder.userId !== userId;
   const code = generateEmailCode(ADDRESS_CODE_DIGITS);
   const salt = generateEmailCodeSalt();
@@ -352,7 +386,8 @@ export async function startAddressChange(
   } catch (cause) {
     throw storeUnavailable(fastify, cause);
   }
-  if (sent.kind === 'capped') return { kind: 'capped', retryAfterSeconds: sent.retryAfterSeconds };
+  if (sent.kind === 'capped')
+    return { kind: 'capped', retryAfterSeconds: sent.retryAfterSeconds };
   if (taken) {
     // A notice with no code, sent after the answer as the code is, and once a
     // day: whoever asks, however often, sends the owner no more.
@@ -379,7 +414,11 @@ export async function startAddressChange(
   } catch (cause) {
     throw storeUnavailable(fastify, cause);
   }
-  return { kind: 'started', use: input.use, expiresAt: now + EMAIL_CODE_TTL_MS };
+  return {
+    kind: 'started',
+    use: input.use,
+    expiresAt: now + EMAIL_CODE_TTL_MS,
+  };
 }
 
 // ── The confirmation ────────────────────────────────────────────────────────
@@ -411,14 +450,20 @@ class SignInEndedMeanwhile extends Error {
 /** The unique index on a password's address, which another account's address meets. */
 class AddressTakenSinceStart extends Error {
   constructor() {
-    super('another account’s password took the address since the change started');
+    super(
+      'another account’s password took the address since the change started'
+    );
     this.name = 'AddressTakenSinceStart';
   }
 }
 
 /** Whether a database error is a unique violation (23505), wrapped or not. */
 function isUniqueViolation(error: unknown): boolean {
-  for (let cause = error, depth = 0; cause !== undefined && depth < 4; depth++) {
+  for (
+    let cause = error, depth = 0;
+    cause !== undefined && depth < 4;
+    depth++
+  ) {
     if (typeof cause !== 'object' || cause === null) return false;
     if ((cause as { code?: unknown }).code === '23505') return true;
     cause = (cause as { cause?: unknown }).cause;
@@ -452,10 +497,17 @@ export async function confirmAddressChange(
     throw storeUnavailable(fastify, cause);
   }
   const held = heldChangeOf(raw);
-  if (raw === null || held === undefined || now - held.issuedAt >= EMAIL_CODE_TTL_MS) {
+  if (
+    raw === null ||
+    held === undefined ||
+    now - held.issuedAt >= EMAIL_CODE_TTL_MS
+  ) {
     return { kind: 'not_found' };
   }
-  if (held.use === 'sign_in' && !accountPoliciesOf(fastify, realm).allowIdentifierChange) {
+  if (
+    held.use === 'sign_in' &&
+    !accountPoliciesOf(fastify, realm).allowIdentifierChange
+  ) {
     return { kind: 'blocked' };
   }
 
@@ -478,10 +530,17 @@ export async function confirmAddressChange(
   // once took its five tries.
   const [outcome, detail] = Array.isArray(taken) ? (taken as unknown[]) : [];
   if (outcome === -1) {
-    return { kind: 'capped', retryAfterSeconds: Math.max(1, Math.ceil(Number(detail) / 1000)) };
+    return {
+      kind: 'capped',
+      retryAfterSeconds: Math.max(1, Math.ceil(Number(detail) / 1000)),
+    };
   }
   if (outcome !== 1) return { kind: 'not_found' };
-  const presented = await deps.digest({ realmId: realm.id, salt: held.salt, code });
+  const presented = await deps.digest({
+    realmId: realm.id,
+    salt: held.salt,
+    code,
+  });
   // A taken address's change holds a code nobody was sent: none is right.
   const right = sameEmailCodeHmac(presented, held.hmac) && !held.taken;
   if (!right) {
@@ -504,11 +563,18 @@ export async function confirmAddressChange(
 }
 
 /** End the change `raw` names, logging a store that cannot be reached: it lapses on its own. */
-async function endChange(fastify: FastifyInstance, key: string, raw: string): Promise<void> {
+async function endChange(
+  fastify: FastifyInstance,
+  key: string,
+  raw: string
+): Promise<void> {
   try {
     await fastify.redis.eval(END_CHANGE, 1, key, raw);
   } catch (error) {
-    fastify.log.error({ err: error }, 'a burned address change could not be ended');
+    fastify.log.error(
+      { err: error },
+      'a burned address change could not be ended'
+    );
   }
 }
 
@@ -529,12 +595,13 @@ async function changeSignInAddress(
     credentialId = await fastify.db.transaction(async (tx) => {
       let changed: string | undefined;
       try {
-        changed = await fastify.repositories.userCredentials.changeOwnPasswordIdentifier(
-          realm.id,
-          userId,
-          { from, to: held.address },
-          tx
-        );
+        changed =
+          await fastify.repositories.userCredentials.changeOwnPasswordIdentifier(
+            realm.id,
+            userId,
+            { from, to: held.address },
+            tx
+          );
       } catch (error) {
         // The transaction is aborted: thrown out of it, so it rolls back.
         if (isUniqueViolation(error)) throw new AddressTakenSinceStart();
@@ -547,11 +614,20 @@ async function changeSignInAddress(
       // The sign-in behind the call, again: a reset locks the same password,
       // so one that committed since the route's check is seen here.
       const account = { realmId: realm.id, userId };
-      if (!(await tokenSessionStands(fastify, account, owner.sid, Date.now(), tx))) {
+      if (
+        !(await tokenSessionStands(fastify, account, owner.sid, Date.now(), tx))
+      ) {
         throw new SignInEndedMeanwhile();
       }
-      await fastify.repositories.authorizationCodes.invalidateForUser(userId, tx);
-      await fastify.repositories.refreshTokens.revokeAllForUser(userId, 'identifier_changed', tx);
+      await fastify.repositories.authorizationCodes.invalidateForUser(
+        userId,
+        tx
+      );
+      await fastify.repositories.refreshTokens.revokeAllForUser(
+        userId,
+        'identifier_changed',
+        tx
+      );
       await emitUserEvent(
         request,
         'urn:qauth:event:user.identifier_changed:v1-rc.0',
@@ -598,8 +674,14 @@ async function changeSignInAddress(
       'a sign-in address changed, but what the other sessions opened meanwhile could not be ended'
     );
   }
-  deps.mailer.sendUncounted(realm, from, { template: 'address_changed', use: 'sign_in' });
-  return { kind: 'changed', addresses: await readAddresses(fastify, realm, userId) };
+  deps.mailer.sendUncounted(realm, from, {
+    template: 'address_changed',
+    use: 'sign_in',
+  });
+  return {
+    kind: 'changed',
+    addresses: await readAddresses(fastify, realm, userId),
+  };
 }
 
 /** Write the account's proved contact address; it ends nothing. */
@@ -632,7 +714,13 @@ async function changeContactAddress(
   });
   if (!changed) return { kind: 'not_found' };
   if (held.from !== null) {
-    deps.mailer.sendUncounted(realm, held.from, { template: 'address_changed', use: 'contact' });
+    deps.mailer.sendUncounted(realm, held.from, {
+      template: 'address_changed',
+      use: 'contact',
+    });
   }
-  return { kind: 'changed', addresses: await readAddresses(fastify, realm, userId) };
+  return {
+    kind: 'changed',
+    addresses: await readAddresses(fastify, realm, userId),
+  };
 }

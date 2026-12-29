@@ -27,10 +27,16 @@ export interface ClientSessionsPanelProps {
   readonly families: ClientAccessList<ClientRefreshFamilyRow>;
   /** Load the next page of `list` from `cursor`. */
   readonly onMore: (list: ClientAccessListName, cursor: string) => void;
-  readonly endSession: (session: ClientSessionRow) => Promise<ClientAccessOutcome>;
-  readonly revokeFamily: (family: ClientRefreshFamilyRow) => Promise<ClientAccessOutcome>;
+  readonly endSession: (
+    session: ClientSessionRow
+  ) => Promise<ClientAccessOutcome>;
+  readonly revokeFamily: (
+    family: ClientRefreshFamilyRow
+  ) => Promise<ClientAccessOutcome>;
   /** Revoke all access: `typed` is the confirmation typed, empty where the surface reviews it. */
-  readonly revokeAll: (typed: string) => Promise<ClientAccessOutcome<ClientAccessRevocationResult>>;
+  readonly revokeAll: (
+    typed: string
+  ) => Promise<ClientAccessOutcome<ClientAccessRevocationResult>>;
   /** The lists changed: load them again. */
   readonly onChanged: () => void;
   /** A time as the surface shows it. */
@@ -92,7 +98,8 @@ export function ClientSessionsPanel({
 
   const time = (value: ClientAccessTime | null) =>
     value === null ? t('ui.client-sessions.not-yet') : formatTime(value);
-  const userName = (user: ClientAccessUser) => user.displayName ?? t('ui.client-sessions.unnamed');
+  const userName = (user: ClientAccessUser) =>
+    user.displayName ?? t('ui.client-sessions.unnamed');
 
   function open(next: Pending) {
     setActionError(undefined);
@@ -112,7 +119,8 @@ export function ClientSessionsPanel({
     let outcome: ClientAccessOutcome<unknown>;
     if (what.kind === 'session') outcome = await endSession(what.session);
     else if (what.kind === 'family') outcome = await revokeFamily(what.family);
-    else outcome = await revokeAll(revokeAllConfirmation === 'typed' ? typed : '');
+    else
+      outcome = await revokeAll(revokeAllConfirmation === 'typed' ? typed : '');
     setBusy(false);
     if (outcome.ok) {
       if (what.kind === 'all') {
@@ -174,7 +182,9 @@ export function ClientSessionsPanel({
               <Button
                 type="button"
                 variant="outline"
-                aria-label={t('ui.client-sessions.end-label', { person: userName(session.user) })}
+                aria-label={t('ui.client-sessions.end-label', {
+                  person: userName(session.user),
+                })}
                 disabled={busy}
                 onClick={() => open({ kind: 'session', session })}
               >
@@ -227,7 +237,9 @@ export function ClientSessionsPanel({
           <h4 className="text-foreground text-sm font-semibold">
             {t('ui.client-sessions.all-heading')}
           </h4>
-          <p className="text-body mt-1 mb-3 text-sm">{t('ui.client-sessions.all-body')}</p>
+          <p className="text-body mt-1 mb-3 text-sm">
+            {t('ui.client-sessions.all-body')}
+          </p>
           <Button
             type="button"
             variant="destructive"
@@ -346,8 +358,12 @@ function UserLine({
 }) {
   return (
     <div className="min-w-0 flex-1 basis-60">
-      <p className="text-foreground text-sm font-medium wrap-anywhere">{name}</p>
-      <p className="text-muted-foreground mt-0.5 font-mono text-xs wrap-anywhere">{user.id}</p>
+      <p className="text-foreground text-sm font-medium wrap-anywhere">
+        {name}
+      </p>
+      <p className="text-muted-foreground mt-0.5 font-mono text-xs wrap-anywhere">
+        {user.id}
+      </p>
       <p className="text-muted-foreground mt-0.5 text-xs">{children}</p>
     </div>
   );
@@ -402,7 +418,9 @@ function ListView<Item>({
           disabled={state.more === true}
           onClick={() => onMore(nextCursor)}
         >
-          {state.more === true ? t('ui.client-sessions.more-loading') : moreLabel}
+          {state.more === true
+            ? t('ui.client-sessions.more-loading')
+            : moreLabel}
         </Button>
       ) : null}
       {state.moreError === undefined ? null : (

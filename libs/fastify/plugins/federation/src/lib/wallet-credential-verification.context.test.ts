@@ -50,7 +50,8 @@ import {
  */
 
 vi.mock('@qauth-labs/server-federation', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@qauth-labs/server-federation')>();
+  const actual =
+    await importOriginal<typeof import('@qauth-labs/server-federation')>();
   return { ...actual, validatePresentations: vi.fn(async () => []) };
 });
 
@@ -77,14 +78,19 @@ const TRUST_EVERYTHING: TrustRegistry = { isTrusted: () => true };
  */
 function onePresentation(): PresentedCredential[] {
   return [
-    { queryId: 'qauth_wallet_login', format: 'dc+sd-jwt', presentation: 'not-a-presentation' },
+    {
+      queryId: 'qauth_wallet_login',
+      format: 'dc+sd-jwt',
+      presentation: 'not-a-presentation',
+    },
   ];
 }
 
 /** The context the seam handed the validator, for the most recent call. */
 function contextOf(): PresentationValidationContext {
   const call = (validatePresentations as unknown as Mock).mock.calls.at(-1);
-  if (call === undefined) throw new Error('validatePresentations was never called');
+  if (call === undefined)
+    throw new Error('validatePresentations was never called');
   return call[2] as PresentationValidationContext;
 }
 
@@ -139,7 +145,9 @@ describe('verifyWalletPresentations — the deployment gates reach the validator
     expect(context.credentialStatus).toBe(credentialStatus);
     // Copied off the resolved profile rather than re-decided at the seam — the
     // #299 rule that profiles are data, not branches.
-    expect(context.requireCredentialStatus).toBe(PROFILE.requireCredentialStatus);
+    expect(context.requireCredentialStatus).toBe(
+      PROFILE.requireCredentialStatus
+    );
   });
 
   it("hands the validator the REALM's issuer-trust gate, to ask before those two (#236)", async () => {
@@ -165,7 +173,9 @@ describe('verifyWalletPresentations — the deployment gates reach the validator
       keyResolution: 'issuer-metadata',
     });
 
-    expect(() => contextOf().assertIssuerTrusted?.(issuer)).toThrow(ISSUER_TRUST_REJECTION_MESSAGE);
+    expect(() => contextOf().assertIssuerTrusted?.(issuer)).toThrow(
+      ISSUER_TRUST_REJECTION_MESSAGE
+    );
     expect(refusals.map((refusal) => refusal.gate)).toEqual(['issuer-trust']);
   });
 

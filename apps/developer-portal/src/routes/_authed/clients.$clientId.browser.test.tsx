@@ -33,19 +33,27 @@ vi.mock('../../server/actions/client-sessions', () => ({
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate: vi.fn() })),
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    Link: ({ children }: { children: React.ReactNode }) => (
+      <span>{children}</span>
+    ),
   };
 });
 
-import { addClientSecretFn, listClientSecretsFn } from '../../server/actions/client-secrets';
+import {
+  addClientSecretFn,
+  listClientSecretsFn,
+} from '../../server/actions/client-secrets';
 import { getClientFn } from '../../server/actions/clients';
 import { Route } from './clients.$clientId';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 const CLIENT: OAuthClient = {
   id: 'row-1',
@@ -110,7 +118,9 @@ describe('ClientDetailsPage — credentials (#606)', () => {
 
     await expect.poll(text).toContain('Secret 2026-10-01');
     expect(text()).toContain('Credentials');
-    expect(listClientSecretsFn).toHaveBeenCalledWith({ data: { clientId: 'row-1' } });
+    expect(listClientSecretsFn).toHaveBeenCalledWith({
+      data: { clientId: 'row-1' },
+    });
     expect(page.getByRole('button', { name: /Regenerate/ }).query()).toBeNull();
   });
 
@@ -124,8 +134,14 @@ describe('ClientDetailsPage — credentials (#606)', () => {
 
   it('reveals a new secret once, then puts focus on the list that now holds it', async () => {
     vi.mocked(listClientSecretsFn)
-      .mockResolvedValueOnce({ ok: true, data: { secrets: [OLD_SECRET] } } as never)
-      .mockResolvedValue({ ok: true, data: { secrets: [NEW_SECRET, OLD_SECRET] } } as never);
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { secrets: [OLD_SECRET] },
+      } as never)
+      .mockResolvedValue({
+        ok: true,
+        data: { secrets: [NEW_SECRET, OLD_SECRET] },
+      } as never);
     vi.mocked(addClientSecretFn).mockResolvedValue({
       ok: true,
       data: { ...NEW_SECRET, clientSecret: 'the-new-secret' },
@@ -134,8 +150,12 @@ describe('ClientDetailsPage — credentials (#606)', () => {
 
     await userEvent.click(page.getByRole('button', { name: 'Add a secret' }));
     await expect.poll(text).toContain('the-new-secret');
-    expect(addClientSecretFn).toHaveBeenCalledWith({ data: { clientId: 'row-1' } });
-    await userEvent.click(page.getByRole('button', { name: "I've stored the secret" }));
+    expect(addClientSecretFn).toHaveBeenCalledWith({
+      data: { clientId: 'row-1' },
+    });
+    await userEvent.click(
+      page.getByRole('button', { name: "I've stored the secret" })
+    );
 
     // Two are held: the add form gives way to the note.
     await expect.poll(text).toContain('Retire one before you add another.');
@@ -145,6 +165,8 @@ describe('ClientDetailsPage — credentials (#606)', () => {
     // A closing dialog gives the focus back a frame later: it must not take it from the list.
     await nextFrame();
     await nextFrame();
-    await expect.element(page.getByRole('list', { name: 'Client secrets' })).toHaveFocus();
+    await expect
+      .element(page.getByRole('list', { name: 'Client secrets' }))
+      .toHaveFocus();
   });
 });

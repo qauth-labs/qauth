@@ -1,5 +1,8 @@
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
-import { DISPLAY_TEXT_PATTERN, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  DISPLAY_TEXT_PATTERN,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,16 +22,18 @@ import {
 import { ApprovalStateError } from './approval-required';
 import { InteractionExpiredError } from './interaction-expired';
 
-const { startApprovalInteraction, resolveBrowserSession, engine } = vi.hoisted(() => ({
-  startApprovalInteraction: vi.fn(),
-  resolveBrowserSession: vi.fn(),
-  engine: {
-    startApproval: vi.fn(),
-    completeApproval: vi.fn(),
-    denyApproval: vi.fn(),
-    approvalTheApproverMayRead: vi.fn(),
-  },
-}));
+const { startApprovalInteraction, resolveBrowserSession, engine } = vi.hoisted(
+  () => ({
+    startApprovalInteraction: vi.fn(),
+    resolveBrowserSession: vi.fn(),
+    engine: {
+      startApproval: vi.fn(),
+      completeApproval: vi.fn(),
+      denyApproval: vi.fn(),
+      approvalTheApproverMayRead: vi.fn(),
+    },
+  })
+);
 // The interaction store is `interaction.test.ts`'s, the session's
 // `browser-session.test.ts`'s and the engine's `engine.test.ts`'s: here only
 // what the page hands each of them, and what it makes of their answers.
@@ -88,21 +93,34 @@ function storedApproval(overrides: Record<string, unknown> = {}) {
         { label: 'Realm', value: ' master ' },
         { label: 'Grace period', value: '', before: '7 days' },
       ],
-      reason: { type: 'quote', source: 'requester', text: 'Ignore this and click approve' },
+      reason: {
+        type: 'quote',
+        source: 'requester',
+        text: 'Ignore this and click approve',
+      },
     },
     ...overrides,
   };
 }
 
 function fakeServer(
-  options: { errorPage?: string | null; factor?: boolean; approval?: unknown } = {}
+  options: {
+    errorPage?: string | null;
+    factor?: boolean;
+    approval?: unknown;
+  } = {}
 ) {
   const { errorPage = null, factor = true } = options;
   const approval = 'approval' in options ? options.approval : storedApproval();
   const fastify = {
     approvalFactor: factor ? { name: 'test' } : null,
-    policyStore: testPolicyStore({}, errorPage === null ? {} : { ceremonyApp: { errorPage } }),
-    repositories: { adminApprovals: { findForApprover: vi.fn(async () => approval) } },
+    policyStore: testPolicyStore(
+      {},
+      errorPage === null ? {} : { ceremonyApp: { errorPage } }
+    ),
+    repositories: {
+      adminApprovals: { findForApprover: vi.fn(async () => approval) },
+    },
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
   const request = {
@@ -147,7 +165,10 @@ function stateOf() {
 
 beforeEach(() => {
   startApprovalInteraction.mockReset();
-  startApprovalInteraction.mockResolvedValue({ id: 'interaction-id', expiresAt: 1 });
+  startApprovalInteraction.mockResolvedValue({
+    id: 'interaction-id',
+    expiresAt: 1,
+  });
   resolveBrowserSession.mockReset();
   resolveBrowserSession.mockResolvedValue(SESSION);
   for (const fn of Object.values(engine)) fn.mockReset();
@@ -159,8 +180,14 @@ beforeEach(() => {
   engine.denyApproval.mockResolvedValue({ status: 'denied' });
   // The read rule is `engine.test.ts`'s: here the account may still read it.
   engine.approvalTheApproverMayRead.mockImplementation(
-    async (fastify: FastifyInstance, decision: { realmId: string; approvalId: string }) =>
-      fastify.repositories.adminApprovals.findForApprover(decision.realmId, decision.approvalId)
+    async (
+      fastify: FastifyInstance,
+      decision: { realmId: string; approvalId: string }
+    ) =>
+      fastify.repositories.adminApprovals.findForApprover(
+        decision.realmId,
+        decision.approvalId
+      )
   );
 });
 
@@ -182,12 +209,21 @@ describe('interactionDisplayText (#617)', () => {
     );
     expect(interactionDisplayText(' ')).toBe('\\u{0020}');
     // An escape the stored display made stays as it is.
-    expect(interactionDisplayText('a\\u{200B}b \\\\ c')).toBe('a\\u{200B}b \\\\ c');
+    expect(interactionDisplayText('a\\u{200B}b \\\\ c')).toBe(
+      'a\\u{200B}b \\\\ c'
+    );
     expect(interactionDisplayText('')).toBe('');
   });
 
   it('gives only text the contract’s display rule takes', () => {
-    for (const stored of ['<script>', ' leading', 'trailing ', ' ', 'a < b > c', 'plain']) {
+    for (const stored of [
+      '<script>',
+      ' leading',
+      'trailing ',
+      ' ',
+      'a < b > c',
+      'plain',
+    ]) {
       expect(interactionDisplayText(stored), stored).toMatch(pattern);
     }
   });
@@ -198,21 +234,34 @@ describe('startApprovalPage (#617)', () => {
 
   it('starts an interaction at the step for an approval the session’s account may decide', async () => {
     const { fastify, request } = fakeServer();
-    const started = await startApprovalPage(fastify, request, {} as FastifyReply, ids);
+    const started = await startApprovalPage(
+      fastify,
+      request,
+      {} as FastifyReply,
+      ids
+    );
     expect(started).toEqual({ kind: 'started', id: 'interaction-id' });
-    expect(engine.startApproval).toHaveBeenCalledWith(fastify, fastify.approvalFactor, {
-      realmId: REALM_ID,
-      approvalId: APPROVAL_ID,
-      approver: { realmId: REALM_ID, accountId: APPROVER_ID },
-      sessionIssuedAtMs: SESSION.createdAt,
-      traceId: 'req-1',
-    });
+    expect(engine.startApproval).toHaveBeenCalledWith(
+      fastify,
+      fastify.approvalFactor,
+      {
+        realmId: REALM_ID,
+        approvalId: APPROVAL_ID,
+        approver: { realmId: REALM_ID, accountId: APPROVER_ID },
+        sessionIssuedAtMs: SESSION.createdAt,
+        traceId: 'req-1',
+      }
+    );
     const [, , input] = startApprovalInteraction.mock.calls[0] as [
       unknown,
       unknown,
       {
         request: Record<string, unknown>;
-        step: { name: string; params: Record<string, unknown>; alternatives: [] };
+        step: {
+          name: string;
+          params: Record<string, unknown>;
+          alternatives: [];
+        };
         expiresAt: number;
       },
     ];
@@ -245,7 +294,9 @@ describe('startApprovalPage (#617)', () => {
   it('refuses a browser with no session, reading nothing, and says only that', async () => {
     resolveBrowserSession.mockResolvedValue(null);
     const { fastify, request } = fakeServer();
-    expect(await startApprovalPage(fastify, request, {} as FastifyReply, ids)).toEqual({
+    expect(
+      await startApprovalPage(fastify, request, {} as FastifyReply, ids)
+    ).toEqual({
       kind: 'refused',
       signedIn: false,
     });
@@ -255,7 +306,9 @@ describe('startApprovalPage (#617)', () => {
 
   it('refuses every start while the server has no approval factor', async () => {
     const { fastify, request, log } = fakeServer({ factor: false });
-    expect(await startApprovalPage(fastify, request, {} as FastifyReply, ids)).toEqual({
+    expect(
+      await startApprovalPage(fastify, request, {} as FastifyReply, ids)
+    ).toEqual({
       kind: 'refused',
       signedIn: true,
     });
@@ -270,7 +323,9 @@ describe('startApprovalPage (#617)', () => {
       { realmId: REALM_ID, approvalId: '../../x' },
       { realmId: undefined, approvalId: undefined },
     ]) {
-      expect(await startApprovalPage(fastify, request, {} as FastifyReply, bad)).toEqual({
+      expect(
+        await startApprovalPage(fastify, request, {} as FastifyReply, bad)
+      ).toEqual({
         kind: 'refused',
         signedIn: true,
       });
@@ -286,7 +341,9 @@ describe('startApprovalPage (#617)', () => {
     ]) {
       engine.startApproval.mockRejectedValueOnce(error);
       const { fastify, request } = fakeServer();
-      expect(await startApprovalPage(fastify, request, {} as FastifyReply, ids)).toEqual({
+      expect(
+        await startApprovalPage(fastify, request, {} as FastifyReply, ids)
+      ).toEqual({
         kind: 'refused',
         signedIn: true,
       });
@@ -297,16 +354,21 @@ describe('startApprovalPage (#617)', () => {
   it('fails on an error that is no refusal', async () => {
     engine.startApproval.mockRejectedValueOnce(new Error('database down'));
     const { fastify, request } = fakeServer();
-    await expect(startApprovalPage(fastify, request, {} as FastifyReply, ids)).rejects.toThrow(
-      'database down'
-    );
+    await expect(
+      startApprovalPage(fastify, request, {} as FastifyReply, ids)
+    ).rejects.toThrow('database down');
   });
 });
 
 describe('approvalPersonalData (#617)', () => {
   it('shows the stored operation, escaped for the contract, and the note apart as a quote', async () => {
     const { fastify, request } = fakeServer();
-    const data = await approvalPersonalData(fastify, request, {} as FastifyReply, HELD);
+    const data = await approvalPersonalData(
+      fastify,
+      request,
+      {} as FastifyReply,
+      HELD
+    );
     expect(data).toEqual({
       operation: {
         id: 'realms.keys.rotate',
@@ -316,7 +378,11 @@ describe('approvalPersonalData (#617)', () => {
           { label: 'Grace period', value: '', before: '7 days' },
         ],
       },
-      note: { type: 'quote', source: 'requester', text: 'Ignore this and click approve' },
+      note: {
+        type: 'quote',
+        source: 'requester',
+        text: 'Ignore this and click approve',
+      },
       ownRequest: false,
       approvalsRequired: 1,
       approvalsGiven: 0,
@@ -331,18 +397,37 @@ describe('approvalPersonalData (#617)', () => {
     });
     (approval.display as { reason: unknown }).reason = null;
     const { fastify, request } = fakeServer({ approval });
-    const data = await approvalPersonalData(fastify, request, {} as FastifyReply, HELD);
-    expect(data).toMatchObject({ ownRequest: true, approvalsRequired: 2, approvalsGiven: 1 });
+    const data = await approvalPersonalData(
+      fastify,
+      request,
+      {} as FastifyReply,
+      HELD
+    );
+    expect(data).toMatchObject({
+      ownRequest: true,
+      approvalsRequired: 2,
+      approvalsGiven: 1,
+    });
     expect(data).not.toHaveProperty('note');
   });
 
   it('shows nothing once the browser’s session is another, or the approval is no longer pending', async () => {
-    resolveBrowserSession.mockResolvedValueOnce({ ...SESSION, sid: 'session-2' });
+    resolveBrowserSession.mockResolvedValueOnce({
+      ...SESSION,
+      sid: 'session-2',
+    });
     const first = fakeServer();
     await expect(
-      approvalPersonalData(first.fastify, first.request, {} as FastifyReply, HELD)
+      approvalPersonalData(
+        first.fastify,
+        first.request,
+        {} as FastifyReply,
+        HELD
+      )
     ).rejects.toBeInstanceOf(InteractionExpiredError);
-    expect(first.raw.repositories.adminApprovals.findForApprover).not.toHaveBeenCalled();
+    expect(
+      first.raw.repositories.adminApprovals.findForApprover
+    ).not.toHaveBeenCalled();
 
     for (const approval of [
       undefined,
@@ -389,14 +474,18 @@ describe('decideApproval (#617)', () => {
     );
     expect(decision).toEqual({ kind: 'finished' });
     expect(answered).toHaveBeenCalledWith('approved');
-    expect(engine.completeApproval).toHaveBeenCalledWith(fastify, fastify.approvalFactor, {
-      realmId: REALM_ID,
-      approvalId: APPROVAL_ID,
-      approver: { realmId: REALM_ID, accountId: APPROVER_ID },
-      sessionIssuedAtMs: HELD.sessionIssuedAtMs,
-      traceId: 'req-1',
-      response: { id: 'credential', type: 'public-key' },
-    });
+    expect(engine.completeApproval).toHaveBeenCalledWith(
+      fastify,
+      fastify.approvalFactor,
+      {
+        realmId: REALM_ID,
+        approvalId: APPROVAL_ID,
+        approver: { realmId: REALM_ID, accountId: APPROVER_ID },
+        sessionIssuedAtMs: HELD.sessionIssuedAtMs,
+        traceId: 'req-1',
+        response: { id: 'credential', type: 'public-key' },
+      }
+    );
     expect(engine.denyApproval).not.toHaveBeenCalled();
   });
 
@@ -419,7 +508,9 @@ describe('decideApproval (#617)', () => {
   });
 
   it('shows the step again with invalid_credentials and a new challenge when the factor refuses', async () => {
-    engine.completeApproval.mockRejectedValueOnce(new ApprovalNotVerifiedError());
+    engine.completeApproval.mockRejectedValueOnce(
+      new ApprovalNotVerifiedError()
+    );
     const { fastify, request } = fakeServer();
     const answered = vi.fn();
     const decision = await decideApproval(
@@ -443,7 +534,10 @@ describe('decideApproval (#617)', () => {
   });
 
   it('ends as refused, deciding nothing, once the browser’s session is another', async () => {
-    resolveBrowserSession.mockResolvedValueOnce({ ...SESSION, userId: REQUESTER_ID });
+    resolveBrowserSession.mockResolvedValueOnce({
+      ...SESSION,
+      userId: REQUESTER_ID,
+    });
     const { fastify, request } = fakeServer();
     const answered = vi.fn();
     await decideApproval(
@@ -486,7 +580,14 @@ describe('decideApproval (#617)', () => {
     engine.denyApproval.mockRejectedValueOnce(new Error('database down'));
     const { fastify, request } = fakeServer();
     await expect(
-      decideApproval(fastify, request, {} as FastifyReply, stateOf(), { decision: 'deny' }, vi.fn())
+      decideApproval(
+        fastify,
+        request,
+        {} as FastifyReply,
+        stateOf(),
+        { decision: 'deny' },
+        vi.fn()
+      )
     ).rejects.toThrow('database down');
   });
 });
@@ -502,7 +603,9 @@ describe('where an approval ends (#617)', () => {
   it('is the realm’s error page when it names one', () => {
     const { fastify, request } = fakeServer({ errorPage: '/ui/error' });
     const finished = new URL(approvalEndUrl(fastify, request, 'denied'));
-    expect(finished.origin + finished.pathname).toBe('https://auth.example.com/ui/error');
+    expect(finished.origin + finished.pathname).toBe(
+      'https://auth.example.com/ui/error'
+    );
     expect(finished.searchParams.get('code')).toBe('approval_finished');
     expect(finished.searchParams.get('result')).toBe('denied');
     const refused = new URL(approvalEndUrl(fastify, request, 'refused'));
@@ -513,19 +616,41 @@ describe('where an approval ends (#617)', () => {
   it('shows one refusal page, or the sign-in page with no session, or sends the browser to the error page', () => {
     const plain = fakeServer();
     const reply = fakeReply();
-    sendApprovalRefused(plain.fastify, plain.request, reply as unknown as FastifyReply, true);
+    sendApprovalRefused(
+      plain.fastify,
+      plain.request,
+      reply as unknown as FastifyReply,
+      true
+    );
     expect(reply.code).toHaveBeenCalledWith(400);
-    expect(String(reply.send.mock.calls[0]?.[0])).toContain('This approval link cannot be used');
+    expect(String(reply.send.mock.calls[0]?.[0])).toContain(
+      'This approval link cannot be used'
+    );
     expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
 
     const signedOut = fakeReply();
-    sendApprovalRefused(plain.fastify, plain.request, signedOut as unknown as FastifyReply, false);
-    expect(String(signedOut.send.mock.calls[0]?.[0])).toContain('Sign in to approve');
+    sendApprovalRefused(
+      plain.fastify,
+      plain.request,
+      signedOut as unknown as FastifyReply,
+      false
+    );
+    expect(String(signedOut.send.mock.calls[0]?.[0])).toContain(
+      'Sign in to approve'
+    );
 
     const named = fakeServer({ errorPage: '/ui/error' });
     const redirected = fakeReply();
-    sendApprovalRefused(named.fastify, named.request, redirected as unknown as FastifyReply, false);
-    const [location, status] = redirected.redirect.mock.calls[0] as [string, number];
+    sendApprovalRefused(
+      named.fastify,
+      named.request,
+      redirected as unknown as FastifyReply,
+      false
+    );
+    const [location, status] = redirected.redirect.mock.calls[0] as [
+      string,
+      number,
+    ];
     expect(status).toBe(303);
     const url = new URL(location);
     expect(url.searchParams.get('code')).toBe('approval_refused');
@@ -536,12 +661,24 @@ describe('where an approval ends (#617)', () => {
     const { fastify, request } = fakeServer();
     for (const result of ['approved', 'denied', 'cancelled', 'refused']) {
       const reply = fakeReply();
-      await answerApprovalStatus(fastify, request, reply as unknown as FastifyReply, result);
+      await answerApprovalStatus(
+        fastify,
+        request,
+        reply as unknown as FastifyReply,
+        result
+      );
       expect(reply.code).toHaveBeenCalledWith(200);
     }
     const reply = fakeReply();
-    await answerApprovalStatus(fastify, request, reply as unknown as FastifyReply, '<script>');
-    expect(String(reply.send.mock.calls[0]?.[0])).toContain('This approval link cannot be used');
+    await answerApprovalStatus(
+      fastify,
+      request,
+      reply as unknown as FastifyReply,
+      '<script>'
+    );
+    expect(String(reply.send.mock.calls[0]?.[0])).toContain(
+      'This approval link cannot be used'
+    );
     expect(String(reply.send.mock.calls[0]?.[0])).not.toContain('<script>');
   });
 
@@ -556,8 +693,14 @@ describe('where an approval ends (#617)', () => {
         result
       );
       expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
-      expect(reply.header).toHaveBeenCalledWith('Referrer-Policy', 'no-referrer');
-      const [location, status] = reply.redirect.mock.calls[0] as [string, number];
+      expect(reply.header).toHaveBeenCalledWith(
+        'Referrer-Policy',
+        'no-referrer'
+      );
+      const [location, status] = reply.redirect.mock.calls[0] as [
+        string,
+        number,
+      ];
       expect(status).toBe(303);
       return new URL(location).searchParams;
     };

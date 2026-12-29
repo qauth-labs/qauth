@@ -32,7 +32,10 @@ import { ACCOUNT_SETUP_STEP } from './steps';
  * working until it expires. Once a password or a passkey is saved, the
  * browser goes on to sign in with it.
  */
-export function AccountSetupScreen({ interactionId, interaction }: ScreenProps) {
+export function AccountSetupScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t, rich } = useTranslator();
   const params = interaction.params[ACCOUNT_SETUP_STEP];
   // The registry shows no screen for a read without the step's params.
@@ -40,10 +43,13 @@ export function AccountSetupScreen({ interactionId, interaction }: ScreenProps) 
   const { password, options } = params;
   const { csrf } = interaction;
   const refused = interaction.error === 'password_rejected';
-  const reasons = (refused ? (password?.reasons ?? []) : []).flatMap((reason) => {
-    const text = password === undefined ? null : reasonText(t, reason, password);
-    return text === null ? [] : [{ reason, text }];
-  });
+  const reasons = (refused ? (password?.reasons ?? []) : []).flatMap(
+    (reason) => {
+      const text =
+        password === undefined ? null : reasonText(t, reason, password);
+      return text === null ? [] : [{ reason, text }];
+    }
+  );
   const errorId = interaction.error === undefined ? undefined : 'setup-error';
   return (
     <div className="flex flex-col gap-6">
@@ -58,7 +64,9 @@ export function AccountSetupScreen({ interactionId, interaction }: ScreenProps) 
         </Text>
         <Text data-personal-line="" hidden>
           {rich('ceremony.new-password.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
       </div>
@@ -105,8 +113,17 @@ export function AccountSetupScreen({ interactionId, interaction }: ScreenProps) 
           className="flex flex-col gap-4"
           data-answer=""
         >
-          <input type="text" autoComplete="username" readOnly hidden data-personal="identifier" />
-          <FormField label={t('ceremony.new-password.label')} htmlFor="new-password">
+          <input
+            type="text"
+            autoComplete="username"
+            readOnly
+            hidden
+            data-personal="identifier"
+          />
+          <FormField
+            label={t('ceremony.new-password.label')}
+            htmlFor="new-password"
+          >
             <Input
               id="new-password"
               name="new_password"

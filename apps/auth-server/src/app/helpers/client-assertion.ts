@@ -16,7 +16,11 @@ import {
 } from '../schemas/oauth';
 import type { OAuthClientLike } from './client-auth';
 import { resolveClientKeySet } from './client-jwks';
-import { cimdUnavailableError, isCimdClient, resolveClient } from './client-resolution';
+import {
+  cimdUnavailableError,
+  isCimdClient,
+  resolveClient,
+} from './client-resolution';
 import { isClientUsable } from './client-status';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
@@ -118,7 +122,9 @@ export type ClientAssertionRealm = RealmRow;
  * The caller must also check that the issuer is the SOLE value of `aud`: `jose`
  * accepts an `aud` array that merely contains it.
  */
-export function acceptedClientAssertionAudiences(realm: Pick<RealmRow, 'issuer'>): string[] {
+export function acceptedClientAssertionAudiences(
+  realm: Pick<RealmRow, 'issuer'>
+): string[] {
   return [realmIssuer(realm)];
 }
 
@@ -173,7 +179,8 @@ export function readAssertionSubject(assertion: string): string | null {
   const iss = payload.iss;
   const sub = payload.sub;
   if (typeof iss !== 'string' || typeof sub !== 'string') return null;
-  if (iss.length === 0 || iss.length > CLIENT_ASSERTION_MAX_ISSUER_LENGTH) return null;
+  if (iss.length === 0 || iss.length > CLIENT_ASSERTION_MAX_ISSUER_LENGTH)
+    return null;
   if (iss !== sub) return null;
   // The characters the body's `client_id` is held to.
   if (!hasOnlyClientIdCharacters(iss)) return null;
@@ -192,7 +199,10 @@ export async function findStoredClient(
   realm: Pick<ClientAssertionRealm, 'id'>,
   clientId: string
 ): Promise<OAuthClientLike | null> {
-  const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+  const stored = await fastify.repositories.oauthClients.findByClientId(
+    realm.id,
+    clientId
+  );
   if (!stored || isCimdClient(stored) || !isClientUsable(stored)) return null;
   return stored;
 }
@@ -259,7 +269,8 @@ async function consumeAssertionJti(
   // (ANT-2026-D8J0C6IS).
   const ttlSeconds = Math.min(
     Math.max(remaining, 1) + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS,
-    CLIENT_ASSERTION_MAX_LIFETIME_SECONDS + 2 * CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS
+    CLIENT_ASSERTION_MAX_LIFETIME_SECONDS +
+      2 * CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS
   );
 
   const key = REDIS_KEYS.CLIENT_ASSERTION_JTI(clientId, jti);
@@ -268,7 +279,9 @@ async function consumeAssertionJti(
   try {
     stored = await fastify.redis.set(key, '1', 'EX', ttlSeconds, 'NX');
   } catch {
-    throw new InvalidClientError('client_assertion replay protection is unavailable');
+    throw new InvalidClientError(
+      'client_assertion replay protection is unavailable'
+    );
   }
   if (stored !== 'OK') {
     throw new InvalidClientError('client_assertion jti has already been used');
@@ -365,21 +378,33 @@ export async function authenticateClientAssertion(
     throw new InvalidClientError('client_assertion alg is not permitted');
   }
   if (!isClientAssertionTyp(header.typ)) {
-    throw new InvalidClientError('client_assertion typ names another kind of JWT');
+    throw new InvalidClientError(
+      'client_assertion typ names another kind of JWT'
+    );
   }
-  if (header.jwk !== undefined || header.jku !== undefined || header.x5u !== undefined) {
-    throw new InvalidClientError('client_assertion must not carry its own key material');
+  if (
+    header.jwk !== undefined ||
+    header.jku !== undefined ||
+    header.x5u !== undefined
+  ) {
+    throw new InvalidClientError(
+      'client_assertion must not carry its own key material'
+    );
   }
 
   // 3. Which client does it claim to be? Unverified — used only for lookup.
   const claimedClientId = readAssertionSubject(creds.assertion);
   if (claimedClientId === null) {
-    throw new InvalidClientError('client_assertion iss and sub must both be the client_id');
+    throw new InvalidClientError(
+      'client_assertion iss and sub must both be the client_id'
+    );
   }
   // RFC 7521 §4.2: when `client_id` is also sent it MUST identify the same
   // client. A disagreement is a mix-up attempt, not a tolerable redundancy.
   if (creds.clientId !== undefined && creds.clientId !== claimedClientId) {
-    throw new InvalidClientError('client_id does not match the client_assertion subject');
+    throw new InvalidClientError(
+      'client_id does not match the client_assertion subject'
+    );
   }
 
   // 4. Resolve the registered client and confirm it is provisioned for this
@@ -395,7 +420,9 @@ export async function authenticateClientAssertion(
     throw new InvalidClientError();
   }
   if (client.tokenEndpointAuthMethod !== 'private_key_jwt') {
-    throw new InvalidClientError('client is not registered for private_key_jwt');
+    throw new InvalidClientError(
+      'client is not registered for private_key_jwt'
+    );
   }
   await options.beforeSignatureCheck?.(client);
 
@@ -417,7 +444,9 @@ export async function authenticateClientAssertion(
           : ['iss', 'sub', 'aud', 'exp', 'jti'],
     });
   } catch {
-    throw new InvalidClientError('client_assertion signature or claims are invalid');
+    throw new InvalidClientError(
+      'client_assertion signature or claims are invalid'
+    );
   }
 
   // Sole value (RFC 10070). `jose` has checked that the issuer is IN `aud`;
@@ -425,7 +454,9 @@ export async function authenticateClientAssertion(
   // redeem here, so it is refused.
   const { aud } = verified.payload;
   if (Array.isArray(aud) && aud.length !== 1) {
-    throw new InvalidClientError('client_assertion aud must be the issuer as its sole value');
+    throw new InvalidClientError(
+      'client_assertion aud must be the issuer as its sole value'
+    );
   }
 
   const { exp, iat, jti } = verified.payload;
@@ -442,7 +473,10 @@ export async function authenticateClientAssertion(
     throw new InvalidClientError('client_assertion iat is missing');
   }
   const issuedAt = typeof iat === 'number' ? iat : nowSeconds;
-  if (typeof iat === 'number' && iat > nowSeconds + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS) {
+  if (
+    typeof iat === 'number' &&
+    iat > nowSeconds + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS
+  ) {
     throw new InvalidClientError('client_assertion iat is in the future');
   }
   const maxLifetimeSeconds = Math.min(
@@ -450,7 +484,9 @@ export async function authenticateClientAssertion(
     CLIENT_ASSERTION_MAX_LIFETIME_SECONDS
   );
   if (exp - issuedAt > maxLifetimeSeconds) {
-    throw new InvalidClientError('client_assertion lifetime exceeds the permitted maximum');
+    throw new InvalidClientError(
+      'client_assertion lifetime exceeds the permitted maximum'
+    );
   }
 
   // 7. The client as it is now. A key set at a `jwks_uri` came from the client's
@@ -468,14 +504,22 @@ export async function authenticateClientAssertion(
       current.tokenEndpointAuthMethod !== 'private_key_jwt' ||
       current.jwksUri !== client.jwksUri
     ) {
-      throw new InvalidClientError('the client changed while its jwks_uri was fetched');
+      throw new InvalidClientError(
+        'the client changed while its jwks_uri was fetched'
+      );
     }
     live = current;
   }
 
   // 8. Single use.
-  if (typeof jti !== 'string' || jti.length === 0 || jti.length > CLIENT_ASSERTION_MAX_JTI_LENGTH) {
-    throw new InvalidClientError('client_assertion jti is missing or malformed');
+  if (
+    typeof jti !== 'string' ||
+    jti.length === 0 ||
+    jti.length > CLIENT_ASSERTION_MAX_JTI_LENGTH
+  ) {
+    throw new InvalidClientError(
+      'client_assertion jti is missing or malformed'
+    );
   }
   await consumeAssertionJti(fastify, client.clientId, jti, exp);
 

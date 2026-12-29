@@ -25,7 +25,10 @@ import { createEmailService } from '@qauth-labs/server-email';
 The email service uses dependency injection for flexibility:
 
 ```typescript
-import { createEmailService, MockEmailProvider } from '@qauth-labs/server-email';
+import {
+  createEmailService,
+  MockEmailProvider,
+} from '@qauth-labs/server-email';
 
 const provider = new MockEmailProvider();
 const emailService = createEmailService(provider, {
@@ -44,7 +47,12 @@ account to its own realm.
 ```typescript
 await emailService.sendEngineMail(
   'user@example.com',
-  { template: 'code', purpose: 'verify_account', code: '123456', expiresInSeconds: 600 },
+  {
+    template: 'code',
+    purpose: 'verify_account',
+    code: '123456',
+    expiresInSeconds: 600,
+  },
   { baseUrl: 'https://auth.example.com' }
 );
 ```

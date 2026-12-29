@@ -28,22 +28,29 @@ const link = groupDocsLink('bruteForce');
  * `credential-path`): allowing more attempts, or a shorter longest wait.
  */
 export const BRUTE_FORCE_POLICY_GROUP = {
-  maxAttempts: policyField(z.number().int().min(1).max(MAX_FAILED_LOGIN_ATTEMPTS), {
-    seedEnv: 'FAILED_LOGIN_MAX_ATTEMPTS',
-    default: 5,
-    direction: 'lower-is-stricter',
-    securityWhen: 'loosening',
-    effects: ['credential-path'],
-    secret: false,
-    environmentBound: false,
-    doc: {
-      summary:
-        'How many wrong passwords in a row an address has before each further attempt waits, from 1 to 5 (the floor), whether or not an account has the address.',
-      link,
-    },
-  }),
+  maxAttempts: policyField(
+    z.number().int().min(1).max(MAX_FAILED_LOGIN_ATTEMPTS),
+    {
+      seedEnv: 'FAILED_LOGIN_MAX_ATTEMPTS',
+      default: 5,
+      direction: 'lower-is-stricter',
+      securityWhen: 'loosening',
+      effects: ['credential-path'],
+      secret: false,
+      environmentBound: false,
+      doc: {
+        summary:
+          'How many wrong passwords in a row an address has before each further attempt waits, from 1 to 5 (the floor), whether or not an account has the address.',
+        link,
+      },
+    }
+  ),
   lockoutSeconds: policyField(
-    z.number().int().min(MIN_FAILED_LOGIN_LOCKOUT_SECONDS).max(MAX_FAILED_LOGIN_LOCKOUT_SECONDS),
+    z
+      .number()
+      .int()
+      .min(MIN_FAILED_LOGIN_LOCKOUT_SECONDS)
+      .max(MAX_FAILED_LOGIN_LOCKOUT_SECONDS),
     {
       seedEnv: 'FAILED_LOGIN_LOCKOUT_DURATION',
       default: 900,

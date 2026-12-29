@@ -1,7 +1,9 @@
 // The consent page's script, and the device confirmation page's: see scripts.ts. Shipped as
 // written, so kept small.
 (() => {
-  const allow = document.querySelector('button[value="allow"],button[value="confirm"]');
+  const allow = document.querySelector(
+    'button[value="allow"],button[value="confirm"]'
+  );
   if (!allow) return;
   let timer;
   let until = 0;

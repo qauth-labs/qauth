@@ -55,7 +55,10 @@ import {
  */
 export type StatusListTrustAnchors = X509TrustAnchors;
 
-export type { ChainRejectionReason, ChainResolution } from '../x509/anchored-chain';
+export type {
+  ChainRejectionReason,
+  ChainResolution,
+} from '../x509/anchored-chain';
 
 /**
  * A set of status-list anchors that trusts nothing.
@@ -63,7 +66,8 @@ export type { ChainRejectionReason, ChainResolution } from '../x509/anchored-cha
  * The value an unconfigured deployment gets, so "no anchors" is an object with
  * fail-closed behaviour rather than an `undefined` a caller might skip past.
  */
-export const NO_STATUS_LIST_TRUST_ANCHORS: StatusListTrustAnchors = NO_X509_TRUST_ANCHORS;
+export const NO_STATUS_LIST_TRUST_ANCHORS: StatusListTrustAnchors =
+  NO_X509_TRUST_ANCHORS;
 
 /** How a malformed status-list anchor names itself to an operator. */
 const STATUS_LIST_ANCHOR_DESCRIPTOR = Object.freeze({
@@ -84,7 +88,9 @@ const STATUS_LIST_ANCHOR_DESCRIPTOR = Object.freeze({
  * @throws InvalidConfigurationError when an entry is not a parseable
  * certificate.
  */
-export function createStatusListTrustAnchors(pems: readonly string[]): StatusListTrustAnchors {
+export function createStatusListTrustAnchors(
+  pems: readonly string[]
+): StatusListTrustAnchors {
   return createX509TrustAnchors(pems, STATUS_LIST_ANCHOR_DESCRIPTOR);
 }
 
@@ -130,7 +136,10 @@ export function resolveStatusListSigningCertificate(
  * @param issuer - the token's verified `iss` claim.
  * @returns whether the certificate authorises signing for that issuer.
  */
-export function certificateBindsIssuer(leaf: X509Certificate, issuer: string): boolean {
+export function certificateBindsIssuer(
+  leaf: X509Certificate,
+  issuer: string
+): boolean {
   let host: string;
   try {
     const url = new URL(issuer);

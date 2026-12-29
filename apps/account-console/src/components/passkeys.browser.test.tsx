@@ -59,7 +59,10 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-async function renderPage(passkeys: ConsolePasskeys = PASSKEYS, preview?: PasskeyOutcome) {
+async function renderPage(
+  passkeys: ConsolePasskeys = PASSKEYS,
+  preview?: PasskeyOutcome
+) {
   await render(
     <I18nProvider locale="en">
       <PasskeysPage
@@ -72,7 +75,11 @@ async function renderPage(passkeys: ConsolePasskeys = PASSKEYS, preview?: Passke
 }
 
 /** The page under the shell's resume, which reads `result` back for `?resume=` or `?renewed=`. */
-async function renderResumed(search: string, result: ActionResult, passkeys = PASSKEYS) {
+async function renderResumed(
+  search: string,
+  result: ActionResult,
+  passkeys = PASSKEYS
+) {
   window.history.replaceState(null, '', `/security/passkeys?${search}`);
   const post = vi.fn<ActionPost>(async () => result);
   await render(
@@ -85,8 +92,10 @@ async function renderResumed(search: string, result: ActionResult, passkeys = PA
   return post;
 }
 
-const entry = (passkeyId: string) => document.querySelector(`[data-passkey="${passkeyId}"]`);
-const headingOf = (passkeyId: string) => entry(passkeyId)?.querySelector('h3')?.textContent;
+const entry = (passkeyId: string) =>
+  document.querySelector(`[data-passkey="${passkeyId}"]`);
+const headingOf = (passkeyId: string) =>
+  entry(passkeyId)?.querySelector('h3')?.textContent;
 
 /** The Rename or Remove button of one passkey. */
 function buttonOf(passkeyId: string, name: string) {
@@ -95,10 +104,16 @@ function buttonOf(passkeyId: string, name: string) {
   return page.elementLocator(found).getByRole('button', { name });
 }
 
-const add = page.getByRole('button', { name: en.t('account.passkeys.add.button') });
+const add = page.getByRole('button', {
+  name: en.t('account.passkeys.add.button'),
+});
 const dialog = page.getByRole('dialog');
-const field = dialog.getByRole('textbox', { name: en.t('account.passkeys.rename.label') });
-const save = dialog.getByRole('button', { name: en.t('account.passkeys.rename.save') });
+const field = dialog.getByRole('textbox', {
+  name: en.t('account.passkeys.rename.label'),
+});
+const save = dialog.getByRole('button', {
+  name: en.t('account.passkeys.rename.save'),
+});
 const alertDialog = page.getByRole('alertdialog');
 const confirmRemove = alertDialog.getByRole('button', {
   name: en.t('account.passkeys.remove.confirm'),
@@ -113,15 +128,24 @@ describe('the passkey list', () => {
     const heading = phone?.querySelector('h3');
     expect(heading?.textContent).toBe('Phone');
     expect(phone?.getAttribute('aria-labelledby')).toBe(heading?.id);
-    for (const text of [en.t('account.passkeys.rename'), en.t('account.passkeys.remove')]) {
-      expect(buttonOf(PHONE, text).element().getAttribute('aria-describedby')).toBe(heading?.id);
+    for (const text of [
+      en.t('account.passkeys.rename'),
+      en.t('account.passkeys.remove'),
+    ]) {
+      expect(
+        buttonOf(PHONE, text).element().getAttribute('aria-describedby')
+      ).toBe(heading?.id);
     }
     // Once the page runs, Add a passkey is enabled.
     await expect.element(add).toBeEnabled();
   });
 
   it('marks the only passkey of an account with no password as its only way in', async () => {
-    await renderPage({ ...PASSKEYS, items: [PHONE_PASSKEY], passwordSet: false });
+    await renderPage({
+      ...PASSKEYS,
+      items: [PHONE_PASSKEY],
+      passwordSet: false,
+    });
     expect(document.querySelector('[data-only-way-in]')?.textContent).toBe(
       en.t('account.passkeys.only-way')
     );
@@ -131,11 +155,14 @@ describe('the passkey list', () => {
 describe('adding a passkey', () => {
   it('runs the add action and follows the realm’s set-up', async () => {
     const held = holdNavigations();
-    const url = '/auth/login?action=setup_passkey&returnTo=%2Fsecurity%2Fpasskeys%3Frenewed%3Dabc';
+    const url =
+      '/auth/login?action=setup_passkey&returnTo=%2Fsecurity%2Fpasskeys%3Frenewed%3Dabc';
     const bodies = answering({ kind: 'setUpPasskey', url });
     await renderPage();
     await userEvent.click(add);
-    await expect.poll(() => held).toEqual([{ type: 'push', url, formData: null }]);
+    await expect
+      .poll(() => held)
+      .toEqual([{ type: 'push', url, formData: null }]);
     expect(bodies).toEqual([
       {
         csrf: 'check',
@@ -147,7 +174,12 @@ describe('adding a passkey', () => {
   });
 
   it('says why it cannot add, when the realm refuses', async () => {
-    answering({ kind: 'refused', status: 409, code: 'passkeys_unavailable', name: 'passkeys.add' });
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'passkeys_unavailable',
+      name: 'passkeys.add',
+    });
     await renderPage();
     await userEvent.click(add);
     await expect
@@ -170,7 +202,11 @@ describe('adding a passkey', () => {
     };
     await renderResumed(
       'renewed=AAAAAAAAAAAAAAAAAAAAAA',
-      { kind: 'done', name: 'passkeys.add', data: { known: [], firstFactor: true } },
+      {
+        kind: 'done',
+        name: 'passkeys.add',
+        data: { known: [], firstFactor: true },
+      },
       withNew
     );
     await expect
@@ -198,13 +234,19 @@ describe('renaming a passkey', () => {
     await renderPage();
     const opener = buttonOf(PHONE, en.t('account.passkeys.rename'));
     await userEvent.click(opener);
-    await expect.element(dialog).toMatchTextContent(en.t('account.passkeys.rename.title'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.passkeys.rename.title'));
     await expect.element(field).toHaveValue('Phone');
     await expect.element(field).toHaveAttribute('name', 'nickname');
     await expect.element(field).toHaveAttribute('maxlength', '64');
-    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await expect
+      .poll(() => dialog.element().contains(document.activeElement))
+      .toBe(true);
     await userEvent.click(
-      dialog.getByRole('button', { name: en.t('account.passkeys.rename.cancel') })
+      dialog.getByRole('button', {
+        name: en.t('account.passkeys.rename.cancel'),
+      })
     );
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(opener).toHaveFocus();
@@ -218,7 +260,9 @@ describe('renaming a passkey', () => {
     await userEvent.fill(field, '<script>');
     await userEvent.click(save);
     await expect.element(field).toHaveAttribute('aria-invalid', 'true');
-    expect(field.element().getAttribute('aria-describedby')).toContain('passkey-nickname-error');
+    expect(field.element().getAttribute('aria-describedby')).toContain(
+      'passkey-nickname-error'
+    );
     expect(document.getElementById('passkey-nickname-error')?.textContent).toBe(
       en.t('account.passkeys.rename.invalid')
     );
@@ -242,7 +286,9 @@ describe('renaming a passkey', () => {
       { passkeyId: PHONE, nickname: 'Work phone' },
     ]);
     await expect.poll(() => headingOf(PHONE)).toBe('Work phone');
-    expect(outcomeText()).toBe(en.t('account.passkeys.renamed', { passkey: 'Work phone' }));
+    expect(outcomeText()).toBe(
+      en.t('account.passkeys.renamed', { passkey: 'Work phone' })
+    );
     await expect.element(opener).toHaveFocus();
   });
 
@@ -269,10 +315,16 @@ describe('removing a passkey', () => {
     await userEvent.click(opener);
     await expect
       .element(alertDialog)
-      .toMatchTextContent(en.t('account.passkeys.remove.title', { passkey: 'Blue security key' }));
-    await expect.poll(() => alertDialog.element().contains(document.activeElement)).toBe(true);
+      .toMatchTextContent(
+        en.t('account.passkeys.remove.title', { passkey: 'Blue security key' })
+      );
+    await expect
+      .poll(() => alertDialog.element().contains(document.activeElement))
+      .toBe(true);
     await userEvent.click(
-      alertDialog.getByRole('button', { name: en.t('account.passkeys.remove.cancel') })
+      alertDialog.getByRole('button', {
+        name: en.t('account.passkeys.remove.cancel'),
+      })
     );
     await expect.element(alertDialog).not.toBeInTheDocument();
     await expect.element(opener).toHaveFocus();
@@ -284,7 +336,9 @@ describe('removing a passkey', () => {
     await renderPage();
     const opener = buttonOf(KEY, en.t('account.passkeys.remove'));
     await userEvent.click(opener);
-    await expect.poll(() => alertDialog.element().contains(document.activeElement)).toBe(true);
+    await expect
+      .poll(() => alertDialog.element().contains(document.activeElement))
+      .toBe(true);
     await userEvent.keyboard('{Escape}');
     await expect.element(alertDialog).not.toBeInTheDocument();
     await expect.element(opener).toHaveFocus();
@@ -292,7 +346,11 @@ describe('removing a passkey', () => {
   });
 
   it('removes it, takes it off the list, says so and moves the focus there', async () => {
-    const bodies = answering({ kind: 'done', name: 'passkeys.remove', data: { removed: KEY } });
+    const bodies = answering({
+      kind: 'done',
+      name: 'passkeys.remove',
+      data: { removed: KEY },
+    });
     await renderPage();
     await userEvent.click(buttonOf(KEY, en.t('account.passkeys.remove')));
     await userEvent.click(confirmRemove);
@@ -308,11 +366,22 @@ describe('removing a passkey', () => {
   });
 
   it('says a refusal in the dialog, which stays open', async () => {
-    answering({ kind: 'refused', status: 409, code: 'last_credential', name: 'passkeys.remove' });
-    await renderPage({ ...PASSKEYS, items: [PHONE_PASSKEY], passwordSet: false });
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'last_credential',
+      name: 'passkeys.remove',
+    });
+    await renderPage({
+      ...PASSKEYS,
+      items: [PHONE_PASSKEY],
+      passwordSet: false,
+    });
     await userEvent.click(buttonOf(PHONE, en.t('account.passkeys.remove')));
     await userEvent.click(confirmRemove);
-    await expect.element(alertDialog).toMatchTextContent(en.t('account.passkeys.last-credential'));
+    await expect
+      .element(alertDialog)
+      .toMatchTextContent(en.t('account.passkeys.last-credential'));
     expect(entry(PHONE)).not.toBeNull();
   });
 
@@ -335,7 +404,9 @@ describe('removing a passkey', () => {
       code: 'second_factor_required',
       name: 'passkeys.remove',
     });
-    await expect.poll(outcomeText).toBe(en.t('account.passkeys.second-factor-required'));
+    await expect
+      .poll(outcomeText)
+      .toBe(en.t('account.passkeys.second-factor-required'));
     expect(entry(KEY)).not.toBeNull();
   });
 });
@@ -344,7 +415,9 @@ describe('the outcomes the checks show', () => {
   it('shows a preview with nothing sent', async () => {
     const bodies = answering();
     await renderPage(PASSKEYS, { kind: 'removed', nickname: 'Old phone' });
-    expect(outcomeText()).toBe(en.t('account.passkeys.removed', { passkey: 'Old phone' }));
+    expect(outcomeText()).toBe(
+      en.t('account.passkeys.removed', { passkey: 'Old phone' })
+    );
     expect(bodies).toEqual([]);
   });
 });

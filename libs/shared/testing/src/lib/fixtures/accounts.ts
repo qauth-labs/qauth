@@ -12,5 +12,9 @@ export function testPrimaryCredential(): {
   readonly externalSub: string;
   readonly credentialData: Record<string, unknown>;
 } {
-  return { providerType: 'test', externalSub: randomUUID(), credentialData: {} };
+  return {
+    providerType: 'test',
+    externalSub: randomUUID(),
+    credentialData: {},
+  };
 }

@@ -27,7 +27,10 @@ export const DEFAULT_EGRESS_LIMITS: Readonly<EgressLimits> = Object.freeze({
   maxRedirects: 3,
 });
 
-const POSITIVE: readonly (keyof EgressLimits)[] = ['connectTimeoutMs', 'totalTimeoutMs'];
+const POSITIVE: readonly (keyof EgressLimits)[] = [
+  'connectTimeoutMs',
+  'totalTimeoutMs',
+];
 
 /**
  * `base` with `overrides` applied. Every value must be a non-negative integer,
@@ -39,12 +42,16 @@ export function mergeLimits(
   overrides: Partial<EgressLimits> | undefined
 ): EgressLimits {
   const limits: EgressLimits = { ...base };
-  for (const key of Object.keys(DEFAULT_EGRESS_LIMITS) as (keyof EgressLimits)[]) {
+  for (const key of Object.keys(
+    DEFAULT_EGRESS_LIMITS
+  ) as (keyof EgressLimits)[]) {
     const value = overrides?.[key];
     if (value === undefined) continue;
     const min = POSITIVE.includes(key) ? 1 : 0;
     if (!Number.isSafeInteger(value) || value < min) {
-      throw new TypeError(`egress limit ${key} must be an integer of at least ${min}`);
+      throw new TypeError(
+        `egress limit ${key} must be an integer of at least ${min}`
+      );
     }
     limits[key] = value;
   }

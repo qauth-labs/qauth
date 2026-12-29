@@ -11,11 +11,19 @@ import {
   UseDpopNonceError,
   WeakPasswordError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import { redactLoggedUrl } from '../../config/logger';
-import { describeProblem, errorClassEntryOf } from '../api-conventions/error-classes';
+import {
+  describeProblem,
+  errorClassEntryOf,
+} from '../api-conventions/error-classes';
 import { apiFamilyOf } from '../api-conventions/families';
 import {
   OAUTH_ERROR_CODES,
@@ -32,7 +40,10 @@ import {
   type ProblemDocument,
 } from '../api-conventions/problem';
 import { InsufficientUserAuthenticationError } from '../helpers/account-operation-errors';
-import { SandboxCeilingError, UnprocessableContentError } from '../helpers/api-request-errors';
+import {
+  SandboxCeilingError,
+  UnprocessableContentError,
+} from '../helpers/api-request-errors';
 
 /**
  * How a route answers an error (ADR-019 Decision 7, #506, #513):
@@ -71,7 +82,9 @@ export function errorFormatOf(request: FastifyRequest): ErrorFormat {
  * message cannot break out of the header's quoted value.
  */
 function sanitizeDescription(message: string, maxLength: number): string {
-  return message.replace(/[^\x20-\x21\x23-\x5b\x5d-\x7e]/g, ' ').slice(0, maxLength);
+  return message
+    .replace(/[^\x20-\x21\x23-\x5b\x5d-\x7e]/g, ' ')
+    .slice(0, maxLength);
 }
 
 /** The longest `error_description` inside a `WWW-Authenticate` challenge. */
@@ -101,7 +114,9 @@ export function intendedStatusCode(error: FastifyError | Error): number {
 
   const declared = (error as { statusCode?: unknown }).statusCode;
 
-  return typeof declared === 'number' && declared >= 100 && declared <= 599 ? declared : 500;
+  return typeof declared === 'number' && declared >= 100 && declared <= 599
+    ? declared
+    : 500;
 }
 
 /** Whether `error` is a schema validation failure Fastify raised. */
@@ -159,7 +174,9 @@ const MAX_DESCRIBED_ISSUES = 5;
  * rather than throwing out of the error handler — the one place a throw
  * becomes an unhandled rejection with no response at all.
  */
-export function projectValidationDetails(validation: unknown): ValidationDetail[] {
+export function projectValidationDetails(
+  validation: unknown
+): ValidationDetail[] {
   if (!Array.isArray(validation)) return [];
 
   return validation.slice(0, MAX_VALIDATION_DETAILS).map((issue: unknown) => {
@@ -189,7 +206,9 @@ function loggableError(error: FastifyError | Error): unknown {
   return {
     type: 'ValidationError',
     validationContext: error.validationContext,
-    issues: Array.isArray(error.validation) ? error.validation.length : undefined,
+    issues: Array.isArray(error.validation)
+      ? error.validation.length
+      : undefined,
     details: projectValidationDetails(error.validation),
   };
 }
@@ -253,7 +272,9 @@ function presentedCredentials(request: FastifyRequest): boolean {
 function isBearerProtected(request: FastifyRequest): boolean {
   const url = request.routeOptions.url;
   if (url !== undefined && apiFamilyOf(url) !== undefined) return true;
-  const security = (request.routeOptions.schema as { security?: unknown } | undefined)?.security;
+  const security = (
+    request.routeOptions.schema as { security?: unknown } | undefined
+  )?.security;
   return (
     Array.isArray(security) &&
     security.some(
@@ -266,7 +287,10 @@ function isBearerProtected(request: FastifyRequest): boolean {
 }
 
 /** The problem code of `error` at `status`. */
-function problemCodeOf(error: FastifyError | Error, status: number): ProblemCode {
+function problemCodeOf(
+  error: FastifyError | Error,
+  status: number
+): ProblemCode {
   if (isValidationError(error)) return 'validation_error';
   const entry = errorClassEntryOf(error);
   if (entry !== undefined) {
@@ -275,7 +299,9 @@ function problemCodeOf(error: FastifyError | Error, status: number): ProblemCode
     // status instead: the status's own code, or `bad_request` / `internal_error`
     // for a 4xx / 5xx that has none (`codeForStatus`). Only those two are ever
     // sent with a status other than the one their entry lists.
-    return PROBLEM_CODES[entry.code].status === status ? entry.code : codeForStatus(status);
+    return PROBLEM_CODES[entry.code].status === status
+      ? entry.code
+      : codeForStatus(status);
   }
   // An error no entry lists: a framework error, the rate limiter's, a route's
   // own class. Its own code counts only when it is published for the status.
@@ -293,7 +319,10 @@ function problemCodeOf(error: FastifyError | Error, status: number): ProblemCode
  * credentials index in it, PR #212). An OAuth error class carries its token as
  * the message, so its description is the detail.
  */
-function problemDetail(error: FastifyError | Error, status: number): string | undefined {
+function problemDetail(
+  error: FastifyError | Error,
+  status: number
+): string | undefined {
   if (status >= 500) return undefined;
   if (isValidationError(error)) return 'The request is not valid.';
   if (error instanceof UniqueConstraintError) return undefined;
@@ -334,10 +363,17 @@ export function problemDocument(
   // The Interaction API's documents, and `interaction_expired` anywhere, name
   // nothing about the request: see `isBareProblem`.
   if (isBareProblem(code, request.url, request.routeOptions?.url)) {
-    const bare: ProblemDocument = { type, title, status, code, trace_id: request.id };
+    const bare: ProblemDocument = {
+      type,
+      title,
+      status,
+      code,
+      trace_id: request.id,
+    };
     // The step-up challenge's document carries the challenge's `max_age`
     // (RFC 9470 §3, #663), and nothing else beside its code.
-    if (error instanceof InsufficientUserAuthenticationError) bare.max_age = error.maxAge;
+    if (error instanceof InsufficientUserAuthenticationError)
+      bare.max_age = error.maxAge;
     return bare;
   }
   const document: ProblemDocument = {
@@ -355,8 +391,12 @@ export function problemDocument(
   const errors = isValidationError(error)
     ? projectValidationDetails(error.validation)
     : error instanceof WeakPasswordError
-      ? (error.feedback ?? []).map((message) => ({ pointer: '/password', message }))
-      : error instanceof UnprocessableContentError || error instanceof SandboxCeilingError
+      ? (error.feedback ?? []).map((message) => ({
+          pointer: '/password',
+          message,
+        }))
+      : error instanceof UnprocessableContentError ||
+          error instanceof SandboxCeilingError
         ? error.fields.map(({ pointer, message, reason }) => ({
             pointer,
             message,
@@ -386,7 +426,9 @@ function oauthErrorForStatus(status: number): OAuthErrorCode {
 function describeValidation(validation: unknown): string {
   return projectValidationDetails(validation)
     .slice(0, MAX_DESCRIBED_ISSUES)
-    .map(({ pointer, message }) => (pointer ? `${pointer}: ${message}` : message))
+    .map(({ pointer, message }) =>
+      pointer ? `${pointer}: ${message}` : message
+    )
     .join('; ');
 }
 
@@ -405,7 +447,10 @@ function describeValidation(validation: unknown): string {
  * - A 5xx and a `UniqueConstraintError` carry no description, for the reasons
  *   {@link problemDetail} gives, and nor does a `NotFoundError`.
  */
-export function oauthErrorBody(error: FastifyError | Error, status: number): OAuthErrorBody {
+export function oauthErrorBody(
+  error: FastifyError | Error,
+  status: number
+): OAuthErrorBody {
   let code: OAuthErrorCode;
   let description: string | undefined;
 
@@ -430,7 +475,13 @@ export function oauthErrorBody(error: FastifyError | Error, status: number): OAu
   // A message that only repeats the token says nothing more.
   if (description === code) description = undefined;
   return description
-    ? { error: code, error_description: sanitizeDescription(description, MAX_BODY_DESCRIPTION) }
+    ? {
+        error: code,
+        error_description: sanitizeDescription(
+          description,
+          MAX_BODY_DESCRIPTION
+        ),
+      }
     : { error: code };
 }
 
@@ -458,13 +509,17 @@ function bearerChallenge(
 ): string {
   const parameters: string[] = [];
   if (status === 403) {
-    const scope = error instanceof ForbiddenError ? error.requiredScope : undefined;
+    const scope =
+      error instanceof ForbiddenError ? error.requiredScope : undefined;
     const challenged = scope === undefined ? '' : challengeScope(scope);
     if (challenged.length > 0) {
       parameters.push('error="insufficient_scope"');
       parameters.push(`scope="${challenged}"`);
     }
-  } else if (presentedCredentials(request) && !(error instanceof MissingAccessTokenError)) {
+  } else if (
+    presentedCredentials(request) &&
+    !(error instanceof MissingAccessTokenError)
+  ) {
     parameters.push('error="invalid_token"');
   }
   if (dpopAlgs !== undefined && inDpopScheme) {
@@ -513,17 +568,28 @@ export interface ErrorHandlerOptions {
  * Global error handler plugin: turns every error a route throws into the
  * answer its error format defines.
  */
-export default fp(async function (fastify: FastifyInstance, options: ErrorHandlerOptions) {
+export default fp(async function (
+  fastify: FastifyInstance,
+  options: ErrorHandlerOptions
+) {
   /**
    * Whether the challenge for `request` uses the `DPoP` scheme: on a server
    * that verifies proofs, for a request under that scheme, or for every
    * request where the server takes DPoP-bound tokens only.
    */
-  const dpopChallenge = (request: FastifyRequest, dpopAlgs: string | undefined): boolean =>
-    dpopAlgs !== undefined && (options.dpopOnly === true || usedDpopScheme(request));
+  const dpopChallenge = (
+    request: FastifyRequest,
+    dpopAlgs: string | undefined
+  ): boolean =>
+    dpopAlgs !== undefined &&
+    (options.dpopOnly === true || usedDpopScheme(request));
 
   fastify.setErrorHandler(
-    (error: FastifyError | Error, request: FastifyRequest, reply: FastifyReply) => {
+    (
+      error: FastifyError | Error,
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => {
       const statusCode = intendedStatusCode(error);
 
       // Logged through the REQUEST logger, at a level that matches what the
@@ -604,18 +670,26 @@ export default fp(async function (fastify: FastifyInstance, options: ErrorHandle
       // and a refused proof gets `error="invalid_dpop_proof"`. While DPoP is
       // off (`fastify.dpop` null) the `DPoP` scheme is no credential and every
       // challenge stays the Bearer one.
-      const dpopAlgs = fastify.dpop ? fastify.dpop.algorithms.join(' ') : undefined;
-      const tokenRefused = error instanceof JWTInvalidError || error instanceof JWTExpiredError;
+      const dpopAlgs = fastify.dpop
+        ? fastify.dpop.algorithms.join(' ')
+        : undefined;
+      const tokenRefused =
+        error instanceof JWTInvalidError || error instanceof JWTExpiredError;
       if (
         error instanceof MissingAccessTokenError ||
         (tokenRefused && !presentedCredentials(request))
       ) {
         reply.header(
           'WWW-Authenticate',
-          dpopChallenge(request, dpopAlgs) ? `DPoP algs="${dpopAlgs}"` : 'Bearer realm="OAuth"'
+          dpopChallenge(request, dpopAlgs)
+            ? `DPoP algs="${dpopAlgs}"`
+            : 'Bearer realm="OAuth"'
         );
       } else if (tokenRefused) {
-        const description = sanitizeDescription(error.message, MAX_CHALLENGE_DESCRIPTION);
+        const description = sanitizeDescription(
+          error.message,
+          MAX_CHALLENGE_DESCRIPTION
+        );
         reply.header(
           'WWW-Authenticate',
           dpopChallenge(request, dpopAlgs)
@@ -674,7 +748,13 @@ export default fp(async function (fastify: FastifyInstance, options: ErrorHandle
       ) {
         reply.header(
           'WWW-Authenticate',
-          bearerChallenge(request, error, status, dpopAlgs, dpopChallenge(request, dpopAlgs))
+          bearerChallenge(
+            request,
+            error,
+            status,
+            dpopAlgs,
+            dpopChallenge(request, dpopAlgs)
+          )
         );
       }
       return reply

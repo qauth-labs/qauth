@@ -1,7 +1,9 @@
 import { defineKeys } from '../types';
 
 /** The OpenTelemetry default the exporter applies when a variable is unset. */
-const OTEL_DEFAULT = (value: string) => ({ computed: `${value}, the OpenTelemetry default` });
+const OTEL_DEFAULT = (value: string) => ({
+  computed: `${value}, the OpenTelemetry default`,
+});
 
 /** For a `LOGS_` variable: the general variable's value when that is set. */
 const GENERAL = (name: string, fallback: string) => ({
@@ -53,7 +55,9 @@ export const EVENT_TELEMETRY_KEYS = defineKeys([
     role: 'deployment',
     digest: 'node',
     owner: 'observability',
-    default: { computed: '`OTEL_EXPORTER_OTLP_ENDPOINT` with `/v1/logs` appended' },
+    default: {
+      computed: '`OTEL_EXPORTER_OTLP_ENDPOINT` with `/v1/logs` appended',
+    },
     since: '0.2.0',
     docs: 'The full URL event records are sent to, used as it is and in place of `OTEL_EXPORTER_OTLP_ENDPOINT`.',
   },
@@ -133,7 +137,10 @@ export const EVENT_TELEMETRY_KEYS = defineKeys([
     role: 'deployment',
     digest: 'node',
     owner: 'observability',
-    default: GENERAL('OTEL_EXPORTER_OTLP_CERTIFICATE', "Node's own CA certificates"),
+    default: GENERAL(
+      'OTEL_EXPORTER_OTLP_CERTIFICATE',
+      "Node's own CA certificates"
+    ),
     since: '0.2.0',
     docs: 'The CA certificate file for event exports, in place of `OTEL_EXPORTER_OTLP_CERTIFICATE`.',
   },

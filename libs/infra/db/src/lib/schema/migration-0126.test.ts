@@ -30,7 +30,10 @@ const journal: { entries: JournalEntry[] } = JSON.parse(
 );
 
 /** The migration's statements, split where drizzle-kit splits them, without comments. */
-const statements = readFileSync(path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`), 'utf8')
+const statements = readFileSync(
+  path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`),
+  'utf8'
+)
   .split('--> statement-breakpoint')
   .map((chunk) =>
     chunk
@@ -44,22 +47,35 @@ const statements = readFileSync(path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`), 
 
 /** The statement that adds the constraint `name`. */
 const constraintOf = (name: string): string =>
-  statements.find((statement) => statement.includes(`ADD CONSTRAINT "${name}"`)) ?? '';
+  statements.find((statement) =>
+    statement.includes(`ADD CONSTRAINT "${name}"`)
+  ) ?? '';
 
 describe('migration 0126 (a client’s logo, service-account roles and sign-in policy)', () => {
   it('is in the journal, after 0125, and chains its snapshot from it', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0125_webhook_delivery_history');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0125_webhook_delivery_history'
+    );
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
-    expect(entry?.when).toBeGreaterThan(journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
+    expect(entry?.when).toBeGreaterThan(
+      journal.entries[MIGRATION_IDX - 1]?.when ?? Infinity
+    );
   });
 
   it('adds two tables and one nullable column: nothing is dropped or rewritten', () => {
@@ -68,7 +84,9 @@ describe('migration 0126 (a client’s logo, service-account roles and sign-in p
         /^(CREATE TABLE "oauth_client_(logos|roles)"|CREATE INDEX "idx_oauth_client_roles_|ALTER TABLE "oauth_client_(logos|roles)" ADD CONSTRAINT|ALTER TABLE "oauth_clients" ADD (COLUMN|CONSTRAINT))/
       );
     }
-    expect(statements).toContain('ALTER TABLE "oauth_clients" ADD COLUMN "sign_in_policy" jsonb;');
+    expect(statements).toContain(
+      'ALTER TABLE "oauth_clients" ADD COLUMN "sign_in_policy" jsonb;'
+    );
   });
 
   it('keeps one bounded PNG per client, of the client’s realm, and deletes it with the client', () => {
@@ -102,7 +120,9 @@ describe('migration 0126 (a client’s logo, service-account roles and sign-in p
       'FOREIGN KEY ("role_id","realm_id") REFERENCES "public"."roles"("id","realm_id") ON DELETE cascade'
     );
     expect(
-      getTableConfig(oauthClientRoles).primaryKeys.map((key) => key.columns.map((c) => c.name))
+      getTableConfig(oauthClientRoles).primaryKeys.map((key) =>
+        key.columns.map((c) => c.name)
+      )
     ).toEqual([['oauth_client_id', 'role_id']]);
   });
 
@@ -110,7 +130,9 @@ describe('migration 0126 (a client’s logo, service-account roles and sign-in p
     expect(constraintOf('oauth_clients_sign_in_policy_object')).toContain(
       `jsonb_typeof("oauth_clients"."sign_in_policy") = 'object'`
     );
-    const column = getTableConfig(oauthClients).columns.find((c) => c.name === 'sign_in_policy');
+    const column = getTableConfig(oauthClients).columns.find(
+      (c) => c.name === 'sign_in_policy'
+    );
     expect(column?.notNull).toBe(false);
     expect(column?.hasDefault).toBe(false);
   });

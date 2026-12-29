@@ -24,7 +24,10 @@ import {
 
 interface ProjectJson {
   name: string;
-  targets?: Record<string, { inputs?: unknown[]; options?: { env?: Record<string, string> } }>;
+  targets?: Record<
+    string,
+    { inputs?: unknown[]; options?: { env?: Record<string, string> } }
+  >;
 }
 
 /** Every project.json under apps/ and libs/, by project name. */
@@ -38,7 +41,11 @@ function projects(): Map<string, ProjectJson> {
     }
     if (depth === 0) return;
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) {
+      if (
+        entry.isDirectory() &&
+        entry.name !== 'node_modules' &&
+        !entry.name.startsWith('.')
+      ) {
         walk(join(dir, entry.name), depth - 1);
       }
     }
@@ -64,14 +71,15 @@ describe('pages.json', () => {
     for (const registered of pages.apps) {
       const project = all.get(registered.project);
       expect(project, registered.project).toBeDefined();
-      expect(project?.targets?.['ui-checks']?.options?.env?.['UI_CHECKS_APP']).toBe(
-        registered.project
-      );
+      expect(
+        project?.targets?.['ui-checks']?.options?.env?.['UI_CHECKS_APP']
+      ).toBe(registered.project);
       // An app served beside it changes what the run checks, so Nx must know of it.
       for (const served of registered.alsoServes ?? []) {
-        expect(project?.targets?.['ui-checks']?.inputs, registered.project).toContain(
-          `{workspaceRoot}/apps/${served}/**/*`
-        );
+        expect(
+          project?.targets?.['ui-checks']?.inputs,
+          registered.project
+        ).toContain(`{workspaceRoot}/apps/${served}/**/*`);
       }
     }
   });
@@ -80,17 +88,23 @@ describe('pages.json', () => {
     const [first] = loadPages().apps;
     assert.isDefined(first);
     const targets = targetsOf(first);
-    expect(targets.map((target) => target.id)).toContain(`${first.project}/index`);
+    expect(targets.map((target) => target.id)).toContain(
+      `${first.project}/index`
+    );
     for (const target of targets) {
       expect(new URL(target.url).origin).toBe(new URL(first.server.url).origin);
     }
   });
 
   it('refuses a server off the loopback address, or without a port', () => {
-    for (const url of ['http://localhost:4410', 'http://0.0.0.0:4410', 'http://127.0.0.1']) {
-      expect(() => parsePages(file(app({ server: { command: 'x', cwd: 'a', url } })))).toThrow(
-        /127\.0\.0\.1/
-      );
+    for (const url of [
+      'http://localhost:4410',
+      'http://0.0.0.0:4410',
+      'http://127.0.0.1',
+    ]) {
+      expect(() =>
+        parsePages(file(app({ server: { command: 'x', cwd: 'a', url } })))
+      ).toThrow(/127\.0\.0\.1/);
     }
   });
 
@@ -98,46 +112,77 @@ describe('pages.json', () => {
     const pages = parsePages(
       file(
         app({ alsoServes: ['portal'] }),
-        app({ project: 'portal', server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' } })
+        app({
+          project: 'portal',
+          server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' },
+        })
       )
     );
     const served = (selection: string) =>
-      servedApps(pages, selectApps(pages, selection)).map((each) => each.project);
+      servedApps(pages, selectApps(pages, selection)).map(
+        (each) => each.project
+      );
     expect(served('gallery')).toEqual(['gallery', 'portal']);
     expect(served('gallery,portal')).toEqual(['gallery', 'portal']);
     expect(served('portal')).toEqual(['portal']);
-    expect(selectApps(pages, 'gallery').map((each) => each.project)).toEqual(['gallery']);
+    expect(selectApps(pages, 'gallery').map((each) => each.project)).toEqual([
+      'gallery',
+    ]);
     for (const name of ['gallery', 'nobody']) {
-      expect(() => parsePages(file(app({ alsoServes: [name] })))).toThrow(/also serves/);
+      expect(() => parsePages(file(app({ alsoServes: [name] })))).toThrow(
+        /also serves/
+      );
     }
   });
 
   it('refuses paths that leave the origin or the repository', () => {
-    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '//evil.test/' }] })))).toThrow();
-    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '/x/../y' }] })))).toThrow();
-    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '/\\example.com/x' }] })))).toThrow(
-      /backslash/
-    );
+    expect(() =>
+      parsePages(file(app({ pages: [{ id: 'a', path: '//evil.test/' }] })))
+    ).toThrow();
+    expect(() =>
+      parsePages(file(app({ pages: [{ id: 'a', path: '/x/../y' }] })))
+    ).toThrow();
+    expect(() =>
+      parsePages(file(app({ pages: [{ id: 'a', path: '/\\example.com/x' }] })))
+    ).toThrow(/backslash/);
     expect(() =>
       parsePages(
-        file(app({ server: { command: 'x', cwd: '../elsewhere', url: 'http://127.0.0.1:1' } }))
+        file(
+          app({
+            server: {
+              command: 'x',
+              cwd: '../elsewhere',
+              url: 'http://127.0.0.1:1',
+            },
+          })
+        )
       )
     ).toThrow(/repository/);
   });
 
   it('refuses a page, a path, a state, a project or a port listed twice', () => {
     const page = { id: 'a', path: '/a' };
-    expect(() => parsePages(file(app({ pages: [page, { ...page, path: '/b' }] })))).toThrow(
-      /lists the page a twice/
-    );
-    expect(() => parsePages(file(app({ pages: [page, { id: 'b', path: '/a' }] })))).toThrow(
-      /registers the path \/a twice/
-    );
     expect(() =>
-      parsePages(file(app({ pages: [{ ...page, states: [{ name: 'default', path: '/a/x' }] }] })))
+      parsePages(file(app({ pages: [page, { ...page, path: '/b' }] })))
+    ).toThrow(/lists the page a twice/);
+    expect(() =>
+      parsePages(file(app({ pages: [page, { id: 'b', path: '/a' }] })))
+    ).toThrow(/registers the path \/a twice/);
+    expect(() =>
+      parsePages(
+        file(
+          app({
+            pages: [{ ...page, states: [{ name: 'default', path: '/a/x' }] }],
+          })
+        )
+      )
     ).toThrow(/names the state default twice/);
-    expect(() => parsePages(file(app(), app()))).toThrow(/lists the project gallery twice/);
-    expect(() => parsePages(file(app(), app({ project: 'other' })))).toThrow(/port 4410 twice/);
+    expect(() => parsePages(file(app(), app()))).toThrow(
+      /lists the project gallery twice/
+    );
+    expect(() => parsePages(file(app(), app({ project: 'other' })))).toThrow(
+      /port 4410 twice/
+    );
   });
 
   it('takes a state in another language, and a path once per language', () => {
@@ -150,21 +195,31 @@ describe('pages.json', () => {
     assert.isDefined(parsed);
     const [target, inLocale] = targetsOf(parsed);
     expect(target).not.toHaveProperty('locale');
-    expect(inLocale).toMatchObject({ id: 'gallery/error/pseudo-locale', locale: 'en-XA' });
+    expect(inLocale).toMatchObject({
+      id: 'gallery/error/pseudo-locale',
+      locale: 'en-XA',
+    });
 
-    const twice = { ...page, states: [...page.states, { ...page.states[0], name: 'again' }] };
+    const twice = {
+      ...page,
+      states: [...page.states, { ...page.states[0], name: 'again' }],
+    };
     expect(() => parsePages(file(app({ pages: [twice] })))).toThrow(
       /registers the path \/ui\/error in en-XA twice/
     );
     for (const locale of ['', 'english', 'en_US', 'en-', '<b>']) {
       const bad = { ...page, states: [{ ...page.states[0], locale }] };
-      expect(() => parsePages(file(app({ pages: [bad] }))), locale).toThrow(/BCP 47/);
+      expect(() => parsePages(file(app({ pages: [bad] }))), locale).toThrow(
+        /BCP 47/
+      );
     }
   });
 
   it('holds a state to the status it names, and every other page to 2xx', () => {
     const states = [{ name: 'missing', path: '/missing', status: 404 }];
-    const pages = parsePages(file(app({ pages: [{ id: 'index', path: '/', states }] })));
+    const pages = parsePages(
+      file(app({ pages: [{ id: 'index', path: '/', states }] }))
+    );
     const answers = (path: string, status: number) =>
       answersAsRegistered(pages, `http://127.0.0.1:4410${path}`, status);
     expect(answers('/missing', 404)).toBe(true);
@@ -175,7 +230,9 @@ describe('pages.json', () => {
     expect(answers('/elsewhere', 404)).toBe(false);
     const success = [{ name: 'ok', path: '/ok', status: 200 }];
     expect(() =>
-      parsePages(file(app({ pages: [{ id: 'index', path: '/', states: success }] })))
+      parsePages(
+        file(app({ pages: [{ id: 'index', path: '/', states: success }] }))
+      )
     ).toThrow();
   });
 
@@ -183,12 +240,17 @@ describe('pages.json', () => {
     const pages = parsePages(
       file(
         app(),
-        app({ project: 'portal', server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' } })
+        app({
+          project: 'portal',
+          server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' },
+        })
       )
     );
     expect(selectApps(pages, undefined)).toEqual([]);
     expect(selectApps(pages, '')).toEqual([]);
-    expect(selectApps(pages, 'portal').map((a) => a.project)).toEqual(['portal']);
+    expect(selectApps(pages, 'portal').map((a) => a.project)).toEqual([
+      'portal',
+    ]);
     expect(selectApps(pages, 'gallery, portal')).toHaveLength(2);
     expect(() => selectApps(pages, 'galery')).toThrow(/does not list/);
   });
@@ -214,7 +276,11 @@ describe('the allowlist', () => {
 
   it('refuses an entry without a reason', () => {
     expect(() =>
-      parseAllowlist(JSON.stringify({ entries: [{ page: 'ui/a', rule: 'label', reason: '' }] }))
+      parseAllowlist(
+        JSON.stringify({
+          entries: [{ page: 'ui/a', rule: 'label', reason: '' }],
+        })
+      )
     ).toThrow(/reason/);
   });
 
@@ -261,7 +327,11 @@ describe('the allowlist', () => {
 describe('the baselines', () => {
   it('are kept of the component gallery alone, and of no state in another language', () => {
     const pages = [
-      { id: 'a', path: '/a', states: [{ name: 'pseudo-locale', path: '/a', locale: 'en-XA' }] },
+      {
+        id: 'a',
+        path: '/a',
+        states: [{ name: 'pseudo-locale', path: '/a', locale: 'en-XA' }],
+      },
     ];
     const compared = (project: string) =>
       parsePages(file(app({ project, pages })))
@@ -270,7 +340,9 @@ describe('the baselines', () => {
         .map((target) => target.id);
     expect(compared(BASELINE_APP)).toEqual([`${BASELINE_APP}/a`]);
     expect(compared('admin-console')).toEqual([]);
-    expect(loadPages().apps.map((each) => each.project)).toContain(BASELINE_APP);
+    expect(loadPages().apps.map((each) => each.project)).toContain(
+      BASELINE_APP
+    );
   });
 
   it('are exactly one per page, state, colour scheme and width', () => {
@@ -289,7 +361,9 @@ describe('the baselines', () => {
     const root = join(UI_CHECKS_ROOT, 'snapshots');
     const onDisk = readdirSync(root, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .flatMap((dir) => readdirSync(join(root, dir.name)).map((name) => `${dir.name}/${name}`))
+      .flatMap((dir) =>
+        readdirSync(join(root, dir.name)).map((name) => `${dir.name}/${name}`)
+      )
       .sort();
     expect(onDisk).toEqual(expected);
   });
@@ -297,20 +371,37 @@ describe('the baselines', () => {
 
 describe('the Playwright image', () => {
   it('that update-snapshots runs is the version the catalog pins', () => {
-    const script = readFileSync(join(UI_CHECKS_ROOT, 'scripts/update-snapshots.mjs'), 'utf8');
-    const image = /mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}/.exec(
-      script
+    const script = readFileSync(
+      join(UI_CHECKS_ROOT, 'scripts/update-snapshots.mjs'),
+      'utf8'
     );
-    const catalog = readFileSync(join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+    const image =
+      /mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}/.exec(
+        script
+      );
+    const catalog = readFileSync(
+      join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'),
+      'utf8'
+    );
     const pin = /^\s+'@playwright\/test': '(\d+\.\d+\.\d+)'$/m.exec(catalog);
     expect(image?.[1]).toBeDefined();
     expect(image?.[1]).toBe(pin?.[1]);
   });
 
   it('is the version the unit suite’s browser tests run on (vitest.browser.mts)', () => {
-    const catalog = readFileSync(join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'), 'utf8');
-    const pins = [...catalog.matchAll(/^\s+'?(@playwright\/test|playwright)'?: '([^']+)'$/gm)];
-    expect(pins.map(([, name]) => name).sort()).toEqual(['@playwright/test', 'playwright']);
+    const catalog = readFileSync(
+      join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'),
+      'utf8'
+    );
+    const pins = [
+      ...catalog.matchAll(
+        /^\s+'?(@playwright\/test|playwright)'?: '([^']+)'$/gm
+      ),
+    ];
+    expect(pins.map(([, name]) => name).sort()).toEqual([
+      '@playwright/test',
+      'playwright',
+    ]);
     expect(new Set(pins.map(([, , version]) => version)).size).toBe(1);
   });
 });

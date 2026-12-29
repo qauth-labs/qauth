@@ -1,4 +1,7 @@
-import { ATTRIBUTE_NAME_PATTERN, isReservedClaim } from '@qauth-labs/shared-claim-mappers';
+import {
+  ATTRIBUTE_NAME_PATTERN,
+  isReservedClaim,
+} from '@qauth-labs/shared-claim-mappers';
 import {
   isServerSetClaim,
   PROFILE_MAX_FIELDS,
@@ -28,7 +31,10 @@ const USER_STORAGE_PROVIDER = 'org.keycloak.storage.UserStorageProvider';
 /** The setting of a directory's mapper that names the attribute it writes. */
 const DIRECTORY_ATTRIBUTE = 'user.model.attribute';
 /** The stores that write an attribute through such a mapper alone. */
-const KNOWN_STORES: ReadonlySet<string | null | undefined> = new Set(['ldap', 'kerberos']);
+const KNOWN_STORES: ReadonlySet<string | null | undefined> = new Set([
+  'ldap',
+  'kerberos',
+]);
 
 /** The names of the attributes the groups of a tree have. */
 const groupAttributes = (groups: readonly KeycloakGroup[]): string[] =>
@@ -52,13 +58,17 @@ export function attributesOf(
   const configs = (realm.components?.[USER_PROFILE_PROVIDER] ?? []).flatMap(
     ({ config }) => config?.[USER_PROFILE_CONFIG] ?? []
   );
-  const declared = new Set<string>([...ofPeople, ...groupAttributes(realm.groups ?? [])]);
+  const declared = new Set<string>([
+    ...ofPeople,
+    ...groupAttributes(realm.groups ?? []),
+  ]);
   for (const store of realm.components?.[USER_STORAGE_PROVIDER] ?? []) {
     if (!KNOWN_STORES.has(store.providerId)) return () => true;
     for (const { config } of Object.values(store.subComponents ?? {}).flatMap(
       (list) => list ?? []
     )) {
-      for (const name of config?.[DIRECTORY_ATTRIBUTE] ?? []) if (name !== null) declared.add(name);
+      for (const name of config?.[DIRECTORY_ATTRIBUTE] ?? [])
+        if (name !== null) declared.add(name);
     }
   }
   // Keycloak keeps the language a person chose as this attribute.
@@ -88,9 +98,13 @@ export function fieldNameOf(attribute: string): string | undefined {
   if (ATTRIBUTE_NAME_PATTERN.test(attribute)) return attribute;
   // A letter outside ASCII would be lost, and two attributes could become one.
   if (!/^[\x20-\x7e]*$/.test(attribute)) return undefined;
-  const [first = '', ...rest] = attribute.split(/[^A-Za-z0-9]+/).filter((word) => word !== '');
+  const [first = '', ...rest] = attribute
+    .split(/[^A-Za-z0-9]+/)
+    .filter((word) => word !== '');
   const name = [
-    first === first.toUpperCase() ? first.toLowerCase() : first[0]?.toLowerCase() + first.slice(1),
+    first === first.toUpperCase()
+      ? first.toLowerCase()
+      : first[0]?.toLowerCase() + first.slice(1),
     ...rest.map((word) => word[0]?.toUpperCase() + word.slice(1)),
   ].join('');
   return ATTRIBUTE_NAME_PATTERN.test(name) ? name : undefined;
@@ -99,7 +113,10 @@ export function fieldNameOf(attribute: string): string | undefined {
 /** The fields of a profile, each for one attribute. */
 export class ProfileFields {
   /** By the field's name in lower case: QAuth takes no two names that differ in case alone. */
-  readonly #fields: Map<string, { readonly attribute: string; readonly name: string }>;
+  readonly #fields: Map<
+    string,
+    { readonly attribute: string; readonly name: string }
+  >;
 
   /** No field yet, or those of `fields`. */
   constructor(fields?: ProfileFields) {
@@ -107,7 +124,9 @@ export class ProfileFields {
   }
 
   /** The name of the field for `attribute`, or why it can have none. Nothing is added yet. */
-  nameFor(attribute: string): { readonly name: string } | { readonly problem: string } {
+  nameFor(
+    attribute: string
+  ): { readonly name: string } | { readonly problem: string } {
     const name = fieldNameOf(attribute);
     if (name === undefined) {
       return {
@@ -117,16 +136,22 @@ export class ProfileFields {
     }
     if (isServerSetClaim(name) || isReservedClaim(name)) {
       return {
-        problem: 'QAuth keeps this name for a claim it sets itself, so no profile field has it.',
+        problem:
+          'QAuth keeps this name for a claim it sets itself, so no profile field has it.',
       };
     }
     const taken = this.#fields.get(name.toLowerCase());
     if (taken !== undefined && taken.attribute !== attribute) {
-      return { problem: 'Another attribute has the field of this name in realm.json already.' };
+      return {
+        problem:
+          'Another attribute has the field of this name in realm.json already.',
+      };
     }
     // The display name every new realm has is one of them (`convert.ts`).
     if (taken === undefined && this.#fields.size >= PROFILE_MAX_FIELDS - 1) {
-      return { problem: `A profile of QAuth has at most ${PROFILE_MAX_FIELDS} fields.` };
+      return {
+        problem: `A profile of QAuth has at most ${PROFILE_MAX_FIELDS} fields.`,
+      };
     }
     return { name };
   }

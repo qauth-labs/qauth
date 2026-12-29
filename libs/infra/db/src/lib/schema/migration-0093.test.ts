@@ -77,10 +77,14 @@ function statementsOf(tag: string): string[] {
 describe('migration 0093 (the approval page functions)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0092', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0092_oauth_clients_introspection_rate_limit'
@@ -91,11 +95,16 @@ describe('migration 0093 (the approval page functions)', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     // The migrator runs a migration only when it is newer than the last one applied.
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
@@ -103,14 +112,18 @@ describe('migration 0093 (the approval page functions)', () => {
 
   it('only creates four functions and takes EXECUTE on them from PUBLIC', () => {
     expect(statements).toHaveLength(8);
-    expect(statements.filter((statement) => statement.startsWith('REVOKE'))).toEqual(
+    expect(
+      statements.filter((statement) => statement.startsWith('REVOKE'))
+    ).toEqual(
       Object.values(SIGNATURES).map(
         (signature) => `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
       )
     );
     expect(
       statements.filter(
-        (statement) => !statement.startsWith('REVOKE') && !statement.startsWith('CREATE FUNCTION')
+        (statement) =>
+          !statement.startsWith('REVOKE') &&
+          !statement.startsWith('CREATE FUNCTION')
       )
     ).toEqual([]);
   });
@@ -124,14 +137,22 @@ describe('migration 0093 (the approval page functions)', () => {
       const unqualified = [
         // A name followed by `(` is a function (`FROM jsonb_array_elements(…)`,
         // `extract(epoch FROM clock_timestamp())`), not a table.
-        ...body.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g),
+        ...body.matchAll(
+          /\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g
+        ),
       ].map((match) => match[1]);
       expect(unqualified, name).toEqual([]);
       expect(FUNCTION_GRANTS[signature], name).toEqual(['web']);
     }
     // The chain head the audit row follows is migration 0082's.
-    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toContain('web');
-    for (const table of ['admin_approvals', 'admin_audit_log', 'admin_audit_log_checkpoints']) {
+    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toContain(
+      'web'
+    );
+    for (const table of [
+      'admin_approvals',
+      'admin_audit_log',
+      'admin_audit_log_checkpoints',
+    ]) {
       expect(TABLE_GRANTS[table], table).not.toHaveProperty('web');
     }
   });
@@ -143,11 +164,9 @@ describe('migration 0093 (the approval page functions)', () => {
     for (const column of ['method', 'params', 'query', 'nonce']) {
       expect(read, column).not.toContain(`"${column}"`);
     }
-    expect([...select.matchAll(/a\."([a-z_]+)"/g)].map((match) => match[1])).toEqual([
-      ...APPROVER_COLUMNS,
-      'realm_id',
-      'id',
-    ]);
+    expect(
+      [...select.matchAll(/a\."([a-z_]+)"/g)].map((match) => match[1])
+    ).toEqual([...APPROVER_COLUMNS, 'realm_id', 'id']);
   });
 
   it('adds an approval and declines one only under the row lock, on the conditions the repository writes with', () => {
@@ -160,7 +179,9 @@ describe('migration 0093 (the approval page functions)', () => {
         body.indexOf('UPDATE public."admin_approvals" a')
       );
       expect(body, name).toContain(`a."status" = 'pending'`);
-      expect(body, name).toContain('jsonb_array_length(a."approvals") = p_expected_count');
+      expect(body, name).toContain(
+        'jsonb_array_length(a."approvals") = p_expected_count'
+      );
       expect(body, name).toContain(
         'a."expires_at" > greatest(p_now, floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint)'
       );
@@ -170,7 +191,9 @@ describe('migration 0093 (the approval page functions)', () => {
     }
     const add = functionNamed('admin_approval_add_approval');
     // Never twice by one approver, and the entry built member by member.
-    expect(add).toMatch(/AND NOT \(a\."approvals" @> jsonb_build_array\(jsonb_build_object\(/);
+    expect(add).toMatch(
+      /AND NOT \(a\."approvals" @> jsonb_build_array\(jsonb_build_object\(/
+    );
     for (const member of [
       'approverRealmId',
       'approverId',
@@ -202,7 +225,9 @@ describe('migration 0093 (the approval page functions)', () => {
     const window = String(7 * 24 * 60 * 60 * 1000);
     expect(add).toContain(`u."created_at" <= a."created_at" - ${window}`);
     expect(add).toContain(`g."created_at" > a."created_at" - ${window}`);
-    expect(add).toContain(`g."last_security_change_at" > a."created_at" - ${window}`);
+    expect(add).toContain(
+      `g."last_security_change_at" > a."created_at" - ${window}`
+    );
     expect(add).toContain(`AND g."created_at" < a."created_at"`);
     expect(add).toMatch(
       /p_approved_at BETWEEN \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint - 60000\s+AND \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint \+ 60000\n/
@@ -231,11 +256,11 @@ describe('migration 0093 (the approval page functions)', () => {
       /p_created_at BETWEEN \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint - 60000\s+AND \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint/
     );
     // The three decisions, and no other operation.
-    expect([...append.matchAll(/p_operation_id = '([a-z.]+)'/g)].map((match) => match[1])).toEqual([
-      'approvals.approve',
-      'approvals.approve',
-      'approvals.deny',
-    ]);
+    expect(
+      [...append.matchAll(/p_operation_id = '([a-z.]+)'/g)].map(
+        (match) => match[1]
+      )
+    ).toEqual(['approvals.approve', 'approvals.approve', 'approvals.deny']);
     expect(append).toContain(`a."status" = 'denied'`);
     expect(append).toContain(`p_approvals -> 0 ->> 'approverId' = p_actor_id`);
     // The actor is an account of its realm, a refusal is of a pending
@@ -243,8 +268,14 @@ describe('migration 0093 (the approval page functions)', () => {
     // the row records, its maker included.
     expect(append).toMatch(/FROM public\."users" u\s+WHERE u\."id" = CASE/);
     expect(append).toContain(`AND u."realm_id" = p_actor_realm_id`);
-    expect(append).toMatch(/p_outcome = 'denied'\s+AND a\."status" = 'pending'/);
-    expect(append).toContain('(SELECT count(*) FROM jsonb_object_keys(p_approvals -> 0)) = 4');
-    expect(append).toContain(`'approverCreatedBy', p_approvals -> 0 -> 'approverCreatedBy'`);
+    expect(append).toMatch(
+      /p_outcome = 'denied'\s+AND a\."status" = 'pending'/
+    );
+    expect(append).toContain(
+      '(SELECT count(*) FROM jsonb_object_keys(p_approvals -> 0)) = 4'
+    );
+    expect(append).toContain(
+      `'approverCreatedBy', p_approvals -> 0 -> 'approverCreatedBy'`
+    );
   });
 });

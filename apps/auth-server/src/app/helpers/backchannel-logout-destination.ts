@@ -27,7 +27,10 @@ export async function isRegistrableBackchannelLogoutDestination(
   uri: string,
   realmName?: string
 ): Promise<boolean> {
-  return (await checkBackchannelLogoutDestination(fastify, uri, realmName)) === 'passed';
+  return (
+    (await checkBackchannelLogoutDestination(fastify, uri, realmName)) ===
+    'passed'
+  );
 }
 
 /**
@@ -49,7 +52,8 @@ export async function checkBackchannelLogoutDestination(
     });
     return 'passed';
   } catch (error) {
-    if (isEgressError(error)) return error.outcome === 'blocked' ? 'blocked' : 'failed';
+    if (isEgressError(error))
+      return error.outcome === 'blocked' ? 'blocked' : 'failed';
     throw error;
   }
 }
@@ -68,7 +72,12 @@ export async function assertRegistrableBackchannelLogoutDestination(
   uri: string,
   realmName: string
 ): Promise<void> {
-  if (!(await isRegistrableBackchannelLogoutDestination(fastify, uri, realmName))) {
-    rejectRegistration('invalid_client_metadata', UNREACHABLE_BACKCHANNEL_LOGOUT_URI_DESCRIPTION);
+  if (
+    !(await isRegistrableBackchannelLogoutDestination(fastify, uri, realmName))
+  ) {
+    rejectRegistration(
+      'invalid_client_metadata',
+      UNREACHABLE_BACKCHANNEL_LOGOUT_URI_DESCRIPTION
+    );
   }
 }

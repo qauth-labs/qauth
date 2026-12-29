@@ -1,7 +1,10 @@
 import { and, desc, eq, exists, gt, type InferSelectModel } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
-import { ADMIN_ACT_SESSION_MAX_LIFETIME_MS, adminActSessions } from '../schema/admin-act-sessions';
+import {
+  ADMIN_ACT_SESSION_MAX_LIFETIME_MS,
+  adminActSessions,
+} from '../schema/admin-act-sessions';
 import { adminApprovals } from '../schema/admin-approvals';
 import { isAdminRecordId } from './admin-roles.repository';
 import { returnedRow } from './returned-row';
@@ -51,7 +54,11 @@ export interface AdminActSessionsRepository {
    * the admin still holds the row's permissions is the caller's check: the
    * permissions come from the auth server's catalog.
    */
-  findLive(realmId: string, jti: string, now: number): Promise<AdminActSession | undefined>;
+  findLive(
+    realmId: string,
+    jti: string,
+    now: number
+  ): Promise<AdminActSession | undefined>;
 
   /**
    * The row of the token `jti` of `realmId`, live or not: what the account
@@ -79,7 +86,9 @@ function assertNamesList(name: string, values: readonly string[]): string[] {
     values.some((value) => typeof value !== 'string' || value.length === 0) ||
     new Set(values).size !== values.length
   ) {
-    throw new RangeError(`admin act session: ${name} is a non-empty list of distinct names`);
+    throw new RangeError(
+      `admin act session: ${name} is a non-empty list of distinct names`
+    );
   }
   return [...values];
 }
@@ -89,7 +98,9 @@ function assertNamesList(name: string, values: readonly string[]): string[] {
  *
  * @param defaultDb - The database the reads run on.
  */
-export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActSessionsRepository {
+export function createAdminActSessionsRepository(
+  defaultDb: DbClient
+): AdminActSessionsRepository {
   return {
     async create(tx, session) {
       const lifetime = session.expiresAt - session.createdAt;
@@ -99,7 +110,9 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
         lifetime <= 0 ||
         lifetime > ADMIN_ACT_SESSION_MAX_LIFETIME_MS
       ) {
-        throw new RangeError('admin act session: a token lives at most ten minutes');
+        throw new RangeError(
+          'admin act session: a token lives at most ten minutes'
+        );
       }
       const rows = await tx
         .insert(adminActSessions)
@@ -111,7 +124,10 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
           adminClientId: session.adminClientId,
           approvalId: session.approvalId,
           operationId: session.operationId,
-          permissionIds: assertNamesList('permissionIds', session.permissionIds),
+          permissionIds: assertNamesList(
+            'permissionIds',
+            session.permissionIds
+          ),
           tokenJti: session.tokenJti,
           scopes: assertNamesList('scopes', session.scopes),
           createdAt: session.createdAt,
@@ -122,7 +138,11 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
     },
 
     async findLive(realmId, jti, now) {
-      if (!isAdminRecordId(realmId) || typeof jti !== 'string' || jti.length === 0) {
+      if (
+        !isAdminRecordId(realmId) ||
+        typeof jti !== 'string' ||
+        jti.length === 0
+      ) {
         return undefined;
       }
       const [row] = await defaultDb
@@ -152,13 +172,22 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
     },
 
     async findByJti(realmId, jti) {
-      if (!isAdminRecordId(realmId) || typeof jti !== 'string' || jti.length === 0) {
+      if (
+        !isAdminRecordId(realmId) ||
+        typeof jti !== 'string' ||
+        jti.length === 0
+      ) {
         return undefined;
       }
       const [row] = await defaultDb
         .select()
         .from(adminActSessions)
-        .where(and(eq(adminActSessions.realmId, realmId), eq(adminActSessions.tokenJti, jti)))
+        .where(
+          and(
+            eq(adminActSessions.realmId, realmId),
+            eq(adminActSessions.tokenJti, jti)
+          )
+        )
         .limit(1);
       return row;
     },
@@ -168,12 +197,20 @@ export function createAdminActSessionsRepository(defaultDb: DbClient): AdminActS
       const asked = options.limit;
       const limit =
         typeof asked === 'number' && Number.isFinite(asked)
-          ? Math.min(Math.max(1, Math.floor(asked)), ADMIN_ACT_SESSIONS_LIST_MAX)
+          ? Math.min(
+              Math.max(1, Math.floor(asked)),
+              ADMIN_ACT_SESSIONS_LIST_MAX
+            )
           : ADMIN_ACT_SESSIONS_LIST_MAX;
       return defaultDb
         .select()
         .from(adminActSessions)
-        .where(and(eq(adminActSessions.realmId, realmId), eq(adminActSessions.userId, userId)))
+        .where(
+          and(
+            eq(adminActSessions.realmId, realmId),
+            eq(adminActSessions.userId, userId)
+          )
+        )
         .orderBy(desc(adminActSessions.createdAt), desc(adminActSessions.id))
         .limit(limit);
     },

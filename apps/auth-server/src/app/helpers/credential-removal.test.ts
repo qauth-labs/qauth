@@ -71,8 +71,18 @@ function serverOf() {
     repositories: {
       sessions: {
         listNamingCredential: vi.fn(async () => [
-          { id: 'session-live', authTime: 11, revokedAt: null, expiresAt: NOW + 1000 },
-          { id: 'session-ended', authTime: 12, revokedAt: NOW - 5, expiresAt: NOW + 1000 },
+          {
+            id: 'session-live',
+            authTime: 11,
+            revokedAt: null,
+            expiresAt: NOW + 1000,
+          },
+          {
+            id: 'session-ended',
+            authTime: 12,
+            revokedAt: NOW - 5,
+            expiresAt: NOW + 1000,
+          },
         ]),
       },
       authorizationCodes: { invalidateForSessions: vi.fn(async () => 0) },
@@ -127,46 +137,92 @@ beforeEach(() => {
 
 describe('what a removal names', () => {
   it('names a passkey by id and type, the app by type, an upstream identity, and a linked account', () => {
-    expect(isRemovalTarget(PASSKEY, { type: 'passkey', id: 'passkey-1' })).toBe(true);
-    expect(isRemovalTarget(TOTP, { type: 'passkey', id: 'totp-1' })).toBe(false);
+    expect(isRemovalTarget(PASSKEY, { type: 'passkey', id: 'passkey-1' })).toBe(
+      true
+    );
+    expect(isRemovalTarget(TOTP, { type: 'passkey', id: 'totp-1' })).toBe(
+      false
+    );
     expect(isRemovalTarget(TOTP, { type: 'totp' })).toBe(true);
-    expect(isRemovalTarget(UPSTREAM, { type: 'upstream', id: 'upstream-1' })).toBe(true);
-    expect(isRemovalTarget(WALLET, { type: 'upstream', id: 'wallet-1' })).toBe(false);
-    expect(isRemovalTarget(WALLET, { type: 'linked', id: 'wallet-1' })).toBe(true);
-    expect(isRemovalTarget(UPSTREAM, { type: 'linked', id: 'upstream-1' })).toBe(true);
+    expect(
+      isRemovalTarget(UPSTREAM, { type: 'upstream', id: 'upstream-1' })
+    ).toBe(true);
+    expect(isRemovalTarget(WALLET, { type: 'upstream', id: 'wallet-1' })).toBe(
+      false
+    );
+    expect(isRemovalTarget(WALLET, { type: 'linked', id: 'wallet-1' })).toBe(
+      true
+    );
+    expect(
+      isRemovalTarget(UPSTREAM, { type: 'linked', id: 'upstream-1' })
+    ).toBe(true);
     // A wallet by its own operation (#1507), which removes nothing else.
-    expect(isRemovalTarget(WALLET, { type: 'wallet', id: 'wallet-1' })).toBe(true);
-    expect(isRemovalTarget(WALLET, { type: 'wallet', id: 'wallet-2' })).toBe(false);
-    expect(isRemovalTarget(UPSTREAM, { type: 'wallet', id: 'upstream-1' })).toBe(false);
-    expect(isRemovalTarget(PASSWORD, { type: 'wallet', id: 'password-1' })).toBe(false);
+    expect(isRemovalTarget(WALLET, { type: 'wallet', id: 'wallet-1' })).toBe(
+      true
+    );
+    expect(isRemovalTarget(WALLET, { type: 'wallet', id: 'wallet-2' })).toBe(
+      false
+    );
+    expect(
+      isRemovalTarget(UPSTREAM, { type: 'wallet', id: 'upstream-1' })
+    ).toBe(false);
+    expect(
+      isRemovalTarget(PASSWORD, { type: 'wallet', id: 'password-1' })
+    ).toBe(false);
     // A password or a passkey is no linked account, whatever its id.
-    expect(isRemovalTarget(PASSWORD, { type: 'linked', id: 'password-1' })).toBe(false);
-    expect(isRemovalTarget(PASSKEY, { type: 'linked', id: 'passkey-1' })).toBe(false);
+    expect(
+      isRemovalTarget(PASSWORD, { type: 'linked', id: 'password-1' })
+    ).toBe(false);
+    expect(isRemovalTarget(PASSKEY, { type: 'linked', id: 'passkey-1' })).toBe(
+      false
+    );
   });
 });
 
 describe('a removal (#1323)', () => {
   it('finds nothing for an account the store cannot lock, or a credential it does not hold', async () => {
-    const unlocked = await remove([PASSKEY], { type: 'passkey', id: 'passkey-1' }, ADMIN, false);
+    const unlocked = await remove(
+      [PASSKEY],
+      { type: 'passkey', id: 'passkey-1' },
+      ADMIN,
+      false
+    );
     expect(unlocked.outcome).toEqual({ kind: 'not_found' });
     expect(unlocked.store.held).not.toHaveBeenCalled();
-    const unknown = await remove([PASSKEY], { type: 'passkey', id: 'passkey-9' }, ADMIN);
+    const unknown = await remove(
+      [PASSKEY],
+      { type: 'passkey', id: 'passkey-9' },
+      ADMIN
+    );
     expect(unknown.outcome).toEqual({ kind: 'not_found' });
     // A TOTP named as a passkey is not found either.
-    const wrongType = await remove([TOTP], { type: 'passkey', id: 'totp-1' }, ADMIN);
+    const wrongType = await remove(
+      [TOTP],
+      { type: 'passkey', id: 'totp-1' },
+      ADMIN
+    );
     expect(wrongType.outcome).toEqual({ kind: 'not_found' });
-    for (const { removed } of [unlocked, unknown, wrongType]) expect(removed).toEqual([]);
+    for (const { removed } of [unlocked, unknown, wrongType])
+      expect(removed).toEqual([]);
     expect(emitUserEvent).not.toHaveBeenCalled();
   });
 
   it("keeps the owner's last way in, and the last second factor the realm requires", async () => {
     signsInNow.mockResolvedValue(false);
-    const last = await remove([PASSKEY], { type: 'passkey', id: 'passkey-1' }, OWNER);
+    const last = await remove(
+      [PASSKEY],
+      { type: 'passkey', id: 'passkey-1' },
+      OWNER
+    );
     expect(last.outcome).toEqual({ kind: 'last_credential' });
     expect(last.removed).toEqual([]);
 
     signsInNow.mockResolvedValue(true);
-    const factor = await remove([PASSWORD, PASSKEY], { type: 'passkey', id: 'passkey-1' }, OWNER);
+    const factor = await remove(
+      [PASSWORD, PASSKEY],
+      { type: 'passkey', id: 'passkey-1' },
+      OWNER
+    );
     expect(factor.outcome).toEqual({ kind: 'second_factor_required' });
     expect(factor.removed).toEqual([]);
 
@@ -196,20 +252,34 @@ describe('a removal (#1323)', () => {
       { type: 'passkey', id: 'passkey-1' },
       ADMIN
     );
-    expect(outcome).toEqual({ kind: 'removed', credential: PASSKEY, whileNew: false, opened: [] });
+    expect(outcome).toEqual({
+      kind: 'removed',
+      credential: PASSKEY,
+      whileNew: false,
+      opened: [],
+    });
     expect(removed).toEqual(['passkey-1']);
     expect(signsInNow).not.toHaveBeenCalled();
     expect(emitUserEvent).toHaveBeenCalledWith(
       REQUEST,
       'urn:qauth:event:user.credential_removed:v1-rc.0',
       { type: 'passkey', credentialId: 'passkey-1', authenticator: 'platform' },
-      { actor: { type: 'admin', id: 'admin-1' }, tx: TX, realmId: REALM, userId: USER }
+      {
+        actor: { type: 'admin', id: 'admin-1' },
+        tx: TX,
+        realmId: REALM,
+        userId: USER,
+      }
     );
   });
 
   it('records the event of what it removed: the app, an upstream identity, a wallet binding', async () => {
     await remove([PASSWORD, TOTP], { type: 'totp' }, ADMIN);
-    await remove([PASSWORD, UPSTREAM], { type: 'linked', id: 'upstream-1' }, ADMIN);
+    await remove(
+      [PASSWORD, UPSTREAM],
+      { type: 'linked', id: 'upstream-1' },
+      ADMIN
+    );
     await remove([PASSWORD, WALLET], { type: 'linked', id: 'wallet-1' }, ADMIN);
     expect(emitUserEvent.mock.calls.map((call) => [call[1], call[2]])).toEqual([
       [
@@ -220,12 +290,17 @@ describe('a removal (#1323)', () => {
         'urn:qauth:event:user.upstream_unlinked:v1-rc.0',
         { provider: 'oidc_example', credentialId: 'upstream-1' },
       ],
-      ['urn:qauth:event:user.wallet_unlinked:v1-rc.0', { credentialId: 'wallet-1' }],
+      [
+        'urn:qauth:event:user.wallet_unlinked:v1-rc.0',
+        { credentialId: 'wallet-1' },
+      ],
     ]);
   });
 
   it('ends what a new credential opened, in the transaction, and deletes the recovery codes', async () => {
-    const fresh = credential('passkey-new', 'webauthn', { newUntil: NOW + 60_000 });
+    const fresh = credential('passkey-new', 'webauthn', {
+      newUntil: NOW + 60_000,
+    });
     const { outcome, store, fastify } = await remove(
       [PASSWORD, fresh],
       { type: 'passkey', id: 'passkey-new' },
@@ -239,23 +314,15 @@ describe('a removal (#1323)', () => {
         { id: 'session-ended', authTime: 12, live: false },
       ],
     });
-    expect(fastify.repositories.sessions.listNamingCredential).toHaveBeenCalledWith(
-      REALM,
-      USER,
-      'passkey-new',
-      TX
-    );
-    expect(fastify.repositories.authorizationCodes.invalidateForSessions).toHaveBeenCalledWith(
-      USER,
-      ['session-live', 'session-ended'],
-      TX
-    );
-    expect(fastify.repositories.refreshTokens.revokeFamiliesOfSignIns).toHaveBeenCalledWith(
-      USER,
-      [11, 12],
-      'new_credential_removed',
-      TX
-    );
+    expect(
+      fastify.repositories.sessions.listNamingCredential
+    ).toHaveBeenCalledWith(REALM, USER, 'passkey-new', TX);
+    expect(
+      fastify.repositories.authorizationCodes.invalidateForSessions
+    ).toHaveBeenCalledWith(USER, ['session-live', 'session-ended'], TX);
+    expect(
+      fastify.repositories.refreshTokens.revokeFamiliesOfSignIns
+    ).toHaveBeenCalledWith(USER, [11, 12], 'new_credential_removed', TX);
     expect(store.removeRecoveryCodes).toHaveBeenCalledTimes(1);
     expect(emitUserEvent.mock.calls[0]?.[2]).toMatchObject({ whileNew: true });
   });
@@ -289,7 +356,10 @@ describe('after a new credential was removed (#1064)', () => {
   it('cuts the sign-ins in progress, ends the live sessions it opened, and sweeps again', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => null), time: async () => ['1800000000', '0'] },
+      redis: {
+        set: vi.fn(async () => null),
+        time: async () => ['1800000000', '0'],
+      },
       log: { error: vi.fn() },
     };
     const ended: string[] = [];
@@ -302,22 +372,28 @@ describe('after a new credential was removed (#1064)', () => {
     );
     expect(fastify.redis.set).toHaveBeenCalledTimes(1);
     expect(ended).toEqual(['session-live']);
-    expect(fastify.repositories.authorizationCodes.invalidateForSessions).toHaveBeenCalledWith(
-      USER,
-      ['session-live', 'session-ended'],
-      undefined
-    );
+    expect(
+      fastify.repositories.authorizationCodes.invalidateForSessions
+    ).toHaveBeenCalledWith(USER, ['session-live', 'session-ended'], undefined);
     expect(fastify.log.error).not.toHaveBeenCalled();
   });
 
   it('ends a session that names the credential and was stored since the removal read them', async () => {
     const fastify = {
       ...serverOf(),
-      redis: { set: vi.fn(async () => null), time: async () => ['1800000000', '0'] },
+      redis: {
+        set: vi.fn(async () => null),
+        time: async () => ['1800000000', '0'],
+      },
       log: { error: vi.fn() },
     };
     fastify.repositories.sessions.listNamingCredential.mockResolvedValue([
-      { id: 'session-late', authTime: 13, revokedAt: null, expiresAt: Date.now() + 60_000 },
+      {
+        id: 'session-late',
+        authTime: 13,
+        revokedAt: null,
+        expiresAt: Date.now() + 60_000,
+      },
     ]);
     const ended: string[] = [];
     await endWhatTheRemovalOpened(
@@ -329,14 +405,13 @@ describe('after a new credential was removed (#1064)', () => {
     );
     // Read after the cutoff, so a sign-in stored later reads the cutoff itself.
     expect(fastify.redis.set.mock.invocationCallOrder[0]).toBeLessThan(
-      fastify.repositories.sessions.listNamingCredential.mock.invocationCallOrder[0] as number
+      fastify.repositories.sessions.listNamingCredential.mock
+        .invocationCallOrder[0] as number
     );
     expect(ended).toEqual(['session-late']);
-    expect(fastify.repositories.authorizationCodes.invalidateForSessions).toHaveBeenCalledWith(
-      USER,
-      ['session-late'],
-      undefined
-    );
+    expect(
+      fastify.repositories.authorizationCodes.invalidateForSessions
+    ).toHaveBeenCalledWith(USER, ['session-late'], undefined);
   });
 
   it('logs what fails and never throws: the removal stands', async () => {
@@ -348,7 +423,9 @@ describe('after a new credential was removed (#1064)', () => {
       },
       log: { error: vi.fn() },
     };
-    fastify.repositories.refreshTokens.revokeFamiliesOfSignIns.mockRejectedValue(new Error('down'));
+    fastify.repositories.refreshTokens.revokeFamiliesOfSignIns.mockRejectedValue(
+      new Error('down')
+    );
     await expect(
       endWhatTheRemovalOpened(
         fastify as never,

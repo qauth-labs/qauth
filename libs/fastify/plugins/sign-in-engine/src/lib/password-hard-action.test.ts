@@ -30,17 +30,23 @@ const passwordData = (emailVerified: boolean) => ({
 
 function credentials(marked = true, addressProved = true) {
   return {
-    findByRealmProviderSub: vi.fn<HardActionCredentials['findByRealmProviderSub']>(async () => ({
+    findByRealmProviderSub: vi.fn<
+      HardActionCredentials['findByRealmProviderSub']
+    >(async () => ({
       id: 'cred-1',
       credentialData: passwordData(addressProved),
     })),
-    recordDisabledNotice: vi.fn<HardActionCredentials['recordDisabledNotice']>(async () => true),
+    recordDisabledNotice: vi.fn<HardActionCredentials['recordDisabledNotice']>(
+      async () => true
+    ),
     setDisabledAt: vi.fn<HardActionCredentials['setDisabledAt']>(async () =>
       marked ? { id: 'cred-1' } : undefined
     ),
-    clearDisabledAt: vi.fn<HardActionCredentials['clearDisabledAt']>(async () => ({
-      id: 'cred-1',
-    })),
+    clearDisabledAt: vi.fn<HardActionCredentials['clearDisabledAt']>(
+      async () => ({
+        id: 'cred-1',
+      })
+    ),
   };
 }
 
@@ -64,24 +70,34 @@ const logged = (sink: ReturnType<typeof log>) =>
 describe('the hard action’s arming', () => {
   it('is armed only while the hosted reset is on and the notice can be sent', async () => {
     const on = notices();
-    expect(await createHardActionArming({ hostedReset: () => true, notices: on })(REALM)).toBe(
-      true
-    );
-    expect(on.canSend).toHaveBeenCalledWith(REALM);
-    expect(await createHardActionArming({ hostedReset: () => true })(REALM)).toBe(false);
-    expect(await createHardActionArming({ hostedReset: () => false, notices: on })(REALM)).toBe(
-      false
-    );
     expect(
-      await createHardActionArming({ hostedReset: async () => true, notices: notices(false) })(
+      await createHardActionArming({ hostedReset: () => true, notices: on })(
         REALM
       )
+    ).toBe(true);
+    expect(on.canSend).toHaveBeenCalledWith(REALM);
+    expect(
+      await createHardActionArming({ hostedReset: () => true })(REALM)
+    ).toBe(false);
+    expect(
+      await createHardActionArming({ hostedReset: () => false, notices: on })(
+        REALM
+      )
+    ).toBe(false);
+    expect(
+      await createHardActionArming({
+        hostedReset: async () => true,
+        notices: notices(false),
+      })(REALM)
     ).toBe(false);
   });
 
   it('asks at every call, so turning either off disarms it at once', async () => {
     let reset = true;
-    const armed = createHardActionArming({ hostedReset: () => reset, notices: notices() });
+    const armed = createHardActionArming({
+      hostedReset: () => reset,
+      notices: notices(),
+    });
     expect(await armed(REALM)).toBe(true);
     reset = false;
     expect(await armed(REALM)).toBe(false);
@@ -110,7 +126,11 @@ describe('the password hard action', () => {
     await action.ceilingReached(CEILING);
     expect(stores.setDisabledAt).not.toHaveBeenCalled();
     expect(sink.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ realmId: REALM, userId: USER, reason: 'hard_action_unarmed' }),
+      expect.objectContaining({
+        realmId: REALM,
+        userId: USER,
+        reason: 'hard_action_unarmed',
+      }),
       expect.any(String)
     );
     expect(sink.error).not.toHaveBeenCalled();
@@ -162,7 +182,10 @@ describe('the password hard action', () => {
     // owner would have no way back of their own.
     for (const credentialData of [passwordData(false), { not: 'a password' }]) {
       const stores = credentials();
-      stores.findByRealmProviderSub.mockResolvedValueOnce({ id: 'cred-1', credentialData });
+      stores.findByRealmProviderSub.mockResolvedValueOnce({
+        id: 'cred-1',
+        credentialData,
+      });
       const notice = notices();
       const sink = log();
       const action = createPasswordHardAction({
@@ -171,12 +194,20 @@ describe('the password hard action', () => {
         log: sink,
       });
       await action.ceilingReached(CEILING);
-      expect(stores.findByRealmProviderSub).toHaveBeenCalledWith(REALM, 'password', IDENTIFIER);
+      expect(stores.findByRealmProviderSub).toHaveBeenCalledWith(
+        REALM,
+        'password',
+        IDENTIFIER
+      );
       expect(stores.setDisabledAt).not.toHaveBeenCalled();
       expect(notice.passwordDisabled).not.toHaveBeenCalled();
       expect(sink.error).not.toHaveBeenCalled();
       expect(sink.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ realmId: REALM, userId: USER, reason: 'address_unproved' }),
+        expect.objectContaining({
+          realmId: REALM,
+          userId: USER,
+          reason: 'address_unproved',
+        }),
         expect.any(String)
       );
       expect(logged(sink)).not.toContain(IDENTIFIER);
@@ -213,7 +244,10 @@ describe('the password hard action', () => {
   });
 
   describe('while the password is disabled already', () => {
-    const disabled = (disabledNoticeAt: number | null, disabledAt: number | null = 1_000) => {
+    const disabled = (
+      disabledNoticeAt: number | null,
+      disabledAt: number | null = 1_000
+    ) => {
       const stores = credentials();
       stores.findByRealmProviderSub.mockResolvedValue({
         id: 'cred-1',
@@ -284,7 +318,9 @@ describe('the password hard action', () => {
 
   it('answers without waiting for the notice to be sent', async () => {
     const notice = notices();
-    notice.passwordDisabled.mockReturnValueOnce(new Promise<void>(() => undefined));
+    notice.passwordDisabled.mockReturnValueOnce(
+      new Promise<void>(() => undefined)
+    );
     const action = createPasswordHardAction({
       credentials: credentials(),
       arming: { hostedReset: () => true, notices: notice },
@@ -314,7 +350,11 @@ describe('the password hard action', () => {
       log: sink,
     });
     await action.clearIgnoredMark(TARGET);
-    expect(stores.clearDisabledAt).toHaveBeenCalledWith(REALM, 'password', IDENTIFIER);
+    expect(stores.clearDisabledAt).toHaveBeenCalledWith(
+      REALM,
+      'password',
+      IDENTIFIER
+    );
     expect(sink.warn).toHaveBeenCalledTimes(1);
     expect(logged(sink)).not.toContain(IDENTIFIER);
   });
@@ -336,7 +376,9 @@ describe('the gate onto the ladder for a password checked outside the engine', (
     };
     const sink = { error: vi.fn() };
     const attempts = createPasswordAttempts({
-      identifierDigest: overrides.digest ?? (async ({ identifier }) => `hmac-${identifier.length}`),
+      identifierDigest:
+        overrides.digest ??
+        (async ({ identifier }) => `hmac-${identifier.length}`),
       ladder,
       hardAction,
       hardActionArmed: async () => false,
@@ -364,11 +406,14 @@ describe('the gate onto the ladder for a password checked outside the engine', (
     const { reserve, ladder } = gate();
     for (let i = 0; i < 5; i += 1) {
       const attempt = await reserve();
-      if (attempt.kind !== 'reserved') throw new Error('expected a reservation');
+      if (attempt.kind !== 'reserved')
+        throw new Error('expected a reservation');
       await attempt.failed(async () => null);
     }
     expect(await reserve()).toEqual({ kind: 'wait', retryAfterSeconds: 1 });
-    expect(ladder.counter(REALM, `hmac-${IDENTIFIER.length}`, 'password')?.failures).toBe(5);
+    expect(
+      ladder.counter(REALM, `hmac-${IDENTIFIER.length}`, 'password')?.failures
+    ).toBe(5);
   });
 
   it('fails closed on a digest or ladder failure, before any credential is read', async () => {
@@ -377,7 +422,9 @@ describe('the gate onto the ladder for a password checked outside the engine', (
         throw new Error('signer down');
       },
     });
-    await expect(failing.reserve()).rejects.toBeInstanceOf(SignInStoreUnavailableError);
+    await expect(failing.reserve()).rejects.toBeInstanceOf(
+      SignInStoreUnavailableError
+    );
     const { attempts } = gate();
     const broken = createPasswordAttempts({
       identifierDigest: async () => 'hmac',
@@ -390,7 +437,9 @@ describe('the gate onto the ladder for a password checked outside the engine', (
       hardActionArmed: attempts.hardActionArmed,
       log: { error: vi.fn() },
     });
-    await expect(broken.reserve({ realmId: REALM, identifier: IDENTIFIER })).rejects.toMatchObject({
+    await expect(
+      broken.reserve({ realmId: REALM, identifier: IDENTIFIER })
+    ).rejects.toMatchObject({
       port: 'ladder',
     });
   });
@@ -410,14 +459,18 @@ describe('the gate onto the ladder for a password checked outside the engine', (
 
   it('asks for the notice alone, and waits for no mail, when the password is disabled already', async () => {
     const { reserve, hardAction, advance } = gate();
-    vi.mocked(hardAction.ceilingWhileDisabled).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(hardAction.ceilingWhileDisabled).mockReturnValue(
+      new Promise(() => undefined)
+    );
     for (let n = 1; n <= 100; n += 1) {
       const attempt = await reserve();
       if (attempt.kind !== 'reserved') throw new Error(`attempt ${n} waited`);
       await attempt.failed(async () => ({ userId: USER, passwordHash: null }));
       advance(15 * 60_000);
     }
-    expect(hardAction.ceilingWhileDisabled).toHaveBeenCalledExactlyOnceWith(TARGET);
+    expect(hardAction.ceilingWhileDisabled).toHaveBeenCalledExactlyOnceWith(
+      TARGET
+    );
     expect(hardAction.ceilingReached).not.toHaveBeenCalled();
   });
 
@@ -440,11 +493,13 @@ describe('the gate onto the ladder for a password checked outside the engine', (
     const second = await reserve('203.0.113.7');
     if (second.kind !== 'reserved') throw new Error('expected a reservation');
     await second.succeeded({ userId: USER, ignoredMark: true });
-    expect(ladder.counter(REALM, `hmac-${IDENTIFIER.length}`, 'password')).toBeUndefined();
+    expect(
+      ladder.counter(REALM, `hmac-${IDENTIFIER.length}`, 'password')
+    ).toBeUndefined();
     expect(hardAction.clearIgnoredMark).toHaveBeenCalledWith(TARGET);
-    expect([...ladder.knownIps(REALM, `hmac-${IDENTIFIER.length}`).keys()]).toEqual([
-      '203.0.113.7',
-    ]);
+    expect([
+      ...ladder.knownIps(REALM, `hmac-${IDENTIFIER.length}`).keys(),
+    ]).toEqual(['203.0.113.7']);
   });
 
   it('never throws from a settle or a hard action that fails, and logs it', async () => {
@@ -465,17 +520,20 @@ describe('the gate onto the ladder for a password checked outside the engine', (
       advance(15 * 60_000);
     }
     const hundredth = await reserve();
-    if (hundredth.kind !== 'reserved') throw new Error('expected a reservation');
+    if (hundredth.kind !== 'reserved')
+      throw new Error('expected a reservation');
     await expect(
       hundredth.failed(async () => ({ userId: USER, passwordHash: HASH }))
     ).resolves.toBeUndefined();
     advance(15 * 60_000);
     const success = await reserve();
     if (success.kind !== 'reserved') throw new Error('expected a reservation');
-    await expect(success.succeeded({ userId: USER, ignoredMark: true })).resolves.toBeUndefined();
+    await expect(
+      success.succeeded({ userId: USER, ignoredMark: true })
+    ).resolves.toBeUndefined();
     expect(sink.error).toHaveBeenCalledTimes(2);
-    await expect(success.succeeded({ userId: USER, ignoredMark: false })).rejects.toThrow(
-      /settled twice/
-    );
+    await expect(
+      success.succeeded({ userId: USER, ignoredMark: false })
+    ).rejects.toThrow(/settled twice/);
   });
 });

@@ -1,10 +1,16 @@
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
-import { registerAccountTextOverrideRoutes, TEXT_OVERRIDES_RATE_LIMIT } from './text-overrides';
+import {
+  registerAccountTextOverrideRoutes,
+  TEXT_OVERRIDES_RATE_LIMIT,
+} from './text-overrides';
 
 // The token guard has tests of its own (`account-operation-guard.test.ts`), and the route behind
 // it `realm-brand.integration.test.ts`; here every call passes it.
@@ -32,7 +38,11 @@ describe('the text overrides’ rate-limit bucket (#1599)', () => {
       (request as { realm: unknown }).realm = { id: 'realm-1' };
     });
     // The global bucket, as plugins/rate-limit.ts registers it (in memory here).
-    await app.register(rateLimit, { max: 2, timeWindow: 60_000, keyGenerator: realmRateLimitKey });
+    await app.register(rateLimit, {
+      max: 2,
+      timeWindow: 60_000,
+      keyGenerator: realmRateLimitKey,
+    });
     // An operation on the global bucket, as the console's sections read them.
     app.get('/profile', async () => ({}));
     registerAccountTextOverrideRoutes(app);
@@ -43,14 +53,20 @@ describe('the text overrides’ rate-limit bucket (#1599)', () => {
     await app.close();
   });
 
-  const status = async (url: string) => (await app.inject({ method: 'GET', url })).statusCode;
+  const status = async (url: string) =>
+    (await app.inject({ method: 'GET', url })).statusCode;
 
   it('never spends the bucket the console’s other reads share', async () => {
     for (let i = 0; i < 10; i++) {
-      const response = await app.inject({ method: 'GET', url: '/text-overrides' });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/text-overrides',
+      });
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ overrides: texts });
-      expect(response.headers['x-ratelimit-limit']).toBe(String(TEXT_OVERRIDES_RATE_LIMIT.max));
+      expect(response.headers['x-ratelimit-limit']).toBe(
+        String(TEXT_OVERRIDES_RATE_LIMIT.max)
+      );
     }
     // The other reads still have their whole budget of two.
     expect(await status('/profile')).toBe(200);

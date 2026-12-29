@@ -34,7 +34,9 @@ describe('resolveTrustRegistry — env-configured realms (#236)', () => {
     const master = resolveTrustRegistry({ name: 'master' }, ENV);
     const acme = resolveTrustRegistry({ name: 'acme' }, ENV);
 
-    expect(master.isTrusted(validated('https://acme-issuer.example'))).toBe(false);
+    expect(master.isTrusted(validated('https://acme-issuer.example'))).toBe(
+      false
+    );
     expect(acme.isTrusted(validated('https://issuer.example'))).toBe(false);
     expect(acme.isTrusted(validated('https://acme-issuer.example'))).toBe(true);
     expect(acme.isTrusted(validated('https://acme-backup.example'))).toBe(true);
@@ -59,7 +61,11 @@ describe('resolveTrustRegistry — fail-closed (#236)', () => {
     ['a realm but no env at all', { name: 'master' }, undefined],
     ['a null env', { name: 'master' }, null],
     ['env with the variable unset', { name: 'master' }, {}],
-    ['env with an empty map', { name: 'master' }, { OID4VP_TRUSTED_ISSUERS: {} }],
+    [
+      'env with an empty map',
+      { name: 'master' },
+      { OID4VP_TRUSTED_ISSUERS: {} },
+    ],
     ['a null realm', null, ENV],
     ['a realm with no name', {}, ENV],
     ['a realm named with whitespace', { name: '   ' }, ENV],
@@ -80,7 +86,9 @@ describe('resolveTrustRegistry — fail-closed (#236)', () => {
       } as unknown as Record<string, readonly string[]>,
     };
 
-    expect(() => resolveTrustRegistry({ name: 'master' }, corrupt)).not.toThrow();
+    expect(() =>
+      resolveTrustRegistry({ name: 'master' }, corrupt)
+    ).not.toThrow();
     expect(
       resolveTrustRegistry({ name: 'master' }, corrupt).isTrusted(
         validated('https://issuer.example')
@@ -108,7 +116,9 @@ describe('resolveTrustRegistry — realm-level policy takes over (#236)', () => 
       ENV
     );
 
-    expect(registry.isTrusted(validated('https://realm-issuer.example'))).toBe(true);
+    expect(registry.isTrusted(validated('https://realm-issuer.example'))).toBe(
+      true
+    );
   });
 
   it('does NOT consult the env map once the realm has stated a policy', () => {
@@ -123,7 +133,10 @@ describe('resolveTrustRegistry — realm-level policy takes over (#236)', () => 
   });
 
   it('treats an explicit empty realm list as "trusts nobody", not as "unset"', () => {
-    const registry = resolveTrustRegistry({ name: 'master', trustedIssuers: [] }, ENV);
+    const registry = resolveTrustRegistry(
+      { name: 'master', trustedIssuers: [] },
+      ENV
+    );
 
     expect(registry.isTrusted(validated('https://issuer.example'))).toBe(false);
   });
@@ -134,9 +147,11 @@ describe('resolveTrustRegistry — realm-level policy takes over (#236)', () => 
       { name: 'master', trustedIssuers: null },
       { name: 'master', trustedIssuers: undefined },
     ] satisfies TrustRegistryRealmLike[]) {
-      expect(resolveTrustRegistry(realm, ENV).isTrusted(validated('https://issuer.example'))).toBe(
-        true
-      );
+      expect(
+        resolveTrustRegistry(realm, ENV).isTrusted(
+          validated('https://issuer.example')
+        )
+      ).toBe(true);
     }
   });
 
@@ -156,7 +171,10 @@ describe('resolveTrustRegistry — realm-level policy takes over (#236)', () => 
 
   it('does not fall back to env when the realm list is malformed', () => {
     // Falling back would REPLACE a deliberate policy with a different one.
-    const registry = resolveTrustRegistry({ name: 'master', trustedIssuers: ['not-a-url'] }, ENV);
+    const registry = resolveTrustRegistry(
+      { name: 'master', trustedIssuers: ['not-a-url'] },
+      ENV
+    );
 
     expect(registry.isTrusted(validated('https://issuer.example'))).toBe(false);
   });
@@ -168,7 +186,10 @@ describe('resolveTrustRegistry — realm-level policy takes over (#236)', () => 
     ['an array holding a non-string', ['https://good.example', 42]],
   ])('trusts nobody when the realm column holds %s', (_label, corrupt) => {
     const registry = resolveTrustRegistry(
-      { name: 'master', trustedIssuers: corrupt as unknown as readonly string[] },
+      {
+        name: 'master',
+        trustedIssuers: corrupt as unknown as readonly string[],
+      },
       ENV
     );
 
@@ -182,6 +203,8 @@ describe('resolveTrustRegistry — realm-level policy takes over (#236)', () => 
       ENV
     );
 
-    expect(registry.isTrusted(validated('https://realm-issuer.example'))).toBe(true);
+    expect(registry.isTrusted(validated('https://realm-issuer.example'))).toBe(
+      true
+    );
   });
 });

@@ -1,9 +1,20 @@
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { INTERACTION_API_PREFIX } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -45,7 +56,11 @@ const REALM_ROUTES: readonly (InjectOptions & { readonly url: string })[] = [
   { method: 'GET', url: '/.well-known/oauth-authorization-server' },
   { method: 'GET', url: '/.well-known/jwks.json' },
   { method: 'GET', url: '/oauth/authorize?response_type=code&client_id=c' },
-  { method: 'POST', url: '/oauth/token', payload: { grant_type: 'client_credentials' } },
+  {
+    method: 'POST',
+    url: '/oauth/token',
+    payload: { grant_type: 'client_credentials' },
+  },
   { method: 'GET', url: '/oauth/userinfo' },
   { method: 'GET', url: '/device' },
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
@@ -62,15 +77,29 @@ const OAUTH_ENDPOINTS: ReadonlySet<string> = new Set([
 /** Routes that read or set a browser cookie, refused on an endpoint host. */
 const BROWSER_ROUTES: readonly InjectOptions[] = [
   { method: 'GET', url: '/oauth/authorize?response_type=code&client_id=c' },
-  { method: 'POST', url: '/oauth/authorize', payload: { response_type: 'code' } },
+  {
+    method: 'POST',
+    url: '/oauth/authorize',
+    payload: { response_type: 'code' },
+  },
   { method: 'GET', url: '/device' },
   { method: 'GET', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}` },
-  { method: 'POST', url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}/answer`, payload: {} },
-  { method: 'GET', url: `${INTERACTION_API_PREFIX}/account/status?result=closed` },
+  {
+    method: 'POST',
+    url: `${INTERACTION_API_PREFIX}/${INTERACTION_ID}/answer`,
+    payload: {},
+  },
+  {
+    method: 'GET',
+    url: `${INTERACTION_API_PREFIX}/account/status?result=closed`,
+  },
 ];
 
 interface ProbeAnswer {
-  readonly realm: { readonly name: string; readonly issuer: string | null } | null;
+  readonly realm: {
+    readonly name: string;
+    readonly issuer: string | null;
+  } | null;
   readonly realmHost: { readonly host: string; readonly kind: string } | null;
 }
 
@@ -120,7 +149,9 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
   }
 
   /** Boot the real auth-server with the probe route, on top of the base environment. */
-  async function boot(environment: Record<string, string> = {}): Promise<FastifyInstance> {
+  async function boot(
+    environment: Record<string, string> = {}
+  ): Promise<FastifyInstance> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const server = await bootAuthServer(
       { ...baseEnvironment(infra, jwt), ...environment },
@@ -153,9 +184,16 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
     });
   }
 
-  async function seedRealm(name: string, options: { enabled?: boolean } = {}): Promise<string> {
+  async function seedRealm(
+    name: string,
+    options: { enabled?: boolean } = {}
+  ): Promise<string> {
     const { realm } = await realms().createWithPrimaryHost(
-      { name, issuer: `https://${name}.example.com`, enabled: options.enabled ?? true },
+      {
+        name,
+        issuer: `https://${name}.example.com`,
+        enabled: options.enabled ?? true,
+      },
       `${name}.example.com`
     );
     return realm.id;
@@ -180,10 +218,17 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
     const path = defined(url.split('?')[0]);
     const body = response.json() as Record<string, unknown>;
     if (OAUTH_ENDPOINTS.has(path)) {
-      expect(response.headers['content-type']).toMatch(/^application\/json(?:;|$)/);
-      expect(body).toEqual({ error: 'invalid_request', error_description: expect.any(String) });
+      expect(response.headers['content-type']).toMatch(
+        /^application\/json(?:;|$)/
+      );
+      expect(body).toEqual({
+        error: 'invalid_request',
+        error_description: expect.any(String),
+      });
     } else {
-      expect(response.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+      expect(response.headers['content-type']).toMatch(
+        /^application\/problem\+json(?:;|$)/
+      );
       expect(body).toEqual({
         type: expect.any(String),
         title: expect.any(String),
@@ -225,7 +270,10 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
 
       const response = await app.inject({ method: 'GET', url: PROBE });
 
-      expect(response.json<ProbeAnswer>().realmHost).toEqual({ host: REALM_HOST, kind: 'primary' });
+      expect(response.json<ProbeAnswer>().realmHost).toEqual({
+        host: REALM_HOST,
+        kind: 'primary',
+      });
     });
 
     it('answers an unknown host with 421 on every realm route: no cookie, no discovery, no fallback', async () => {
@@ -237,10 +285,18 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
       expect(onRealmHost.statusCode).toBe(303);
       expect(onRealmHost.headers['set-cookie']).toBeDefined();
 
-      for (const host of ['unknown.example', 'localhost', '127.0.0.1:3000', 'example.com']) {
+      for (const host of [
+        'unknown.example',
+        'localhost',
+        '127.0.0.1:3000',
+        'example.com',
+      ]) {
         expectMisdirected(await probe(app, { host }));
         for (const route of REALM_ROUTES) {
-          expectMisdirected(await app.inject({ ...route, headers: { host } }), route.url);
+          expectMisdirected(
+            await app.inject({ ...route, headers: { host } }),
+            route.url
+          );
         }
       }
     });
@@ -274,8 +330,16 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
       const app = await boot();
 
       for (const url of ['/health', '/ready']) {
-        for (const host of ['unknown.example', '10.1.2.3:8080', '*.example.com']) {
-          const response = await app.inject({ method: 'GET', url, headers: { host } });
+        for (const host of [
+          'unknown.example',
+          '10.1.2.3:8080',
+          '*.example.com',
+        ]) {
+          const response = await app.inject({
+            method: 'GET',
+            url,
+            headers: { host },
+          });
 
           expect(response.statusCode, `${url} ${host}`).toBe(200);
           expect(response.json()).toMatchObject({ status: 'ok' });
@@ -301,21 +365,34 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
         { method: 'GET', url: '/.well-known/openid-configuration' },
         { method: 'GET', url: '/.well-known/jwks.json' },
       ] as const) {
-        const response = await app.inject({ ...route, headers: { host: 'auth-server:3000' } });
+        const response = await app.inject({
+          ...route,
+          headers: { host: 'auth-server:3000' },
+        });
         expect(response.statusCode, route.url).toBe(200);
       }
       const token = await app.inject({
         method: 'POST',
         url: '/oauth/token',
         headers: { host: 'auth-server:3000' },
-        payload: { grant_type: 'client_credentials', client_id: 'nobody', client_secret: 'x' },
+        payload: {
+          grant_type: 'client_credentials',
+          client_id: 'nobody',
+          client_secret: 'x',
+        },
       });
       expect(token.statusCode).not.toBe(421);
       expect(token.json()).toMatchObject({ error: 'invalid_client' });
 
       for (const route of BROWSER_ROUTES) {
-        const response = await app.inject({ ...route, headers: { host: 'auth-server:3000' } });
-        expect(response.statusCode, `${String(route.method)} ${String(route.url)}`).toBe(421);
+        const response = await app.inject({
+          ...route,
+          headers: { host: 'auth-server:3000' },
+        });
+        expect(
+          response.statusCode,
+          `${String(route.method)} ${String(route.url)}`
+        ).toBe(421);
         expect(response.headers['set-cookie']).toBeUndefined();
       }
     });
@@ -340,22 +417,36 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
 
   describe('simple mode', () => {
     it('answers only the configured host and its endpoint hosts, with one realm', async () => {
-      const app = await boot({ DEFAULT_REALM_ENDPOINT_HOSTS: 'auth-server,10.0.0.5' });
+      const app = await boot({
+        DEFAULT_REALM_ENDPOINT_HOSTS: 'auth-server,10.0.0.5',
+      });
       const { rows } = await database().dbPool.query<{ count: string }>(
         'SELECT count(*) FROM realms'
       );
       expect(Number(defined(rows[0]).count)).toBe(1);
 
-      for (const host of [REALM_HOST, 'auth-server', 'auth-server:3000', '10.0.0.5:3000']) {
+      for (const host of [
+        REALM_HOST,
+        'auth-server',
+        'auth-server:3000',
+        '10.0.0.5:3000',
+      ]) {
         const response = await app.inject({
           method: 'GET',
           url: '/.well-known/openid-configuration',
           headers: { host },
         });
         expect(response.statusCode, host).toBe(200);
-        expect(response.json()).toMatchObject({ issuer: 'https://auth.example.com' });
+        expect(response.json()).toMatchObject({
+          issuer: 'https://auth.example.com',
+        });
       }
-      for (const host of ['other.example.com', 'login.example.com', 'localhost', '10.0.0.6']) {
+      for (const host of [
+        'other.example.com',
+        'login.example.com',
+        'localhost',
+        '10.0.0.6',
+      ]) {
         expectMisdirected(
           await app.inject({
             method: 'GET',
@@ -375,10 +466,16 @@ describe('realm resolution by host on a real Postgres (#486)', () => {
 
       // An unknown host stays unknown whatever the forwarded host says.
       expectMisdirected(
-        await probe(app, { host: 'internal-lb.local', 'x-forwarded-host': REALM_HOST })
+        await probe(app, {
+          host: 'internal-lb.local',
+          'x-forwarded-host': REALM_HOST,
+        })
       );
       // And a realm host keeps its realm.
-      const kept = await probe(app, { host: REALM_HOST, 'x-forwarded-host': 'beta.example.com' });
+      const kept = await probe(app, {
+        host: REALM_HOST,
+        'x-forwarded-host': 'beta.example.com',
+      });
       expect(kept.json<ProbeAnswer>().realm?.name).toBe('master');
     });
 

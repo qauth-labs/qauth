@@ -22,19 +22,32 @@ export interface GroupMember {
 }
 
 /** The account `id` as the group's page names it; by its id alone when it could not be read. */
-export function groupMemberOf(id: string, account: AdminSchemas.AdminUser | null): GroupMember {
+export function groupMemberOf(
+  id: string,
+  account: AdminSchemas.AdminUser | null
+): GroupMember {
   return account === null
     ? { id, label: id, identifier: null }
-    : { id, label: accountLabel(account), identifier: accountIdentifier(account) };
+    : {
+        id,
+        label: accountLabel(account),
+        identifier: accountIdentifier(account),
+      };
 }
 
 /** A member in one phrase, for a button's accessible name: no two members share it. */
 export function memberPhrase({ id, label, identifier }: GroupMember): string {
-  return [...new Set([label, identifier, id])].filter((part) => part !== null).join(', ');
+  return [...new Set([label, identifier, id])]
+    .filter((part) => part !== null)
+    .join(', ');
 }
 
 /** What tells a member from another of the same name, under its name: its identifier and its id. */
-export function MemberMarks({ member }: { readonly member: GroupMember }): ReactNode {
+export function MemberMarks({
+  member,
+}: {
+  readonly member: GroupMember;
+}): ReactNode {
   const marks = [member.identifier, member.id].filter(
     (mark): mark is string => mark !== null && mark !== member.label
   );
@@ -46,10 +59,17 @@ export function MemberMarks({ member }: { readonly member: GroupMember }): React
 }
 
 /** The review's rows of a member added (`add`) or taken out: its name, its identifier, its id. */
-export function useMemberFields(): (member: GroupMember, add: boolean) => DescribedField[] {
+export function useMemberFields(): (
+  member: GroupMember,
+  add: boolean
+) => DescribedField[] {
   const { t } = useTranslator();
   return ({ id, label, identifier }, add) => {
-    const row = (path: string, name: string, value: string): DescribedField => ({
+    const row = (
+      path: string,
+      name: string,
+      value: string
+    ): DescribedField => ({
       path,
       label: name,
       before: add ? null : value,
@@ -60,7 +80,13 @@ export function useMemberFields(): (member: GroupMember, add: boolean) => Descri
       row('member', t('admin.groups.field.member'), label),
       ...(identifier === null
         ? []
-        : [row('identifier', t('admin.groups.field.member-identifier'), identifier)]),
+        : [
+            row(
+              'identifier',
+              t('admin.groups.field.member-identifier'),
+              identifier
+            ),
+          ]),
       row('id', t('admin.groups.field.member-id'), id),
     ];
   };

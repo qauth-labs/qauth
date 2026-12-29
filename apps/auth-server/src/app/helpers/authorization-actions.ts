@@ -119,7 +119,9 @@ export function actionRefusal(
 /** Whether `request`, the interaction's authorization request, asks for a set-up. */
 export function asksForSetUp(
   request: Pick<ActionRequest, 'qauth_action'> | undefined
-): request is Pick<ActionRequest, 'qauth_action'> & { readonly qauth_action: AuthorizationAction } {
+): request is Pick<ActionRequest, 'qauth_action'> & {
+  readonly qauth_action: AuthorizationAction;
+} {
   return request?.qauth_action !== undefined;
 }
 
@@ -131,9 +133,9 @@ export function asksForWalletLink(
 }
 
 /** The request once its set-up is over: an ordinary one, decided as one that asked for none. */
-export function withoutAction<Request extends { qauth_action?: AuthorizationAction }>(
-  request: Request
-): Request {
+export function withoutAction<
+  Request extends { qauth_action?: AuthorizationAction },
+>(request: Request): Request {
   const held = { ...request };
   delete held.qauth_action;
   return held;

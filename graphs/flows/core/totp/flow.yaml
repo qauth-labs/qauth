@@ -266,7 +266,15 @@ effects:
   proveAddress: { set: { addressProved: true } }
   # the binding's first code is the bound TOTP's proof: totp joins the verified steps, and the amr carries otp and mfa
   bindSecret:
-    { set: { secretBound: true, bindingNoticed: true, signalled: true, totpProved: true } }
+    {
+      set:
+        {
+          secretBound: true,
+          bindingNoticed: true,
+          signalled: true,
+          totpProved: true,
+        },
+    }
   markNew: { set: { storedNew: true } }
   audit: { set: { audited: true } }
   waitFloor: { set: { floorWaited: true } }
@@ -326,29 +334,29 @@ states:
       After a first factor that adds no amr (an upstream sign-in) a TOTP cannot make mfa, so no set-up of
       one is offered there: the set-up is a passkey (#1466, flows/federation/upstream-sign-in). The inline verification of an address not proved yet comes first, drawn by
       flows/core/account-verification.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5206
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6026
     always:
       - guard: owed and usable
         target: offeringTotp
         effect: [waitFloor]
         say: 'the account holds a usable TOTP the transport serves: the totp step'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5221
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6041
       - guard: owed
         target: totpUnavailable
         effect: [waitFloor]
         say: >-
           the TOTP is disabled, or the transport does not serve totp: no step of it can be served, and a recovery code
           or a redirect follows
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5354
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6204
       - guard: setupOwed
         target: checkingSetup
         say: >-
           the MFA policy needs a second factor the account lacks after a password, or a recovery code stood in for a
           disabled TOTP: the set-up step
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5265
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6100
       - target: goesOn
         say: 'no TOTP is owed'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5315
+        source: libs/server/sign-in-engine/src/lib/engine.ts:6161
 
   reservingAttempt:
     title: Reserve the code on the limiters and the TOTP ladder
@@ -357,7 +365,7 @@ states:
       realm and the user: one atomic operation reads the wait, refuses an attempt inside it, and otherwise counts the
       attempt as a failure until it settles. No end-user IP is handed to it: the ladder has no known-IP exemption. A
       store error refuses the round before any code is checked.
-    source: libs/server/sign-in-engine/src/lib/steps/totp.ts:101
+    source: libs/server/sign-in-engine/src/lib/steps/totp.ts:110
     invoke: { external: ladder }
     on:
       DONE:
@@ -365,11 +373,11 @@ states:
           target: lockedOut
           effect: [audit, waitFloor]
           say: 'the account is inside a wait: 429, neither checked nor counted, audited as locked_out'
-          source: libs/server/sign-in-engine/src/lib/steps/totp.ts:104
+          source: libs/server/sign-in-engine/src/lib/steps/totp.ts:113
         - target: checkingCode
           effect: [reserveAttempt]
           say: 'the attempt is reserved; it spends the bot challenge passed for it'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:1809
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2022
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -383,7 +391,7 @@ states:
       conditional write that moves the TOTP's last accepted step forward to it, so two rounds with the same code take
       it once. A taken code settles the reservation as a success, which clears the TOTP counter and no other; a
       correct password never clears it.
-    source: libs/server/sign-in-engine/src/lib/totp.ts:261
+    source: libs/server/sign-in-engine/src/lib/totp.ts:286
     invoke: { external: totpCredentials }
     on:
       DONE:
@@ -393,11 +401,11 @@ states:
           say: >-
             the code is taken: totp joins the verified steps, the amr carries otp, and mfa after a password, auth_time moves, and the step
             is audited as passed
-          source: libs/server/sign-in-engine/src/lib/totp.ts:263
+          source: libs/server/sign-in-engine/src/lib/totp.ts:288
         - target: countingFailure
           effect: [checkCode]
           say: 'a wrong code, or a step the TOTP accepted already: counted as a failure'
-          source: libs/server/sign-in-engine/src/lib/steps/totp.ts:115
+          source: libs/server/sign-in-engine/src/lib/steps/totp.ts:124
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -408,13 +416,13 @@ states:
     description: >-
       The "a wrong second factor was entered after a correct password" notice, which no realm can switch off, claimed
       at most once a day per account and mailed after the answer.
-    source: libs/server/sign-in-engine/src/lib/steps/totp.ts:117
+    source: libs/server/sign-in-engine/src/lib/steps/totp.ts:126
     always:
       - guard: password
         target: checkingCeiling
         effect: [noticeWrong]
         say: 'the transaction proved a password: the user is told, at most once a day'
-        source: libs/server/sign-in-engine/src/lib/steps/totp.ts:118
+        source: libs/server/sign-in-engine/src/lib/steps/totp.ts:127
       - target: checkingCeiling
         say: 'the first factor was not a password'
 
@@ -424,17 +432,17 @@ states:
       A failure counted at or past 100 in a row fires the hard action, only while it is armed: the TOTP's disabled
       mark is set, which leaves it bound for the downgrade rule and the MFA policy, and the "a second factor was
       disabled" notice is mailed once. Unarmed, the ladder alone holds.
-    source: libs/server/sign-in-engine/src/lib/steps/totp.ts:120
+    source: libs/server/sign-in-engine/src/lib/steps/totp.ts:131
     always:
       - guard: hardAction
         target: codeRefused
         effect: [disableTotp, audit, waitFloor]
         say: 'at the ceiling and armed: the TOTP is disabled and the user is told; the code is refused'
-        source: libs/fastify/plugins/sign-in-engine/src/lib/totp.ts:285
+        source: libs/fastify/plugins/sign-in-engine/src/lib/totp.ts:313
       - target: codeRefused
         effect: [audit, waitFloor]
         say: 'refused with invalid_credentials, audited as invalid_credentials'
-        source: libs/server/sign-in-engine/src/lib/steps/totp.ts:123
+        source: libs/server/sign-in-engine/src/lib/steps/totp.ts:136
 
   checkingSetup:
     title: Ask whether a new TOTP may be bound here
@@ -444,26 +452,26 @@ states:
       and again after the verification. Under the realm's gate an unclaimed account's address is then verified inline,
       which claims it, since the same person proved the password and the mailbox. With the gate off nothing is mailed:
       the set-up is shown, and nothing is bound at its end.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5322
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6168
     always:
       - guard: notHosted
         target: redirected
         effect: [waitFloor]
         say: 'a FiPA client cannot bind a TOTP: a redirect, answered with redirect_to_web'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4906
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5659
       - guard: stale
         target: ended
         effect: [audit, waitFloor]
         say: 'the last factor is more than 5 minutes old: the transaction ends, and a fresh sign-in starts again'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4919
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5675
       - guard: unclaimed and requireVerified
         target: verifyingAddress
         say: "the account's address is not proved: it is verified first, never in the second factor's place"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4921
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5677
       - guard: unclaimed
         target: startingSetup
         say: 'the gate is off: no code is mailed, and the set-up is shown to an account that cannot bind it'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2697
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3066
       - target: startingSetup
         say: 'the set-up may be shown'
 
@@ -472,7 +480,7 @@ states:
     description: >-
       The inline verification of flows/core/account-verification, with the purpose verify_account and 6 digits: a
       right code claims the account and proves its mailbox in this transaction. It adds no amr value.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4923
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5679
     invoke: { flow: core.account-verification }
     on:
       DONE:
@@ -483,17 +491,17 @@ states:
         target: throttled
         effect: [audit, waitFloor]
         say: "the send caps, the limiters or the email-code ladder's wait refuse the round"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2621
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2977
       FAIL.ended:
         target: ended
         effect: [waitFloor]
         say: 'the fifth wrong code burned the code, or the account changed: the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2649
+        source: libs/server/sign-in-engine/src/lib/engine.ts:3013
       FAIL.invalid:
         target: answerRefused
         effect: [audit, waitFloor]
         say: 'the code is not of the offered length'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2589
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2943
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -505,14 +513,14 @@ states:
       160 bits from a CSPRNG, sealed at once with the realm's data_at_rest key under a context that names the realm
       and the user; the transaction keeps only the ciphertext. A round that offers the step again opens the same
       ciphertext and shows the same secret.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4942
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5704
     invoke: { external: totpCredentials }
     on:
       DONE:
         target: offeringSetup
         effect: [sealSecret, waitFloor]
         say: 'the secret is sealed, and shown for this round alone'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4955
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5720
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -523,7 +531,7 @@ states:
     description: >-
       The limiters' credential round (#636). A code for a secret just shown guesses nothing of the account, so no
       ladder counter is reserved.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4976
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5745
     invoke: { external: limiters }
     on:
       DONE:
@@ -540,7 +548,7 @@ states:
     description: >-
       The held ciphertext is opened and the code compared with the steps one before now, now and one after. The secret
       is not bound yet: the transaction holds the step the code matched, which becomes the TOTP's last accepted step.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4979
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5748
     invoke: { external: totpCredentials }
     on:
       DONE:
@@ -548,11 +556,11 @@ states:
           target: checkingBinding
           effect: [checkCode, confirmSetup]
           say: 'the code is valid: the person holds the secret'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4998
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5773
         - target: setupRefused
           effect: [checkCode, audit, waitFloor]
           say: 'refused as invalid_credentials, with the same secret'
-          source: libs/server/sign-in-engine/src/lib/engine.ts:4983
+          source: libs/server/sign-in-engine/src/lib/engine.ts:5755
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -564,28 +572,28 @@ states:
       Binding a TOTP needs a claimed account, which the set-up step made sure of under the realm's gate, and a factor
       proved at most 5 minutes ago; never an emailed code (ADR-017 Decision 8, amended 2026-11-08: the account
       decides, never a channel).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5003
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5781
     always:
       - guard: unclaimed and not factorHeld
         target: redirected
         effect: [waitFloor]
         say: 'the gate is off and nobody proved the address: an unclaimed account binds no TOTP, so a redirect'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5004
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5786
       - guard: stale
         target: ended
         effect: [audit, waitFloor]
         say: 'the last factor is more than 5 minutes old: nothing is bound, and the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5006
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5788
       - guard: bindsNew
         target: bindingSecret
         effect: [markNew]
         say: "only the password was proved: the TOTP is bound new, until the end of the realm's window"
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5010
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5792
       - target: bindingSecret
         say: >-
           the account holds no password, or a recovery code stood in on an account that holds no new factor: the TOTP
           is a full factor
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2136
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2417
 
   bindingSecret:
     title: Bind the secret to the account
@@ -597,7 +605,7 @@ states:
       CAEP credential-change (#1064). Then the account's TOTP counter ends, so a new secret starts a new run, and the
       "TOTP added" notice is mailed. The binding's first code counts as the bound TOTP's proof: totp joins the
       verified steps, and totp_setup is audited as passed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5011
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5793
     invoke: { external: userCredentials }
     on:
       DONE:
@@ -605,12 +613,12 @@ states:
         target: owingRecoveryCodes
         effect: [bindSecret, audit]
         say: 'the TOTP is bound, and the user is told'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5025
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5807
       FAIL.ended:
         target: ended
         effect: [audit, waitFloor]
         say: 'the account was disabled, removed or found unclaimed since: the transaction ends'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:5049
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5833
       FAIL.store:
         target: unavailable
         effect: [waitFloor]
@@ -623,7 +631,7 @@ states:
     description: >-
       The totp step, with a recovery code beside it on the hosted pages when the account holds an unused one
       (flows/core/recovery-code). The personal data is the transaction's identifier, where the person typed one.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5356
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6206
     response:
       kind: step
       body:
@@ -643,23 +651,24 @@ states:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not six digits: refused as invalid_answer, nothing checked or counted'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1778
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1987
       RECOVERY:
         target: recoveryAnswered
         effect: [newRound]
         say: 'the person types a recovery code instead'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2325
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2639
 
   codeRefused:
     title: Ask for a code again
     description: >-
       The same offer, totp current with invalid_credentials; nothing says whether the code was wrong or used already.
       A disabled TOTP is offered no more: the next round goes on with a recovery code or a redirect.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1813
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2026
     response:
       kind: step
       body:
-        current: { step: totp, params: { digits: 6 }, error: invalid_credentials }
+        current:
+          { step: totp, params: { digits: 6 }, error: invalid_credentials }
         alternatives: 'recovery_code, on the hosted pages'
         personal: "the transaction's identifier, and nothing after a sign-in at an identity provider, which gives none"
     on:
@@ -668,7 +677,7 @@ states:
           target: totpUnavailable
           effect: [newRound, waitFloor]
           say: 'the TOTP was disabled: its step is offered no more'
-          source: libs/server/sign-in-engine/src/lib/steps/totp.ts:29
+          source: libs/server/sign-in-engine/src/lib/steps/totp.ts:33
         - target: reservingAttempt
           effect: [newRound, moveOn]
           say: 'the person types another code'
@@ -676,23 +685,27 @@ states:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not six digits'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:1778
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1987
       RECOVERY:
         target: recoveryAnswered
         effect: [newRound]
         say: 'the person types a recovery code instead'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2325
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2639
 
   offeringSetup:
     title: Show a new secret and ask for its first code
     description: >-
       The totp_setup step with the fixed parameters. Its personal data is the secret, as text and as an otpauth://
       URI the page draws as a QR code, readable with the flow cookie while the step is current and never after.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4958
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5723
     response:
       kind: step
       body:
-        current: { step: totp_setup, params: { algorithm: SHA1, digits: 6, period: 30 } }
+        current:
+          {
+            step: totp_setup,
+            params: { algorithm: SHA1, digits: 6, period: 30 },
+          }
         alternatives: []
         personal:
           identifier: "the transaction's identifier"
@@ -703,7 +716,7 @@ states:
         target: startingSetup
         effect: [newRound]
         say: 'the next round carries no answer: the same secret'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4971
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5740
       CODE:
         target: reservingSetupCode
         effect: [newRound, answerSetup]
@@ -712,12 +725,12 @@ states:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not six digits'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4973
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5742
 
   setupRefused:
     title: Ask for the first code again
     description: The same secret, totp_setup current with invalid_credentials.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4986
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5758
     response:
       kind: step
       body:
@@ -732,7 +745,7 @@ states:
         target: answerRefused
         effect: [newRound, audit, waitFloor]
         say: 'the answer is not six digits'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:4973
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5742
 
   # Exits
 
@@ -742,7 +755,7 @@ states:
     description: >-
       The TOTP is proved. The forced update and the first set of recovery codes, if owed, follow (flows/core/sign-in,
       flows/core/recovery-code); then rule 9 completes with ["pwd","otp","mfa"] after a password.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1757
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1960
     response:
       kind: continue
       body:
@@ -753,7 +766,7 @@ states:
     type: final
     title: Go on with no TOTP owed
     description: Nothing of a TOTP is owed; the rest of rule 8 follows, drawn by flows/core/sign-in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5315
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6161
     response:
       kind: continue
       body: { next: 'flows/core/sign-in, after the second factor' }
@@ -764,7 +777,7 @@ states:
     description: >-
       The TOTP is bound and proved: before the sign-in completes, flows/core/recovery-code issues a set and shows it
       once, unless the account holds one the person confirmed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5478
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6343
     response:
       kind: continue
       body:
@@ -781,7 +794,7 @@ states:
       on a transport that cannot serve totp, the engine answers a redirect, which the FiPA endpoint answers with
       redirect_to_web and the hosted pages, where no step is left to ask for, with the end of the interaction. The
       password never completes the sign-in.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:5354
+    source: libs/server/sign-in-engine/src/lib/engine.ts:6204
     response:
       kind: continue
       body:
@@ -793,7 +806,7 @@ states:
     type: final
     title: Go on with a recovery code
     description: The person answered recovery_code, offered beside totp, drawn by flows/core/recovery-code.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2325
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2639
     response:
       kind: continue
       body: { next: 'flows/core/recovery-code, from reservingAttempt' }
@@ -805,7 +818,7 @@ states:
       The set-up step on a FiPA client, which serves none: the FiPA endpoint answers redirect_to_web. On the hosted
       pages, an account nobody verified while the realm's gate is off, which can bind none: the interaction ends. Never
       an emailed code in the second factor's place.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4909
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5662
     response:
       kind: redirect
       body: { reason: step_not_available, transaction: null }
@@ -814,7 +827,7 @@ states:
     type: final
     title: Refuse the code inside the TOTP ladder's wait
     description: Neither checked nor counted; the transaction stays, and so does the offer.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1818
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2036
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the ladder's" }
@@ -823,7 +836,7 @@ states:
     type: final
     title: Refuse the round for a limit
     description: Nothing is checked; the transaction stays, and so does the offer.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:2545
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2889
     response:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the limit's" }
@@ -834,7 +847,7 @@ states:
     description: >-
       The binding cannot go on: the factor is more than 5 minutes old, the emailed code was burned, or the account was
       disabled, removed or found unclaimed. Nothing is bound.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4917
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5673
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null }
@@ -843,7 +856,7 @@ states:
     type: final
     title: Refuse a malformed answer
     description: A fault of the request, audited as invalid_answer; the transaction stays.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1396
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1521
     response:
       kind: refused
       body: { reason: invalid_answer }
@@ -854,7 +867,7 @@ states:
     description: >-
       The database, the ladder, the limiters or the signer cannot be reached: fail closed. The transaction stays as far
       as the round took it.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:1184
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1278
     response:
       kind: refused
       body: { reason: unavailable }

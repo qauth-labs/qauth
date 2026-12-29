@@ -18,7 +18,11 @@ export const emailEnvSchema = z.object({
   /**
    * Email verification token expiry in seconds (default: 86400 = 24 hours)
    */
-  EMAIL_VERIFICATION_TOKEN_EXPIRY: z.coerce.number().int().min(3600).default(86400),
+  EMAIL_VERIFICATION_TOKEN_EXPIRY: z.coerce
+    .number()
+    .int()
+    .min(3600)
+    .default(86400),
 
   /**
    * Whether to invalidate existing tokens when resending verification email

@@ -5,7 +5,10 @@ import {
   UPSTREAM_OIDC_TYPE_PATTERN,
   WALLET_SOURCE,
 } from '@qauth-labs/fastify-plugin-federation';
-import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+import {
+  IMPORTED_PROFILE_SOURCE,
+  PROFILE_SOURCES,
+} from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
 import { isWalletAttributeIssuerStillTrusted } from './wallet-verification';
@@ -37,7 +40,9 @@ type Transaction = Parameters<
 >[2];
 
 type VerifiedAttribute = Awaited<
-  ReturnType<FastifyInstance['repositories']['userAttributes']['findVerifiedByUserIdAndKey']>
+  ReturnType<
+    FastifyInstance['repositories']['userAttributes']['findVerifiedByUserIdAndKey']
+  >
 >[number];
 
 /** The account, as the caller read it in the request's realm (#489). */
@@ -67,9 +72,18 @@ async function upstreamProviderMarksVerified(
   tx?: Transaction
 ): Promise<boolean> {
   const marksVerified = UPSTREAM_OIDC_TYPE_PATTERN.test(type)
-    ? (await fastify.repositories.realmUpstreamProviders.findSummary(realmId, type, tx))
-        ?.marksVerified
-    : await fastify.repositories.realmAuthMethodPlugins.findVerifiedSwitch(realmId, type, tx);
+    ? (
+        await fastify.repositories.realmUpstreamProviders.findSummary(
+          realmId,
+          type,
+          tx
+        )
+      )?.marksVerified
+    : await fastify.repositories.realmAuthMethodPlugins.findVerifiedSwitch(
+        realmId,
+        type,
+        tx
+      );
   return marksVerified ?? true;
 }
 
@@ -83,7 +97,12 @@ async function stillStands(
   if (OWN_SOURCES.has(row.source)) return true;
   if (row.source !== WALLET_SOURCE) {
     if (isAddressProvedProvenance(row.provenance)) return true;
-    return upstreamProviderMarksVerified(fastify, account.realmId, row.source, tx);
+    return upstreamProviderMarksVerified(
+      fastify,
+      account.realmId,
+      row.source,
+      tx
+    );
   }
   return tx === undefined
     ? isWalletAttributeIssuerStillTrusted(fastify, account, row.provenance)
@@ -101,13 +120,21 @@ export async function trustedAttributeOf(
   tx?: Transaction
 ): Promise<string | undefined> {
   let rows = await (tx === undefined
-    ? fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(account.id, attrKey)
-    : fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(account.id, attrKey, tx));
+    ? fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
+        account.id,
+        attrKey
+      )
+    : fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
+        account.id,
+        attrKey,
+        tx
+      ));
   const now = Date.now();
   for (;;) {
     const winner = selectTrustedAttribute(rows, now);
     if (winner === undefined) return undefined;
-    if (await stillStands(fastify, account, winner, tx)) return winner.attrValue;
+    if (await stillStands(fastify, account, winner, tx))
+      return winner.attrValue;
     rows = rows.filter((row) => row.source !== winner.source);
   }
 }

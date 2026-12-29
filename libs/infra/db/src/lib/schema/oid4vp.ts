@@ -240,7 +240,9 @@ export const oid4vpRequestStates = pgTable(
      * which a row never carries with it. The reader checks it equals the
      * `kid` the ciphertext names.
      */
-    responseEncryptionSealingKid: varchar('response_encryption_sealing_kid', { length: 255 }),
+    responseEncryptionSealingKid: varchar('response_encryption_sealing_kid', {
+      length: 255,
+    }),
     /**
      * Whether the flow that minted this request expects the wallet to bring
      * the user agent BACK (#405, HAIP 1.0 §5.1 "same-device"), or was started
@@ -292,7 +294,9 @@ export const oid4vpRequestStates = pgTable(
      * repository. Set together with `response_code_hash` or not at all (the
      * `..._response_code_complete` CHECK).
      */
-    responseCodeExpiresAt: bigint('response_code_expires_at', { mode: 'number' }),
+    responseCodeExpiresAt: bigint('response_code_expires_at', {
+      mode: 'number',
+    }),
     /**
      * When the Response Code was presented back and accepted — and the code's
      * single-use marker, for the reason `redeemed_at` is the row's: NULL means
@@ -309,8 +313,12 @@ export const oid4vpRequestStates = pgTable(
      * `..._response_code_redeemed_requires_hash` CHECK): a redeemed code that
      * was never written is not a state a row may be in.
      */
-    responseCodeRedeemedAt: bigint('response_code_redeemed_at', { mode: 'number' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    responseCodeRedeemedAt: bigint('response_code_redeemed_at', {
+      mode: 'number',
+    }),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // The redemption path: digest lookup restricted to live, unredeemed rows.
@@ -342,7 +350,10 @@ export const oid4vpRequestStates = pgTable(
     // Mirrors the `oauth_clients.audience` / `user_credentials.credential_data`
     // guards: a jsonb column that must hold an object should say so in the DB,
     // not only in the type parameter.
-    check('oid4vp_request_states_dcql_query_object', sql`jsonb_typeof(${t.dcqlQuery}) = 'object'`),
+    check(
+      'oid4vp_request_states_dcql_query_object',
+      sql`jsonb_typeof(${t.dcqlQuery}) = 'object'`
+    ),
     // All-or-nothing across the encrypted-response columns: a row with a kid
     // but no key would be redeemable and then undecryptable — a live
     // correlator for an exchange that can never complete — and a key with no
@@ -383,9 +394,12 @@ export const oid4vpRequestStates = pgTable(
   ]
 );
 
-export const oid4vpRequestStatesRelations = relations(oid4vpRequestStates, ({ one }) => ({
-  realm: one(realms, {
-    fields: [oid4vpRequestStates.realmId],
-    references: [realms.id],
-  }),
-}));
+export const oid4vpRequestStatesRelations = relations(
+  oid4vpRequestStates,
+  ({ one }) => ({
+    realm: one(realms, {
+      fields: [oid4vpRequestStates.realmId],
+      references: [realms.id],
+    }),
+  })
+);

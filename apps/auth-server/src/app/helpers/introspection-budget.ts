@@ -1,6 +1,9 @@
 import { isSelfRegisteredClient } from './admin-audience';
 import { acceptsClientSecret, type OAuthClientLike } from './client-auth';
-import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit';
+import {
+  realmRateLimitKey,
+  type RealmRateLimitSource,
+} from './realm-rate-limit';
 
 /**
  * The introspection budgets of `POST /oauth/introspect` (#750).
@@ -52,7 +55,10 @@ export interface IntrospectionCaller {
 const callers = new WeakMap<object, IntrospectionCaller>();
 
 /** Record the client `request` names, found and about to be checked. */
-export function rememberIntrospectionCaller(request: object, caller: IntrospectionCaller): void {
+export function rememberIntrospectionCaller(
+  request: object,
+  caller: IntrospectionCaller
+): void {
   callers.set(request, caller);
 }
 
@@ -64,7 +70,9 @@ export function rememberIntrospectionCaller(request: object, caller: Introspecti
 export function introspectionCallerOf(request: object): IntrospectionCaller {
   const caller = callers.get(request);
   if (caller === undefined) {
-    throw new Error('The introspection budget is read once the route found the client');
+    throw new Error(
+      'The introspection budget is read once the route found the client'
+    );
   }
   return caller;
 }
@@ -86,7 +94,9 @@ export function introspectionClientRateLimitKey(request: object): string {
  * authentication failed: the realm and the client address
  * ({@link realmRateLimitKey}).
  */
-export function introspectionRefusalRateLimitKey(request: RealmRateLimitSource): string {
+export function introspectionRefusalRateLimitKey(
+  request: RealmRateLimitSource
+): string {
   return `introspect:refusals:${realmRateLimitKey(request)}`;
 }
 
@@ -108,7 +118,9 @@ export function countsByAddress(client: OAuthClientLike): boolean {
  * The bucket key of the secret checks of one address's self-registered
  * clients ({@link countsByAddress}): the realm and the client address.
  */
-export function introspectionSelfRegisteredRateLimitKey(request: RealmRateLimitSource): string {
+export function introspectionSelfRegisteredRateLimitKey(
+  request: RealmRateLimitSource
+): string {
   return `introspect:self-registered:${realmRateLimitKey(request)}`;
 }
 
@@ -117,7 +129,9 @@ export function introspectionSelfRegisteredRateLimitKey(request: RealmRateLimitS
  * once their body was read: past `INTROSPECT_CLIENT_RATE_LIMIT` of them, the
  * address's requests are refused before it.
  */
-export function introspectionOverBudgetRateLimitKey(request: RealmRateLimitSource): string {
+export function introspectionOverBudgetRateLimitKey(
+  request: RealmRateLimitSource
+): string {
   return `introspect:over-budget:${realmRateLimitKey(request)}`;
 }
 
@@ -125,7 +139,12 @@ export function introspectionOverBudgetRateLimitKey(request: RealmRateLimitSourc
  * The budget per window of the client `request` authenticated as: its own,
  * or `deploymentBudget` (`INTROSPECT_CLIENT_RATE_LIMIT`) when it has none.
  */
-export function introspectionBudgetOf(request: object, deploymentBudget: number): number {
+export function introspectionBudgetOf(
+  request: object,
+  deploymentBudget: number
+): number {
   const own = introspectionCallerOf(request).client.introspectionRateLimit;
-  return typeof own === 'number' && Number.isSafeInteger(own) && own > 0 ? own : deploymentBudget;
+  return typeof own === 'number' && Number.isSafeInteger(own) && own > 0
+    ? own
+    : deploymentBudget;
 }

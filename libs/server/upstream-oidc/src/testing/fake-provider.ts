@@ -142,7 +142,10 @@ export interface FakeProvider {
   /** The provider's public signing key, with `kid`, `alg` and `use`. */
   readonly publicJwk: JWK;
   /** Sign `claims` with the provider's own key. */
-  sign(claims: Record<string, unknown>, header?: Record<string, unknown>): Promise<string>;
+  sign(
+    claims: Record<string, unknown>,
+    header?: Record<string, unknown>
+  ): Promise<string>;
   register(client: FakeClient): void;
   /**
    * The person signs in for the authorization request `authorizationRequest`:
@@ -150,7 +153,10 @@ export interface FakeProvider {
    * `iss` when it sends one), or an `error` when the request is not one the
    * provider accepts.
    */
-  authorize(authorizationRequest: URL, person: FakeSignIn): Record<string, string>;
+  authorize(
+    authorizationRequest: URL,
+    person: FakeSignIn
+  ): Record<string, string>;
   /** The provider's answer to `request`. */
   answer(request: FakeRequest): Promise<FakeAnswer>;
   /** Every request answered, in order. */
@@ -181,17 +187,23 @@ const json = (status: number, value: unknown, url: string): FakeAnswer => ({
 });
 
 /** `value` decoded from `application/x-www-form-urlencoded`. */
-const formDecode = (value: string): string => decodeURIComponent(value.replace(/\+/g, ' '));
+const formDecode = (value: string): string =>
+  decodeURIComponent(value.replace(/\+/g, ' '));
 
-export async function createFakeProvider(options: FakeProviderOptions): Promise<FakeProvider> {
+export async function createFakeProvider(
+  options: FakeProviderOptions
+): Promise<FakeProvider> {
   const issuer = options.issuer;
   const base = issuer.endsWith('/') ? issuer.slice(0, -1) : issuer;
   const algorithm = options.algorithm ?? 'ES256';
-  const { privateKey, publicKey } = await generateKeyPair(algorithm, { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair(algorithm, {
+    extractable: true,
+  });
   const kid = `fake-${randomBytes(4).toString('hex')}`;
   const postQuantum = options.postQuantum;
   const mlDsa = getSignatureBackend('ML-DSA-65', ['ML-DSA-65']);
-  const pqcPair = postQuantum === undefined ? undefined : mlDsa.generateKeyPair();
+  const pqcPair =
+    postQuantum === undefined ? undefined : mlDsa.generateKeyPair();
   const pqcKid = `fake-pqc-${randomBytes(4).toString('hex')}`;
   const publicJwk: JWK = {
     ...(await exportJWK(publicKey)),
@@ -207,7 +219,12 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
       ? [publicJwk]
       : [
           publicJwk,
-          { kty: 'AKP', kid: pqcKid, alg: 'ML-DSA-65', pub: mlDsa.exportKey(pqcPair.publicKey) },
+          {
+            kty: 'AKP',
+            kid: pqcKid,
+            alg: 'ML-DSA-65',
+            pub: mlDsa.exportKey(pqcPair.publicKey),
+          },
         ];
   /** The detached signatures the reference endpoint keeps, by digest. */
   const keptSignatures = new Map<string, string>();
@@ -228,7 +245,10 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     pqcSignatureEndpoint: `${base}/pqc/signature`,
   };
 
-  const sign = (claims: Record<string, unknown>, header: Record<string, unknown> = {}) =>
+  const sign = (
+    claims: Record<string, unknown>,
+    header: Record<string, unknown> = {}
+  ) =>
     new SignJWT(claims)
       .setProtectedHeader({ alg: algorithm, kid, typ: 'JWT', ...header })
       .sign(privateKey);
@@ -246,21 +266,26 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
       clients.set(client.clientId, client);
     },
     authorize(request, person) {
-      const parameter = (name: string) => request.searchParams.get(name) ?? undefined;
+      const parameter = (name: string) =>
+        request.searchParams.get(name) ?? undefined;
       const state = parameter('state') ?? '';
       const refuse = (error: string) => ({ error, state, ...issParameter() });
       const client = clients.get(parameter('client_id') ?? '');
       const redirectUri = parameter('redirect_uri');
-      if (client === undefined || redirectUri === undefined) return refuse('unauthorized_client');
-      if (!client.redirectUris.includes(redirectUri)) return refuse('invalid_request');
-      if (parameter('response_type') !== 'code') return refuse('unsupported_response_type');
+      if (client === undefined || redirectUri === undefined)
+        return refuse('unauthorized_client');
+      if (!client.redirectUris.includes(redirectUri))
+        return refuse('invalid_request');
+      if (parameter('response_type') !== 'code')
+        return refuse('unsupported_response_type');
       if (
         parameter('code_challenge_method') !== 'S256' ||
         parameter('code_challenge') === undefined
       ) {
         return refuse('invalid_request');
       }
-      if (!(parameter('scope') ?? '').split(' ').includes('openid')) return refuse('invalid_scope');
+      if (!(parameter('scope') ?? '').split(' ').includes('openid'))
+        return refuse('invalid_scope');
       const code = randomBytes(24).toString('base64url');
       codes.set(code, {
         clientId: client.clientId,
@@ -268,7 +293,8 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
         challenge: parameter('code_challenge') as string,
         nonce: parameter('nonce'),
         person,
-        signedInAgain: parameter('prompt') === 'login' || parameter('max_age') !== undefined,
+        signedInAgain:
+          parameter('prompt') === 'login' || parameter('max_age') !== undefined,
         used: false,
       });
       return { code, state, ...issParameter() };
@@ -289,12 +315,14 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
           subject_types_supported: ['public'],
           id_token_signing_alg_values_supported: [algorithm],
           code_challenge_methods_supported: ['S256'],
-          token_endpoint_auth_methods_supported: options.tokenEndpointAuthMethods ?? [
-            'client_secret_basic',
-            'client_secret_post',
-            'private_key_jwt',
-          ],
-          authorization_response_iss_parameter_supported: options.issParameter !== false,
+          token_endpoint_auth_methods_supported:
+            options.tokenEndpointAuthMethods ?? [
+              'client_secret_basic',
+              'client_secret_post',
+              'private_key_jwt',
+            ],
+          authorization_response_iss_parameter_supported:
+            options.issParameter !== false,
           ...provider.tamper.discovery,
         };
         for (const [name, value] of Object.entries(document)) {
@@ -304,24 +332,36 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
       }
       if (request.method === 'GET' && path === endpoints.jwksUri) {
         return {
-          ...json(200, { keys: publishedKeys } satisfies JSONWebKeySet, request.url),
+          ...json(
+            200,
+            { keys: publishedKeys } satisfies JSONWebKeySet,
+            request.url
+          ),
           headers: { 'content-type': 'application/jwk-set+json' },
         };
       }
       if (request.method === 'POST' && path === endpoints.tokenEndpoint) {
-        if (provider.tamper.tokenAnswer !== undefined) return provider.tamper.tokenAnswer();
+        if (provider.tamper.tokenAnswer !== undefined)
+          return provider.tamper.tokenAnswer();
         return tokenAnswer(request);
       }
       if (request.method === 'GET' && path === endpoints.pqcSignatureEndpoint) {
-        const signature = keptSignatures.get(url.searchParams.get('digest') ?? '');
+        const signature = keptSignatures.get(
+          url.searchParams.get('digest') ?? ''
+        );
         return signature === undefined
           ? json(404, { title: 'Not Found' }, request.url)
-          : json(200, { pqc_signature: signature, pqc_alg: 'ML-DSA-65' }, request.url);
+          : json(
+              200,
+              { pqc_signature: signature, pqc_alg: 'ML-DSA-65' },
+              request.url
+            );
       }
       if (request.method === 'GET' && path === endpoints.userinfoEndpoint) {
         const authorization = header(request, 'authorization') ?? '';
         const person = accessTokens.get(authorization.replace(/^Bearer /, ''));
-        if (person === undefined) return json(401, { error: 'invalid_token' }, request.url);
+        if (person === undefined)
+          return json(401, { error: 'invalid_token' }, request.url);
         return json(200, { ...person.userinfo, sub: person.sub }, request.url);
       }
       return json(404, { error: 'not_found' }, request.url);
@@ -339,19 +379,29 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
         : Buffer.from(request.body ?? new Uint8Array()).toString('utf8');
     const form = new URLSearchParams(body);
     tokenRequests.push(form);
-    const fail = (status: number, error: string) => json(status, { error }, request.url);
+    const fail = (status: number, error: string) =>
+      json(status, { error }, request.url);
 
     const client = await authenticatedClient(request, form);
     if (client === undefined) return fail(401, 'invalid_client');
-    if (form.get('grant_type') !== 'authorization_code') return fail(400, 'unsupported_grant_type');
+    if (form.get('grant_type') !== 'authorization_code')
+      return fail(400, 'unsupported_grant_type');
     const issued = codes.get(form.get('code') ?? '');
-    if (issued === undefined || issued.used || issued.clientId !== client.clientId) {
+    if (
+      issued === undefined ||
+      issued.used ||
+      issued.clientId !== client.clientId
+    ) {
       return fail(400, 'invalid_grant');
     }
     issued.used = true;
-    if (form.get('redirect_uri') !== issued.redirectUri) return fail(400, 'invalid_grant');
+    if (form.get('redirect_uri') !== issued.redirectUri)
+      return fail(400, 'invalid_grant');
     const verifier = form.get('code_verifier') ?? '';
-    if (createHash('sha256').update(verifier, 'ascii').digest('base64url') !== issued.challenge) {
+    if (
+      createHash('sha256').update(verifier, 'ascii').digest('base64url') !==
+      issued.challenge
+    ) {
       return fail(400, 'invalid_grant');
     }
     const now = Math.floor(Date.now() / 1000);
@@ -405,10 +455,17 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
         request.url
       );
     }
-    const idToken = await (provider.tamper.idTokenSigner ?? ((c) => sign(c)))(claims);
+    const idToken = await (provider.tamper.idTokenSigner ?? ((c) => sign(c)))(
+      claims
+    );
     return json(
       200,
-      { token_type: 'Bearer', access_token: accessToken, expires_in: 300, id_token: idToken },
+      {
+        token_type: 'Bearer',
+        access_token: accessToken,
+        expires_in: 300,
+        id_token: idToken,
+      },
       request.url
     );
   }
@@ -448,14 +505,20 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
       }
       if (client.assertionKeys === undefined) return undefined;
       try {
-        const keys = createLocalJWKSet((await client.assertionKeys()) as JSONWebKeySet);
+        const keys = createLocalJWKSet(
+          (await client.assertionKeys()) as JSONWebKeySet
+        );
         const { payload } = await jwtVerify(assertion, keys, {
           issuer: client.clientId,
           subject: client.clientId,
           audience: issuer,
           requiredClaims: ['exp', 'jti'],
         });
-        if (typeof payload.jti !== 'string' || seenAssertionIds.has(payload.jti)) return undefined;
+        if (
+          typeof payload.jti !== 'string' ||
+          seenAssertionIds.has(payload.jti)
+        )
+          return undefined;
         seenAssertionIds.add(payload.jti);
         assertions.push(payload as Record<string, unknown>);
         return client;
@@ -465,7 +528,10 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     }
     const client = clients.get(form.get('client_id') ?? '');
     if (client?.method === 'signed_client_secret') {
-      return (await signedSecretVerifies(client, form.get('client_secret') ?? ''))
+      return (await signedSecretVerifies(
+        client,
+        form.get('client_secret') ?? ''
+      ))
         ? client
         : undefined;
     }
@@ -480,11 +546,17 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
    * assertion keys, `iss` its secret issuer, `sub` its client id, `aud` the
    * issuer, with `iat` and `exp`.
    */
-  async function signedSecretVerifies(client: FakeClient, secret: string): Promise<boolean> {
-    if (client.trustAssertion !== undefined) return client.trustAssertion(secret);
+  async function signedSecretVerifies(
+    client: FakeClient,
+    secret: string
+  ): Promise<boolean> {
+    if (client.trustAssertion !== undefined)
+      return client.trustAssertion(secret);
     if (client.assertionKeys === undefined) return false;
     try {
-      const keys = createLocalJWKSet((await client.assertionKeys()) as JSONWebKeySet);
+      const keys = createLocalJWKSet(
+        (await client.assertionKeys()) as JSONWebKeySet
+      );
       const { payload } = await jwtVerify(secret, keys, {
         issuer: client.secretIssuer ?? client.clientId,
         subject: client.clientId,

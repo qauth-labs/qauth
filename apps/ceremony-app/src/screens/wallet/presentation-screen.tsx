@@ -6,7 +6,11 @@ import { qrCodePath } from '../../contract';
 import type { ScreenProps } from '../registry';
 import { AnswerAlerts, PathForm } from '../sign-in/parts';
 import { offers, SIGN_IN_STEP } from '../sign-in/steps';
-import { WALLET_LINK_STEP, WALLET_PRESENTATION_STEP, WALLET_STEP } from './steps';
+import {
+  WALLET_LINK_STEP,
+  WALLET_PRESENTATION_STEP,
+  WALLET_STEP,
+} from './steps';
 
 /**
  * How large the QR code is drawn, in CSS pixels. A presentation request makes
@@ -35,7 +39,10 @@ const QR_CODE_SIZE = 280;
  * - A request the page cannot show (`presentable` is false) is a matter of
  *   the server's configuration: the page says so, and nothing waits.
  */
-export function WalletPresentationScreen({ interactionId, interaction }: ScreenProps) {
+export function WalletPresentationScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   const params = interaction.params[WALLET_PRESENTATION_STEP];
   // The registry shows no screen for a read without the step's params.
@@ -57,7 +64,11 @@ export function WalletPresentationScreen({ interactionId, interaction }: ScreenP
             <div className="flex flex-col gap-3">
               <Text>{t('ceremony.wallet.presentation.open')}</Text>
               {/* oxlint-disable-next-line jsx-a11y/anchor-is-valid -- the script fills its address in, then shows it */}
-              <a className={buttonVariants({ variant: 'default' })} data-wallet-link="" hidden>
+              <a
+                className={buttonVariants({ variant: 'default' })}
+                data-wallet-link=""
+                hidden
+              >
                 {t('ceremony.wallet.presentation.open-link')}
               </a>
               <Alert variant="warning" data-wallet-no-link="">
@@ -116,7 +127,11 @@ export function WalletPresentationScreen({ interactionId, interaction }: ScreenP
             </PathForm>
           ))}
         {offers(alternatives, SIGN_IN_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={SIGN_IN_STEP}
+          >
             {t('ceremony.wallet.presentation.password')}
           </PathForm>
         ) : null}

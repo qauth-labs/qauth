@@ -9,7 +9,8 @@ import { baseEnvSchema } from './base';
  */
 describe('baseEnvSchema TRUST_PROXY', () => {
   const trustProxy = (raw: string | undefined) =>
-    baseEnvSchema.parse(raw === undefined ? {} : { TRUST_PROXY: raw }).TRUST_PROXY;
+    baseEnvSchema.parse(raw === undefined ? {} : { TRUST_PROXY: raw })
+      .TRUST_PROXY;
 
   it('defaults to trusting no proxy', () => {
     expect(trustProxy(undefined)).toBe(false);
@@ -27,7 +28,11 @@ describe('baseEnvSchema TRUST_PROXY', () => {
   });
 
   it('accepts addresses, CIDR ranges and the proxy-addr named ranges', () => {
-    expect(trustProxy('10.0.0.5, 172.16.0.0/12, ::1, fd00::/8, loopback, uniquelocal')).toEqual([
+    expect(
+      trustProxy(
+        '10.0.0.5, 172.16.0.0/12, ::1, fd00::/8, loopback, uniquelocal'
+      )
+    ).toEqual([
       '10.0.0.5',
       '172.16.0.0/12',
       '::1',
@@ -39,7 +44,9 @@ describe('baseEnvSchema TRUST_PROXY', () => {
 
   it('rejects malformed entries', () => {
     expect(() => trustProxy('10.0.0.0/33')).toThrow(/invalid: 10.0.0.0\/33/);
-    expect(() => trustProxy('proxy.internal')).toThrow(/invalid: proxy.internal/);
+    expect(() => trustProxy('proxy.internal')).toThrow(
+      /invalid: proxy.internal/
+    );
     expect(() => trustProxy('10.0.0.1/8/1')).toThrow(/invalid/);
     expect(() => trustProxy('*')).toThrow(/invalid/);
   });
@@ -53,7 +60,8 @@ describe('baseEnvSchema TRUST_PROXY', () => {
  */
 describe('baseEnvSchema REQUEST_TIMEOUT_MS', () => {
   const requestTimeout = (raw?: string) =>
-    baseEnvSchema.parse(raw === undefined ? {} : { REQUEST_TIMEOUT_MS: raw }).REQUEST_TIMEOUT_MS;
+    baseEnvSchema.parse(raw === undefined ? {} : { REQUEST_TIMEOUT_MS: raw })
+      .REQUEST_TIMEOUT_MS;
 
   it('defaults to 60 seconds', () => {
     expect(requestTimeout()).toBe(60_000);

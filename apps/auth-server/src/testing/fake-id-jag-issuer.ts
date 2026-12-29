@@ -64,13 +64,22 @@ export async function createFakeIdJagIssuer(
 
   async function newKey(): Promise<void> {
     generation += 1;
-    const { privateKey, publicKey } = await generateSigningKeyPair('EdDSA', { extractable: true });
+    const { privateKey, publicKey } = await generateSigningKeyPair('EdDSA', {
+      extractable: true,
+    });
     const kid = `key-${generation}`;
-    current = { kid, privateKey, publicJwk: { ...(await exportJWK(publicKey)), kid } };
+    current = {
+      kid,
+      privateKey,
+      publicJwk: { ...(await exportJWK(publicKey)), kid },
+    };
   }
   await newKey();
 
-  function respond(document: FakeIdJagIssuerOutage, body: unknown): EgressGetResult {
+  function respond(
+    document: FakeIdJagIssuerOutage,
+    body: unknown
+  ): EgressGetResult {
     if (down.has(document)) {
       throw new Error(`connect ECONNREFUSED (fake issuer ${document} is down)`);
     }
@@ -125,8 +134,13 @@ export async function createFakeIdJagIssuer(
 }
 
 /** A signing key the issuer never published, under a random `kid`. */
-export async function strangerKey(): Promise<{ kid: string; privateKey: CryptoKey }> {
-  const { privateKey } = await generateSigningKeyPair('EdDSA', { extractable: true });
+export async function strangerKey(): Promise<{
+  kid: string;
+  privateKey: CryptoKey;
+}> {
+  const { privateKey } = await generateSigningKeyPair('EdDSA', {
+    extractable: true,
+  });
   return { kid: `forged-${randomUUID()}`, privateKey };
 }
 
@@ -139,7 +153,13 @@ export async function strangerKey(): Promise<{ kid: string; privateKey: CryptoKe
  */
 export interface ExpiringRedis {
   get: Mock<(key: string) => Promise<string | null>>;
-  set: Mock<(key: string, value: string, ...options: (string | number)[]) => Promise<'OK' | null>>;
+  set: Mock<
+    (
+      key: string,
+      value: string,
+      ...options: (string | number)[]
+    ) => Promise<'OK' | null>
+  >;
   /** Move the clock forward; a key whose `EX` has run out is gone, as in Redis. */
   advance(seconds: number): void;
   /** The keys held now, expired ones excluded. */
@@ -161,28 +181,36 @@ export function createExpiringRedis(): ExpiringRedis {
 
   return {
     get: vi.fn(async (key: string) => live(key)?.value ?? null),
-    set: vi.fn(async (key: string, value: string, ...options: (string | number)[]) => {
-      let expiresAt = Number.POSITIVE_INFINITY;
-      let onlyIfAbsent = false;
-      for (let i = 0; i < options.length; i += 1) {
-        const option = options[i];
-        if (option === 'EX') {
-          const seconds = options[i + 1];
-          if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds <= 0) {
-            throw new Error("ERR invalid expire time in 'set' command");
+    set: vi.fn(
+      async (key: string, value: string, ...options: (string | number)[]) => {
+        let expiresAt = Number.POSITIVE_INFINITY;
+        let onlyIfAbsent = false;
+        for (let i = 0; i < options.length; i += 1) {
+          const option = options[i];
+          if (option === 'EX') {
+            const seconds = options[i + 1];
+            if (
+              typeof seconds !== 'number' ||
+              !Number.isInteger(seconds) ||
+              seconds <= 0
+            ) {
+              throw new Error("ERR invalid expire time in 'set' command");
+            }
+            expiresAt = nowMs + seconds * 1000;
+            i += 1;
+          } else if (option === 'NX') {
+            onlyIfAbsent = true;
+          } else {
+            throw new Error(
+              `fake redis: unsupported SET option ${String(option)}`
+            );
           }
-          expiresAt = nowMs + seconds * 1000;
-          i += 1;
-        } else if (option === 'NX') {
-          onlyIfAbsent = true;
-        } else {
-          throw new Error(`fake redis: unsupported SET option ${String(option)}`);
         }
+        if (onlyIfAbsent && live(key)) return null;
+        entries.set(key, { value, expiresAt });
+        return 'OK';
       }
-      if (onlyIfAbsent && live(key)) return null;
-      entries.set(key, { value, expiresAt });
-      return 'OK';
-    }),
+    ),
     advance(seconds: number) {
       nowMs += seconds * 1000;
     },

@@ -12,8 +12,16 @@ import {
   type ProposedChange,
   ScreenHeading,
 } from '../../components/administration';
-import { ApprovalCard, ApproversNotice, statusText } from '../../components/approvals';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ApprovalCard,
+  ApproversNotice,
+  statusText,
+} from '../../components/approvals';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   APPROVAL_STATUSES,
   type ApprovalRow,
@@ -45,7 +53,11 @@ export const Route = createFileRoute('/_signed-in/approvals')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.approvals.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.approvals.title')) },
+      ],
+    };
   },
   component: ApprovalsPage,
 });
@@ -56,7 +68,10 @@ function ApprovalsPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="approvals">
-      <section aria-labelledby="approvals-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="approvals-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="approvals-heading"
           heading={t('admin.approvals.heading')}
@@ -65,7 +80,10 @@ function ApprovalsPage() {
         {data.kind === 'shown' ? (
           <ApprovalsScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.approvals.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.approvals.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -73,7 +91,11 @@ function ApprovalsPage() {
 }
 
 /** The page's address for `tab` and `query`, on the realm the pages act on. */
-function approvalsHref(view: ConsoleView, tab: ApprovalsTab, query: Record<string, string> = {}) {
+function approvalsHref(
+  view: ConsoleView,
+  tab: ApprovalsTab,
+  query: Record<string, string> = {}
+) {
   const params = new URLSearchParams({
     ...(view.selected.id === view.realm.id ? {} : { realm: view.selected.id }),
     ...(tab === 'mine' ? {} : { tab }),
@@ -132,7 +154,9 @@ function ApprovalsScreen({
     if (review === null) return;
     const { id } = review.row;
     setRows((current) =>
-      current.map((row) => (row.id === id ? { ...row, status: 'cancelled', display: null } : row))
+      current.map((row) =>
+        row.id === id ? { ...row, status: 'cancelled', display: null } : row
+      )
     );
     setWithdrawn(true);
     setReview(null);
@@ -162,13 +186,17 @@ function ApprovalsScreen({
                     : 'text-primary-text inline-block pb-2 underline underline-offset-4'
                 }
               >
-                {tab === 'mine' ? t('admin.approvals.tab.mine') : t('admin.approvals.tab.waiting')}
+                {tab === 'mine'
+                  ? t('admin.approvals.tab.mine')
+                  : t('admin.approvals.tab.waiting')}
               </a>
             </li>
           ))}
         </ul>
       </nav>
-      {withdrawn ? <ChangeOutcome>{t('admin.approvals.cancelled')}</ChangeOutcome> : null}
+      {withdrawn ? (
+        <ChangeOutcome>{t('admin.approvals.cancelled')}</ChangeOutcome>
+      ) : null}
       {review === null ? null : (
         <ChangeReview
           heading={t('admin.approvals.cancel.review')}
@@ -184,10 +212,14 @@ function ApprovalsScreen({
           </Text>
         </ChangeReview>
       )}
-      {data.tab === 'mine' ? <StatusFilter view={view} status={data.status} /> : null}
+      {data.tab === 'mine' ? (
+        <StatusFilter view={view} status={data.status} />
+      ) : null}
       <ApprovalList
         heading={
-          data.tab === 'mine' ? t('admin.approvals.list.mine') : t('admin.approvals.list.waiting')
+          data.tab === 'mine'
+            ? t('admin.approvals.list.mine')
+            : t('admin.approvals.list.waiting')
         }
         empty={
           data.tab === 'waiting'
@@ -202,7 +234,10 @@ function ApprovalsScreen({
         onCancel={reviewCancel}
       />
       {next === null ? null : (
-        <a href={next} className="text-primary-text underline underline-offset-4">
+        <a
+          href={next}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.administration.next-page')}
         </a>
       )}
@@ -231,7 +266,11 @@ function StatusFilter({
   const { t } = useTranslator();
   const id = useId();
   return (
-    <form method="get" action="/approvals" className="flex flex-wrap items-end gap-2">
+    <form
+      method="get"
+      action="/approvals"
+      className="flex flex-wrap items-end gap-2"
+    >
       {view.selected.id === view.realm.id ? null : (
         <input type="hidden" name="realm" value={view.selected.id} />
       )}
@@ -291,7 +330,12 @@ function ApprovalList({
         <ul className="flex flex-col gap-3">
           {rows.map((row) => (
             <li key={row.id}>
-              <ApprovalCard row={row} subject={subject} busy={busy} onCancel={onCancel} />
+              <ApprovalCard
+                row={row}
+                subject={subject}
+                busy={busy}
+                onCancel={onCancel}
+              />
             </li>
           ))}
         </ul>

@@ -102,7 +102,9 @@ export interface FlowTestRunsOptions {
 }
 
 /** A store of runs in this process's memory. */
-export function createFlowTestRuns(options: FlowTestRunsOptions = {}): FlowTestRuns {
+export function createFlowTestRuns(
+  options: FlowTestRunsOptions = {}
+): FlowTestRuns {
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
   const max = options.max ?? FLOW_TEST_RUNS_MAX;
   // Insertion order is age order: a run set again moves to the end.

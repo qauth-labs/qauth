@@ -27,7 +27,9 @@ import {
  * own suites test it.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -40,11 +42,16 @@ afterEach(() => {
 
 /** The admin API requests the realm saw. */
 const adminRequests = (requests: readonly RecordedRequest[]) =>
-  requests.filter((request) => request.url.startsWith(`${TEST_ADMIN_API_URL}/admin/`));
+  requests.filter((request) =>
+    request.url.startsWith(`${TEST_ADMIN_API_URL}/admin/`)
+  );
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 describe('signing in', () => {
   it('goes through the realm’s authorization endpoint and leaves the browser a session id alone', async () => {
@@ -61,14 +68,23 @@ describe('signing in', () => {
     expect(query.get('code_challenge_method')).toBe('S256');
     expect(query.get('resource')).toBe('urn:qauth:aud:admin:v1-rc.0');
     expect(query.get('scope')?.split(' ').sort()).toEqual(
-      ['openid', 'qauth:admin:read', 'qauth:admin:security', 'qauth:admin:write'].sort()
+      [
+        'openid',
+        'qauth:admin:read',
+        'qauth:admin:security',
+        'qauth:admin:write',
+      ].sort()
     );
 
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     const done = await browser.fetch(`${callback.pathname}${callback.search}`);
     expect(done.status).toBe(303);
     expect(done.headers.get('location')).toBe('/');
-    const session = browser.setCookies.find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
+    const session = browser.setCookies.find((cookie) =>
+      cookie.startsWith(`${SESSION_COOKIE}=`)
+    );
     expect(session).toMatch(/; HttpOnly/i);
     expect(session).toMatch(/; Secure/i);
     expect(session).toMatch(/; SameSite=Lax/i);
@@ -82,15 +98,17 @@ describe('signing in', () => {
     const tokenRequest = realm.requests.find(
       (request) => request.url === `${TEST_ISSUER}/oauth/token`
     );
-    expect(new URLSearchParams(tokenRequest?.body).get('client_assertion_type')).toBe(
-      'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
-    );
+    expect(
+      new URLSearchParams(tokenRequest?.body).get('client_assertion_type')
+    ).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
     expect(tokenRequest?.headers.get('dpop')).toBeTruthy();
   });
 
   it('asks the realm for a new sign-in when told to', async () => {
     const { browser } = await createSignedInApp();
-    const start = await browser.fetch('/auth/login?fresh&returnTo=%2Fserver-info');
+    const start = await browser.fetch(
+      '/auth/login?fresh&returnTo=%2Fserver-info'
+    );
     const query = new URL(start.headers.get('location') ?? '').searchParams;
     expect(query.get('max_age')).toBe('0');
   });
@@ -111,7 +129,9 @@ describe('signing in', () => {
     const { newBrowser, realm } = await createSignedInApp();
     const busy = newBrowser('203.0.113.7');
     for (let n = 0; n < 20; n += 1) {
-      expect((await busy.fetch('/auth/callback?code=x&state=y')).status).toBe(303);
+      expect((await busy.fetch('/auth/callback?code=x&state=y')).status).toBe(
+        303
+      );
     }
     const asked = realm.requests.length;
     const refused = await busy.fetch('/auth/callback?code=x&state=y');
@@ -127,12 +147,16 @@ describe('signing in', () => {
     // An IPv4 address in IPv6 form is sent as IPv4, and what the visitor claims is not sent.
     const second = newBrowser('::ffff:198.51.100.4');
     const start = await second.fetch('/auth/login');
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     await second.fetch(`${callback.pathname}${callback.search}`, {
       headers: { 'x-forwarded-for': '192.0.2.99' },
     });
     const sent = realm.requests
-      .filter(({ method, url }) => method === 'POST' && url.endsWith('/oauth/token'))
+      .filter(
+        ({ method, url }) => method === 'POST' && url.endsWith('/oauth/token')
+      )
       .map(({ headers }) => headers.get('x-forwarded-for'));
     expect(sent).toEqual(['203.0.113.7', '198.51.100.4']);
   });
@@ -151,9 +175,13 @@ describe('signing in', () => {
   it('that fails lands on the signed-out page, which says so', async () => {
     const { browser, realm } = await createSignedInApp();
     const start = await browser.fetch('/auth/login');
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     callback.searchParams.set('state', 'not-the-state');
-    const failed = await browser.fetch(`${callback.pathname}${callback.search}`);
+    const failed = await browser.fetch(
+      `${callback.pathname}${callback.search}`
+    );
     expect(failed.status).toBe(303);
     expect(failed.headers.get('location')).toBe('/signed-out?failed=true');
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
@@ -187,7 +215,9 @@ describe('a signed-in operator-realm admin', () => {
     expect(html).toContain('ADMIN_API_ENABLED');
     expect(html).toContain('WALLET_FEDERATION_ENABLED');
     expect(html).toContain('Plugin API');
-    expect(html).toContain('https://docs.qauth.dev/reference/experimental-features/#plugin-api');
+    expect(html).toContain(
+      'https://docs.qauth.dev/reference/experimental-features/#plugin-api'
+    );
     expect(html).not.toMatch(/<input(?![^>]*type="hidden")/);
     // The plugins and role health: an empty state each, with the next step and its code.
     expect(html).toContain(en.t('admin.server-info.plugins.heading'));
@@ -195,10 +225,14 @@ describe('a signed-in operator-realm admin', () => {
     expect(html).toContain(en.t('admin.server-info.roles.heading'));
     expect(html).toContain('/ready');
     // The shell: navigation by section, the current one marked; the realm selector; who is signed in.
-    expect(html).toMatch(/<a href="\/server-info" aria-current="page">Server info<\/a>/);
+    expect(html).toMatch(
+      /<a href="\/server-info" aria-current="page">Server info<\/a>/
+    );
     expect(html).toMatch(/<a href="\/">Overview<\/a>/);
     expect(html).toContain('name="realm"');
-    expect(html).toContain(`>${en.t('admin.shell.signed-in-as', { admin: ADMIN_NAME })}<`);
+    expect(html).toContain(
+      `>${en.t('admin.shell.signed-in-as', { admin: ADMIN_NAME })}<`
+    );
     expect(html).toContain('data-slot="environment-switch"');
   });
 
@@ -210,7 +244,9 @@ describe('a signed-in operator-realm admin', () => {
     expect(html).toContain(`<option value="${OPERATOR_REALM_ID}"`);
     expect(html).toContain(`<option value="${TENANT_REALM_ID}"`);
 
-    const picked = await (await browser.fetch(`/?realm=${TENANT_REALM_ID}`)).text();
+    const picked = await (
+      await browser.fetch(`/?realm=${TENANT_REALM_ID}`)
+    ).text();
     expect(picked).toContain(TENANT_REALM_ID);
     expect(picked).toContain('Acme');
     // Another realm of the deployment: not one its admin manages alone.
@@ -240,7 +276,9 @@ describe('a signed-in operator-realm admin whose role does not allow the server 
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain(escaped(en.t('admin.server-info.refused')));
-    expect(html).not.toContain(escaped(en.t('admin.server-info.operator-only')));
+    expect(html).not.toContain(
+      escaped(en.t('admin.server-info.operator-only'))
+    );
     expect(html).not.toContain('ADMIN_API_ENABLED');
   });
 });
@@ -252,12 +290,16 @@ describe('a signed-in operator-realm admin whose grants name another realm alone
     const home = await browser.fetch('/');
     expect(home.status).toBe(200);
     expect(await home.text()).toContain(OPERATOR_REALM_ID);
-    const picked = await (await browser.fetch(`/?realm=${TENANT_REALM_ID}`)).text();
+    const picked = await (
+      await browser.fetch(`/?realm=${TENANT_REALM_ID}`)
+    ).text();
     expect(picked).toContain('Acme');
     expect(picked).toContain(`<option value="${TENANT_REALM_ID}"`);
     const info = await browser.fetch('/server-info');
     expect(info.status).toBe(200);
-    expect(await info.text()).toContain(escaped(en.t('admin.server-info.refused')));
+    expect(await info.text()).toContain(
+      escaped(en.t('admin.server-info.refused'))
+    );
   });
 });
 
@@ -278,7 +320,9 @@ describe('a signed-in realm-local admin', () => {
     const html = await (await browser.fetch('/server-info')).text();
     expect(html).toContain(en.t('admin.server-info.operator-only'));
     expect(html).not.toContain('ADMIN_API_ENABLED');
-    expect(realm.requests.some((request) => request.url.endsWith('/server-info'))).toBe(false);
+    expect(
+      realm.requests.some((request) => request.url.endsWith('/server-info'))
+    ).toBe(false);
   });
 });
 
@@ -297,7 +341,8 @@ describe('the tokens', () => {
     for (const token of tokens) {
       for (const html of pages) {
         expect(html).not.toContain(token);
-        for (const script of readPage(html).scripts) expect(script.snippet).not.toContain(token);
+        for (const script of readPage(html).scripts)
+          expect(script.snippet).not.toContain(token);
       }
       for (const cookie of cookies) expect(cookie).not.toContain(token);
     }
@@ -317,7 +362,9 @@ describe('a call to the admin API', () => {
     const calls = adminRequests(realm.requests);
     expect(calls.length).toBeGreaterThanOrEqual(3);
     for (const call of calls) {
-      expect(call.headers.get('authorization'), call.url).toMatch(/^DPoP fake-access-token-/);
+      expect(call.headers.get('authorization'), call.url).toMatch(
+        /^DPoP fake-access-token-/
+      );
       expect(call.headers.get('dpop'), call.url).toMatch(/^eyJ/);
     }
   });
@@ -340,7 +387,9 @@ describe('a call to the admin API', () => {
 });
 
 describe('a page another site opened', () => {
-  const crossSite: RequestInit = { headers: { 'sec-fetch-site': 'cross-site' } };
+  const crossSite: RequestInit = {
+    headers: { 'sec-fetch-site': 'cross-site' },
+  };
 
   it('calls no admin API before the admin goes on from a page of the console', async () => {
     const { browser, realm } = await createSignedInApp();
@@ -358,11 +407,17 @@ describe('a page another site opened', () => {
     expect(html).not.toContain('"><b>');
     // An address that starts with two slashes stays on the console.
     expect(
-      await (await browser.fetch(`${CONSOLE_ORIGIN}//other.example/x`, crossSite)).text()
-    ).toContain(`href="${CONSOLE_ORIGIN}//other.example/x?opened-by=another-site"`);
+      await (
+        await browser.fetch(`${CONSOLE_ORIGIN}//other.example/x`, crossSite)
+      ).text()
+    ).toContain(
+      `href="${CONSOLE_ORIGIN}//other.example/x?opened-by=another-site"`
+    );
     expect(adminRequests(realm.requests)).toHaveLength(before);
 
-    const own = await browser.fetch('/', { headers: { 'sec-fetch-site': 'same-origin' } });
+    const own = await browser.fetch('/', {
+      headers: { 'sec-fetch-site': 'same-origin' },
+    });
     expect(await own.text()).toContain(ADMIN_NAME);
     expect(adminRequests(realm.requests).length).toBeGreaterThan(before);
   });
@@ -390,7 +445,9 @@ describe('a page another site opened', () => {
     expect(await login.text()).toContain(
       `href="${CONSOLE_ORIGIN}/auth/login?returnTo=%2Fusers&amp;opened-by=another-site"`
     );
-    const sibling = await browser.fetch('/', { headers: { 'sec-fetch-site': 'same-site' } });
+    const sibling = await browser.fetch('/', {
+      headers: { 'sec-fetch-site': 'same-site' },
+    });
     expect(await sibling.text()).toContain(en.t('admin.arrival.title'));
     expect(adminRequests(realm.requests)).toHaveLength(before);
   });
@@ -419,26 +476,39 @@ describe('signing out', () => {
   it('ends the session and sends the browser to the realm’s end-session endpoint', async () => {
     const { browser, csrf, realm } = await signedIn();
     const page = await (await browser.fetch('/')).text();
-    expect(page).toContain(`<input type="hidden" name="csrf" value="${csrf}"/>`);
+    expect(page).toContain(
+      `<input type="hidden" name="csrf" value="${csrf}"/>`
+    );
     const out = await browser.fetch('/auth/logout', form(csrf));
     expect(out.status).toBe(303);
     const location = new URL(out.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${TEST_ISSUER}/oauth/end-session`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${TEST_ISSUER}/oauth/end-session`
+    );
     expect(location.searchParams.get('post_logout_redirect_uri')).toBe(
       `${CONSOLE_ORIGIN}/signed-out`
     );
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
-    expect(realm.requests.some((request) => request.url === `${TEST_ISSUER}/oauth/revoke`)).toBe(
-      true
-    );
+    expect(
+      realm.requests.some(
+        (request) => request.url === `${TEST_ISSUER}/oauth/revoke`
+      )
+    ).toBe(true);
     expect((await browser.fetch('/')).status).toBe(307);
   });
 
   it('refuses a post without the check value, or from another site', async () => {
     const { browser, csrf } = await signedIn();
-    expect((await browser.fetch('/auth/logout', form('wrong'))).status).toBe(403);
+    expect((await browser.fetch('/auth/logout', form('wrong'))).status).toBe(
+      403
+    );
     expect(
-      (await browser.fetch('/auth/logout', form(csrf, 'https://attacker.example'))).status
+      (
+        await browser.fetch(
+          '/auth/logout',
+          form(csrf, 'https://attacker.example')
+        )
+      ).status
     ).toBe(403);
     const noOrigin = await browser.fetch('/auth/logout', {
       method: 'POST',
@@ -474,7 +544,9 @@ describe('signing out', () => {
     });
     expect(out.status).toBe(303);
     const location = new URL(out.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${TEST_ISSUER}/oauth/end-session`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${TEST_ISSUER}/oauth/end-session`
+    );
   });
 
   /** The realm's server posting `token`: no cookie, no Origin, no Sec-Fetch-Site. */
@@ -509,21 +581,27 @@ describe('signing out', () => {
   ])('ends nothing for a logout token %s', async (_name, claims) => {
     const { app, browser, realm } = await signedIn();
     const token = await realm.logoutToken(claims);
-    expect((await app.fetch('/auth/backchannel-logout', logoutPost(token))).status).toBe(400);
+    expect(
+      (await app.fetch('/auth/backchannel-logout', logoutPost(token))).status
+    ).toBe(400);
     expect((await browser.fetch('/')).status).toBe(200);
   });
 
   it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {
     const { browser } = await signedIn();
     for (const path of ['/', '/signed-out']) {
-      const policy = (await browser.fetch(path)).headers.get('content-security-policy') ?? '';
+      const policy =
+        (await browser.fetch(path)).headers.get('content-security-policy') ??
+        '';
       expect(policy, path).toContain(`form-action 'self' ${TEST_ISSUER};`);
     }
   });
 });
 
 describe('the step-up function', () => {
-  async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
+  async function signedIn(
+    options: Parameters<typeof createSignedInApp>[0] = {}
+  ) {
     const setup = await createSignedInApp(options);
     await setup.browser.signIn();
     const csrfOf = (browser: TestBrowser) =>
@@ -537,20 +615,36 @@ describe('the step-up function', () => {
     ) => {
       const response = await browser.fetch('/actions/step-up', {
         method: 'POST',
-        headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json', ...headers },
-        body: JSON.stringify({ csrf: csrfOf(browser), returnTo: '/server-info', ...body }),
+        headers: {
+          origin: CONSOLE_ORIGIN,
+          'content-type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify({
+          csrf: csrfOf(browser),
+          returnTo: '/server-info',
+          ...body,
+        }),
       });
-      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+      return {
+        status: response.status,
+        body: (await response.json()) as Record<string, unknown>,
+      };
     };
-    const post = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
-      postAs(setup.browser, body, headers);
+    const post = (
+      body: Record<string, unknown>,
+      headers: Record<string, string> = {}
+    ) => postAs(setup.browser, body, headers);
     return { ...setup, csrf, post, postAs };
   }
 
   const createClient = (realmId = OPERATOR_REALM_ID) => ({
     action: 'start',
     operation: 'clients.create',
-    request: { path: { realmId }, body: { name: 'Billing', type: 'confidential' } },
+    request: {
+      path: { realmId },
+      body: { name: 'Billing', type: 'confidential' },
+    },
   });
 
   it('files the approval on approval_required, waits for the decision and retries with it', async () => {
@@ -589,7 +683,10 @@ describe('the step-up function', () => {
   });
 
   it('says when a second admin is mandatory, and when no other admin can approve', async () => {
-    const { post } = await signedIn({ twoAdmin: 'mandatory', eligibleApprovers: 0 });
+    const { post } = await signedIn({
+      twoAdmin: 'mandatory',
+      eligibleApprovers: 0,
+    });
     const started = await post(createClient());
     expect(started.body['approval']).toMatchObject({
       twoAdmin: 'mandatory',
@@ -630,7 +727,9 @@ describe('the step-up function', () => {
     const other = newBrowser();
     realm.signInAs('9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f');
     await other.signIn();
-    expect((await postAs(other, { action: 'continue', approvalId })).body).toEqual({
+    expect(
+      (await postAs(other, { action: 'continue', approvalId })).body
+    ).toEqual({
       kind: 'closed',
       reason: 'unknown',
     });
@@ -653,10 +752,12 @@ describe('the step-up function', () => {
     expect(realm.createdClients()).toEqual([]);
     // A new session of the same admin continues it, and it runs once.
     await browser.signIn('/auth/login?fresh&returnTo=%2Fserver-info');
-    expect((await post({ action: 'continue', approvalId })).body).toMatchObject({
-      kind: 'done',
-      status: 201,
-    });
+    expect((await post({ action: 'continue', approvalId })).body).toMatchObject(
+      {
+        kind: 'done',
+        status: 201,
+      }
+    );
     expect(realm.createdClients()).toHaveLength(1);
     expect((await post({ action: 'continue', approvalId })).body).toEqual({
       kind: 'closed',
@@ -666,15 +767,23 @@ describe('the step-up function', () => {
 
   it('refuses a post from another site, without the check value, or that is no JSON', async () => {
     const { post, browser, csrf } = await signedIn();
-    expect((await post(createClient(), { origin: 'https://attacker.example' })).status).toBe(403);
+    expect(
+      (await post(createClient(), { origin: 'https://attacker.example' }))
+        .status
+    ).toBe(403);
     expect((await post({ ...createClient(), csrf: 'wrong' })).status).toBe(403);
     const form = await browser.fetch('/actions/step-up', {
       method: 'POST',
-      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
       body: new URLSearchParams({ csrf }).toString(),
     });
     expect(form.status).toBe(415);
-    expect((await post({ action: 'start', operation: 'no.such' })).status).toBe(400);
+    expect((await post({ action: 'start', operation: 'no.such' })).status).toBe(
+      400
+    );
     for (const body of ['[]', '"start"', 'null', 'not json']) {
       const response = await browser.fetch('/actions/step-up', {
         method: 'POST',
@@ -688,7 +797,9 @@ describe('the step-up function', () => {
         code: 'bad_request',
       });
     }
-    expect((await post({ ...createClient(), operation: 'nothing.here' })).body).toMatchObject({
+    expect(
+      (await post({ ...createClient(), operation: 'nothing.here' })).body
+    ).toMatchObject({
       kind: 'refused',
       code: 'not_a_security_operation',
     });
@@ -707,7 +818,11 @@ describe('the step-up function', () => {
           })
         ).body,
         operation
-      ).toEqual({ kind: 'refused', status: 400, code: 'not_a_security_operation' });
+      ).toEqual({
+        kind: 'refused',
+        status: 400,
+        code: 'not_a_security_operation',
+      });
     }
     expect(realm.requests.length).toBe(sent);
   });
@@ -752,7 +867,11 @@ describe('the step-up function', () => {
     realm.failAdminApi('down', { route: 'POST clients', unreachable: true });
     const answer = await post(createClient());
     expect(answer.status).toBe(200);
-    expect(answer.body).toEqual({ kind: 'refused', status: 502, code: 'admin_api_unavailable' });
+    expect(answer.body).toEqual({
+      kind: 'refused',
+      status: 502,
+      code: 'admin_api_unavailable',
+    });
     expect(app.logged).toContainEqual(
       expect.objectContaining({
         message: 'a security operation could not reach the admin API',

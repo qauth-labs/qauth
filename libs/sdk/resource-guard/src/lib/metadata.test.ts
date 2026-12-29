@@ -71,8 +71,12 @@ describe('buildProtectedResourceMetadata', () => {
 
 describe('metadataPathForResource (RFC 9728 §3.1)', () => {
   it('uses the bare well-known prefix for a path-less resource', () => {
-    expect(metadataPathForResource('https://mcp.example.com')).toBe(PRM_WELL_KNOWN_PREFIX);
-    expect(metadataPathForResource('https://mcp.example.com/')).toBe(PRM_WELL_KNOWN_PREFIX);
+    expect(metadataPathForResource('https://mcp.example.com')).toBe(
+      PRM_WELL_KNOWN_PREFIX
+    );
+    expect(metadataPathForResource('https://mcp.example.com/')).toBe(
+      PRM_WELL_KNOWN_PREFIX
+    );
   });
 
   it('inserts the resource path after the well-known prefix', () => {
@@ -88,7 +92,9 @@ describe('metadataPathForResource (RFC 9728 §3.1)', () => {
   });
 
   it('falls back to the bare prefix for a non-URL resource', () => {
-    expect(metadataPathForResource('urn:example:resource')).toBe(PRM_WELL_KNOWN_PREFIX);
+    expect(metadataPathForResource('urn:example:resource')).toBe(
+      PRM_WELL_KNOWN_PREFIX
+    );
   });
 });
 
@@ -141,11 +147,20 @@ describe('ResourceGuard.getProtectedResourceMetadata with scopesSupported', () =
   const ISSUER = 'https://auth.example.com';
   const TOOL_SCOPES = ['notes:read', 'notes:write', 'notes:delete'];
 
-  const guard = (config: { requiredScopes?: string[]; scopesSupported?: string[] }) =>
-    new ResourceGuard({ resource: RESOURCE, authorizationServer: ISSUER, ...config });
+  const guard = (config: {
+    requiredScopes?: string[];
+    scopesSupported?: string[];
+  }) =>
+    new ResourceGuard({
+      resource: RESOURCE,
+      authorizationServer: ISSUER,
+      ...config,
+    });
 
   it('lists every supported scope, as buildProtectedResourceMetadata does', () => {
-    expect(guard({ scopesSupported: TOOL_SCOPES }).getProtectedResourceMetadata()).toEqual(
+    expect(
+      guard({ scopesSupported: TOOL_SCOPES }).getProtectedResourceMetadata()
+    ).toEqual(
       buildProtectedResourceMetadata({
         resource: RESOURCE,
         authorizationServer: ISSUER,
@@ -163,17 +178,23 @@ describe('ResourceGuard.getProtectedResourceMetadata with scopesSupported', () =
   });
 
   it('omits scopes_supported when nothing is left to advertise', () => {
-    expect(guard({ scopesSupported: [] }).getProtectedResourceMetadata()).not.toHaveProperty(
-      'scopes_supported'
-    );
     expect(
-      guard({ scopesSupported: ['offline_access'] }).getProtectedResourceMetadata()
+      guard({ scopesSupported: [] }).getProtectedResourceMetadata()
+    ).not.toHaveProperty('scopes_supported');
+    expect(
+      guard({
+        scopesSupported: ['offline_access'],
+      }).getProtectedResourceMetadata()
     ).not.toHaveProperty('scopes_supported');
   });
 
   it('returns a copy whose scopes a caller cannot change', () => {
     const perTool = guard({ scopesSupported: TOOL_SCOPES });
-    perTool.getProtectedResourceMetadata().scopes_supported?.push('notes:admin');
-    expect(perTool.getProtectedResourceMetadata().scopes_supported).toEqual(TOOL_SCOPES);
+    perTool
+      .getProtectedResourceMetadata()
+      .scopes_supported?.push('notes:admin');
+    expect(perTool.getProtectedResourceMetadata().scopes_supported).toEqual(
+      TOOL_SCOPES
+    );
   });
 });

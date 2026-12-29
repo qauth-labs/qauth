@@ -10,7 +10,10 @@
  * fragments.
  */
 
-import { extractUrlScheme, isScriptCapableUrl } from '@qauth-labs/shared-validation';
+import {
+  extractUrlScheme,
+  isScriptCapableUrl,
+} from '@qauth-labs/shared-validation';
 
 /** A value that has a text of its own; an object has none. */
 type HtmlText = string | number | boolean | null | undefined;
@@ -47,7 +50,9 @@ export function safe(value: string): SafeHtml {
 
 function isSafe(x: unknown): x is SafeHtml {
   return (
-    typeof x === 'object' && x !== null && (x as Record<symbol, unknown>)[SAFE_MARKER] === true
+    typeof x === 'object' &&
+    x !== null &&
+    (x as Record<symbol, unknown>)[SAFE_MARKER] === true
   );
 }
 
@@ -58,7 +63,10 @@ type HtmlList = readonly (HtmlText | SafeHtml)[];
 /** `Array.isArray` alone does not narrow a read-only list. */
 const isList = (value: HtmlValue): value is HtmlList => Array.isArray(value);
 
-export function html(strings: TemplateStringsArray, ...values: HtmlValue[]): SafeHtml {
+export function html(
+  strings: TemplateStringsArray,
+  ...values: HtmlValue[]
+): SafeHtml {
   let out = '';
   strings.forEach((chunk, i) => {
     out += chunk;

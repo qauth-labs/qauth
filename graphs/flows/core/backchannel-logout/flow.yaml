@@ -167,17 +167,46 @@ effects:
   # `posted` describe one attempt: the next one signs a new token and sends it again.
   waitForRetry:
     set: { signed: false, posted: false }
-    havoc: [clientAtAttempt, needsSid, uriSetBy, uriForm, address, allowlisted, answer, attempts]
+    havoc:
+      [
+        clientAtAttempt,
+        needsSid,
+        uriSetBy,
+        uriForm,
+        address,
+        allowlisted,
+        answer,
+        attempts,
+      ]
   # A held delivery made no attempt: the one its claim counted is given back, so `attempts` stands.
   waitForSigner:
     set: { signed: false, posted: false }
-    havoc: [clientAtAttempt, needsSid, uriSetBy, uriForm, address, allowlisted, answer]
+    havoc:
+      [
+        clientAtAttempt,
+        needsSid,
+        uriSetBy,
+        uriForm,
+        address,
+        allowlisted,
+        answer,
+      ]
 
 failures:
   endingSessions: { from: browserSessionStore, server: [server_error] }
   readingClient: { from: clientStore, server: [route_error] }
-  signing: { from: signer, unavailable: [temporarily_unavailable], server: [route_error] }
-  posting: { from: egressClient, blocked: [redirect], network: [network, timeout, busy] }
+  signing:
+    {
+      from: signer,
+      unavailable: [temporarily_unavailable],
+      server: [route_error],
+    }
+  posting:
+    {
+      from: egressClient,
+      blocked: [redirect],
+      network: [network, timeout, busy],
+    }
 
 # The main story: a person signs out, and the one app the session signed in to logs out too.
 main:
@@ -207,7 +236,7 @@ states:
       that has a backchannel_logout_uri to the event store, the outbox: the event names the user, the client and the
       session's sid. Then the
       cache entries are tombstoned and the session service's listeners hear of the end.
-    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:577
+    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:623
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -215,27 +244,27 @@ states:
           target: nothingToNotify
           effect: [endSessions]
           say: 'the session ends; it served no app with a backchannel_logout_uri, so nothing is queued'
-          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:291
+          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:307
         - target: queued
           effect: [endSessions, queueNotices]
           say: 'the session ends and its notices are queued, in the same commit'
-          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:292
+          source: libs/infra/db/src/lib/repositories/sessions.repository.ts:308
       FAIL.server:
         target: endFailed
         say: 'Postgres cannot store the change: the transaction rolls back'
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:181
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:189
 
   queued:
     title: The notices wait in the event store
     description: >-
       The caller's answer does not wait for them: a sign-out completes whatever the apps do later. Nothing is lost if
       the node stops now; the delivery role reads the event store, not this process.
-    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:292
+    source: libs/infra/db/src/lib/repositories/sessions.repository.ts:308
     on:
       FAN_OUT:
         target: fanningOut
         say: "the delivery role's next poll reaches the event"
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:484
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:531
 
   fanningOut:
     title: Match the event to its client
@@ -244,70 +273,70 @@ states:
       suspended, and takes only their user.client_session_ended events. The fan-out looks up the client each event's
       envelope names, by the same rule, and writes one delivery row for it, so each client gets one logout token per
       session.
-    source: libs/infra/db/src/lib/repositories/event-deliveries.repository.ts:479
+    source: libs/infra/db/src/lib/repositories/event-deliveries.repository.ts:533
     always:
       - guard: noUriAtFanOut
         target: notSentNoLogoutUri
         say: 'no destination matches: the client registered no URI, so it gets nothing'
-        source: libs/infra/db/src/lib/repositories/event-deliveries.repository.ts:499
+        source: libs/infra/db/src/lib/repositories/event-deliveries.repository.ts:560
       - target: awaitingAttempt
         effect: [writeDelivery]
         say: 'one delivery row for this client and this session'
-        source: libs/infra/db/src/lib/repositories/event-deliveries.repository.ts:504
+        source: libs/infra/db/src/lib/repositories/event-deliveries.repository.ts:565
 
   awaitingAttempt:
     title: Wait for the delivery role to claim the delivery
-    source: libs/server/event-delivery/src/lib/delivery-role.ts:646
+    source: libs/server/event-delivery/src/lib/delivery-role.ts:719
     on:
       ATTEMPT:
         target: readingClient
         say: 'the delivery role claims the row, counting one attempt'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:655
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:732
 
   readingClient:
     title: Read the client as it is now
     description: >-
       The delivery may have waited: the client, its URI and its sid rule are read again at every attempt, by the
       delivery role's own database user, which may read only the columns that say where a logout token goes.
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:152
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:159
     invoke: { external: clientStore }
     on:
       DONE:
         - guard: clientGone
           target: droppedClientGone
           say: 'the client is gone'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:153
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:162
         - guard: otherRealm
           target: droppedRealmMismatch
           say: "the event is not of the client's realm"
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:154
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:163
         - guard: notItsEvent
           target: droppedEventNotOffered
           say: "the event is not one of this client's: checked again, so no row reaches another client"
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:159
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:171
         - guard: clientInactive
           target: droppedClientInactive
           say: 'the client is disabled or suspended'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:162
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:177
         - guard: uriDropped
           target: droppedNoLogoutUri
           say: 'the client no longer has a backchannel_logout_uri'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:163
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:178
         - guard: sidUnavailable
           target: droppedSidUnavailable
           say: 'the client requires a sid and the event names none: nothing is sent'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:169
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:185
         - guard: namesNobody
           target: droppedEventNotOffered
           say: 'the event names neither a user nor a session, so a token would name nobody'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:170
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:187
         - target: signing
           say: 'the client still takes the notice'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:178
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:196
       FAIL.server:
         target: attemptFailed
         say: 'the client cannot be read now'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:815
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:913
 
   signing:
     title: Have the signer role sign the logout token
@@ -320,7 +349,7 @@ states:
       id_token_signed_response_alg when it registered one (#1241), else in the realm's algorithm. A realm that holds no
       key of the client's algorithm signs with no other. While hybrid signing is on, the token has detached
       post-quantum signatures beside it (ADR-022 §5). The route holds no key.
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:178
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:196
     invoke: { external: signer }
     on:
       DONE:
@@ -330,24 +359,24 @@ states:
       FAIL.unavailable:
         target: heldForSigner
         say: 'the signer cannot be reached (503): the app was never called, so no attempt is spent'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:801
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:894
       FAIL.server:
         target: attemptFailed
         say: "the signer fails, or the realm holds no key of the client's algorithm"
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:815
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:913
 
   heldForSigner:
     title: Hold the delivery until the signer answers again
     description: >-
       The claim's attempt is given back and the last failure stays as it was. The delivery comes due again after 30
       seconds, however long the signer is away; the role warns at the first hold and again while it lasts.
-    source: libs/server/event-delivery/src/lib/delivery-role.ts:915
+    source: libs/server/event-delivery/src/lib/delivery-role.ts:1038
     on:
       RETRY:
         target: readingClient
         effect: [waitForSigner]
         say: 'the delivery comes due again, and the role claims it'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:655
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:732
 
   checkingDestination:
     title: Check the destination again through the egress client
@@ -356,19 +385,19 @@ states:
       registration: https only, no credentials, and no private, loopback, link-local or other non-public address. A
       URI the client's own registration set never uses the deployment allowlist; one an admin set uses it for the
       client's realm.
-    source: libs/server/egress/src/lib/egress-client.ts:481
+    source: libs/server/egress/src/lib/egress-client.ts:564
     always:
       - guard: uriRefused
         target: destinationRefused
         say: "the egress client refuses the URI's form, which never changes: nothing is sent, and nothing is retried"
-        source: libs/server/egress/src/lib/egress-client.ts:472
+        source: libs/server/egress/src/lib/egress-client.ts:555
       - guard: destinationBlocked
         target: attemptFailed
         say: 'the egress client refuses the address: nothing is sent, and a later attempt checks again'
-        source: libs/server/backchannel-logout/src/lib/delivery-route.ts:213
+        source: libs/server/backchannel-logout/src/lib/delivery-route.ts:231
       - target: posting
         say: 'the destination passes'
-        source: libs/server/egress/src/lib/egress-client.ts:494
+        source: libs/server/egress/src/lib/egress-client.ts:580
 
   posting:
     title: POST the logout token to the app
@@ -377,7 +406,7 @@ states:
       logout_token=<the token> (§2.5). A hybrid token's body also carries its detached signatures, in
       logout_token_pqc_signature and logout_token_pqc_hbs_signature (ADR-022 §3); an app that does not know them ignores
       them. No redirect is followed, and the answer is read up to 64 KiB.
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:193
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:211
     invoke: { external: egressClient }
     on:
       DONE:
@@ -385,116 +414,116 @@ states:
           target: delivered
           effect: [postToken]
           say: 'the app answers 2xx'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:219
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:237
         - guard: answeredRefused
           target: refusedByApp
           effect: [postToken]
           say: 'the app answers 400 or another status no retry changes'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:224
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:243
         - target: attemptFailed
           effect: [postToken]
           say: 'the app answers 5xx, 408 or 429'
-          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:78
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:82
       FAIL.blocked:
         target: destinationRefused
         effect: [postToken]
         say: 'the app answers a redirect, which the egress client follows for no logout token: no retry changes it'
-        source: libs/server/egress/src/lib/egress-client.ts:528
+        source: libs/server/egress/src/lib/egress-client.ts:620
       FAIL.network:
         target: attemptFailed
         effect: [postToken]
         say: 'no answer: the connection, TLS or the time limit fails'
-        source: libs/server/backchannel-logout/src/lib/delivery-route.ts:216
+        source: libs/server/backchannel-logout/src/lib/delivery-route.ts:234
 
   attemptFailed:
     title: Record the failed attempt
     description: >-
       The delivery row keeps the error class and the status, and qauth_events_delivery_attempts_total counts the
       attempt under kind backchannel_logout. The session stays ended.
-    source: libs/server/event-delivery/src/lib/delivery-role.ts:947
+    source: libs/server/event-delivery/src/lib/delivery-role.ts:1078
     always:
       - guard: attemptsSpent
         target: failedForGood
         say: 'that was the last attempt'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:926
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:1056
       - target: waitingToRetry
         say: 'attempts are left'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:916
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:1042
 
   waitingToRetry:
     title: Wait for the next attempt
     description: "The delivery role's backoff: 30 seconds, doubling, at most 6 hours, by default."
-    source: libs/server/event-delivery/src/lib/delivery-role.ts:919
+    source: libs/server/event-delivery/src/lib/delivery-role.ts:1048
     on:
       RETRY:
         target: readingClient
         effect: [waitForRetry]
         say: 'the delivery comes due again, and the role claims it'
-        source: libs/server/event-delivery/src/lib/delivery-role.ts:655
+        source: libs/server/event-delivery/src/lib/delivery-role.ts:732
 
   # Exits: where the delivery is left.
 
   delivered:
     type: final
     title: The app logged the session out
-    source: libs/server/event-delivery/src/lib/delivery-role.ts:912
+    source: libs/server/event-delivery/src/lib/delivery-role.ts:1031
     response: { body: { delivery: delivered } }
 
   refusedByApp:
     type: final
     title: The app refused the logout token
     description: The app said the token is invalid or its logout failed; no retry would change that (§2.5).
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:220
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:239
     response: { body: { delivery: failed, errorClass: http_status } }
 
   failedForGood:
     type: final
     title: Every attempt failed
     description: The delivery stays in the queue as failed, with the last attempt's error class.
-    source: libs/server/event-delivery/src/lib/delivery-role.ts:926
+    source: libs/server/event-delivery/src/lib/delivery-role.ts:1056
     response: { body: { delivery: failed, errorClass: "the last attempt's" } }
 
   droppedClientGone:
     type: final
     title: Nothing is sent to a client that no longer exists
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:153
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:162
     response: { body: { delivery: failed, errorClass: client_deleted } }
 
   destinationRefused:
     type: final
     title: The egress client refused the destination for good
     description: The URI is no https URL without credentials, or the app answered a redirect; no later attempt would differ.
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:210
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:228
     response: { body: { delivery: failed, errorClass: destination_blocked } }
 
   droppedRealmMismatch:
     type: final
     title: Nothing is sent for a row of another realm
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:155
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:167
     response: { body: { delivery: failed, errorClass: realm_mismatch } }
 
   droppedEventNotOffered:
     type: final
     title: Nothing is sent for an event that is not the client's, or that names nobody
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:160
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:175
     response: { body: { delivery: failed, errorClass: event_not_offered } }
 
   droppedClientInactive:
     type: final
     title: Nothing is sent to a disabled or suspended client
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:162
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:177
     response: { body: { delivery: failed, errorClass: client_inactive } }
 
   droppedNoLogoutUri:
     type: final
     title: Nothing is sent to a client that dropped its URI
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:163
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:178
     response: { body: { delivery: failed, errorClass: logout_uri_removed } }
 
   droppedSidUnavailable:
     type: final
     title: Nothing is sent when the client requires a sid the notice lacks
-    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:169
+    source: libs/server/backchannel-logout/src/lib/delivery-route.ts:185
     response: { body: { delivery: failed, errorClass: sid_unavailable } }
 
   notSentNoLogoutUri:

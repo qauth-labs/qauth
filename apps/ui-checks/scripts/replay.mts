@@ -23,7 +23,13 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -35,7 +41,11 @@ import {
   replay,
 } from '../../../scripts/graph-bindings/delurio.mts';
 import { readDomain } from '../effect-stub/operations.ts';
-import { EFFECT_STUB_PORT, startEffectStub, writeExamples } from '../effect-stub/server.ts';
+import {
+  EFFECT_STUB_PORT,
+  startEffectStub,
+  writeExamples,
+} from '../effect-stub/server.ts';
 import { COPIES, isCopy, startFixture } from '../fixtures/replay/server.ts';
 import {
   boundFlows,
@@ -45,7 +55,12 @@ import {
   readBinding,
   runsOf,
 } from '../src/bindings.ts';
-import { loadPages, type RegisteredApp, UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
+import {
+  loadPages,
+  type RegisteredApp,
+  UI_CHECKS_ROOT,
+  WORKSPACE_ROOT,
+} from '../src/registry.ts';
 
 const OUTPUT = join(WORKSPACE_ROOT, 'dist/ui-checks/replay');
 const FIXTURE_GRAPHS = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs');
@@ -60,9 +75,13 @@ function filesNamed(name: string, folder: string): string[] {
 const START_LIMIT = 180_000;
 
 /** Builds an app and starts its check server, as the browser checks do. */
-async function startApp({ project, server }: RegisteredApp): Promise<{ close(): Promise<void> }> {
+async function startApp({
+  project,
+  server,
+}: RegisteredApp): Promise<{ close(): Promise<void> }> {
   // A server already there may serve another checkout's build.
-  if (await answers(server.url)) throw new Error(`${server.url} is taken: ${project} needs it`);
+  if (await answers(server.url))
+    throw new Error(`${server.url} is taken: ${project} needs it`);
   // A process group of its own, so that the shell's children end with it.
   const child = spawn(server.command, {
     cwd: join(WORKSPACE_ROOT, server.cwd),
@@ -80,7 +99,11 @@ async function startApp({ project, server }: RegisteredApp): Promise<{ close(): 
     }
     await ended;
   };
-  for (const until = Date.now() + START_LIMIT; Date.now() < until; await sleep(250)) {
+  for (
+    const until = Date.now() + START_LIMIT;
+    Date.now() < until;
+    await sleep(250)
+  ) {
     if (child.exitCode !== null) {
       await close();
       throw new Error(`${project}'s server ended with ${child.exitCode}`);
@@ -104,7 +127,9 @@ async function main(): Promise<number> {
   });
   const { copy } = values;
   if (copy !== undefined && !isCopy(copy)) {
-    throw new Error(`no copy is named ${copy}; there are: ${Object.keys(COPIES).join(', ')}`);
+    throw new Error(
+      `no copy is named ${copy}; there are: ${Object.keys(COPIES).join(', ')}`
+    );
   }
   if (!process.env['DELURIO_PROJECT']) {
     throw new Error(
@@ -114,11 +139,14 @@ async function main(): Promise<number> {
   }
   const folders = GRAPHS_FOLDERS.map((graphs) => ({
     graphs,
-    flows: boundFlows(graphs).filter(({ id }) => named.length === 0 || named.includes(id)),
+    flows: boundFlows(graphs).filter(
+      ({ id }) => named.length === 0 || named.includes(id)
+    ),
   })).filter(({ flows }) => flows.length > 0);
   const bound = folders.flatMap(({ flows }) => flows);
   const unknown = named.filter((id) => !bound.some((flow) => flow.id === id));
-  if (unknown.length > 0) throw new Error(`no UI graph with a binding is ${unknown.join(' or ')}`);
+  if (unknown.length > 0)
+    throw new Error(`no UI graph with a binding is ${unknown.join(' or ')}`);
 
   rmSync(OUTPUT, { recursive: true, force: true });
   mkdirSync(OUTPUT, { recursive: true });
@@ -131,7 +159,9 @@ async function main(): Promise<number> {
     });
     started.push(stub);
     writeExamples(stub, join(OUTPUT, 'effect-stub.json'));
-    const { apps } = readBinding(join(FIXTURE_GRAPHS, 'revoke-consent/binding.yaml')).binding;
+    const { apps } = readBinding(
+      join(FIXTURE_GRAPHS, 'revoke-consent/binding.yaml')
+    ).binding;
     started.push(
       await startFixture({
         api: stub.origin,
@@ -139,10 +169,15 @@ async function main(): Promise<number> {
         copy,
       })
     );
-    const opened = new Set(bound.flatMap(({ folder }) => openedApps(join(folder, 'binding.yaml'))));
-    const served = loadPages().apps.filter(({ server }) => opened.has(server.url));
+    const opened = new Set(
+      bound.flatMap(({ folder }) => openedApps(join(folder, 'binding.yaml')))
+    );
+    const served = loadPages().apps.filter(({ server }) =>
+      opened.has(server.url)
+    );
     const servers = await Promise.allSettled(served.map(startApp));
-    for (const app of servers) if (app.status === 'fulfilled') started.push(app.value);
+    for (const app of servers)
+      if (app.status === 'fulfilled') started.push(app.value);
     for (const app of servers) if (app.status === 'rejected') throw app.reason;
     let status = 0;
     const runs = folders.flatMap(({ graphs, flows }) =>
@@ -156,23 +191,41 @@ async function main(): Promise<number> {
       const code = await replay(args, {
         cwd: dirname(graphs),
         retries,
-        reported: (since) => flows.every(({ id }) => isReported(join(out, id), since)),
+        reported: (since) =>
+          flows.every(({ id }) => isReported(join(out, id), since)),
       });
-      const texts = filesNamed('replay.json', out).map((file) => readFileSync(file, 'utf8'));
+      const texts = filesNamed('replay.json', out).map((file) =>
+        readFileSync(file, 'utf8')
+      );
       const judged = code === 1 || code === ENDED_AFTER_REPORTS;
-      const unbound = judged && texts.length === flows.length && texts.every(onlyUnbound);
-      if (unbound) console.log('every walk with a binding matched; the rest is listed below');
+      const unbound =
+        judged && texts.length === flows.length && texts.every(onlyUnbound);
+      if (unbound)
+        console.log(
+          'every walk with a binding matched; the rest is listed below'
+        );
       status = Math.max(status, unbound ? 0 : judged ? 1 : code);
     }
-    const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => ['--report', file]);
+    const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => [
+      '--report',
+      file,
+    ]);
     if (reports.length > 0) {
       const [file = '', ...delurio] = DELURIO;
       const coverage = spawnSync(
         file,
-        [...delurio, 'coverage', ...bound.map(({ folder }) => folder), ...reports],
+        [
+          ...delurio,
+          'coverage',
+          ...bound.map(({ folder }) => folder),
+          ...reports,
+        ],
         { encoding: 'utf8' }
       );
-      writeFileSync(join(OUTPUT, 'coverage.txt'), coverage.stdout + coverage.stderr);
+      writeFileSync(
+        join(OUTPUT, 'coverage.txt'),
+        coverage.stdout + coverage.stderr
+      );
       console.log(coverage.stdout + coverage.stderr);
     }
     return status;
@@ -186,7 +239,9 @@ main().then(
     process.exitCode = status;
   },
   (error: unknown) => {
-    console.error(`ui-checks:replay: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `ui-checks:replay: ${error instanceof Error ? error.message : String(error)}`
+    );
     process.exitCode = 2;
   }
 );

@@ -10,7 +10,11 @@ import {
 } from '@qauth-labs/shared-interaction-contract/src/testing/schema-validator';
 import { describe, expect, it } from 'vitest';
 
-import { API_FAMILY_AUDIENCES, API_FAMILY_PREFIXES, API_FAMILY_SCOPES } from './families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_PREFIXES,
+  API_FAMILY_SCOPES,
+} from './families';
 import { checkApiConventions } from './openapi-conventions';
 import { PROBLEM_CODES, PROBLEM_TYPE_BASE } from './problem';
 
@@ -63,10 +67,15 @@ describe('the account API contract document', () => {
 
   it('sends only codes the server publishes, with the same status, type and title', () => {
     expect(account.PROBLEM_TYPE_BASE).toBe(PROBLEM_TYPE_BASE);
-    for (const [code, { status, type, title }] of Object.entries(account.ACCOUNT_PROBLEM_CODES)) {
+    for (const [code, { status, type, title }] of Object.entries(
+      account.ACCOUNT_PROBLEM_CODES
+    )) {
       const entry = PROBLEM_CODES[code as keyof typeof PROBLEM_CODES];
       expect(entry, `${code} is published`).toBeDefined();
-      expect({ status: entry.status, type: entry.type, title: entry.title }, code).toEqual({
+      expect(
+        { status: entry.status, type: entry.type, title: entry.title },
+        code
+      ).toEqual({
         status,
         type,
         title,
@@ -81,14 +90,22 @@ describe('the account API contract document', () => {
     const servedOperations = Object.entries(served.paths)
       .filter(([path]) => path.startsWith(`${API_FAMILY_PREFIXES.account}/`))
       .flatMap(([path, item]) =>
-        Object.entries(item).map(([method, operation]) => ({ path, method, operation }))
+        Object.entries(item).map(([method, operation]) => ({
+          path,
+          method,
+          operation,
+        }))
       );
     expect(servedOperations.length).toBeGreaterThan(0);
     for (const { path, method, operation } of servedOperations) {
       const at = `${method.toUpperCase()} ${path}`;
       const contract = paths[path]?.[method];
       expect(contract, `${at} is in the contract`).toBeDefined();
-      for (const key of ['operationId', 'x-qauth-class', 'x-qauth-permission']) {
+      for (const key of [
+        'operationId',
+        'x-qauth-class',
+        'x-qauth-permission',
+      ]) {
         expect(contract?.[key], `${at} ${key}`).toEqual(operation[key]);
       }
       // What the operation guard checks (#663): a served operation states
@@ -102,24 +119,34 @@ describe('the account API contract document', () => {
 });
 
 describe('the security log kinds', () => {
-  const sources = Object.values(account.SECURITY_LOG_KINDS).flatMap((kind) => kind.sources);
-  const userTypes = EVENT_TYPES.filter((definition) => definition.subject === 'user').map(
-    (definition) => definition.name as string
+  const sources = Object.values(account.SECURITY_LOG_KINDS).flatMap(
+    (kind) => kind.sources
   );
+  const userTypes = EVENT_TYPES.filter(
+    (definition) => definition.subject === 'user'
+  ).map((definition) => definition.name as string);
 
   it('come from registered events about a user, where the event is registered', () => {
-    const registered = sources.filter((source) => source.status === 'registered');
+    const registered = sources.filter(
+      (source) => source.status === 'registered'
+    );
     expect(registered.length).toBeGreaterThan(4);
     for (const source of registered) {
-      const definition = EVENT_TYPES.find((candidate) => candidate.name === source.event);
+      const definition = EVENT_TYPES.find(
+        (candidate) => candidate.name === source.event
+      );
       expect(definition, `${source.event} is registered`).toBeDefined();
-      expect(definition?.subject, `${source.event} is about a user`).toBe('user');
+      expect(definition?.subject, `${source.event} is about a user`).toBe(
+        'user'
+      );
     }
   });
 
   it('name a planned event only while the registry lacks it', () => {
     // The pull request that registers the type marks it registered in the contract.
-    for (const source of sources.filter((entry) => entry.status === 'planned')) {
+    for (const source of sources.filter(
+      (entry) => entry.status === 'planned'
+    )) {
       expect(
         EVENT_TYPES.some((definition) => definition.name === source.event),
         `${source.event} is registered now: mark it registered in security-log.ts`
@@ -136,10 +163,16 @@ describe('the security log kinds', () => {
         used.has(name) || name in account.NOT_IN_SECURITY_LOG,
         `${name} is neither a security-log source nor left out`
       ).toBe(true);
-      expect(used.has(name) && name in account.NOT_IN_SECURITY_LOG, `${name} is both`).toBe(false);
+      expect(
+        used.has(name) && name in account.NOT_IN_SECURITY_LOG,
+        `${name} is both`
+      ).toBe(false);
     }
     for (const name of Object.keys(account.NOT_IN_SECURITY_LOG)) {
-      expect(userTypes, `${name} is left out but is not a registered user event`).toContain(name);
+      expect(
+        userTypes,
+        `${name} is left out but is not a registered user event`
+      ).toContain(name);
     }
   });
 
@@ -151,11 +184,15 @@ describe('the security log kinds', () => {
 
 describe('the copies of the Interaction API contract', () => {
   it('apply the same display rule', () => {
-    expect(account.DISPLAY_TEXT_PATTERN).toBe(interactionKit.DISPLAY_TEXT_PATTERN);
+    expect(account.DISPLAY_TEXT_PATTERN).toBe(
+      interactionKit.DISPLAY_TEXT_PATTERN
+    );
     expect(account.DISPLAY_SOURCES).toEqual(interactionKit.DISPLAY_SOURCES);
     expect(account.NEVER).toEqual(interactionKit.NEVER);
     expect(account.MESSAGE_TAGS).toEqual(interactionKit.MESSAGE_TAGS);
-    expect(account.MESSAGE_TEXT_PATTERN).toBe(interactionKit.MESSAGE_TEXT_PATTERN);
+    expect(account.MESSAGE_TEXT_PATTERN).toBe(
+      interactionKit.MESSAGE_TEXT_PATTERN
+    );
   });
 
   it('build the same schemas', () => {
@@ -168,8 +205,16 @@ describe('the copies of the Interaction API contract', () => {
         interactionKit.displayText('realm', 64, 'd'),
       ],
       ['dateTime', account.dateTime('d'), interactionKit.dateTime('d')],
-      ['absoluteUri', account.absoluteUri(2048, 'd'), interactionKit.absoluteUri(2048, 'd')],
-      ['closedEnum', account.closedEnum(['a'], 'd'), interactionKit.closedEnum(['a'], 'd')],
+      [
+        'absoluteUri',
+        account.absoluteUri(2048, 'd'),
+        interactionKit.absoluteUri(2048, 'd'),
+      ],
+      [
+        'closedEnum',
+        account.closedEnum(['a'], 'd'),
+        interactionKit.closedEnum(['a'], 'd'),
+      ],
       [
         'extensibleEnum',
         account.extensibleEnum(['a'], '^[a-z]+$', 8, 'd'),
@@ -185,16 +230,33 @@ describe('the copies of the Interaction API contract', () => {
         account.openObject({ a: string }, [], 'd'),
         interactionKit.openObject({ a: string }, [], 'd'),
       ],
-      ['whenEquals', rule, interactionKit.whenEquals('kind', ['a'], { required: ['b'] })],
+      [
+        'whenEquals',
+        rule,
+        interactionKit.whenEquals('kind', ['a'], { required: ['b'] }),
+      ],
       [
         'closedObject',
         account.closedObject({ a: string }, [], 'd'),
         interactionKit.closedObject({ a: string }, [], 'd'),
       ],
-      ['array', account.array(string, 0, 3, 'd'), interactionKit.array(string, 0, 3, 'd')],
-      ['messageText', account.messageText('d'), interactionKit.messageText('d')],
-      ['map', account.map(string, string, 3, 'd'), interactionKit.map(string, string, 3, 'd')],
+      [
+        'array',
+        account.array(string, 0, 3, 'd'),
+        interactionKit.array(string, 0, 3, 'd'),
+      ],
+      [
+        'messageText',
+        account.messageText('d'),
+        interactionKit.messageText('d'),
+      ],
+      [
+        'map',
+        account.map(string, string, 3, 'd'),
+        interactionKit.map(string, string, 3, 'd'),
+      ],
     ];
-    for (const [name, copy, original] of pairs) expect(copy, name).toEqual(original);
+    for (const [name, copy, original] of pairs)
+      expect(copy, name).toEqual(original);
   });
 });

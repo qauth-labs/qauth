@@ -37,7 +37,8 @@ scenarios:
       engineAnswer: accepts
       purpose: authorization
       errorPage: none
-    vars: { back: 'http://127.0.0.1:4433/callback?code=stub-authorization-code' }
+    vars:
+      { back: 'http://127.0.0.1:4433/callback?code=stub-authorization-code' }
     signIn: false
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtcHJvdmlkZXJzLW9mZmVyZWQtLS0tLS0tLS0'
   # The person says no at the provider.
@@ -166,7 +167,9 @@ events:
 states:
   code_issued: { url: '{client}/**' }
   step_continues.upstream_link:
-    { url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0' }
+    {
+      url: '{ceremonyApp}/ui/interaction/dXBzdHJlYW0tbGluay1zdGVwLS0tLS0tLS0tLS0tLS0',
+    }
 
 nodes:
   firstPage: { role: main }

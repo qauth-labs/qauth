@@ -168,7 +168,9 @@ const TRANSIENT_CODES: ReadonlySet<CimdFindingCode> = new Set<CimdFindingCode>([
 export function cimdVerdict(findings: readonly CimdFinding[]): CimdVerdict {
   const errors = findings.filter((finding) => finding.severity === 'error');
   if (errors.length === 0) return 'accepted';
-  return errors.some((finding) => TRANSIENT_CODES.has(finding.code)) ? 'unavailable' : 'refused';
+  return errors.some((finding) => TRANSIENT_CODES.has(finding.code))
+    ? 'unavailable'
+    : 'refused';
 }
 
 /** Whether authorization answers `503` for a finding, not `invalid_client` (CIMD -03 §6.1). */
@@ -280,7 +282,10 @@ export function cimdReservedClientIdFinding(): CimdRuleFinding {
  * The finding of a host the realm's trust policy refuses (#534, #696), or
  * none. Authorization fetches nothing for such a host.
  */
-export function cimdTrustPolicyFindings(host: string, policy: CimdTrustPolicy): CimdRuleFinding[] {
+export function cimdTrustPolicyFindings(
+  host: string,
+  policy: CimdTrustPolicy
+): CimdRuleFinding[] {
   const refusal = cimdHostRefusal(host, policy);
   if (refusal === 'denied') {
     return [
@@ -324,7 +329,15 @@ export function cimdTrustPolicyFindings(host: string, policy: CimdTrustPolicy): 
  * - `not_json`: an answer that is not JSON.
  */
 export type CimdFetchProblem =
-  | { readonly kind: 'address' | 'redirect' | 'refused' | 'timeout' | 'network' | 'busy' }
+  | {
+      readonly kind:
+        | 'address'
+        | 'redirect'
+        | 'refused'
+        | 'timeout'
+        | 'network'
+        | 'busy';
+    }
   | { readonly kind: 'size'; readonly maxBytes: number }
   | { readonly kind: 'status'; readonly status: number }
   | { readonly kind: 'not_json' };
@@ -396,7 +409,8 @@ export function cimdFetchFinding(problem: CimdFetchProblem): CimdRuleFinding {
         'CIMD document fetch failed: busy'
       );
     case 'status':
-      return problem.status === 429 || (problem.status >= 500 && problem.status <= 599)
+      return problem.status === 429 ||
+        (problem.status >= 500 && problem.status <= 599)
         ? finding(
             'http_unavailable',
             'error',
@@ -453,7 +467,9 @@ export interface CimdClientShape {
 const SCHEMA_REASON = 'CIMD document is missing required fields';
 
 /** The members of the document schema, the only names a finding's `field` holds. */
-const DOCUMENT_MEMBERS: ReadonlySet<string> = new Set(Object.keys(cimdDocumentSchema.shape));
+const DOCUMENT_MEMBERS: ReadonlySet<string> = new Set(
+  Object.keys(cimdDocumentSchema.shape)
+);
 
 /** The names a `field` path may hold inside `jwks`: the set's `keys` and the members QAuth reads. */
 const JWKS_MEMBERS: ReadonlySet<string> = new Set([
@@ -473,8 +489,10 @@ const JWKS_MEMBERS: ReadonlySet<string> = new Set([
 /** The members a document must have. */
 const REQUIRED_MEMBERS: Readonly<Record<string, string>> = {
   client_id: "Add client_id, equal to the document's URL.",
-  client_name: 'Add client_name, the name people see when they are asked to consent.',
-  redirect_uris: 'Add redirect_uris, the URIs QAuth may send the authorization response to.',
+  client_name:
+    'Add client_name, the name people see when they are asked to consent.',
+  redirect_uris:
+    'Add redirect_uris, the URIs QAuth may send the authorization response to.',
 };
 
 /**
@@ -483,7 +501,8 @@ const REQUIRED_MEMBERS: Readonly<Record<string, string>> = {
  * a bad value costs the client the member, not the document.
  */
 const TOLERATED_MEMBERS: Readonly<Record<string, string>> = {
-  post_logout_redirect_uris: 'a list of at most 20 URIs of at most 2048 characters',
+  post_logout_redirect_uris:
+    'a list of at most 20 URIs of at most 2048 characters',
   backchannel_logout_uri: 'a URI of at most 2048 characters',
   backchannel_logout_session_required: 'true or false',
 };
@@ -501,7 +520,8 @@ function fieldOf(path: readonly PropertyKey[]): string | null {
       continue;
     }
     if (typeof segment !== 'string') break;
-    const known = index === 0 ? DOCUMENT_MEMBERS.has(segment) : JWKS_MEMBERS.has(segment);
+    const known =
+      index === 0 ? DOCUMENT_MEMBERS.has(segment) : JWKS_MEMBERS.has(segment);
     if (!known || (index > 0 && path[0] !== 'jwks')) break;
     field += index === 0 ? segment : `.${segment}`;
   }
@@ -577,7 +597,10 @@ function schemaFindings(
     // Keyed by the message too: one member may draw distinct refusals (an
     // `oct` key that publishes `k` is both symmetric and a published private
     // half), and each keeps its own fix.
-    findings.set(`${result.code}:${result.field ?? ''}:${result.message}`, result);
+    findings.set(
+      `${result.code}:${result.field ?? ''}:${result.message}`,
+      result
+    );
   }
   return [...findings.values()];
 }
@@ -637,15 +660,23 @@ export function cimdDocumentFindings(
     // A document that names another `client_id` is a mismatch, whatever else
     // is wrong with it: the client's refresh tokens are revoked for it.
     const named = raw['client_id'];
-    const mismatch = typeof named === 'string' && named !== url ? [clientIdMismatchFinding()] : [];
-    return { findings: [...mismatch, ...schemaFindings(raw, parsed.error.issues)] };
+    const mismatch =
+      typeof named === 'string' && named !== url
+        ? [clientIdMismatchFinding()]
+        : [];
+    return {
+      findings: [...mismatch, ...schemaFindings(raw, parsed.error.issues)],
+    };
   }
 
   const document = parsed.data;
   const findings: CimdRuleFinding[] = [];
   if (document.client_id !== url) findings.push(clientIdMismatchFinding());
   for (const [member, expected] of Object.entries(TOLERATED_MEMBERS)) {
-    if (raw[member] !== undefined && document[member as keyof CimdDocument] === undefined) {
+    if (
+      raw[member] !== undefined &&
+      document[member as keyof CimdDocument] === undefined
+    ) {
       findings.push(
         finding(
           'field_ignored',
@@ -751,7 +782,9 @@ export function cimdClientFindings(
     );
   }
   const defaultedGrants: CimdGrantType[] =
-    supportedGrants.length > 0 ? supportedGrants : ['authorization_code', 'refresh_token'];
+    supportedGrants.length > 0
+      ? supportedGrants
+      : ['authorization_code', 'refresh_token'];
 
   const declaredResponses = doc.response_types ?? [];
   declaredResponses.forEach((type, index) => {
@@ -767,7 +800,9 @@ export function cimdClientFindings(
       )
     );
   });
-  const supportedResponses = declaredResponses.filter((value): value is 'code' => value === 'code');
+  const supportedResponses = declaredResponses.filter(
+    (value): value is 'code' => value === 'code'
+  );
   if (declaredResponses.length > 0 && supportedResponses.length === 0) {
     findings.push(
       finding(
@@ -834,7 +869,9 @@ export function cimdClientFindings(
     if (problem === undefined) {
       backchannelLogoutUri = doc.backchannel_logout_uri;
     } else {
-      findings.push(backchannelLogoutUriIgnoredFinding(`backchannel_logout_uri ${problem}.`));
+      findings.push(
+        backchannelLogoutUriIgnoredFinding(`backchannel_logout_uri ${problem}.`)
+      );
     }
   }
 
@@ -878,7 +915,9 @@ export function cimdClientFindings(
   const usesPrivateKeyJwt = method.method === 'private_key_jwt';
   const grantTypes = usesPrivateKeyJwt
     ? defaultedGrants
-    : defaultedGrants.filter((grant) => grant !== CIMD_TOKEN_EXCHANGE_GRANT_TYPE);
+    : defaultedGrants.filter(
+        (grant) => grant !== CIMD_TOKEN_EXCHANGE_GRANT_TYPE
+      );
   if (!usesPrivateKeyJwt) {
     declaredGrants.forEach((grant, index) => {
       if (grant !== CIMD_TOKEN_EXCHANGE_GRANT_TYPE) return;
@@ -906,7 +945,10 @@ export function cimdClientFindings(
       )
     );
   }
-  if (!usesPrivateKeyJwt && (doc.jwks !== undefined || doc.jwks_uri !== undefined)) {
+  if (
+    !usesPrivateKeyJwt &&
+    (doc.jwks !== undefined || doc.jwks_uri !== undefined)
+  ) {
     findings.push(
       finding(
         'jwks_ignored',
@@ -924,7 +966,8 @@ export function cimdClientFindings(
     findings,
     client: {
       grantTypes,
-      responseTypes: supportedResponses.length > 0 ? supportedResponses : ['code'],
+      responseTypes:
+        supportedResponses.length > 0 ? supportedResponses : ['code'],
       tokenEndpointAuthMethod: method.method,
       redirectUris: [...doc.redirect_uris],
       postLogoutRedirectUris,
@@ -934,7 +977,9 @@ export function cimdClientFindings(
 }
 
 /** The finding of a `backchannel_logout_uri` QAuth ignores, `message` saying why. */
-export function backchannelLogoutUriIgnoredFinding(message: string): CimdRuleFinding {
+export function backchannelLogoutUriIgnoredFinding(
+  message: string
+): CimdRuleFinding {
   return finding(
     'backchannel_logout_uri_ignored',
     'warning',
@@ -968,12 +1013,19 @@ function isHttpsUrl(value: string): boolean {
 export function cimdAuthMethodFindings(
   doc: Pick<
     CimdDocument,
-    'token_endpoint_auth_methods_supported' | 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'
+    | 'token_endpoint_auth_methods_supported'
+    | 'token_endpoint_auth_method'
+    | 'jwks'
+    | 'jwks_uri'
   >
 ): { findings: CimdRuleFinding[]; method?: CimdAuthMethod } {
   const supported = doc.token_endpoint_auth_methods_supported;
   const single = doc.token_endpoint_auth_method;
-  if (supported !== undefined && single !== undefined && !supported.includes(single)) {
+  if (
+    supported !== undefined &&
+    single !== undefined &&
+    !supported.includes(single)
+  ) {
     return {
       findings: [
         finding(
@@ -991,12 +1043,16 @@ export function cimdAuthMethodFindings(
     supported !== undefined
       ? 'token_endpoint_auth_methods_supported'
       : 'token_endpoint_auth_method';
-  const declared: readonly string[] = supported ?? (single === undefined ? ['none'] : [single]);
+  const declared: readonly string[] =
+    supported ?? (single === undefined ? ['none'] : [single]);
   let method: CimdAuthMethod | undefined;
   if (declared.includes('private_key_jwt')) {
     // -03 §5: the key the assertion is verified with comes from the document;
     // the egress client fetches https only.
-    if (doc.jwks === undefined && (doc.jwks_uri === undefined || !isHttpsUrl(doc.jwks_uri))) {
+    if (
+      doc.jwks === undefined &&
+      (doc.jwks_uri === undefined || !isHttpsUrl(doc.jwks_uri))
+    ) {
       return {
         findings: [
           finding(
@@ -1030,7 +1086,11 @@ export function cimdAuthMethodFindings(
   const findings: CimdRuleFinding[] = [];
   if (supported !== undefined) {
     supported.forEach((value, index) => {
-      if (value === method || (value === 'none' && method === 'private_key_jwt')) return;
+      if (
+        value === method ||
+        (value === 'none' && method === 'private_key_jwt')
+      )
+        return;
       findings.push(
         finding(
           'auth_method_ignored',

@@ -78,13 +78,23 @@ export const SYSTEM_SCOPES: readonly SystemScope[] = Object.freeze(
       scope: 'offline_access',
       text: { en: 'Keep you signed in when you are not using the app' },
     },
-    { scope: 'agent:readonly', text: { en: 'Read your data, without changing it' } },
+    {
+      scope: 'agent:readonly',
+      text: { en: 'Read your data, without changing it' },
+    },
     { scope: 'agent:admin', text: { en: 'Change your settings and data' } },
     { scope: 'agent:exec', text: { en: 'Take actions on your behalf' } },
-  ].map((entry) => Object.freeze({ scope: entry.scope, text: Object.freeze({ ...entry.text }) }))
+  ].map((entry) =>
+    Object.freeze({
+      scope: entry.scope,
+      text: Object.freeze({ ...entry.text }),
+    })
+  )
 );
 
-const SYSTEM_SCOPE_VALUES: ReadonlySet<string> = new Set(SYSTEM_SCOPES.map(({ scope }) => scope));
+const SYSTEM_SCOPE_VALUES: ReadonlySet<string> = new Set(
+  SYSTEM_SCOPES.map(({ scope }) => scope)
+);
 
 /** Whether `scope` is a system scope, matched exactly (RFC 6749 §3.3: scopes are case-sensitive). */
 export function isSystemScope(scope: string): boolean {
@@ -154,6 +164,7 @@ export function keepsSystemMeaning(entry: {
   readonly clients?: CatalogScopeClients;
 }): boolean {
   return (
-    entry.sensitive !== true && (entry.clients === undefined || entry.clients === 'any_client')
+    entry.sensitive !== true &&
+    (entry.clients === undefined || entry.clients === 'any_client')
   );
 }

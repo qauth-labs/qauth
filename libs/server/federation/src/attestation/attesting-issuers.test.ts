@@ -26,7 +26,9 @@ describe('KeyStorageAttestingIssuers — the transitive WSCD path (#308, HAIP §
   describe('NO_ATTESTING_ISSUERS', () => {
     it('records nothing, so an unconfigured deployment establishes nothing', () => {
       expect(
-        NO_ATTESTING_ISSUERS.attestedKeyStorage(validated('https://pid.issuer.example'))
+        NO_ATTESTING_ISSUERS.attestedKeyStorage(
+          validated('https://pid.issuer.example')
+        )
       ).toBeUndefined();
     });
 
@@ -39,12 +41,12 @@ describe('KeyStorageAttestingIssuers — the transitive WSCD path (#308, HAIP §
     it('returns the level the operator recorded for an issuer', () => {
       const registry = createStaticAttestingIssuers(ENTRIES);
 
-      expect(registry.attestedKeyStorage(validated('https://pid.issuer.example'))).toBe(
-        'iso_18045_high'
-      );
-      expect(registry.attestedKeyStorage(validated('https://mdl.issuer.example'))).toBe(
-        'iso_18045_moderate'
-      );
+      expect(
+        registry.attestedKeyStorage(validated('https://pid.issuer.example'))
+      ).toBe('iso_18045_high');
+      expect(
+        registry.attestedKeyStorage(validated('https://mdl.issuer.example'))
+      ).toBe('iso_18045_moderate');
     });
 
     it('canonicalizes BOTH sides, so a trailing slash is not a different issuer', () => {
@@ -55,9 +57,9 @@ describe('KeyStorageAttestingIssuers — the transitive WSCD path (#308, HAIP §
         { issuer: 'https://pid.issuer.example/', keyStorage: 'iso_18045_high' },
       ]);
 
-      expect(registry.attestedKeyStorage(validated('https://pid.issuer.example'))).toBe(
-        'iso_18045_high'
-      );
+      expect(
+        registry.attestedKeyStorage(validated('https://pid.issuer.example'))
+      ).toBe('iso_18045_high');
     });
 
     it('records nothing about an issuer the operator did not list', () => {
@@ -85,7 +87,9 @@ describe('KeyStorageAttestingIssuers — the transitive WSCD path (#308, HAIP §
     it('is empty-safe: no entries records nothing rather than everything', () => {
       const registry = createStaticAttestingIssuers([]);
 
-      expect(registry.attestedKeyStorage(validated('https://pid.issuer.example'))).toBeUndefined();
+      expect(
+        registry.attestedKeyStorage(validated('https://pid.issuer.example'))
+      ).toBeUndefined();
     });
 
     it.each([
@@ -120,18 +124,25 @@ describe('KeyStorageAttestingIssuers — the transitive WSCD path (#308, HAIP §
     ])('throws InvalidConfigurationError for %s', (_label, keyStorage) => {
       expect(() =>
         createStaticAttestingIssuers([
-          { issuer: 'https://pid.issuer.example', keyStorage } as AttestingIssuerEntry,
+          {
+            issuer: 'https://pid.issuer.example',
+            keyStorage,
+          } as AttestingIssuerEntry,
         ])
       ).toThrow(InvalidConfigurationError);
     });
 
     it('reports the offending entry on details, never in the message', () => {
       try {
-        createStaticAttestingIssuers([{ issuer: 'not-a-url', keyStorage: 'iso_18045_high' }]);
+        createStaticAttestingIssuers([
+          { issuer: 'not-a-url', keyStorage: 'iso_18045_high' },
+        ]);
         expect.fail('a malformed entry must be refused');
       } catch (error) {
         expect(error).toBeInstanceOf(InvalidConfigurationError);
-        expect((error as InvalidConfigurationError).message).not.toContain('not-a-url');
+        expect((error as InvalidConfigurationError).message).not.toContain(
+          'not-a-url'
+        );
         expect((error as InvalidConfigurationError).details?.['index']).toBe(0);
       }
     });
@@ -170,7 +181,10 @@ describe('strongestAttestedKeyStorage (#308/#379)', () => {
   it('reports the single recorded grade', () => {
     expect(
       strongestAttestedKeyStorage([
-        { issuer: 'https://pid.issuer.example', keyStorage: 'iso_18045_moderate' },
+        {
+          issuer: 'https://pid.issuer.example',
+          keyStorage: 'iso_18045_moderate',
+        },
       ])
     ).toBe('iso_18045_moderate');
   });
@@ -239,6 +253,8 @@ describe('strongestAttestedKeyStorage (#308/#379)', () => {
     // The opacity of `KeyStorageAttestingIssuers` is a deliberate property: no
     // error message can be built from its contents. This function must not have
     // been the thing that broke it.
-    expect(Object.keys(createStaticAttestingIssuers(ENTRIES))).toEqual(['attestedKeyStorage']);
+    expect(Object.keys(createStaticAttestingIssuers(ENTRIES))).toEqual([
+      'attestedKeyStorage',
+    ]);
   });
 });

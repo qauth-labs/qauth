@@ -12,7 +12,16 @@ import {
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -62,23 +71,29 @@ import {
  * when no Docker daemon is reachable; on CI it fails (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while a test
 // sets one, the real ones otherwise.
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** Keys this suite sets that the harness does not clear between boots. */
 const SUITE_KEYS = [
@@ -92,7 +107,9 @@ const SUITE_KEYS = [
 ] as const;
 
 const AUTH_SERVER = path.resolve(__dirname, '../..');
-const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve(
+  'tsx/cli'
+);
 
 const EMAIL = 'cli-developer@example.test';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
@@ -120,7 +137,10 @@ function cliEntry(clientId: string, listed: boolean): Record<string, unknown> {
 }
 
 /** What a request or a document might try to set: both spellings of the flag. */
-const LISTING_MEMBERS = { management_api_access: true, managementApiAccess: true };
+const LISTING_MEMBERS = {
+  management_api_access: true,
+  managementApiAccess: true,
+};
 
 /** A CIMD client: an HTTPS URL that serves its metadata document. */
 const CIMD_HOST = 'cli.egress.test';
@@ -209,8 +229,14 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       );
       let stdout = '';
       let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      child.stdout.on(
+        'data',
+        (chunk: Buffer) => (stdout += chunk.toString('utf8'))
+      );
+      child.stderr.on(
+        'data',
+        (chunk: Buffer) => (stderr += chunk.toString('utf8'))
+      );
       const code = await new Promise<number | null>((resolve, reject) => {
         child.on('error', reject);
         child.on('close', resolve);
@@ -230,20 +256,26 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     expect(seeded.code, `${seeded.stdout}\n${seeded.stderr}`).toBe(0);
   }
 
-  async function listingOf(clientId: string): Promise<boolean | null | undefined> {
-    const { rows } = await app().dbPool.query<{ management_api_access: boolean | null }>(
-      'SELECT management_api_access FROM oauth_clients WHERE client_id = $1',
-      [clientId]
-    );
+  async function listingOf(
+    clientId: string
+  ): Promise<boolean | null | undefined> {
+    const { rows } = await app().dbPool.query<{
+      management_api_access: boolean | null;
+    }>('SELECT management_api_access FROM oauth_clients WHERE client_id = $1', [
+      clientId,
+    ]);
     return rows[0]?.management_api_access;
   }
 
   /** List a client by hand, as if a write path had let the flag through. */
-  async function listByHand(clientId: string): Promise<{ code?: string; constraint?: string }> {
+  async function listByHand(
+    clientId: string
+  ): Promise<{ code?: string; constraint?: string }> {
     return app()
-      .dbPool.query('UPDATE oauth_clients SET management_api_access = true WHERE client_id = $1', [
-        clientId,
-      ])
+      .dbPool.query(
+        'UPDATE oauth_clients SET management_api_access = true WHERE client_id = $1',
+        [clientId]
+      )
       .then(
         () => ({}),
         (error: { code?: string; constraint?: string }) => error
@@ -256,7 +288,10 @@ describe('an operator-listed public CLI client for scripted management tokens (#
   };
 
   /** A signed-in developer: the account's id and the browser session's cookie. */
-  async function signedInDeveloper(): Promise<{ userId: string; cookie: string }> {
+  async function signedInDeveloper(): Promise<{
+    userId: string;
+    cookie: string;
+  }> {
     const userId = await registerPasswordAccount(app(), EMAIL);
     const jar = await signInWithPassword(app(), EMAIL);
     return { userId, cookie: jar.header() as string };
@@ -299,17 +334,26 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     const port = randomLoopbackPort();
     const redirectUri = `http://127.0.0.1:${port}/callback`;
     const pkce = pkcePair();
-    const response = await authorizeRequest(cookie, clientId, redirectUri, pkce.challenge, {
-      resource: DEVELOPER_AUDIENCE,
-    });
+    const response = await authorizeRequest(
+      cookie,
+      clientId,
+      redirectUri,
+      pkce.challenge,
+      {
+        resource: DEVELOPER_AUDIENCE,
+      }
+    );
     expect(response.statusCode, response.body).toBe(302);
     let location = response.headers['location'] as string;
     const consentShown = leadsToCeremonyPage(response);
-    if (consentShown) location = await allowConsentStep(app(), cookie, response);
+    if (consentShown)
+      location = await allowConsentStep(app(), cookie, response);
 
     // The browser lands on the client's own listener, port included.
     const callback = new URL(location);
-    expect(`${callback.origin}${callback.pathname}`).toBe(`http://127.0.0.1:${port}/callback`);
+    expect(`${callback.origin}${callback.pathname}`).toBe(
+      `http://127.0.0.1:${port}/callback`
+    );
     expect(callback.searchParams.get('state')).toBe('cli-state');
     const code = callback.searchParams.get('code');
     expect(code, location).toMatch(/.+/);
@@ -327,7 +371,11 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       }).toString(),
     });
     expect(token.statusCode, token.body).toBe(200);
-    return { consentShown, accessToken: token.json<{ access_token: string }>().access_token, port };
+    return {
+      consentShown,
+      accessToken: token.json<{ access_token: string }>().access_token,
+      port,
+    };
   }
 
   function bearer(token: string): Record<string, string> {
@@ -362,7 +410,11 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     const first = await cliSignIn(cookie, CLI_ID);
     expect(first.consentShown).toBe(true);
     const claims = decodeJwtClaims(first.accessToken);
-    expect(claims).toMatchObject({ client_id: CLI_ID, aud: DEVELOPER_AUDIENCE, sub: userId });
+    expect(claims).toMatchObject({
+      client_id: CLI_ID,
+      aud: DEVELOPER_AUDIENCE,
+      sub: userId,
+    });
     expect(String(claims['scope']).split(' ')).toEqual(
       expect.arrayContaining(['qauth:developer:read', 'qauth:developer:write'])
     );
@@ -386,7 +438,10 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       method: 'POST',
       url: '/oauth/register',
       headers: bearer(first.accessToken),
-      payload: { client_name: 'From a script', redirect_uris: ['https://app.example.com/cb'] },
+      payload: {
+        client_name: 'From a script',
+        redirect_uris: ['https://app.example.com/cb'],
+      },
     });
     expect(registered.statusCode, registered.body).toBe(201);
     const { rows } = await app().dbPool.query<{ developer_id: string | null }>(
@@ -446,12 +501,17 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     expect(listed.json<{ code: string; detail: string }>()).toMatchObject({
       code: 'invalid_access_token',
     });
-    expect(String(listed.headers['www-authenticate'])).toContain('error="invalid_token"');
+    expect(String(listed.headers['www-authenticate'])).toContain(
+      'error="invalid_token"'
+    );
     const registered = await app().inject({
       method: 'POST',
       url: '/oauth/register',
       headers: bearer(accessToken),
-      payload: { client_name: 'Not attributed', redirect_uris: ['https://app.example.com/cb'] },
+      payload: {
+        client_name: 'Not attributed',
+        redirect_uris: ['https://app.example.com/cb'],
+      },
     });
     expect(registered.statusCode, registered.body).toBe(401);
 
@@ -474,9 +534,10 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     const { cookie } = await signedInDeveloper();
     const { accessToken } = await cliSignIn(cookie, CLI_ID);
 
-    const unlisted = await runSeed({ realm: E2E_REALM_NAME, clients: [cliEntry(CLI_ID, false)] }, [
-      '--sync',
-    ]);
+    const unlisted = await runSeed(
+      { realm: E2E_REALM_NAME, clients: [cliEntry(CLI_ID, false)] },
+      ['--sync']
+    );
     expect(unlisted.code, `${unlisted.stdout}\n${unlisted.stderr}`).toBe(0);
     expect(await listingOf(CLI_ID)).toBeNull();
 
@@ -574,7 +635,10 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     net.dns.clear();
     net.dns.set(CIMD_HOST, [CIMD_ADDRESS]);
     documentHost.handler = (_req, _body, res) => {
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=600' });
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'max-age=600',
+      });
       res.end(
         JSON.stringify({
           client_id: CIMD_CLIENT_ID,
@@ -597,7 +661,9 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       pkcePair().challenge
     );
     expect(response.statusCode, response.body).toBe(302);
-    const { rows } = await app().dbPool.query<{ registration_type: string | null }>(
+    const { rows } = await app().dbPool.query<{
+      registration_type: string | null;
+    }>(
       `SELECT metadata->>'registrationType' AS registration_type
          FROM oauth_clients WHERE client_id = $1`,
       [CIMD_CLIENT_ID]
@@ -605,12 +671,16 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     expect(rows).toEqual([{ registration_type: 'cimd' }]);
 
     expect(await listingOf(CIMD_CLIENT_ID)).toBeNull();
-    expect(await listByHand(CIMD_CLIENT_ID)).toMatchObject(REFUSED_BY_THE_CHECK);
+    expect(await listByHand(CIMD_CLIENT_ID)).toMatchObject(
+      REFUSED_BY_THE_CHECK
+    );
   });
 
   it('the database keeps the flag on the CLI client of ADR-017 question 8: no first-party profile, only the browser’s grants', async () => {
     await seedCliClients();
-    const byHand = (sql: string): Promise<{ code?: string; constraint?: string }> =>
+    const byHand = (
+      sql: string
+    ): Promise<{ code?: string; constraint?: string }> =>
       app()
         .dbPool.query(sql, [CLI_ID])
         .then(

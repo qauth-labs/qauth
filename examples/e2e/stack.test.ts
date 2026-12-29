@@ -3,7 +3,12 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { composeIsRecentEnough, EXAMPLES_DIR, retarget, secretOf } from './stack.js';
+import {
+  composeIsRecentEnough,
+  EXAMPLES_DIR,
+  retarget,
+  secretOf,
+} from './stack.js';
 
 describe('secretOf', () => {
   const report = [
@@ -35,16 +40,24 @@ describe('secretOf', () => {
 
 describe('the examples’ seed manifest', () => {
   it('names the default ports, which retarget moves to the ports of a run', async () => {
-    const manifest = await readFile(join(EXAMPLES_DIR, 'stack/clients.json'), 'utf8');
+    const manifest = await readFile(
+      join(EXAMPLES_DIR, 'stack/clients.json'),
+      'utf8'
+    );
     const moved = JSON.parse(
       retarget(manifest, 'http://localhost:51000', 'http://localhost:51001')
     ) as {
       clients: Record<string, unknown>[];
     };
     expect(JSON.stringify(moved)).not.toMatch(/localhost:400[01]/);
-    const bff = moved.clients.find((client) => client['client_id'] === 'examples-bff');
+    const bff = moved.clients.find(
+      (client) => client['client_id'] === 'examples-bff'
+    );
     expect(bff?.['redirect_uris']).toEqual(['http://localhost:51001/callback']);
-    expect(bff?.['audience']).toEqual(['examples-bff', 'http://localhost:51000']);
+    expect(bff?.['audience']).toEqual([
+      'examples-bff',
+      'http://localhost:51000',
+    ]);
     // Its users make their accounts on the hosted pages.
     expect(bff?.['hosted_flows']).toEqual(['register']);
     // Token exchange is for agent clients only.
@@ -67,7 +80,13 @@ describe('composeIsRecentEnough', () => {
   });
 
   it('refuses an older Compose, and output it cannot read', () => {
-    for (const version of ['2.24.3', 'v2.23.9', '1.29.2', '', 'Docker Compose version']) {
+    for (const version of [
+      '2.24.3',
+      'v2.23.9',
+      '1.29.2',
+      '',
+      'Docker Compose version',
+    ]) {
       expect(composeIsRecentEnough(version), version).toBe(false);
     }
   });

@@ -61,19 +61,28 @@ function api({ GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_TOKEN }) {
 
 async function read(request, path) {
   const response = await request(path);
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}`);
+  if (!response.ok)
+    throw new Error(`GitHub answered ${response.status} to ${path}`);
   return response.json();
 }
 
 /** The names the pull request's runs carry as their branch, and no other pull request's. */
-async function branchesOf(request, { PR_NUMBER, HEAD_REF, DEFAULT_BRANCH, GITHUB_REPOSITORY }) {
+async function branchesOf(
+  request,
+  { PR_NUMBER, HEAD_REF, DEFAULT_BRANCH, GITHUB_REPOSITORY }
+) {
   const own = `refs/pull/${PR_NUMBER}/head`;
   if (HEAD_REF === DEFAULT_BRANCH) return [own];
   const [owner] = GITHUB_REPOSITORY.split('/');
-  const query = new URLSearchParams({ state: 'open', head: `${owner}:${HEAD_REF}` });
+  const query = new URLSearchParams({
+    state: 'open',
+    head: `${owner}:${HEAD_REF}`,
+  });
   const open = await read(request, `/pulls?${query}`);
   if (open.length === 0) return [own, HEAD_REF];
-  console.log(`ci-gate: #${open[0].number} is open on the same branch, whose runs are left alone`);
+  console.log(
+    `ci-gate: #${open[0].number} is open on the same branch, whose runs are left alone`
+  );
   return [own];
 }
 
@@ -86,7 +95,10 @@ async function runsOf(request, branches) {
         per_page: String(PAGE_SIZE),
         page: String(page),
       });
-      const { workflow_runs: listed } = await read(request, `/actions/runs?${query}`);
+      const { workflow_runs: listed } = await read(
+        request,
+        `/actions/runs?${query}`
+      );
       runs.push(...listed);
       if (listed.length < PAGE_SIZE) break;
     }

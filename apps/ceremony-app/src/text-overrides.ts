@@ -33,11 +33,15 @@ export function pageTextOverrides(
   interaction: Pick<Interaction, 'step' | 'textOverrides'>,
   locale: string
 ): MessageOverrides | undefined {
-  if (FIXED_TEXT_STEPS.has(interaction.step) || !isObject(interaction.textOverrides)) {
+  if (
+    FIXED_TEXT_STEPS.has(interaction.step) ||
+    !isObject(interaction.textOverrides)
+  ) {
     return undefined;
   }
   for (const [tag, texts] of Object.entries(interaction.textOverrides)) {
-    if (tag.toLowerCase() === locale.toLowerCase() && isObject(texts)) return texts;
+    if (tag.toLowerCase() === locale.toLowerCase() && isObject(texts))
+      return texts;
   }
   return undefined;
 }

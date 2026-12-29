@@ -29,13 +29,21 @@ describe('the fixed sign-in values of the admin console (#696)', () => {
     expect(signInFactsMetadata()).toMatchObject({
       totp: { algorithm: 'SHA1', digits: 6, periodSeconds: 30 },
       ladder: { firstWaitSeconds: 1, hardCeiling: 100 },
-      bruteForceFloor: { maxAttempts: 5, minLockoutSeconds: 900, maxLockoutSeconds: 86_400 },
+      bruteForceFloor: {
+        maxAttempts: 5,
+        minLockoutSeconds: 900,
+        maxLockoutSeconds: 86_400,
+      },
     });
   });
 
   it('takes the floor of a realm’s thresholds from the ladder’s own numbers (#1603)', () => {
     const { bruteForceFloor } = signInFactsMetadata();
-    expect(bruteForceFloor.maxAttempts).toBe(PASSWORD_LADDER_POLICY.freeFailures);
-    expect(bruteForceFloor.minLockoutSeconds * 1_000).toBe(PASSWORD_LADDER_POLICY.maxWaitMs);
+    expect(bruteForceFloor.maxAttempts).toBe(
+      PASSWORD_LADDER_POLICY.freeFailures
+    );
+    expect(bruteForceFloor.minLockoutSeconds * 1_000).toBe(
+      PASSWORD_LADDER_POLICY.maxWaitMs
+    );
   });
 });

@@ -83,7 +83,10 @@ export function resolveRealmRateLimitMax(
 ): number {
   if (!realm) return config.strictMax;
   const environment = parseEnvironment(realm.maxEnvironmentLaxity);
-  return resolveRateLimitMax(ENVIRONMENT_PROFILES[environment].rateLimitTier, config);
+  return resolveRateLimitMax(
+    ENVIRONMENT_PROFILES[environment].rateLimitTier,
+    config
+  );
 }
 
 /**
@@ -109,7 +112,9 @@ export interface AdminSubjectRateLimitSource {
  *
  * @throws {Error} before the token guard, which sets the claims
  */
-export function adminSubjectRateLimitKey(request: AdminSubjectRateLimitSource): string {
+export function adminSubjectRateLimitKey(
+  request: AdminSubjectRateLimitSource
+): string {
   const issuer = request.jwtPayload?.iss;
   const subject = request.jwtPayload?.sub;
   if (issuer === undefined || subject === undefined) {
@@ -125,6 +130,8 @@ export function adminSubjectRateLimitKey(request: AdminSubjectRateLimitSource): 
  *
  * @throws {Error} before the token guard, which sets the claims
  */
-export function adminTokenInspectRateLimitKey(request: AdminSubjectRateLimitSource): string {
+export function adminTokenInspectRateLimitKey(
+  request: AdminSubjectRateLimitSource
+): string {
   return `token-inspect:${adminSubjectRateLimitKey(request)}`;
 }

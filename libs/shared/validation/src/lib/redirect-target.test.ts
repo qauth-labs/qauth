@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { isLoopbackHost, redirectTarget, redirectTargetRefusal } from './redirect-target';
+import {
+  isLoopbackHost,
+  redirectTarget,
+  redirectTargetRefusal,
+} from './redirect-target';
 
 describe('redirectTarget (#593)', () => {
   it('returns a web host in its ASCII form, without a trailing dot', () => {
@@ -34,7 +38,9 @@ describe('redirectTarget (#593)', () => {
       target: 'app',
       scheme: 'com.example.notes',
     });
-    expect(redirectTarget(`com.example.${'a'.repeat(52)}:/cb`)?.target).toBe('app');
+    expect(redirectTarget(`com.example.${'a'.repeat(52)}:/cb`)?.target).toBe(
+      'app'
+    );
     expect(redirectTarget(`com.example.${'a'.repeat(53)}:/cb`)).toBeUndefined();
   });
 
@@ -64,13 +70,21 @@ describe('redirectTarget (#593)', () => {
 describe('redirectTargetRefusal (#914)', () => {
   it('says why each URI the screen cannot show fails', () => {
     expect(redirectTargetRefusal('not a url')).toBe('unparseable');
-    expect(redirectTargetRefusal('https://[2001:db8::1]/cb')).toBe('ip_literal');
-    expect(redirectTargetRefusal('http://[fe80::1]:8080/cb')).toBe('ip_literal');
+    expect(redirectTargetRefusal('https://[2001:db8::1]/cb')).toBe(
+      'ip_literal'
+    );
+    expect(redirectTargetRefusal('http://[fe80::1]:8080/cb')).toBe(
+      'ip_literal'
+    );
     expect(redirectTargetRefusal('https://my_app.example.com/cb')).toBe('host');
     expect(redirectTargetRefusal('https://a..b.example/cb')).toBe('host');
     expect(redirectTargetRefusal('https://-app.example.com/cb')).toBe('host');
-    expect(redirectTargetRefusal(`https://${'a'.repeat(64)}.example/cb`)).toBe('host');
-    expect(redirectTargetRefusal(`com.example.${'a'.repeat(53)}:/cb`)).toBe('scheme');
+    expect(redirectTargetRefusal(`https://${'a'.repeat(64)}.example/cb`)).toBe(
+      'host'
+    );
+    expect(redirectTargetRefusal(`com.example.${'a'.repeat(53)}:/cb`)).toBe(
+      'scheme'
+    );
   });
 
   it('refuses nothing redirectTarget describes', () => {

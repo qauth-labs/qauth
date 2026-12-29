@@ -1,14 +1,20 @@
 import type { InvalidCredentialsError } from '@qauth-labs/shared-errors';
 import type { JWK } from 'jose';
 
-import type { CapabilityPosture, VerifierProfile } from '../profiles/verifier-profile.types';
+import type {
+  CapabilityPosture,
+  VerifierProfile,
+} from '../profiles/verifier-profile.types';
 import type { ValidatedIssuer } from '../trust/issuer-identity';
 import {
   type AttackPotentialResistance,
   meetsAttackPotential,
   reduceAttackPotentialClaim,
 } from './attack-potential';
-import { type KeyStorageAttestingIssuers, NO_ATTESTING_ISSUERS } from './attesting-issuers';
+import {
+  type KeyStorageAttestingIssuers,
+  NO_ATTESTING_ISSUERS,
+} from './attesting-issuers';
 import {
   type KeyAttestationTrustAnchors,
   NO_KEY_ATTESTATION_TRUST_ANCHORS,
@@ -132,9 +138,10 @@ export interface KeyStorageAssuranceEvidence {
  * "we evaluated and found nothing" are the same object, and neither can be
  * mistaken for a level.
  */
-export const NO_KEY_STORAGE_ASSURANCE: KeyStorageAssuranceEvidence = Object.freeze({
-  assurance: 'none',
-});
+export const NO_KEY_STORAGE_ASSURANCE: KeyStorageAssuranceEvidence =
+  Object.freeze({
+    assurance: 'none',
+  });
 
 /**
  * Whether key-storage evidence clears a floor.
@@ -180,7 +187,9 @@ export interface KeyStorageAssurancePolicy {
 }
 
 /** The policy meaning "this profile does not evaluate key storage". */
-const NOT_EVALUATED_POLICY: KeyStorageAssurancePolicy = Object.freeze({ posture: 'forbidden' });
+const NOT_EVALUATED_POLICY: KeyStorageAssurancePolicy = Object.freeze({
+  posture: 'forbidden',
+});
 
 /**
  * Read a profile's key-storage policy.
@@ -299,7 +308,10 @@ export function defaultConveyedSignalExtractor(
   const confirmation = source.claims['cnf'];
   const claimed = source.claims[CONVEYED_KEY_STORAGE_CLAIM];
 
-  if (isRecord(confirmation) && confirmation[CONVEYED_KEY_ATTESTATION_MEMBER] !== undefined) {
+  if (
+    isRecord(confirmation) &&
+    confirmation[CONVEYED_KEY_ATTESTATION_MEMBER] !== undefined
+  ) {
     return {
       kind: 'key-attestation',
       attestation: confirmation[CONVEYED_KEY_ATTESTATION_MEMBER],
@@ -307,7 +319,8 @@ export function defaultConveyedSignalExtractor(
     };
   }
 
-  if (claimed !== undefined) return { kind: 'credential-claim', keyStorage: claimed };
+  if (claimed !== undefined)
+    return { kind: 'credential-claim', keyStorage: claimed };
 
   return undefined;
 }
@@ -335,8 +348,14 @@ export interface KeyStorageAssuranceInput {
 
 /** The decision the gate reached. */
 export type KeyStorageAssuranceDecision =
-  | { readonly outcome: 'accepted'; readonly evidence: KeyStorageAssuranceEvidence }
-  | { readonly outcome: 'rejected'; readonly reason: KeyStorageAssuranceRejectionReason };
+  | {
+      readonly outcome: 'accepted';
+      readonly evidence: KeyStorageAssuranceEvidence;
+    }
+  | {
+      readonly outcome: 'rejected';
+      readonly reason: KeyStorageAssuranceRejectionReason;
+    };
 
 /** The gate #234 (and #237) calls. */
 export interface KeyStorageAssuranceResolver {
@@ -468,9 +487,8 @@ export interface KeyStorageAssuranceProvisioning {
  * provisioned nothing" must be the same value, not two branches one of which
  * might be forgotten.
  */
-export const NO_KEY_STORAGE_ASSURANCE_PROVISIONING: KeyStorageAssuranceProvisioning = Object.freeze(
-  {}
-);
+export const NO_KEY_STORAGE_ASSURANCE_PROVISIONING: KeyStorageAssuranceProvisioning =
+  Object.freeze({});
 
 /**
  * Refuse, at BOOT, a profile that requires key-storage assurance this deployment
@@ -565,7 +583,9 @@ export function createKeyStorageAssuranceResolver(
    * fail-closed reading, and matches how `assertIssuerTrusted` contains a
    * TrustRegistry backend. A registry that cannot answer has recorded nothing.
    */
-  const recordedFor = (issuer: ValidatedIssuer): AttackPotentialResistance | undefined => {
+  const recordedFor = (
+    issuer: ValidatedIssuer
+  ): AttackPotentialResistance | undefined => {
     try {
       return attestingIssuers.attestedKeyStorage(issuer);
     } catch {
@@ -634,7 +654,9 @@ export function createKeyStorageAssuranceResolver(
             : { keyStorage: validation.attestation.keyStorage }),
           ...(validation.attestation.userAuthentication === undefined
             ? {}
-            : { userAuthentication: validation.attestation.userAuthentication }),
+            : {
+                userAuthentication: validation.attestation.userAuthentication,
+              }),
         }),
       };
     }
@@ -644,7 +666,10 @@ export function createKeyStorageAssuranceResolver(
     // holder's key, so an issuer-asserted claim is worth exactly nothing — and
     // so is an attestation this deployment provisioned no way to evaluate.
     if (recorded === undefined) {
-      return { outcome: 'rejected', reason: 'issuer-does-not-attest-key-storage' };
+      return {
+        outcome: 'rejected',
+        reason: 'issuer-does-not-attest-key-storage',
+      };
     }
 
     if (signal?.kind === 'key-attestation') {
@@ -661,23 +686,34 @@ export function createKeyStorageAssuranceResolver(
       if (signal.keyStorage !== undefined) {
         const claimed = reduceAttackPotentialClaim(signal.keyStorage);
         statements.push(
-          claimed === undefined ? { outcome: 'unrankable' } : { outcome: 'graded', grade: claimed }
+          claimed === undefined
+            ? { outcome: 'unrankable' }
+            : { outcome: 'graded', grade: claimed }
         );
       }
 
       let effective = recorded;
       for (const stated of statements) {
         if (stated.outcome === 'unrankable') {
-          return { outcome: 'accepted', evidence: Object.freeze({ assurance: 'issuer-attested' }) };
+          return {
+            outcome: 'accepted',
+            evidence: Object.freeze({ assurance: 'issuer-attested' }),
+          };
         }
-        if (stated.outcome === 'graded' && meetsAttackPotential(effective, stated.grade)) {
+        if (
+          stated.outcome === 'graded' &&
+          meetsAttackPotential(effective, stated.grade)
+        ) {
           effective = stated.grade;
         }
       }
 
       return {
         outcome: 'accepted',
-        evidence: Object.freeze({ assurance: 'issuer-attested', keyStorage: effective }),
+        evidence: Object.freeze({
+          assurance: 'issuer-attested',
+          keyStorage: effective,
+        }),
       };
     }
 
@@ -698,14 +734,22 @@ export function createKeyStorageAssuranceResolver(
       // reduce: no floor is cleared, and #237 reads no key storage from it.
       const claimed = reduceAttackPotentialClaim(signal.keyStorage);
       if (claimed === undefined) {
-        return { outcome: 'accepted', evidence: Object.freeze({ assurance: 'issuer-attested' }) };
+        return {
+          outcome: 'accepted',
+          evidence: Object.freeze({ assurance: 'issuer-attested' }),
+        };
       }
 
-      const effective = meetsAttackPotential(recorded, claimed) ? claimed : recorded;
+      const effective = meetsAttackPotential(recorded, claimed)
+        ? claimed
+        : recorded;
 
       return {
         outcome: 'accepted',
-        evidence: Object.freeze({ assurance: 'issuer-attested', keyStorage: effective }),
+        evidence: Object.freeze({
+          assurance: 'issuer-attested',
+          keyStorage: effective,
+        }),
       };
     }
 
@@ -714,7 +758,10 @@ export function createKeyStorageAssuranceResolver(
     // says truthfully which source the answer came from.
     return {
       outcome: 'accepted',
-      evidence: Object.freeze({ assurance: 'issuer-attested', keyStorage: recorded }),
+      evidence: Object.freeze({
+        assurance: 'issuer-attested',
+        keyStorage: recorded,
+      }),
     };
   };
 
@@ -757,7 +804,10 @@ export function createKeyStorageAssuranceResolver(
 
     if (
       policy.minimumAttackPotential !== undefined &&
-      !keyStorageAssuranceMeets(decision.evidence, policy.minimumAttackPotential)
+      !keyStorageAssuranceMeets(
+        decision.evidence,
+        policy.minimumAttackPotential
+      )
     ) {
       return { outcome: 'rejected', reason: 'attack-potential-below-minimum' };
     }
@@ -773,7 +823,9 @@ export function createKeyStorageAssuranceResolver(
     ): Promise<KeyStorageAssuranceEvidence> {
       const decision = await resolveKeyStorageAssurance(input, policy);
       if (decision.outcome !== 'accepted') {
-        const rejection: InvalidCredentialsError = keyStorageAssuranceRejection(decision.reason);
+        const rejection: InvalidCredentialsError = keyStorageAssuranceRejection(
+          decision.reason
+        );
         throw rejection;
       }
       return decision.evidence;

@@ -55,11 +55,16 @@ beforeEach(() => {
 
 describe('parseClientJwkSet', () => {
   it('accepts a well-formed public key set', () => {
-    expect(parseClientJwkSet({ keys: [PUBLIC_JWK] }, 'test')).toEqual({ keys: [PUBLIC_JWK] });
+    expect(parseClientJwkSet({ keys: [PUBLIC_JWK] }, 'test')).toEqual({
+      keys: [PUBLIC_JWK],
+    });
   });
 
   it.each([
-    ['a private RSA/EC/OKP component', { keys: [{ ...PUBLIC_JWK, d: 'secret' }] }],
+    [
+      'a private RSA/EC/OKP component',
+      { keys: [{ ...PUBLIC_JWK, d: 'secret' }] },
+    ],
     ['a symmetric key value', { keys: [{ kty: 'oct', k: 'secret' }] }],
     ['a symmetric key type', { keys: [{ kty: 'oct' }] }],
     ['a key with no kty', { keys: [{ crv: 'P-256', x: 'a', y: 'b' }] }],
@@ -72,8 +77,13 @@ describe('parseClientJwkSet', () => {
   });
 
   it('rejects a key set larger than the cap', () => {
-    const keys = Array.from({ length: 21 }, (_, i) => ({ ...PUBLIC_JWK, kid: `k${i}` }));
-    expect(() => parseClientJwkSet({ keys }, 'test')).toThrow(InvalidClientError);
+    const keys = Array.from({ length: 21 }, (_, i) => ({
+      ...PUBLIC_JWK,
+      kid: `k${i}`,
+    }));
+    expect(() => parseClientJwkSet({ keys }, 'test')).toThrow(
+      InvalidClientError
+    );
   });
 
   // ANT-2026-AF8IKIPI: member names are the key set author's, and code that
@@ -81,16 +91,23 @@ describe('parseClientJwkSet', () => {
   // every name. The names RFC 7517/7518 register are short ASCII tokens.
   it('rejects a key with an overlong member name', () => {
     const jwk = { ...PUBLIC_JWK, ['n'.repeat(65)]: 0 };
-    expect(() => parseClientJwkSet({ keys: [jwk] }, 'test')).toThrow(InvalidClientError);
+    expect(() => parseClientJwkSet({ keys: [jwk] }, 'test')).toThrow(
+      InvalidClientError
+    );
     expect(() =>
-      parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, ['n'.repeat(64)]: 0 }] }, 'test')
+      parseClientJwkSet(
+        { keys: [{ ...PUBLIC_JWK, ['n'.repeat(64)]: 0 }] },
+        'test'
+      )
     ).not.toThrow();
   });
 
   it('rejects a key with too many members', () => {
     const jwk: Record<string, unknown> = { ...PUBLIC_JWK };
     for (let i = 0; Object.keys(jwk).length <= 32; i++) jwk[`m${i}`] = i;
-    expect(() => parseClientJwkSet({ keys: [jwk] }, 'test')).toThrow(InvalidClientError);
+    expect(() => parseClientJwkSet({ keys: [jwk] }, 'test')).toThrow(
+      InvalidClientError
+    );
   });
 });
 
@@ -106,7 +123,10 @@ describe('parseClientJwkSet — every private member refuses the set (#935)', ()
 
   it('refuses an RSA key carrying p and q but no d, and says why', () => {
     expect(() =>
-      parseClientJwkSet({ keys: [PUBLIC_JWK, RSA_WITH_PRIMES] }, 'registered client jwks')
+      parseClientJwkSet(
+        { keys: [PUBLIC_JWK, RSA_WITH_PRIMES] },
+        'registered client jwks'
+      )
     ).toThrow(
       expect.objectContaining({
         errorDescription:
@@ -119,27 +139,50 @@ describe('parseClientJwkSet — every private member refuses the set (#935)', ()
 
   it.each(PRIVATE_JWK_MEMBERS)('refuses a key carrying "%s"', (member) => {
     expect(() =>
-      parseClientJwkSet({ keys: [{ ...RSA_PUBLIC_JWK, [member]: 'c2VjcmV0' }] }, 'test')
+      parseClientJwkSet(
+        { keys: [{ ...RSA_PUBLIC_JWK, [member]: 'c2VjcmV0' }] },
+        'test'
+      )
     ).toThrow(
       expect.objectContaining({
-        errorDescription: expect.stringContaining(`private member "${member}" present`),
+        errorDescription: expect.stringContaining(
+          `private member "${member}" present`
+        ),
       })
     );
   });
 
   it.each<[string, Record<string, unknown>, string]>([
-    ['an RSA key with no e', { kty: 'RSA', n: 'bg' }, 'keys[0]: a RSA key needs "e"'],
-    ['an EC key with no y', { kty: 'EC', crv: 'P-256', x: 'abc' }, 'keys[0]: a EC key needs "y"'],
-    ['an OKP key with no x', { kty: 'OKP', crv: 'Ed25519' }, 'keys[0]: a OKP key needs "x"'],
+    [
+      'an RSA key with no e',
+      { kty: 'RSA', n: 'bg' },
+      'keys[0]: a RSA key needs "e"',
+    ],
+    [
+      'an EC key with no y',
+      { kty: 'EC', crv: 'P-256', x: 'abc' },
+      'keys[0]: a EC key needs "y"',
+    ],
+    [
+      'an OKP key with no x',
+      { kty: 'OKP', crv: 'Ed25519' },
+      'keys[0]: a OKP key needs "x"',
+    ],
   ])('refuses %s, naming the member', (_label, jwk, reason) => {
     expect(() => parseClientJwkSet({ keys: [jwk] }, 'test')).toThrow(
-      expect.objectContaining({ errorDescription: expect.stringContaining(reason) })
+      expect.objectContaining({
+        errorDescription: expect.stringContaining(reason),
+      })
     );
   });
 
   it('keeps Zod type messages out of the refusal', () => {
-    expect(() => parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, kid: 1 }] }, 'test')).toThrow(
-      expect.objectContaining({ errorDescription: 'test is not a valid public JWK Set' })
+    expect(() =>
+      parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, kid: 1 }] }, 'test')
+    ).toThrow(
+      expect.objectContaining({
+        errorDescription: 'test is not a valid public JWK Set',
+      })
     );
   });
 });
@@ -168,9 +211,9 @@ describe('parseClientJwkSet — only typed members the verifier reads reach jose
     ['a number as e', { kty: 'RSA', n: 'abc', e: 65537 }],
     ['an overlong n', { kty: 'RSA', n: 'a'.repeat(8193), e: 'AQAB' }],
   ])('rejects %s', (_label, overrides) => {
-    expect(() => parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, ...overrides }] }, 'test')).toThrow(
-      InvalidClientError
-    );
+    expect(() =>
+      parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, ...overrides }] }, 'test')
+    ).toThrow(InvalidClientError);
   });
 
   it('passes on only the members jose selects and imports a key by', () => {
@@ -196,9 +239,13 @@ describe('parseClientJwkSet — only typed members the verifier reads reach jose
     ['oth', [{}]],
     ['priv', {}],
   ])('refuses a private member %s whatever its type', (member, value) => {
-    expect(() => parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, [member]: value }] }, 'test')).toThrow(
+    expect(() =>
+      parseClientJwkSet({ keys: [{ ...PUBLIC_JWK, [member]: value }] }, 'test')
+    ).toThrow(
       expect.objectContaining({
-        errorDescription: expect.stringContaining(`private member "${member}" present`),
+        errorDescription: expect.stringContaining(
+          `private member "${member}" present`
+        ),
       })
     );
   });
@@ -206,7 +253,9 @@ describe('parseClientJwkSet — only typed members the verifier reads reach jose
   it('re-fetches rather than serve a cached key set with a mistyped member', async () => {
     const fastify = fastifyStub();
     (fastify.redis.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
-      JSON.stringify({ keys: [{ ...PUBLIC_JWK, key_ops: ['verify', nested(50)] }] })
+      JSON.stringify({
+        keys: [{ ...PUBLIC_JWK, key_ops: ['verify', nested(50)] }],
+      })
     );
     egressGet.mockResolvedValue({
       status: 200,
@@ -214,22 +263,34 @@ describe('parseClientJwkSet — only typed members the verifier reads reach jose
       headers: {},
     });
 
-    await expect(fetchClientJwkSet(fastify, JWKS_URI)).resolves.toEqual({ keys: [PUBLIC_JWK] });
+    await expect(fetchClientJwkSet(fastify, JWKS_URI)).resolves.toEqual({
+      keys: [PUBLIC_JWK],
+    });
     expect(egressGet).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('assertJwksMutuallyExclusive (RFC 7591 §2)', () => {
   it('accepts either form alone, or neither', () => {
-    expect(() => assertJwksMutuallyExclusive({ keys: [] }, null, 'x')).not.toThrow();
-    expect(() => assertJwksMutuallyExclusive(null, JWKS_URI, 'x')).not.toThrow();
+    expect(() =>
+      assertJwksMutuallyExclusive({ keys: [] }, null, 'x')
+    ).not.toThrow();
+    expect(() =>
+      assertJwksMutuallyExclusive(null, JWKS_URI, 'x')
+    ).not.toThrow();
     expect(() => assertJwksMutuallyExclusive(null, null, 'x')).not.toThrow();
-    expect(() => assertJwksMutuallyExclusive(undefined, undefined, 'x')).not.toThrow();
+    expect(() =>
+      assertJwksMutuallyExclusive(undefined, undefined, 'x')
+    ).not.toThrow();
   });
 
   it('rejects both forms at once', () => {
-    expect(() => assertJwksMutuallyExclusive({ keys: [] }, JWKS_URI, 'x')).toThrow(
-      expect.objectContaining({ errorDescription: expect.stringMatching(/mutually exclusive/) })
+    expect(() =>
+      assertJwksMutuallyExclusive({ keys: [] }, JWKS_URI, 'x')
+    ).toThrow(
+      expect.objectContaining({
+        errorDescription: expect.stringMatching(/mutually exclusive/),
+      })
     );
   });
 });
@@ -269,22 +330,30 @@ describe('fetchClientJwkSet', () => {
   });
 
   it('rejects a target that resolves to a private address', async () => {
-    egressGet.mockRejectedValue(blockedEgress('resolves to a non-public address'));
-    await expect(fetchClientJwkSet(fastifyStub(), JWKS_URI)).rejects.toMatchObject({
+    egressGet.mockRejectedValue(
+      blockedEgress('resolves to a non-public address')
+    );
+    await expect(
+      fetchClientJwkSet(fastifyStub(), JWKS_URI)
+    ).rejects.toMatchObject({
       errorDescription: expect.stringMatching(/fetch blocked/),
     });
   });
 
   it('rejects a non-200 response', async () => {
     egressGet.mockResolvedValue({ status: 500, body: '', headers: {} });
-    await expect(fetchClientJwkSet(fastifyStub(), JWKS_URI)).rejects.toMatchObject({
+    await expect(
+      fetchClientJwkSet(fastifyStub(), JWKS_URI)
+    ).rejects.toMatchObject({
       errorDescription: expect.stringMatching(/returned 500/),
     });
   });
 
   it('rejects a document that is not JSON', async () => {
     egressGet.mockResolvedValue({ status: 200, body: '<html>', headers: {} });
-    await expect(fetchClientJwkSet(fastifyStub(), JWKS_URI)).rejects.toMatchObject({
+    await expect(
+      fetchClientJwkSet(fastifyStub(), JWKS_URI)
+    ).rejects.toMatchObject({
       errorDescription: expect.stringMatching(/not valid JSON/),
     });
   });
@@ -295,7 +364,9 @@ describe('fetchClientJwkSet', () => {
       body: JSON.stringify({ keys: [{ ...PUBLIC_JWK, d: 'secret' }] }),
       headers: {},
     });
-    await expect(fetchClientJwkSet(fastifyStub(), JWKS_URI)).rejects.toMatchObject({
+    await expect(
+      fetchClientJwkSet(fastifyStub(), JWKS_URI)
+    ).rejects.toMatchObject({
       errorDescription: expect.stringMatching(/not a valid public JWK Set/),
     });
   });
@@ -320,8 +391,14 @@ describe('fetchClientJwkSet', () => {
 
   it('does not cache a rejected document', async () => {
     const fastify = fastifyStub();
-    egressGet.mockResolvedValue({ status: 200, body: '{"keys":[]}', headers: {} });
-    await expect(fetchClientJwkSet(fastify, JWKS_URI)).rejects.toThrow(InvalidClientError);
+    egressGet.mockResolvedValue({
+      status: 200,
+      body: '{"keys":[]}',
+      headers: {},
+    });
+    await expect(fetchClientJwkSet(fastify, JWKS_URI)).rejects.toThrow(
+      InvalidClientError
+    );
     expect(fastify.redis.set).not.toHaveBeenCalled();
   });
 });
@@ -339,7 +416,10 @@ describe('resolveClientKeySet', () => {
 
   it('prefers the inline key set', async () => {
     await expect(
-      resolveClientKeySet(fastifyStub(), { ...base, jwks: { keys: [PUBLIC_JWK] } })
+      resolveClientKeySet(fastifyStub(), {
+        ...base,
+        jwks: { keys: [PUBLIC_JWK] },
+      })
     ).resolves.toEqual({ keys: [PUBLIC_JWK] });
     expect(egressGet).not.toHaveBeenCalled();
   });
@@ -351,18 +431,24 @@ describe('resolveClientKeySet', () => {
         jwks: { keys: [PUBLIC_JWK] },
         jwksUri: JWKS_URI,
       })
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/mutually exclusive/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/mutually exclusive/),
+    });
   });
 
   it('rejects a client registered with neither form', async () => {
     await expect(
       resolveClientKeySet(fastifyStub(), { ...base, jwks: null, jwksUri: null })
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/no registered jwks/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/no registered jwks/),
+    });
   });
 
   it('rejects a client whose jwksUri is an empty string', async () => {
     await expect(
       resolveClientKeySet(fastifyStub(), { ...base, jwks: null, jwksUri: '' })
-    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/no registered jwks/) });
+    ).rejects.toMatchObject({
+      errorDescription: expect.stringMatching(/no registered jwks/),
+    });
   });
 });

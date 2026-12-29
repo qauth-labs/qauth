@@ -9,13 +9,19 @@
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRealmsRepository, createUsersRepository } from '../repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../repositories/integration-setup';
 import { users } from '../schema/core';
 import { events } from '../schema/events';
 import { verifyAccount } from './verify-account';
@@ -48,7 +54,9 @@ describe('verifyAccount (real Postgres)', () => {
   }
 
   async function seed(realmName: string, enabled = true) {
-    const realm = await createRealmsRepository(db()).create({ name: realmName });
+    const realm = await createRealmsRepository(db()).create({
+      name: realmName,
+    });
     const user = await createUsersRepository(db()).create(
       { realmId: realm.id, enabled },
       testPrimaryCredential()
@@ -62,13 +70,21 @@ describe('verifyAccount (real Postgres)', () => {
   }
 
   async function eventsOf(realmId: string) {
-    return db().select().from(events).where(eq(events.realmId, realmId)).orderBy(events.seq);
+    return db()
+      .select()
+      .from(events)
+      .where(eq(events.realmId, realmId))
+      .orderBy(events.seq);
   }
 
   it('verifies the account as the operating-system user and writes the event with it', async () => {
     const { realm, user } = await seed('verify-1');
     const before = Date.now();
-    const result = await verifyAccount(db(), { realm: 'verify-1', userId: user.id }, 'ops');
+    const result = await verifyAccount(
+      db(),
+      { realm: 'verify-1', userId: user.id },
+      'ops'
+    );
 
     expect(result).toMatchObject({
       status: 'verified',
@@ -96,7 +112,10 @@ describe('verifyAccount (real Postgres)', () => {
     const { realm, user } = await seed('verify-2');
     await expect(
       verifyAccount(db(), { realm: 'verify-2', userId: user.id }, null)
-    ).resolves.toMatchObject({ status: 'verified', verifiedBy: 'operator_cli' });
+    ).resolves.toMatchObject({
+      status: 'verified',
+      verifiedBy: 'operator_cli',
+    });
     expect((await row(user.id))?.operatorVerifiedBy).toBe('operator_cli');
     const [event] = await eventsOf(realm.id);
     expect(event).toMatchObject({ actorType: 'operator_cli', actorId: null });
@@ -104,9 +123,18 @@ describe('verifyAccount (real Postgres)', () => {
 
   it('keeps the first verification, and writes nothing on a second run', async () => {
     const { realm, user } = await seed('verify-3');
-    const first = await verifyAccount(db(), { realm: 'verify-3', userId: user.id }, 'ops');
-    if (first.status !== 'verified') throw new Error(`expected verified, got ${first.status}`);
-    const second = await verifyAccount(db(), { realm: 'verify-3', userId: user.id }, 'other');
+    const first = await verifyAccount(
+      db(),
+      { realm: 'verify-3', userId: user.id },
+      'ops'
+    );
+    if (first.status !== 'verified')
+      throw new Error(`expected verified, got ${first.status}`);
+    const second = await verifyAccount(
+      db(),
+      { realm: 'verify-3', userId: user.id },
+      'other'
+    );
     expect(second).toEqual({
       status: 'already_verified',
       userId: user.id,
@@ -119,16 +147,28 @@ describe('verifyAccount (real Postgres)', () => {
   it('refuses a disabled account, an account of another realm and an unknown realm, writing nothing', async () => {
     const disabled = await seed('verify-4', false);
     await expect(
-      verifyAccount(db(), { realm: 'verify-4', userId: disabled.user.id }, 'ops')
+      verifyAccount(
+        db(),
+        { realm: 'verify-4', userId: disabled.user.id },
+        'ops'
+      )
     ).resolves.toEqual({ status: 'disabled', userId: disabled.user.id });
     expect((await row(disabled.user.id))?.operatorVerifiedAt).toBeNull();
 
     const elsewhere = await seed('verify-5');
     await expect(
-      verifyAccount(db(), { realm: 'verify-4', userId: elsewhere.user.id }, 'ops')
+      verifyAccount(
+        db(),
+        { realm: 'verify-4', userId: elsewhere.user.id },
+        'ops'
+      )
     ).resolves.toEqual({ status: 'user_not_found' });
     await expect(
-      verifyAccount(db(), { realm: 'no-such-realm', userId: elsewhere.user.id }, 'ops')
+      verifyAccount(
+        db(),
+        { realm: 'no-such-realm', userId: elsewhere.user.id },
+        'ops'
+      )
     ).resolves.toEqual({ status: 'realm_not_found' });
     expect((await row(elsewhere.user.id))?.operatorVerifiedAt).toBeNull();
     expect(await eventsOf(disabled.realm.id)).toHaveLength(0);
@@ -161,12 +201,16 @@ describe('verifyAccount (real Postgres)', () => {
     expect(await refusedBy(null, 'operator_cli')).toBe(PAIR);
     // A form no path writes: an upper-case id, another method, a control
     // character, an empty user.
-    expect(await refusedBy(1, 'operator:018F2D6E-8A8B-7C3D-9E0F-1A2B3C4D5E6F')).toBe(FORM);
+    expect(
+      await refusedBy(1, 'operator:018F2D6E-8A8B-7C3D-9E0F-1A2B3C4D5E6F')
+    ).toBe(FORM);
     expect(await refusedBy(1, 'admin:someone')).toBe(FORM);
     expect(await refusedBy(1, 'operator_cli:a\nb')).toBe(FORM);
     expect(await refusedBy(1, 'operator_cli:')).toBe(FORM);
     // The forms the admin API and the command write.
-    expect(await refusedBy(1, 'operator:018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f')).toBeUndefined();
+    expect(
+      await refusedBy(1, 'operator:018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f')
+    ).toBeUndefined();
     expect(await refusedBy(1, 'operator_cli:ops')).toBeUndefined();
     expect(await refusedBy(null, null)).toBeUndefined();
   });

@@ -1965,7 +1965,13 @@ grant_type=password&username=alice%40example.com&password=…&scope=openid%20off
 ```ts
 // before: const tokens = await idp.passwordGrant({ username, password });
 // once, at startup (discovers metadata and checks the issuer):
-const qauth = await createFirstPartyClient({ issuer, clientId, signingKey, steps, store });
+const qauth = await createFirstPartyClient({
+  issuer,
+  clientId,
+  signingKey,
+  steps,
+  store,
+});
 // per sign-in request:
 const r = await qauth.signInWithPassword({
   sessionKey: appSession.id,

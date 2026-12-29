@@ -1,17 +1,32 @@
 import { InvalidCredentialsError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
-import { canonicalizeIssuerIdentifier, ValidatedIssuer } from './issuer-identity';
+import {
+  canonicalizeIssuerIdentifier,
+  ValidatedIssuer,
+} from './issuer-identity';
 import { ISSUER_TRUST_REJECTION_MESSAGE } from './issuer-trust-rejection';
 
 describe('canonicalizeIssuerIdentifier (#236)', () => {
   it.each([
     ['already canonical', 'https://issuer.example', 'https://issuer.example'],
     ['a trailing slash', 'https://issuer.example/', 'https://issuer.example'],
-    ['repeated trailing slashes', 'https://issuer.example///', 'https://issuer.example'],
+    [
+      'repeated trailing slashes',
+      'https://issuer.example///',
+      'https://issuer.example',
+    ],
     ['an uppercase host', 'https://Issuer.EXAMPLE', 'https://issuer.example'],
-    ['the default https port', 'https://issuer.example:443/', 'https://issuer.example'],
-    ['surrounding whitespace', '  https://issuer.example  ', 'https://issuer.example'],
+    [
+      'the default https port',
+      'https://issuer.example:443/',
+      'https://issuer.example',
+    ],
+    [
+      'surrounding whitespace',
+      '  https://issuer.example  ',
+      'https://issuer.example',
+    ],
     [
       'a path with a trailing slash',
       'https://issuer.example/tenant/',
@@ -34,16 +49,24 @@ describe('canonicalizeIssuerIdentifier (#236)', () => {
   });
 
   it('punycodes an internationalised host so two spellings cannot both be entries', () => {
-    expect(canonicalizeIssuerIdentifier('https://büq.example')).toBe('https://xn--bq-xka.example');
+    expect(canonicalizeIssuerIdentifier('https://büq.example')).toBe(
+      'https://xn--bq-xka.example'
+    );
   });
 
   it.each([
-    ['plain http — an issuer identity readable in the clear', 'http://issuer.example'],
+    [
+      'plain http — an issuer identity readable in the clear',
+      'http://issuer.example',
+    ],
     ['a non-web scheme', 'did:example:123'],
     ['a bare hostname with no scheme', 'issuer.example'],
     ['userinfo, a classic look-alike trick', 'https://user:pw@issuer.example'],
     ['a username alone', 'https://attacker@issuer.example'],
-    ['a query string, which is not part of an issuer identity', 'https://issuer.example?x=1'],
+    [
+      'a query string, which is not part of an issuer identity',
+      'https://issuer.example?x=1',
+    ],
     ['a fragment', 'https://issuer.example#frag'],
     ['an empty string', ''],
     ['whitespace only', '   '],
@@ -58,9 +81,12 @@ describe('canonicalizeIssuerIdentifier (#236)', () => {
     ['undefined', undefined],
     ['an object', { identifier: 'https://issuer.example' }],
     ['an array', ['https://issuer.example']],
-  ])('rejects %s without throwing — untrusted JSON reaches this function', (_label, raw) => {
-    expect(canonicalizeIssuerIdentifier(raw)).toBeUndefined();
-  });
+  ])(
+    'rejects %s without throwing — untrusted JSON reaches this function',
+    (_label, raw) => {
+      expect(canonicalizeIssuerIdentifier(raw)).toBeUndefined();
+    }
+  );
 
   it('rejects an identifier longer than the shared 2048-character cap', () => {
     const long = `https://issuer.example/${'a'.repeat(2048)}`;
@@ -166,10 +192,13 @@ describe('ValidatedIssuer.isValidated — the forgery guard (#236)', () => {
   });
 
   it('rejects an object built on the prototype — instanceof would have passed', () => {
-    const forged = Object.assign(Object.create(ValidatedIssuer.prototype) as object, {
-      identifier: 'https://issuer.example',
-      keyResolution: 'x5c',
-    }) as ValidatedIssuer;
+    const forged = Object.assign(
+      Object.create(ValidatedIssuer.prototype) as object,
+      {
+        identifier: 'https://issuer.example',
+        keyResolution: 'x5c',
+      }
+    ) as ValidatedIssuer;
 
     expect(forged).toBeInstanceOf(ValidatedIssuer);
     expect(ValidatedIssuer.isValidated(forged)).toBe(false);

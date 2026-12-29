@@ -52,7 +52,8 @@ function publish(schema: z.ZodType): JsonObject {
         node['x-extensible-enum'] = node['enum'];
         delete node['enum'];
       }
-      if (node['additionalProperties'] === false) delete node['additionalProperties'];
+      if (node['additionalProperties'] === false)
+        delete node['additionalProperties'];
     },
   }) as JsonObject;
   return json;
@@ -72,7 +73,11 @@ function withHeader(json: JsonObject, file: string, title: string): JsonObject {
 
 /** The JSON Schema of an event of any type. */
 export function envelopeJsonSchema(): JsonObject {
-  return withHeader(publish(envelopeSchema), ENVELOPE_SCHEMA_FILE, 'QAuth event');
+  return withHeader(
+    publish(envelopeSchema),
+    ENVELOPE_SCHEMA_FILE,
+    'QAuth event'
+  );
 }
 
 /** The JSON Schema of one type's whole event: the envelope with that type's `data`. */
@@ -88,7 +93,9 @@ export function eventJsonSchema(definition: EventTypeDefinition): JsonObject {
 export function dataJsonSchema(definition: EventTypeDefinition): JsonObject {
   const data = eventJsonSchema(definition)['properties'];
   if (!isObject(data) || !isObject(data['data'])) {
-    throw new Error(`${definition.type}: the generated schema has no data member`);
+    throw new Error(
+      `${definition.type}: the generated schema has no data member`
+    );
   }
   return data['data'];
 }

@@ -6,7 +6,10 @@ import {
 } from '@qauth-labs/fastify-plugin-sessions';
 import type { FastifyInstance } from 'fastify';
 
-import { type RealmSignOutSettings, seenSinceOf } from './realm-session-settings';
+import {
+  type RealmSignOutSettings,
+  seenSinceOf,
+} from './realm-session-settings';
 import { deleteSessionSideRecord } from './session-side-record';
 import type { EventTransaction } from './user-events';
 
@@ -81,7 +84,9 @@ export function familiesReasonOf(reason: RealmSignOut['reason']): string {
  * @param approval - when the person signed in, and when they approved, in epoch ms
  */
 export function signedOutSinceApproval(
-  server: { readonly repositories: Pick<Repositories, 'realmSessionRevocations'> },
+  server: {
+    readonly repositories: Pick<Repositories, 'realmSessionRevocations'>;
+  },
   realmId: string,
   approval: { readonly signedInAt: number; readonly usedAt: number },
   tx?: EventTransaction
@@ -140,7 +145,10 @@ export async function runRealmSignOut(
   for (;;) {
     if (options.stopping()) return false;
     const step = await withRetries(
-      () => (swept ? completeSignOut(server, realmId, id) : endBatch(server, realmId, id, options)),
+      () =>
+        swept
+          ? completeSignOut(server, realmId, id)
+          : endBatch(server, realmId, id, options),
       options
     );
     if (step === 'gone') return true;
@@ -151,13 +159,18 @@ export async function runRealmSignOut(
 }
 
 /** `work`, tried again after a failure, such as a deadlock with a sign-in. */
-async function withRetries<T>(work: () => Promise<T>, options: RunRealmSignOutOptions): Promise<T> {
+async function withRetries<T>(
+  work: () => Promise<T>,
+  options: RunRealmSignOutOptions
+): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await work();
     } catch (error) {
       if (attempt >= BATCH_ATTEMPTS || options.stopping()) throw error;
-      await sleep((options.retryDelayMs ?? RETRY_DELAY_MS) * 2 ** (attempt - 1));
+      await sleep(
+        (options.retryDelayMs ?? RETRY_DELAY_MS) * 2 ** (attempt - 1)
+      );
     }
   }
 }
@@ -173,7 +186,11 @@ async function endBatch(
   const ended: string[] = [];
   const step = await server.db.transaction<Step>(
     async (tx) => {
-      const run = await server.repositories.realmSessionRevocations.lockRunning(realmId, id, tx);
+      const run = await server.repositories.realmSessionRevocations.lockRunning(
+        realmId,
+        id,
+        tx
+      );
       if (run === undefined) return 'gone';
       const seenSince = seenSinceOf(run.activeSince, options);
       const batch = await server.repositories.sessions.revokeRealmBatch(
@@ -259,7 +276,11 @@ async function completeSignOut(
 ): Promise<Step> {
   await server.db.transaction(
     async (tx) => {
-      const run = await server.repositories.realmSessionRevocations.lockRunning(realmId, id, tx);
+      const run = await server.repositories.realmSessionRevocations.lockRunning(
+        realmId,
+        id,
+        tx
+      );
       if (run === undefined) return;
       const { families } =
         await server.repositories.refreshTokens.revokeFamiliesOpenedDuringSignOut(
@@ -270,15 +291,26 @@ async function completeSignOut(
             // node whose clock is behind. The record's own `createdAt` is
             // later: the call wrote it last, after it waited for the realm's
             // token lock, and a family opened during that wait starts before.
-            startedSince: run.createdThrough - 2 * SESSION_CLOCK_SKEW_ALLOWANCE_MS,
+            startedSince:
+              run.createdThrough - 2 * SESSION_CLOCK_SKEW_ALLOWANCE_MS,
             signedInThrough: run.createdThrough,
           },
           familiesReasonOf(run.reason),
           tx
         );
-      await server.repositories.realmSessionRevocations.complete(realmId, id, { families }, tx);
+      await server.repositories.realmSessionRevocations.complete(
+        realmId,
+        id,
+        { families },
+        tx
+      );
       server.log.info(
-        { realmId, revocationId: id, ended: run.ended, families: run.families + families },
+        {
+          realmId,
+          revocationId: id,
+          ended: run.ended,
+          families: run.families + families,
+        },
         'realm-wide sign-out completed'
       );
     },

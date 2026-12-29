@@ -43,7 +43,8 @@ export function SendCeilingEmail({
       title="Codes were requested many times"
     >
       <Paragraph brand={brand}>
-        Codes {what} were requested many times in the last 24 hours, so no more are sent for now.
+        Codes {what} were requested many times in the last 24 hours, so no more
+        are sent for now.
       </Paragraph>
       <Paragraph brand={brand}>
         If you asked for them and still need one, use this link to continue:
@@ -54,15 +55,17 @@ export function SendCeilingEmail({
         label={flow === 'reset' ? 'Recover my account' : 'Create my account'}
       />
       <Paragraph brand={brand}>
-        The link works once and expires in {expiresIn}. You will still be asked for a code that is
-        mailed to this address, so the link is of no use to anyone without your mailbox.
+        The link works once and expires in {expiresIn}. You will still be asked
+        for a code that is mailed to this address, so the link is of no use to
+        anyone without your mailbox.
       </Paragraph>
       <Paragraph brand={brand}>
-        If you did not ask for them, someone else is using your address. You can safely ignore this
-        email: nothing about your account has changed.
+        If you did not ask for them, someone else is using your address. You can
+        safely ignore this email: nothing about your account has changed.
       </Paragraph>
     </EngineMailLayout>
   );
 }
 
-export const SEND_CEILING_SUBJECT = 'Codes were requested for your email address';
+export const SEND_CEILING_SUBJECT =
+  'Codes were requested for your email address';

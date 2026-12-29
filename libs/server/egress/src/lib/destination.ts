@@ -1,7 +1,11 @@
 import type { LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
 
-import { type AddressKind, addressKind, isCloudMetadataAddress } from './address';
+import {
+  type AddressKind,
+  addressKind,
+  isCloudMetadataAddress,
+} from './address';
 import type { AddressPermit } from './allowlist';
 import { EgressFailure } from './errors';
 
@@ -38,7 +42,9 @@ function normalizeHostname(hostname: string): string {
  */
 export function hostForLog(url: string | URL): string | undefined {
   try {
-    const host = normalizeHostname((typeof url === 'string' ? new URL(url) : url).hostname);
+    const host = normalizeHostname(
+      (typeof url === 'string' ? new URL(url) : url).hostname
+    );
     return host === '' ? undefined : host;
   } catch {
     return undefined;
@@ -58,7 +64,8 @@ function permitted(
   permit: AddressPermit | undefined
 ): boolean {
   if (permit === undefined) return false;
-  if (kind === 'unspecified' || kind === 'multicast' || kind === 'invalid') return false;
+  if (kind === 'unspecified' || kind === 'multicast' || kind === 'invalid')
+    return false;
   if (isCloudMetadataAddress(address)) return false;
   return permit(hostname, address);
 }
@@ -69,12 +76,19 @@ function permitted(
  * `permit` lets the call reach. The WHATWG URL parser has already turned the
  * other IPv4 spellings (`0x7f.1`, `2130706433`) into dotted quads.
  */
-export function checkUrl(input: string | URL, permit?: AddressPermit): CheckedUrl {
+export function checkUrl(
+  input: string | URL,
+  permit?: AddressPermit
+): CheckedUrl {
   let url: URL;
   try {
     url = new URL(input);
   } catch {
-    throw new EgressFailure('scheme', 'blocked', 'egress refused: not a valid URL');
+    throw new EgressFailure(
+      'scheme',
+      'blocked',
+      'egress refused: not a valid URL'
+    );
   }
   if (url.protocol !== 'https:') {
     throw new EgressFailure(
@@ -104,7 +118,12 @@ export function checkUrl(input: string | URL, permit?: AddressPermit): CheckedUr
       );
     }
   }
-  return { url, hostname, port: url.port === '' ? 443 : Number(url.port), literalFamily };
+  return {
+    url,
+    hostname,
+    port: url.port === '' ? 443 : Number(url.port),
+    literalFamily,
+  };
 }
 
 /**
@@ -145,7 +164,10 @@ export async function resolveCheckedAddresses(
   }
   for (const { address } of addresses) {
     const kind = addressKind(address);
-    if (kind !== 'public' && !permitted(target.hostname, address, kind, permit)) {
+    if (
+      kind !== 'public' &&
+      !permitted(target.hostname, address, kind, permit)
+    ) {
       throw new EgressFailure(
         'address',
         'blocked',

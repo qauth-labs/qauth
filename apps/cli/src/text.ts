@@ -30,7 +30,10 @@ const MAX_COMBINING_MARKS = 3;
 
 /** `codePoint` escaped: `\u{XXXX}`. */
 function escaped(codePoint: string): string {
-  const hex = (codePoint.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
+  const hex = (codePoint.codePointAt(0) ?? 0)
+    .toString(16)
+    .toUpperCase()
+    .padStart(4, '0');
   return `\\u{${hex}}`;
 }
 

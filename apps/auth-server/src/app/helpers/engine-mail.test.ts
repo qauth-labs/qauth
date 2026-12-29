@@ -17,7 +17,10 @@ import {
   SEND_CEILING_ALERT,
 } from './engine-mail';
 
-const REALM = { id: '9a1f6a1e-5a5b-4c1a-9a7e-3d1c1c2b0a01', issuer: 'https://auth.example.com' };
+const REALM = {
+  id: '9a1f6a1e-5a5b-4c1a-9a7e-3d1c1c2b0a01',
+  issuer: 'https://auth.example.com',
+};
 const ADDRESS = 'owner@example.com';
 const OWNER_ID = '0199fa20-5e1a-7000-8000-00000000000a';
 const PASS = 'P'.repeat(43);
@@ -64,7 +67,9 @@ function harness(
       reserved.push(request);
       return options.decision ?? { kind: 'send', passUsed: false };
     },
-    async mintPass(binding: Omit<MailPassBinding, 'passHash'> & { realmId: string }) {
+    async mintPass(
+      binding: Omit<MailPassBinding, 'passHash'> & { realmId: string }
+    ) {
       claims.push(`mint:${binding.flow}:${binding.addressHmac}`);
       return PASS;
     },
@@ -88,7 +93,9 @@ function harness(
       identifierDigest: async ({ identifier }) => `id-${identifier.length}`,
       ipDigest: async ({ identifier }) => `ip-${identifier.replace(/\W/g, '')}`,
     },
-    knownIpOf: vi.fn(async () => options.known ?? { inRealm: false, toAccount: false }),
+    knownIpOf: vi.fn(
+      async () => options.known ?? { inRealm: false, toAccount: false }
+    ),
     accountOf: vi.fn(async () => options.account),
     realmOf: async (realmId) => (realmId === REALM.id ? REALM : undefined),
     mail: {
@@ -105,7 +112,9 @@ function harness(
     noticeAddressOf: vi.fn(async (): Promise<string | undefined> => ADDRESS),
     unsent: vi.fn(),
     tasks: { run: (task, label) => void tasks.push({ task, label }) },
-    log: { error: (details, message) => void errors.push({ details, message }) },
+    log: {
+      error: (details, message) => void errors.push({ details, message }),
+    },
     mockSends: true,
   };
   return {
@@ -119,7 +128,10 @@ function harness(
       while (tasks.length > 0) {
         const { task, label } = tasks.shift() as (typeof tasks)[number];
         await task().catch((error: unknown) =>
-          failed.push({ label, message: error instanceof Error ? error.message : String(error) })
+          failed.push({
+            label,
+            message: error instanceof Error ? error.message : String(error),
+          })
         );
       }
     },
@@ -142,7 +154,9 @@ describe('the engine mail and its send caps (#637)', () => {
     // Dispatched in the background: nothing is sent before the caller answers.
     expect(h.sent).toEqual([]);
     await h.settle();
-    expect(h.sent).toEqual([{ to: ADDRESS, mail: CODE_MAIL, baseUrl: REALM.issuer }]);
+    expect(h.sent).toEqual([
+      { to: ADDRESS, mail: CODE_MAIL, baseUrl: REALM.issuer },
+    ]);
     expect(h.reserved).toEqual([
       {
         realmId: REALM.id,
@@ -166,7 +180,10 @@ describe('the engine mail and its send caps (#637)', () => {
         ...input,
         mail: CODE_MAIL,
       }),
-      await createCappedMailer(unknown.deps).sendCode(requestFrom('192.0.2.7'), input),
+      await createCappedMailer(unknown.deps).sendCode(
+        requestFrom('192.0.2.7'),
+        input
+      ),
       await createCappedMailer(sent.deps).sendCode(requestFrom('192.0.2.7'), {
         ...input,
         mail: CODE_MAIL,
@@ -174,7 +191,9 @@ describe('the engine mail and its send caps (#637)', () => {
     ];
     await Promise.all([quiet.settle(), unknown.settle(), sent.settle()]);
 
-    expect(new Set(outcomes.map((outcome) => JSON.stringify(outcome))).size).toBe(1);
+    expect(
+      new Set(outcomes.map((outcome) => JSON.stringify(outcome))).size
+    ).toBe(1);
     expect(quiet.sent).toEqual([]);
     expect(unknown.sent).toEqual([]);
     expect(sent.sent).toHaveLength(1);
@@ -184,16 +203,24 @@ describe('the engine mail and its send caps (#637)', () => {
 
   it('answers a refused tier with its Retry-After, and alerts the operator at the ceiling by HMAC only', async () => {
     const h = harness({
-      decision: { kind: 'refused', tier: 'ceiling', retryAfterMs: 3_600_001, alert: true },
+      decision: {
+        kind: 'refused',
+        tier: 'ceiling',
+        retryAfterMs: 3_600_001,
+        alert: true,
+      },
       account: { userId: OWNER_ID, enabled: true, verified: true },
     });
 
-    const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
-      realm: REALM,
-      address: ADDRESS,
-      mail: CODE_MAIL,
-      flow: 'reset',
-    });
+    const outcome = await createCappedMailer(h.deps).sendCode(
+      requestFrom('192.0.2.7'),
+      {
+        realm: REALM,
+        address: ADDRESS,
+        mail: CODE_MAIL,
+        flow: 'reset',
+      }
+    );
 
     expect(outcome).toEqual({ kind: 'capped', retryAfterSeconds: 3601 });
     expect(h.errors).toEqual([
@@ -212,7 +239,12 @@ describe('the engine mail and its send caps (#637)', () => {
     expect(h.sent).toEqual([
       {
         to: ADDRESS,
-        mail: { template: 'send_ceiling', flow: 'reset', pass: PASS, passExpiresInSeconds: 86_400 },
+        mail: {
+          template: 'send_ceiling',
+          flow: 'reset',
+          pass: PASS,
+          passExpiresInSeconds: 86_400,
+        },
         baseUrl: REALM.issuer,
       },
     ]);
@@ -231,7 +263,12 @@ describe('the engine mail and its send caps (#637)', () => {
     ] as const;
     for (const [account, recorded] of cases) {
       const h = harness({
-        decision: { kind: 'refused', tier: 'ceiling', retryAfterMs: 1000, alert: true },
+        decision: {
+          kind: 'refused',
+          tier: 'ceiling',
+          retryAfterMs: 1000,
+          alert: true,
+        },
         transportRefuses: true,
         ...(account === undefined ? {} : { account }),
       });
@@ -248,7 +285,12 @@ describe('the engine mail and its send caps (#637)', () => {
 
   it('alerts once: a later refusal at the ceiling only tries the notice', async () => {
     const h = harness({
-      decision: { kind: 'refused', tier: 'ceiling', retryAfterMs: 1000, alert: false },
+      decision: {
+        kind: 'refused',
+        tier: 'ceiling',
+        retryAfterMs: 1000,
+        alert: false,
+      },
       account: { userId: OWNER_ID, enabled: true, verified: true },
       claim: false,
     });
@@ -270,8 +312,18 @@ describe('the engine mail and its send caps (#637)', () => {
   });
 
   it.each([
-    ['an address with no account at a registration start', undefined, 'register', 'register'],
-    ['an address with no account at a reset start', undefined, 'reset', undefined],
+    [
+      'an address with no account at a registration start',
+      undefined,
+      'register',
+      'register',
+    ],
+    [
+      'an address with no account at a reset start',
+      undefined,
+      'reset',
+      undefined,
+    ],
     [
       'a disabled account',
       { userId: OWNER_ID, enabled: false, verified: true },
@@ -288,7 +340,12 @@ describe('the engine mail and its send caps (#637)', () => {
     'sends the ceiling notice to %s as it should',
     async (_label, account, flow, pass) => {
       const h = harness({
-        decision: { kind: 'refused', tier: 'ceiling', retryAfterMs: 1000, alert: true },
+        decision: {
+          kind: 'refused',
+          tier: 'ceiling',
+          retryAfterMs: 1000,
+          alert: true,
+        },
         ...(account === undefined ? {} : { account }),
       });
 
@@ -306,24 +363,37 @@ describe('the engine mail and its send caps (#637)', () => {
       } else {
         expect(h.claims).toContain(`mint:${pass}:id-${ADDRESS.length}`);
         expect(h.sent.map((sent) => sent.mail)).toEqual([
-          { template: 'send_ceiling', flow: pass, pass: PASS, passExpiresInSeconds: 86_400 },
+          {
+            template: 'send_ceiling',
+            flow: pass,
+            pass: PASS,
+            passExpiresInSeconds: 86_400,
+          },
         ]);
       }
     }
   );
 
   it('sends no notice and raises no alert at any other tier', async () => {
-    for (const tier of ['end_user_ip', 'client', 'after_first_factor', 'address_client'] as const) {
+    for (const tier of [
+      'end_user_ip',
+      'client',
+      'after_first_factor',
+      'address_client',
+    ] as const) {
       const h = harness({
         decision: { kind: 'refused', tier, retryAfterMs: 2500, alert: false },
         account: { userId: OWNER_ID, enabled: true, verified: true },
       });
-      const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
-        realm: REALM,
-        address: ADDRESS,
-        mail: CODE_MAIL,
-        flow: 'reset',
-      });
+      const outcome = await createCappedMailer(h.deps).sendCode(
+        requestFrom('192.0.2.7'),
+        {
+          realm: REALM,
+          address: ADDRESS,
+          mail: CODE_MAIL,
+          flow: 'reset',
+        }
+      );
       await h.settle();
       expect(outcome).toEqual({ kind: 'capped', retryAfterSeconds: 3 });
       expect(h.claims).toEqual([]);
@@ -345,7 +415,10 @@ describe('the engine mail and its send caps (#637)', () => {
       [none, { userId: OWNER_ID, enabled: true, verified: true }, false],
     ];
     for (const [known, account, exempt] of cases) {
-      const h = harness({ known, ...(account === undefined ? {} : { account }) });
+      const h = harness({
+        known,
+        ...(account === undefined ? {} : { account }),
+      });
       await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
         realm: REALM,
         address: ADDRESS,
@@ -355,7 +428,9 @@ describe('the engine mail and its send caps (#637)', () => {
       expect(h.reserved[0]?.knownIp).toBe(exempt);
       expect(h.reserved[0]?.knownNetwork).toBe(known.inRealm);
       // The account is read for every address from a known network, and for none elsewhere.
-      expect(vi.mocked(h.deps.accountOf).mock.calls.length).toBe(known.inRealm ? 1 : 0);
+      expect(vi.mocked(h.deps.accountOf).mock.calls.length).toBe(
+        known.inRealm ? 1 : 0
+      );
     }
   });
 
@@ -366,12 +441,15 @@ describe('the engine mail and its send caps (#637)', () => {
         decision: { kind: 'quiet', tier, alert },
         account: { userId: OWNER_ID, enabled: true, verified: true },
       });
-      const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
-        realm: REALM,
-        address: ADDRESS,
-        mail: CODE_MAIL,
-        flow: 'reset',
-      });
+      const outcome = await createCappedMailer(h.deps).sendCode(
+        requestFrom('192.0.2.7'),
+        {
+          realm: REALM,
+          address: ADDRESS,
+          mail: CODE_MAIL,
+          flow: 'reset',
+        }
+      );
       await h.settle();
       expect(outcome).toEqual({ kind: 'accepted', passUsed: false });
       expect(h.sent.map((entry) => entry.mail)).toEqual([
@@ -398,16 +476,19 @@ describe('the engine mail and its send caps (#637)', () => {
 
   it('hands the caps the FiPA client, the asserted IP, the first factor and the pass', async () => {
     const h = harness({ decision: { kind: 'send', passUsed: true } });
-    const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
-      realm: REALM,
-      address: ADDRESS,
-      mail: CODE_MAIL,
-      flow: 'reset',
-      fipaClientId: 'first-party-app',
-      endUserIp: '198.51.100.4',
-      afterFirstFactor: true,
-      passHash: 'h'.repeat(43),
-    });
+    const outcome = await createCappedMailer(h.deps).sendCode(
+      requestFrom('192.0.2.7'),
+      {
+        realm: REALM,
+        address: ADDRESS,
+        mail: CODE_MAIL,
+        flow: 'reset',
+        fipaClientId: 'first-party-app',
+        endUserIp: '198.51.100.4',
+        afterFirstFactor: true,
+        passHash: 'h'.repeat(43),
+      }
+    );
 
     expect(outcome).toEqual({ kind: 'accepted', passUsed: true });
     expect(h.reserved[0]).toEqual({
@@ -486,13 +567,19 @@ describe('the engine mail and its send caps (#637)', () => {
         flow: 'register',
       })
     ).rejects.toThrow(/carries a code/);
-    expect(() => mailer.sendUncounted(REALM, ADDRESS, CODE_MAIL)).toThrow(/send caps/);
+    expect(() => mailer.sendUncounted(REALM, ADDRESS, CODE_MAIL)).toThrow(
+      /send caps/
+    );
 
     mailer.sendUncounted(REALM, ADDRESS, { template: 'password_changed' });
     await h.settle();
     expect(h.reserved).toEqual([]);
     expect(h.sent).toEqual([
-      { to: ADDRESS, mail: { template: 'password_changed' }, baseUrl: REALM.issuer },
+      {
+        to: ADDRESS,
+        mail: { template: 'password_changed' },
+        baseUrl: REALM.issuer,
+      },
     ]);
   });
 
@@ -501,7 +588,11 @@ describe('the engine mail and its send caps (#637)', () => {
     const notices = createCappedMailer(h.deps).passwordDisabledNotices;
 
     await expect(
-      notices.passwordDisabled({ realmId: REALM.id, userId: 'u', identifier: ADDRESS })
+      notices.passwordDisabled({
+        realmId: REALM.id,
+        userId: 'u',
+        identifier: ADDRESS,
+      })
     ).resolves.toBe(true);
 
     expect(h.claims).toEqual([
@@ -511,7 +602,11 @@ describe('the engine mail and its send caps (#637)', () => {
     expect(h.sent).toEqual([
       {
         to: ADDRESS,
-        mail: { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
+        mail: {
+          template: 'password_disabled',
+          pass: PASS,
+          passExpiresInSeconds: 86_400,
+        },
         baseUrl: REALM.issuer,
       },
     ]);
@@ -519,11 +614,13 @@ describe('the engine mail and its send caps (#637)', () => {
     const claimed = harness({ claim: false });
     // Not sent by this call, and it says so: the caller records no notice.
     await expect(
-      createCappedMailer(claimed.deps).passwordDisabledNotices.passwordDisabled({
-        realmId: REALM.id,
-        userId: 'u',
-        identifier: ADDRESS,
-      })
+      createCappedMailer(claimed.deps).passwordDisabledNotices.passwordDisabled(
+        {
+          realmId: REALM.id,
+          userId: 'u',
+          identifier: ADDRESS,
+        }
+      )
     ).resolves.toBe(false);
     expect(claimed.sent).toEqual([]);
   });
@@ -533,7 +630,9 @@ describe('the engine mail and its send caps (#637)', () => {
     createCappedMailer(h.deps).addressChangeTaken(REALM, ADDRESS);
     expect(h.claims).toEqual([]);
     await h.settle();
-    expect(h.claims).toEqual([`claim:address_change_taken:id-${ADDRESS.length}`]);
+    expect(h.claims).toEqual([
+      `claim:address_change_taken:id-${ADDRESS.length}`,
+    ]);
     expect(h.sent).toEqual([
       {
         to: ADDRESS,
@@ -563,18 +662,29 @@ describe('the engine mail and its send caps (#637)', () => {
     const mailer = createCappedMailer(h.deps);
     const USER = '0199fa20-5e1a-7000-8000-000000000001';
 
-    expect(await mailer.recoveryCodesFailed({ realm: REALM, userId: USER })).toBe(true);
+    expect(
+      await mailer.recoveryCodesFailed({ realm: REALM, userId: USER })
+    ).toBe(true);
     await h.settle();
     // Keyed on the account's own HMAC, not its address's.
-    expect(h.claims).toEqual([`claim:recovery_codes_failed:id-${`user:${USER}`.length}`]);
+    expect(h.claims).toEqual([
+      `claim:recovery_codes_failed:id-${`user:${USER}`.length}`,
+    ]);
     expect(h.sent).toEqual([
-      { to: ADDRESS, mail: { template: 'recovery_codes_failed' }, baseUrl: REALM.issuer },
+      {
+        to: ADDRESS,
+        mail: { template: 'recovery_codes_failed' },
+        baseUrl: REALM.issuer,
+      },
     ]);
 
     // The day's notice went: no mail, and the caller raises no second alert.
     const claimed = harness({ claim: false });
     expect(
-      await createCappedMailer(claimed.deps).recoveryCodesFailed({ realm: REALM, userId: USER })
+      await createCappedMailer(claimed.deps).recoveryCodesFailed({
+        realm: REALM,
+        userId: USER,
+      })
     ).toBe(false);
     await claimed.settle();
     expect(claimed.sent).toEqual([]);
@@ -583,7 +693,10 @@ describe('the engine mail and its send caps (#637)', () => {
     const silent = harness();
     vi.mocked(silent.deps.noticeAddressOf).mockResolvedValueOnce(undefined);
     expect(
-      await createCappedMailer(silent.deps).recoveryCodesFailed({ realm: REALM, userId: USER })
+      await createCappedMailer(silent.deps).recoveryCodesFailed({
+        realm: REALM,
+        userId: USER,
+      })
     ).toBe(true);
     await silent.settle();
     expect(silent.sent).toEqual([]);
@@ -598,7 +711,9 @@ describe('the engine mail and its send caps (#637)', () => {
 
   it('claims a once-a-day notice whose address cannot be read, and counts it as failed', async () => {
     const h = harness();
-    vi.mocked(h.deps.noticeAddressOf).mockRejectedValueOnce(new Error('database down'));
+    vi.mocked(h.deps.noticeAddressOf).mockRejectedValueOnce(
+      new Error('database down')
+    );
 
     // The caller still learns of the claim: it alerts the operator on it.
     expect(
@@ -610,9 +725,15 @@ describe('the engine mail and its send caps (#637)', () => {
     await h.settle();
 
     expect(h.sent).toEqual([]);
-    expect(h.deps.unsent).toHaveBeenCalledExactlyOnceWith('recovery_codes_failed', 'failed');
+    expect(h.deps.unsent).toHaveBeenCalledExactlyOnceWith(
+      'recovery_codes_failed',
+      'failed'
+    );
     expect(h.failed).toEqual([
-      { label: 'the recovery-codes-failed notice was not sent', message: 'database down' },
+      {
+        label: 'the recovery-codes-failed notice was not sent',
+        message: 'database down',
+      },
     ]);
   });
 
@@ -621,17 +742,28 @@ describe('the engine mail and its send caps (#637)', () => {
     const mailer = createCappedMailer(h.deps);
     const USER = '0199fa20-5e1a-7000-8000-000000000002';
 
-    expect(await mailer.secondFactorFailed({ realm: REALM, userId: USER })).toBe(true);
+    expect(
+      await mailer.secondFactorFailed({ realm: REALM, userId: USER })
+    ).toBe(true);
     await h.settle();
     // Its own kind on the account's HMAC: the recovery codes' notice keeps its own day.
-    expect(h.claims).toEqual([`claim:second_factor_failed:id-${`user:${USER}`.length}`]);
+    expect(h.claims).toEqual([
+      `claim:second_factor_failed:id-${`user:${USER}`.length}`,
+    ]);
     expect(h.sent).toEqual([
-      { to: ADDRESS, mail: { template: 'second_factor_failed' }, baseUrl: REALM.issuer },
+      {
+        to: ADDRESS,
+        mail: { template: 'second_factor_failed' },
+        baseUrl: REALM.issuer,
+      },
     ]);
 
     const claimed = harness({ claim: false });
     expect(
-      await createCappedMailer(claimed.deps).secondFactorFailed({ realm: REALM, userId: USER })
+      await createCappedMailer(claimed.deps).secondFactorFailed({
+        realm: REALM,
+        userId: USER,
+      })
     ).toBe(false);
     await claimed.settle();
     expect(claimed.sent).toEqual([]);
@@ -640,15 +772,21 @@ describe('the engine mail and its send caps (#637)', () => {
   it('gives the day’s password-disabled notice back and rejects when the transport refuses it', async () => {
     const h = harness({ transportRefuses: true });
 
-    const told = createCappedMailer(h.deps).passwordDisabledNotices.passwordDisabled({
+    const told = createCappedMailer(
+      h.deps
+    ).passwordDisabledNotices.passwordDisabled({
       realmId: REALM.id,
       userId: 'u',
       identifier: ADDRESS,
     });
 
     // The rejection is what raises the hard action's alert; it names no address.
-    await expect(told).rejects.toThrow('the mail transport refused the message');
-    await told.catch((error: Error) => expect(error.message).not.toContain(ADDRESS));
+    await expect(told).rejects.toThrow(
+      'the mail transport refused the message'
+    );
+    await told.catch((error: Error) =>
+      expect(error.message).not.toContain(ADDRESS)
+    );
     expect(h.claims).toEqual([
       `claim:password_disabled:id-${ADDRESS.length}`,
       `mint:reset:id-${ADDRESS.length}`,
@@ -658,17 +796,25 @@ describe('the engine mail and its send caps (#637)', () => {
 
   it('gives the ceiling notice’s claim back when it does not go out, so the next refusal tries again', async () => {
     const h = harness({
-      decision: { kind: 'refused', tier: 'ceiling', retryAfterMs: 1000, alert: true },
+      decision: {
+        kind: 'refused',
+        tier: 'ceiling',
+        retryAfterMs: 1000,
+        alert: true,
+      },
       account: { userId: OWNER_ID, enabled: true, verified: true },
       transportRefuses: true,
     });
 
-    const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
-      realm: REALM,
-      address: ADDRESS,
-      mail: CODE_MAIL,
-      flow: 'reset',
-    });
+    const outcome = await createCappedMailer(h.deps).sendCode(
+      requestFrom('192.0.2.7'),
+      {
+        realm: REALM,
+        address: ADDRESS,
+        mail: CODE_MAIL,
+        flow: 'reset',
+      }
+    );
     await h.settle();
 
     expect(outcome).toEqual({ kind: 'capped', retryAfterSeconds: 1 });
@@ -688,29 +834,40 @@ describe('the engine mail and its send caps (#637)', () => {
   it('logs a mailed code the transport refused, after the same answer', async () => {
     const h = harness({ transportRefuses: true });
 
-    const outcome = await createCappedMailer(h.deps).sendCode(requestFrom('192.0.2.7'), {
-      realm: REALM,
-      address: ADDRESS,
-      mail: CODE_MAIL,
-      flow: 'reset',
-    });
+    const outcome = await createCappedMailer(h.deps).sendCode(
+      requestFrom('192.0.2.7'),
+      {
+        realm: REALM,
+        address: ADDRESS,
+        mail: CODE_MAIL,
+        flow: 'reset',
+      }
+    );
     await h.settle();
 
     expect(outcome).toEqual({ kind: 'accepted', passUsed: false });
-    expect(h.failed.map((failure) => failure.label)).toEqual(['a mailed code was not sent']);
+    expect(h.failed.map((failure) => failure.label)).toEqual([
+      'a mailed code was not sent',
+    ]);
   });
 
   it('asks the realm’s transport whether the notice can go out, a mock counting only outside production', async () => {
     const h = harness();
-    expect(await createCappedMailer(h.deps).passwordDisabledNotices.canSend(REALM.id)).toBe(true);
-    expect(h.deps.mail.canSend).toHaveBeenCalledWith(REALM.id, { mockSends: true });
+    expect(
+      await createCappedMailer(h.deps).passwordDisabledNotices.canSend(REALM.id)
+    ).toBe(true);
+    expect(h.deps.mail.canSend).toHaveBeenCalledWith(REALM.id, {
+      mockSends: true,
+    });
 
     const production = harness();
     await createCappedMailer({
       ...production.deps,
       mockSends: false,
     }).passwordDisabledNotices.canSend(REALM.id);
-    expect(production.deps.mail.canSend).toHaveBeenCalledWith(REALM.id, { mockSends: false });
+    expect(production.deps.mail.canSend).toHaveBeenCalledWith(REALM.id, {
+      mockSends: false,
+    });
   });
 
   it('refuses a password-disabled notice for a realm that is gone', async () => {

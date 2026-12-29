@@ -42,7 +42,7 @@ nodes:
         signedOut,
       ]
     frame: never
-    source: apps/admin-console/src/components/mappers.tsx:1389
+    source: apps/admin-console/src/components/mappers.tsx:1576
   heading:
     type: text
     component: Heading
@@ -59,7 +59,7 @@ nodes:
         previewFailed,
         signedOut,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1394
+    source: apps/admin-console/src/components/mappers.tsx:1581
   body:
     type: text
     component: Text
@@ -75,14 +75,22 @@ nodes:
         previewFailed,
         signedOut,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1397
+    source: apps/admin-console/src/components/mappers.tsx:1584
   noMapperText:
     type: text
     component: Text
     text: { key: MapperPreview.noMapper }
     when: "mapper == 'none'"
-    in: [previewShown, searching, noAccount, accountsShown, previewFailed, signedOut]
-    source: apps/admin-console/src/components/mappers.tsx:1402
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        previewFailed,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/mappers.tsx:1589
   mapperSelect:
     type: field
     component: Select
@@ -101,7 +109,7 @@ nodes:
         previewFailed,
         signedOut,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1404
+    source: apps/admin-console/src/components/mappers.tsx:1591
   queryField:
     type: field
     component: TextField
@@ -119,7 +127,7 @@ nodes:
         previewFailed,
         signedOut,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1419
+    source: apps/admin-console/src/components/mappers.tsx:1606
   findButton:
     type: action
     component: Button
@@ -127,9 +135,18 @@ nodes:
     name: { key: MapperPreview.find }
     text: { key: MapperPreview.find }
     emits: FIND
-    in: [previewShown, searching, noAccount, accountsShown, dryRunning, claimsShown, previewFailed]
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+      ]
     disabledIn: [searching, dryRunning]
-    source: apps/admin-console/src/components/mappers.tsx:1430
+    source: apps/admin-console/src/components/mappers.tsx:1617
   queryHelp:
     type: text
     component: Text
@@ -145,20 +162,20 @@ nodes:
         previewFailed,
         signedOut,
       ]
-    source: apps/admin-console/src/components/mappers.tsx:1435
+    source: apps/admin-console/src/components/mappers.tsx:1622
   noAccountText:
     type: text
     component: Text
     text: { key: MapperPreview.noAccount }
     in: [noAccount]
-    source: apps/admin-console/src/components/mappers.tsx:1439
+    source: apps/admin-console/src/components/mappers.tsx:1626
   accountsLegend:
     type: text
     component: Text
     text: { key: MapperPreview.accounts }
     when: listed
     in: [accountsShown, dryRunning, claimsShown, previewFailed]
-    source: apps/admin-console/src/components/mappers.tsx:1443
+    source: apps/admin-console/src/components/mappers.tsx:1630
   accountChoice:
     type: field
     component: Radio
@@ -167,7 +184,7 @@ nodes:
     emits: PICK
     when: listed
     in: [accountsShown, dryRunning, claimsShown, previewFailed]
-    source: apps/admin-console/src/components/mappers.tsx:1446
+    source: apps/admin-console/src/components/mappers.tsx:1633
   runButton:
     type: action
     component: Button
@@ -176,10 +193,19 @@ nodes:
     name: { key: MapperPreview.run }
     text: { key: MapperPreview.run }
     emits: RUN
-    in: [previewShown, searching, noAccount, accountsShown, dryRunning, claimsShown, previewFailed]
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+      ]
     disabledIn: [previewShown, searching, noAccount, dryRunning]
     disabledWhen: "not picked or mapper == 'none'"
-    source: apps/admin-console/src/components/mappers.tsx:1466
+    source: apps/admin-console/src/components/mappers.tsx:1657
   # Why the search or the run could not be had.
   errorAlert:
     type: alert
@@ -198,46 +224,50 @@ nodes:
         params: { reason: reason },
       }
     in: [previewFailed]
-    source: apps/admin-console/src/components/mappers.tsx:1474
+    source: apps/admin-console/src/components/mappers.tsx:1665
 
   # What the mapper adds, in a live region.
   resultHeading:
     type: text
     component: Heading
     role: heading
-    text: { key: MapperPreview.result, params: { mapper: mapper, account: account } }
+    text:
+      {
+        key: MapperPreview.result,
+        params: { mapper: mapper, account: account },
+      }
     in: [claimsShown]
-    source: apps/admin-console/src/components/mappers.tsx:1508
+    source: apps/admin-console/src/components/mappers.tsx:1707
   claimsOnly:
     type: text
     component: Text
     text: { key: MapperPreview.claimsOnly }
     in: [claimsShown]
-    source: apps/admin-console/src/components/mappers.tsx:1511
+    source: apps/admin-console/src/components/mappers.tsx:1713
   accessTokenLabel:
     type: text
     component: Text
     text: { key: MapperPreview.accessToken }
     in: [claimsShown]
-    source: apps/admin-console/src/components/mappers.tsx:1515
+    source: apps/admin-console/src/components/mappers.tsx:1721
   nothingText:
     type: text
     component: Text
     text: { key: MapperPreview.nothing }
     in: [claimsShown]
-    source: apps/admin-console/src/components/mappers.tsx:1517
+    source: apps/admin-console/src/components/mappers.tsx:1723
   audienceLabel:
     type: text
     component: Text
     text: { key: MapperPreview.audience }
     in: [claimsShown]
-    source: apps/admin-console/src/components/mappers.tsx:1526
+    source: apps/admin-console/src/components/mappers.tsx:1736
   noAudienceText:
     type: text
     component: Text
     text: { key: MapperPreview.noAudience }
     in: [claimsShown]
-    source: apps/admin-console/src/components/mappers.tsx:1528
+    source: apps/admin-console/src/components/mappers.tsx:1740
 
 rules:
   - id: claims-never-a-token

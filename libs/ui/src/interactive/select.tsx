@@ -89,7 +89,11 @@ export function Select({
       name={name}
       value={value}
       defaultValue={defaultValue}
-      onChange={onChange ? (key) => onChange(key === null ? null : String(key)) : undefined}
+      onChange={
+        onChange
+          ? (key) => onChange(key === null ? null : String(key))
+          : undefined
+      }
       placeholder={placeholder}
       isDisabled={disabled}
       isRequired={required}
@@ -97,7 +101,9 @@ export function Select({
       validationBehavior="aria"
       // oxlint-disable-next-line jsx-a11y/no-autofocus -- passes on the caller's own `autoFocus`; the select sets none itself
       autoFocus={autoFocus}
-      disabledKeys={options.filter((option) => option.disabled).map((option) => option.value)}
+      disabledKeys={options
+        .filter((option) => option.disabled)
+        .map((option) => option.value)}
       data-qauth-control="select"
       className={cn('group/select flex flex-col gap-1.5', className)}
     >
@@ -141,8 +147,17 @@ export function Select({
                 <>
                   {option.label}
                   {isSelected ? (
-                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4">
-                      <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="2" />
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      aria-hidden="true"
+                      className="size-4"
+                    >
+                      <path
+                        d="M3 8.5l3 3 7-7"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      />
                     </svg>
                   ) : null}
                 </>

@@ -19,7 +19,9 @@ export class AuthMethodContractError extends Error {
   readonly problems: readonly string[];
 
   constructor(subject: string, problems: readonly string[]) {
-    super(`${subject} does not meet the AuthMethod contract:\n- ${problems.join('\n- ')}`);
+    super(
+      `${subject} does not meet the AuthMethod contract:\n- ${problems.join('\n- ')}`
+    );
     this.name = 'AuthMethodContractError';
     this.problems = Object.freeze([...problems]);
     Object.setPrototypeOf(this, AuthMethodContractError.prototype);
@@ -38,7 +40,11 @@ export class AuthMethodFaultError extends Error {
   /** The method's `type`. */
   readonly methodType: string;
 
-  constructor(methodType: string, problem: string, options?: { cause?: unknown }) {
+  constructor(
+    methodType: string,
+    problem: string,
+    options?: { cause?: unknown }
+  ) {
     super(`AuthMethod ${methodType}: ${problem}`, options);
     this.name = 'AuthMethodFaultError';
     this.methodType = methodType;
@@ -60,7 +66,9 @@ export class AuthMethodConfigError extends Error {
   readonly issues: readonly string[];
 
   constructor(methodType: string, issues: readonly string[]) {
-    super(`AuthMethod ${methodType}: the config does not pass the method's schema`);
+    super(
+      `AuthMethod ${methodType}: the config does not pass the method's schema`
+    );
     this.name = 'AuthMethodConfigError';
     this.methodType = methodType;
     this.issues = Object.freeze([...issues]);

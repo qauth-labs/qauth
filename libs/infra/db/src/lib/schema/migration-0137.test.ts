@@ -18,7 +18,10 @@ const MIGRATION_IDX = 137;
 const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
 );
-const statements = readFileSync(path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`), 'utf8')
+const statements = readFileSync(
+  path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`),
+  'utf8'
+)
   .split('--> statement-breakpoint')
   .map((statement) =>
     statement
@@ -38,11 +41,19 @@ describe("migration 0137 (what a change of an admin's credentials ends)", () => 
   it.each(['admin_enrolments_withdraw', 'admin_recovery_codes_delete'])(
     'keeps %s to a person of the realm who holds a live admin grant, and to the admin role',
     (name) => {
-      const created = statements.find((text) => text.startsWith(`CREATE FUNCTION "${name}"`));
-      expect(created).toContain('SECURITY DEFINER SET search_path = pg_catalog, pg_temp');
+      const created = statements.find((text) =>
+        text.startsWith(`CREATE FUNCTION "${name}"`)
+      );
+      expect(created).toContain(
+        'SECURITY DEFINER SET search_path = pg_catalog, pg_temp'
+      );
       expect(created).toContain('NOT u."is_service_account"');
-      expect(created).toContain('AND EXISTS ( SELECT 1 FROM public."admin_grants" g');
-      expect(statements).toContain(`REVOKE ALL ON FUNCTION "${name}"(uuid, uuid) FROM PUBLIC;`);
+      expect(created).toContain(
+        'AND EXISTS ( SELECT 1 FROM public."admin_grants" g'
+      );
+      expect(statements).toContain(
+        `REVOKE ALL ON FUNCTION "${name}"(uuid, uuid) FROM PUBLIC;`
+      );
       expect(FUNCTION_GRANTS[`"${name}"(uuid, uuid)`]).toEqual(['admin']);
     }
   );

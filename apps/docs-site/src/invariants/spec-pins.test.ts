@@ -62,7 +62,9 @@ describe('parseSpecPinTable', () => {
     expect(rows.map((r) => r.spec).join(' ')).toContain('SD-JWT VC');
     for (const row of rows) {
       expect(row.basis, `${row.spec} has no basis`).toBeTruthy();
-      expect(row.recheckBy, `${row.spec} has no re-check date`).toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(row.recheckBy, `${row.spec} has no re-check date`).toMatch(
+        /\d{4}-\d{2}-\d{2}/
+      );
     }
   });
 
@@ -119,9 +121,13 @@ describe('findStaleSpecPins — the gate', () => {
 
   it('FAILS on a row with no consumers at all', () => {
     const rows = parseSpecPinTable(
-      table('| Orphan | `-01` | `latest` | `2026-08-06` | `2026-11-22` | Current |  |')
+      table(
+        '| Orphan | `-01` | `latest` | `2026-08-06` | `2026-11-22` | Current |  |'
+      )
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain('no consumers');
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain(
+      'no consumers'
+    );
   });
 
   it('FAILS on a pin basis outside the three the log defines', () => {
@@ -133,17 +139,27 @@ describe('findStaleSpecPins — the gate', () => {
         '| ID-JAG | `-04` | `current-ish` | `2026-08-06` | `2026-11-22` | Current | `package.json` |'
       )
     );
-    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain('pin basis');
+    expect(findStaleSpecPins(rows, REPO_ROOT, TODAY)[0]?.reason).toContain(
+      'pin basis'
+    );
   });
 
   it('FAILS on a malformed date rather than reading it as "not yet due"', () => {
     const rows = parseSpecPinTable(
-      table('| ID-JAG | `-04` | `latest` | `soon` | `whenever` | Current | `package.json` |')
+      table(
+        '| ID-JAG | `-04` | `latest` | `soon` | `whenever` | Current | `package.json` |'
+      )
     );
-    const reasons = findStaleSpecPins(rows, REPO_ROOT, TODAY).map((v) => v.reason);
+    const reasons = findStaleSpecPins(rows, REPO_ROOT, TODAY).map(
+      (v) => v.reason
+    );
 
-    expect(reasons.some((r) => r.includes('"Re-check by" is not an ISO date'))).toBe(true);
-    expect(reasons.some((r) => r.includes('"Last verified" is not an ISO date'))).toBe(true);
+    expect(
+      reasons.some((r) => r.includes('"Re-check by" is not an ISO date'))
+    ).toBe(true);
+    expect(
+      reasons.some((r) => r.includes('"Last verified" is not an ISO date'))
+    ).toBe(true);
   });
 
   it('names the line, so a failure points at the row to edit', () => {
@@ -164,7 +180,9 @@ describe('docs/spec-pin-log.md — real tree', () => {
     // parsed ten rows or none. A reformatted table that stopped parsing would
     // otherwise report a clean bill forever.
     expect(rows.length).toBeGreaterThanOrEqual(8);
-    expect(rows.flatMap((row) => row.consumers).length).toBeGreaterThanOrEqual(10);
+    expect(rows.flatMap((row) => row.consumers).length).toBeGreaterThanOrEqual(
+      10
+    );
 
     // `realToday()`, not the pinned TODAY — this assertion is the gate.
     expect(findStaleSpecPins(rows, REPO_ROOT, realToday())).toEqual([]);
@@ -202,8 +220,8 @@ describe('docs/spec-pin-log.md — real tree', () => {
 
   it('keeps the ID-JAG row in date past the draft expiry, to the day before the pass (#466)', () => {
     // Only the ID-JAG row: another row falling due first is that row's pass.
-    const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8')).filter((row) =>
-      row.spec.includes('ID-JAG')
+    const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8')).filter(
+      (row) => row.spec.includes('ID-JAG')
     );
 
     expect(rows).toHaveLength(1);

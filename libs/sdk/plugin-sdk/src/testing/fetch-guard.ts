@@ -53,7 +53,9 @@ export function disableFetch(): FetchGuard {
       const current = runs.getStore();
       if (current !== undefined) current.count += 1;
       else for (const counter of counters) counter.count += 1;
-      return Promise.reject(new Error('fetch is disabled: send through context.egress'));
+      return Promise.reject(
+        new Error('fetch is disabled: send through context.egress')
+      );
     }) as typeof fetch;
   }
   active += 1;

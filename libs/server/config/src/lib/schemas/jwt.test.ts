@@ -11,7 +11,9 @@ const BASE = { JWT_ISSUER: 'https://auth.example.com' };
 /** The paths of the variables `env` is refused for, or `[]` when it parses. */
 function refusedPaths(env: Record<string, string>): string[] {
   const result = jwtEnvSchema.safeParse({ ...BASE, ...env });
-  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+  return result.success
+    ? []
+    : result.error.issues.map((issue) => issue.path.join('.'));
 }
 
 describe('jwtEnvSchema token lifetimes', () => {
@@ -39,10 +41,14 @@ describe('jwtEnvSchema token lifetimes', () => {
   });
 
   it('refuses each lifetime above its bound', () => {
-    expect(refusedPaths({ ACCESS_TOKEN_LIFESPAN: '86401' })).toEqual(['ACCESS_TOKEN_LIFESPAN']);
+    expect(refusedPaths({ ACCESS_TOKEN_LIFESPAN: '86401' })).toEqual([
+      'ACCESS_TOKEN_LIFESPAN',
+    ]);
     expect(refusedPaths({ DEV_ACCESS_TOKEN_LIFESPAN: '86401' })).toEqual([
       'DEV_ACCESS_TOKEN_LIFESPAN',
     ]);
-    expect(refusedPaths({ REFRESH_TOKEN_LIFESPAN: '7776001' })).toEqual(['REFRESH_TOKEN_LIFESPAN']);
+    expect(refusedPaths({ REFRESH_TOKEN_LIFESPAN: '7776001' })).toEqual([
+      'REFRESH_TOKEN_LIFESPAN',
+    ]);
   });
 });

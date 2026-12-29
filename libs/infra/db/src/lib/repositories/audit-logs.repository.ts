@@ -1,4 +1,10 @@
-import { and, desc, eq, type InferInsertModel, type InferSelectModel } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  type InferInsertModel,
+  type InferSelectModel,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../db';
 import { auditLogs } from '../schema/audit';
@@ -11,7 +17,14 @@ export type NewAuditLog = InferInsertModel<typeof auditLogs>;
 /**
  * Audit event type enum values
  */
-export type AuditEventType = 'auth' | 'token' | 'client' | 'security' | 'user' | 'realm' | 'agent';
+export type AuditEventType =
+  | 'auth'
+  | 'token'
+  | 'client'
+  | 'security'
+  | 'user'
+  | 'realm'
+  | 'agent';
 
 /**
  * Options for querying audit logs
@@ -84,7 +97,13 @@ export function createAuditLogsRepository(defaultDb: DbClient) {
       tx?: DbClient
     ): Promise<AuditLog[]> {
       const invoker = tx ?? defaultDb;
-      const { limit = 50, offset = 0, descending = true, eventType, success } = options;
+      const {
+        limit = 50,
+        offset = 0,
+        descending = true,
+        eventType,
+        success,
+      } = options;
 
       const conditions = [eq(auditLogs.userId, userId)];
       if (eventType !== undefined) {
@@ -123,7 +142,13 @@ export function createAuditLogsRepository(defaultDb: DbClient) {
       tx?: DbClient
     ): Promise<AuditLog[]> {
       const invoker = tx ?? defaultDb;
-      const { limit = 50, offset = 0, descending = true, eventType, success } = options;
+      const {
+        limit = 50,
+        offset = 0,
+        descending = true,
+        eventType,
+        success,
+      } = options;
 
       const conditions = [eq(users.realmId, realmId)];
       if (eventType !== undefined) {
@@ -167,9 +192,18 @@ export function createAuditLogsRepository(defaultDb: DbClient) {
       tx?: DbClient
     ): Promise<AuditLog[]> {
       const invoker = tx ?? defaultDb;
-      const { limit = 50, offset = 0, descending = true, eventType, success } = options;
+      const {
+        limit = 50,
+        offset = 0,
+        descending = true,
+        eventType,
+        success,
+      } = options;
 
-      const conditions = [eq(auditLogs.userId, userId), eq(users.realmId, realmId)];
+      const conditions = [
+        eq(auditLogs.userId, userId),
+        eq(users.realmId, realmId),
+      ];
       if (eventType !== undefined) {
         conditions.push(eq(auditLogs.eventType, eventType));
       }
@@ -230,7 +264,13 @@ export function createAuditLogsRepository(defaultDb: DbClient) {
       tx?: DbClient
     ): Promise<AuditLog[]> {
       const invoker = tx ?? defaultDb;
-      const { limit = 50, offset = 0, descending = true, eventType, success } = options;
+      const {
+        limit = 50,
+        offset = 0,
+        descending = true,
+        eventType,
+        success,
+      } = options;
 
       const conditions = [
         eq(auditLogs.actorClientId, actorClientId),

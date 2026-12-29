@@ -82,7 +82,9 @@ describe('account policies read from the realm row (#528, real containers)', () 
   let dockerUp = false;
 
   /** The suite's deployment: the policy keys unset, so every realm is seeded with the defaults. */
-  function environment(overrides: Record<string, string> = {}): Record<string, string> {
+  function environment(
+    overrides: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
@@ -121,7 +123,10 @@ describe('account policies read from the realm row (#528, real containers)', () 
     return booted.app;
   }
 
-  async function realmIdOf(app: FastifyInstance, name: string): Promise<string> {
+  async function realmIdOf(
+    app: FastifyInstance,
+    name: string
+  ): Promise<string> {
     const realm = await app.repositories.realms.findByName(name);
     if (!realm) throw new Error(`no realm ${name}`);
     return realm.id;
@@ -148,9 +153,12 @@ describe('account policies read from the realm row (#528, real containers)', () 
     patch: Record<string, unknown>
   ): Promise<void> {
     const current = await app.policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     expect(current.hasPolicies).toBe(true);
-    await app.policyStore.update(realmId, patch, { expectedVersion: current.version });
+    await app.policyStore.update(realmId, patch, {
+      expectedVersion: current.version,
+    });
     app.realmHostCache.clear();
   }
 
@@ -160,13 +168,19 @@ describe('account policies read from the realm row (#528, real containers)', () 
     host: string,
     email: string
   ): Promise<void> {
-    await registerPasswordAccount(app, email, E2E_PASSWORD, { host, emailVerified: false });
+    await registerPasswordAccount(app, email, E2E_PASSWORD, {
+      host,
+      emailVerified: false,
+    });
   }
 
   /** A browser's requests to the realm at `host`. */
   function browserAt(app: FastifyInstance, host: string): Send {
     return async (from, options) => {
-      const response = await app.inject({ ...options, headers: { ...options.headers, host } });
+      const response = await app.inject({
+        ...options,
+        headers: { ...options.headers, host },
+      });
       from.absorb(response.headers['set-cookie']);
       return response;
     };
@@ -184,7 +198,9 @@ describe('account policies read from the realm row (#528, real containers)', () 
     realmId: string,
     email: string
   ): Promise<(password: string) => Promise<LightMyRequestResponse>> {
-    if (!(await app.repositories.oauthClients.findByClientId(realmId, CLIENT_ID))) {
+    if (
+      !(await app.repositories.oauthClients.findByClientId(realmId, CLIENT_ID))
+    ) {
       const client = await app.repositories.oauthClients.create({
         realmId,
         clientId: CLIENT_ID,
@@ -220,18 +236,27 @@ describe('account policies read from the realm row (#528, real containers)', () 
         prompt: 'create',
       }).toString()}`,
     });
-    const browser = { jar, interactionId: interactionIdOf(authorized, 'the registration') };
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(authorized, 'the registration'),
+    };
 
     // The code goes out off the request path: it is waited for.
     const { emailService } = app;
     const original = emailService.sendEngineMail;
     let code: string | undefined;
     emailService.sendEngineMail = async (realm, to, mail, context) => {
-      if (to === email && 'code' in mail && typeof mail.code === 'string') code = mail.code;
+      if (to === email && 'code' in mail && typeof mail.code === 'string')
+        code = mail.code;
       return original.call(emailService, realm, to, mail, context);
     };
     try {
-      await answerInteractionStep(app, browser, { type: IDENTIFIER, login_hint: email }, send);
+      await answerInteractionStep(
+        app,
+        browser,
+        { type: IDENTIFIER, login_hint: email },
+        send
+      );
       const deadline = Date.now() + 5_000;
       while (code === undefined && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -240,10 +265,23 @@ describe('account policies read from the realm row (#528, real containers)', () 
       emailService.sendEngineMail = original;
     }
     if (code === undefined) throw new Error(`no code was mailed to ${email}`);
-    const coded = await answerInteractionStep(app, browser, { type: EMAIL_CODE, otp: code }, send);
-    expect(coded.json()).toMatchObject({ result: 'step', interaction: { step: NEW_PASSWORD } });
+    const coded = await answerInteractionStep(
+      app,
+      browser,
+      { type: EMAIL_CODE, otp: code },
+      send
+    );
+    expect(coded.json()).toMatchObject({
+      result: 'step',
+      interaction: { step: NEW_PASSWORD },
+    });
     return (password) =>
-      answerInteractionStep(app, browser, { type: NEW_PASSWORD, new_password: password }, send);
+      answerInteractionStep(
+        app,
+        browser,
+        { type: NEW_PASSWORD, new_password: password },
+        send
+      );
   }
 
   /** What the hosted pages answer a new password the policy refuses for its score. */
@@ -268,8 +306,17 @@ describe('account policies read from the realm row (#528, real containers)', () 
     const jar = new CookieJar();
     const send = browserAt(app, host);
     const opened = await send(jar, { method: 'GET', url: '/device' });
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-    const response = await answerPasswordSignIn(app, browser, email, password, send);
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
+    const response = await answerPasswordSignIn(
+      app,
+      browser,
+      email,
+      password,
+      send
+    );
     expect(response.statusCode, response.body).toBe(200);
     // Only a finished sign-in leaves a session in the browser.
     expect(jar.get(SESSION_COOKIE) !== undefined).toBe(
@@ -296,15 +343,27 @@ describe('account policies read from the realm row (#528, real containers)', () 
         allowSelfDeletion: true,
         consoleUrl: null,
       });
-      expect(policies?.notices).toEqual({ newDevice: true, recoveryCodesFailed: true });
-      expect(policies?.password).toEqual({ minLength: 15, minScore: 2, breachListSource: 'off' });
-      expect(policies?.bruteForce).toEqual({ maxAttempts: 5, lockoutSeconds: 900 });
+      expect(policies?.notices).toEqual({
+        newDevice: true,
+        recoveryCodesFailed: true,
+      });
+      expect(policies?.password).toEqual({
+        minLength: 15,
+        minScore: 2,
+        breachListSource: 'off',
+      });
+      expect(policies?.bruteForce).toEqual({
+        maxAttempts: 5,
+        lockoutSeconds: 900,
+      });
     }
 
     // Under those defaults an unverified account is asked for the mailed code
     // after its password, and a score-1 password is refused at registration.
     await unverifiedAccount(app, HOST_A, 'fresh@example.com');
-    expect((await hostedSignIn(app, HOST_A, 'fresh@example.com')).json()).toMatchObject(CODE_ASKED);
+    expect(
+      (await hostedSignIn(app, HOST_A, 'fresh@example.com')).json()
+    ).toMatchObject(CODE_ASKED);
     const register = await signUp(app, HOST_A, defaultId, 'weak@example.com');
     expect((await register(SCORE_ONE_PASSWORD)).json()).toMatchObject(TOO_WEAK);
   });
@@ -312,24 +371,35 @@ describe('account policies read from the realm row (#528, real containers)', () 
   it('asks an unverified account for the mailed code in a realm that requires verified accounts, and signs it in in one that does not', async () => {
     const app = server();
     const betaId = await createBetaRealm(app);
-    await updatePolicies(app, betaId, { accounts: { requireVerifiedAccount: false } });
+    await updatePolicies(app, betaId, {
+      accounts: { requireVerifiedAccount: false },
+    });
     await unverifiedAccount(app, HOST_A, 'unverified@example.com');
     await unverifiedAccount(app, HOST_B, 'unverified@example.com');
 
     // Realm A (the default, `requireVerifiedAccount: true`) asks for an
     // emailed code after the right password, and signs nobody in before it.
-    expect((await hostedSignIn(app, HOST_A, 'unverified@example.com')).json()).toMatchObject(
-      CODE_ASKED
-    );
+    expect(
+      (await hostedSignIn(app, HOST_A, 'unverified@example.com')).json()
+    ).toMatchObject(CODE_ASKED);
 
     // Realm B (`requireVerifiedAccount: false`): the same account signs in.
-    expect((await hostedSignIn(app, HOST_B, 'unverified@example.com')).json()).toMatchObject({
+    expect(
+      (await hostedSignIn(app, HOST_B, 'unverified@example.com')).json()
+    ).toMatchObject({
       result: 'redirect',
     });
     // A wrong password is refused in either, and asks for no code.
     for (const host of [HOST_A, HOST_B]) {
       expect(
-        (await hostedSignIn(app, host, 'unverified@example.com', WRONG_PASSWORD)).json(),
+        (
+          await hostedSignIn(
+            app,
+            host,
+            'unverified@example.com',
+            WRONG_PASSWORD
+          )
+        ).json(),
         host
       ).toMatchObject({
         result: 'step',
@@ -342,11 +412,17 @@ describe('account policies read from the realm row (#528, real containers)', () 
     const app = server();
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
     await unverifiedAccount(app, HOST_A, 'later@example.com');
-    expect((await hostedSignIn(app, HOST_A, 'later@example.com')).json()).toMatchObject(CODE_ASKED);
+    expect(
+      (await hostedSignIn(app, HOST_A, 'later@example.com')).json()
+    ).toMatchObject(CODE_ASKED);
 
-    await updatePolicies(app, defaultId, { accounts: { requireVerifiedAccount: false } });
+    await updatePolicies(app, defaultId, {
+      accounts: { requireVerifiedAccount: false },
+    });
 
-    expect((await hostedSignIn(app, HOST_A, 'later@example.com')).json()).toMatchObject({
+    expect(
+      (await hostedSignIn(app, HOST_A, 'later@example.com')).json()
+    ).toMatchObject({
       result: 'redirect',
     });
   });
@@ -358,11 +434,20 @@ describe('account policies read from the realm row (#528, real containers)', () 
     await updatePolicies(app, defaultId, { password: { minScore: 1 } });
     await updatePolicies(app, betaId, { password: { minScore: 3 } });
 
-    const registerAtA = await signUp(app, HOST_A, defaultId, 'weak@example.com');
+    const registerAtA = await signUp(
+      app,
+      HOST_A,
+      defaultId,
+      'weak@example.com'
+    );
     const registerAtB = await signUp(app, HOST_B, betaId, 'weak@example.com');
 
-    expect((await registerAtA(SCORE_ONE_PASSWORD)).json()).toMatchObject({ result: 'redirect' });
-    expect((await registerAtB(SCORE_ONE_PASSWORD)).json()).toMatchObject(TOO_WEAK);
+    expect((await registerAtA(SCORE_ONE_PASSWORD)).json()).toMatchObject({
+      result: 'redirect',
+    });
+    expect((await registerAtB(SCORE_ONE_PASSWORD)).json()).toMatchObject(
+      TOO_WEAK
+    );
     expect(
       await app.repositories.userCredentials.findByRealmProviderSub(
         defaultId,
@@ -378,7 +463,9 @@ describe('account policies read from the realm row (#528, real containers)', () 
       )
     ).toBeUndefined();
     // A strong password still passes the strict realm.
-    expect((await registerAtB(E2E_PASSWORD)).json()).toMatchObject({ result: 'redirect' });
+    expect((await registerAtB(E2E_PASSWORD)).json()).toMatchObject({
+      result: 'redirect',
+    });
   });
 
   it('counts the failed sign-ins of one realm apart from the same address in another', async () => {
@@ -386,20 +473,31 @@ describe('account policies read from the realm row (#528, real containers)', () 
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
     const betaId = await createBetaRealm(app);
     for (const host of [HOST_A, HOST_B]) {
-      await registerPasswordAccount(app, 'shared@example.com', E2E_PASSWORD, { host });
+      await registerPasswordAccount(app, 'shared@example.com', E2E_PASSWORD, {
+        host,
+      });
     }
     /** The failure ladder's password counters a realm holds (`ladderCounterKey`). */
     const counters = async (realmId: string) =>
-      (await app.redis.keys('sign-in-ladder:*:password')).filter((key) => key.includes(realmId));
+      (await app.redis.keys('sign-in-ladder:*:password')).filter((key) =>
+        key.includes(realmId)
+      );
 
     expect(
-      (await hostedSignIn(app, HOST_A, 'shared@example.com', WRONG_PASSWORD)).json()
-    ).toMatchObject({ result: 'step', interaction: { error: 'invalid_credentials' } });
+      (
+        await hostedSignIn(app, HOST_A, 'shared@example.com', WRONG_PASSWORD)
+      ).json()
+    ).toMatchObject({
+      result: 'step',
+      interaction: { error: 'invalid_credentials' },
+    });
 
     expect(await counters(defaultId)).toHaveLength(1);
     expect(await counters(betaId)).toEqual([]);
     // A success clears the counter of its own realm only.
-    expect((await hostedSignIn(app, HOST_B, 'shared@example.com')).json()).toMatchObject({
+    expect(
+      (await hostedSignIn(app, HOST_B, 'shared@example.com')).json()
+    ).toMatchObject({
       result: 'redirect',
     });
     expect(await counters(defaultId)).toHaveLength(1);
@@ -412,9 +510,13 @@ describe('account policies read from the realm row (#528, real containers)', () 
   async function twoLadders(app: FastifyInstance) {
     const defaultId = await realmIdOf(app, E2E_REALM_NAME);
     const betaId = await createBetaRealm(app);
-    await updatePolicies(app, betaId, { bruteForce: { maxAttempts: 2, lockoutSeconds: 3_600 } });
+    await updatePolicies(app, betaId, {
+      bruteForce: { maxAttempts: 2, lockoutSeconds: 3_600 },
+    });
     for (const host of [HOST_A, HOST_B]) {
-      await registerPasswordAccount(app, 'held@example.com', E2E_PASSWORD, { host });
+      await registerPasswordAccount(app, 'held@example.com', E2E_PASSWORD, {
+        host,
+      });
     }
     return [
       { host: HOST_A, realmId: defaultId, failures: 5 },
@@ -431,7 +533,10 @@ describe('account policies read from the realm row (#528, real containers)', () 
       for (const identifier of ADDRESSES) {
         const verdicts: string[] = [];
         for (let i = 0; i < 6; i += 1) {
-          const attempt = await app.passwordAttempts.reserve({ realmId, identifier });
+          const attempt = await app.passwordAttempts.reserve({
+            realmId,
+            identifier,
+          });
           verdicts.push(attempt.kind);
           if (attempt.kind === 'wait') {
             expect(attempt.retryAfterSeconds).toBe(1);
@@ -452,7 +557,11 @@ describe('account policies read from the realm row (#528, real containers)', () 
   it('answers the same run of wrong passwords on the hosted pages by each realm’s own number, the same for an address with no account', async () => {
     const app = server();
     /** One sign-in with a wrong password, from an address of its own: what the pages answered. */
-    const wrongPassword = async (host: string, email: string, remoteAddress: string) => {
+    const wrongPassword = async (
+      host: string,
+      email: string,
+      remoteAddress: string
+    ) => {
       const jar = new CookieJar();
       const send: Send = async (from, options) => {
         const response = await app.inject({
@@ -464,9 +573,13 @@ describe('account policies read from the realm row (#528, real containers)', () 
         return response;
       };
       const opened = await send(jar, { method: 'GET', url: '/device' });
-      const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+      const browser = {
+        jar,
+        interactionId: interactionIdOf(opened, 'the device page'),
+      };
       const stepOf = (response: LightMyRequestResponse) =>
-        response.json<{ interaction: { step: string; error?: string } }>().interaction;
+        response.json<{ interaction: { step: string; error?: string } }>()
+          .interaction;
       const named = await answerInteractionStep(
         app,
         browser,
@@ -493,7 +606,9 @@ describe('account policies read from the realm row (#528, real containers)', () 
         const answers: (string | undefined)[] = [];
         for (let i = 0; i <= failures; i += 1) {
           client += 1;
-          answers.push(await wrongPassword(host, email, `198.51.100.${client}`));
+          answers.push(
+            await wrongPassword(host, email, `198.51.100.${client}`)
+          );
         }
         expect(answers, `${email} at ${host}`).toEqual([
           ...Array.from({ length: failures }, () => 'invalid_credentials'),
@@ -519,23 +634,35 @@ describe('account policies read from the realm row (#528, real containers)', () 
     };
     const other = await bootAuthServer(environment(others));
     try {
-      expect((await hostedSignIn(other.app, HOST_A, 'stored@example.com')).json()).toMatchObject(
-        CODE_ASKED
+      expect(
+        (await hostedSignIn(other.app, HOST_A, 'stored@example.com')).json()
+      ).toMatchObject(CODE_ASKED);
+      const register = await signUp(
+        other.app,
+        HOST_A,
+        defaultId,
+        'weak@example.com'
       );
-      const register = await signUp(other.app, HOST_A, defaultId, 'weak@example.com');
-      expect((await register(SCORE_ONE_PASSWORD)).json()).toMatchObject(TOO_WEAK);
-      expect((await other.app.policyStore.get(defaultId))?.policies).toMatchObject({
+      expect((await register(SCORE_ONE_PASSWORD)).json()).toMatchObject(
+        TOO_WEAK
+      );
+      expect(
+        (await other.app.policyStore.get(defaultId))?.policies
+      ).toMatchObject({
         accounts: { requireVerifiedAccount: true },
         password: { minScore: 2 },
         bruteForce: { maxAttempts: 5, lockoutSeconds: 900 },
       });
 
       // A realm that node creates gets its environment's values.
-      const { realm: gamma } = await other.app.repositories.realms.createWithPrimaryHost(
-        { name: 'gamma', issuer: 'https://gamma.example.com', enabled: true },
-        'gamma.example.com'
-      );
-      expect((await other.app.policyStore.get(gamma.id))?.policies).toMatchObject({
+      const { realm: gamma } =
+        await other.app.repositories.realms.createWithPrimaryHost(
+          { name: 'gamma', issuer: 'https://gamma.example.com', enabled: true },
+          'gamma.example.com'
+        );
+      expect(
+        (await other.app.policyStore.get(gamma.id))?.policies
+      ).toMatchObject({
         accounts: { requireVerifiedAccount: false },
         password: { minScore: 0 },
         bruteForce: { maxAttempts: 2, lockoutSeconds: 3_600 },
@@ -546,8 +673,8 @@ describe('account policies read from the realm row (#528, real containers)', () 
     }
 
     // The first node, unchanged, applies the stored policies too.
-    expect((await hostedSignIn(app, HOST_A, 'stored@example.com')).json()).toMatchObject(
-      CODE_ASKED
-    );
+    expect(
+      (await hostedSignIn(app, HOST_A, 'stored@example.com')).json()
+    ).toMatchObject(CODE_ASKED);
   });
 });

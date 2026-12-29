@@ -26,7 +26,8 @@ export interface DriftReport {
 
 /** One difference of a plan, on one line. Values are left out: a log is no place for them. */
 export function describeChange(change: AdminSchemas.AdminImportChange): string {
-  const item = change.key === null ? change.section : `${change.section}/${change.key}`;
+  const item =
+    change.key === null ? change.section : `${change.section}/${change.key}`;
   return [change.op, item, change.path].filter((part) => part !== '').join(' ');
 }
 
@@ -54,6 +55,8 @@ export async function exportRealm(options: {
   readonly client: AdminClient;
   readonly realmId: string;
 }): Promise<AdminSchemas.AdminRealmFile> {
-  const { data } = await options.client.realms.export({ path: { realmId: options.realmId } });
+  const { data } = await options.client.realms.export({
+    path: { realmId: options.realmId },
+  });
   return data;
 }

@@ -1,5 +1,13 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, index, integer, pgTable, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { realms, users } from './core';
 
@@ -49,7 +57,16 @@ export const userSessionEpochs = pgTable(
   ]
 );
 
-export const userSessionEpochsRelations = relations(userSessionEpochs, ({ one }) => ({
-  user: one(users, { fields: [userSessionEpochs.userId], references: [users.id] }),
-  realm: one(realms, { fields: [userSessionEpochs.realmId], references: [realms.id] }),
-}));
+export const userSessionEpochsRelations = relations(
+  userSessionEpochs,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userSessionEpochs.userId],
+      references: [users.id],
+    }),
+    realm: one(realms, {
+      fields: [userSessionEpochs.realmId],
+      references: [realms.id],
+    }),
+  })
+);

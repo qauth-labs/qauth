@@ -67,13 +67,19 @@ export const wallet = defineStep({
 export const walletLink = defineStep({
   name: 'wallet_link',
   transports: ['interaction'],
-  summary: 'Asks a signed-in person to add a wallet credential to their account.',
+  summary:
+    'Asks a signed-in person to add a wallet credential to their account.',
   description:
     'Confirms the link of a wallet credential to the account the browser is signed in to (#620; ADR-009 §5). The auth server starts it for the browser’s session, and a browser that is signed out signs in first. The account is the session’s, so the step asks for no identifier. A link works only with a wallet on this device (ADR-013, amended 2026-11-07): `device` is `this`, and there is no other value. The answer with `device` builds a presentation request, and the next step is `wallet_presentation`; without it the answer shows this step, which is how “Start again” beside `wallet_presentation` leads back here. The link is made only in the browser that started it, for the same signed-in person. A cancel changes nothing and ends on a page that says so. The step works without JavaScript; the next one needs it, to open the wallet.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: closedObject(
-    { device: { const: 'this', description: 'The wallet is on this device: the only value.' } },
+    {
+      device: {
+        const: 'this',
+        description: 'The wallet is on this device: the only value.',
+      },
+    },
     []
   ),
   errors: [],
@@ -107,9 +113,12 @@ export const walletPresentation = defineStep({
         type: 'integer',
         minimum: 1,
         maximum: 60,
-        description: 'How many seconds to wait between two reads of the status.',
+        description:
+          'How many seconds to wait between two reads of the status.',
       },
-      expires_at: dateTime('When the presentation request ends. An answer after it is too late.'),
+      expires_at: dateTime(
+        'When the presentation request ends. An answer after it is too late.'
+      ),
     },
     ['purpose', 'device', 'presentable', 'poll_interval', 'expires_at']
   ),
@@ -153,7 +162,15 @@ export const walletResult = defineStep({
     {
       purpose: walletPurpose,
       outcome: closedEnum(
-        ['signed_in', 'linked', 'rebound', 'conflict', 'rejected', 'expired', 'unavailable'],
+        [
+          'signed_in',
+          'linked',
+          'rebound',
+          'conflict',
+          'rejected',
+          'expired',
+          'unavailable',
+        ],
         'How it ended: `signed_in`; `linked`, a credential added; `rebound`, the account’s own credential replaced; `conflict`, the credential is linked to another account; `rejected`; `expired`, the request ended first; `unavailable`, the realm takes no wallet credentials now.'
       ),
     },

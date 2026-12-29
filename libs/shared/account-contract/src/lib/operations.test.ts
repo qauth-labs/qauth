@@ -7,7 +7,11 @@ import {
   FRESH_AUTHENTICATION_RULES,
 } from './identifiers';
 import { ACCOUNT_OPENAPI, ACCOUNT_SECURITY, tokenSentence } from './openapi';
-import { ACCOUNT_OPERATIONS, operationCodes, operationNamed } from './operations';
+import {
+  ACCOUNT_OPERATIONS,
+  operationCodes,
+  operationNamed,
+} from './operations';
 
 /**
  * The acceptance criterion "each operation names its token audience, whether
@@ -16,7 +20,9 @@ import { ACCOUNT_OPERATIONS, operationCodes, operationNamed } from './operations
  * answers.
  */
 
-const paths = (ACCOUNT_OPENAPI as { paths: Record<string, Record<string, Operation>> }).paths;
+const paths = (
+  ACCOUNT_OPENAPI as { paths: Record<string, Record<string, Operation>> }
+).paths;
 
 interface Operation {
   operationId: string;
@@ -68,8 +74,14 @@ const EXPECTED: Record<string, readonly [string, string]> = {
   'account.passkeys.get': ['none', 'accepted'],
   'account.passkeys.update': ['none', 'refused'],
   'account.passkeys.delete': ['strongest-factor-or-recovery-code', 'refused'],
-  'account.totp.enrollment.create': ['strongest-factor-or-recovery-code', 'refused'],
-  'account.totp.enrollment.confirm': ['strongest-factor-or-recovery-code', 'refused'],
+  'account.totp.enrollment.create': [
+    'strongest-factor-or-recovery-code',
+    'refused',
+  ],
+  'account.totp.enrollment.confirm': [
+    'strongest-factor-or-recovery-code',
+    'refused',
+  ],
   'account.totp.delete': ['strongest-factor-or-recovery-code', 'refused'],
   'account.recoveryCodes.get': ['none', 'accepted'],
   'account.recoveryCodes.regenerate': ['strongest-factor', 'refused'],
@@ -118,21 +130,31 @@ describe('the operations', () => {
     );
   });
 
-  it.each(Object.entries(EXPECTED))('%s asks %j of the token', (id, [fresh, act]) => {
-    const operation = operationNamed(id);
-    expect([operation.freshAuthentication, operation.actChain]).toEqual([fresh, act]);
-  });
+  it.each(Object.entries(EXPECTED))(
+    '%s asks %j of the token',
+    (id, [fresh, act]) => {
+      const operation = operationNamed(id);
+      expect([operation.freshAuthentication, operation.actChain]).toEqual([
+        fresh,
+        act,
+      ]);
+    }
+  );
 
   it.each(ACCOUNT_OPERATIONS.map((operation) => [operation.id] as const))(
     '%s names its audience, fresh authentication and act-chain rule in the document',
     (id) => {
       const operation = publishedNamed(id);
       expect(operation['x-qauth-audience']).toBe(ACCOUNT_API_AUDIENCE);
-      expect(FRESH_AUTHENTICATION_RULES).toContain(operation['x-qauth-fresh-authentication']);
+      expect(FRESH_AUTHENTICATION_RULES).toContain(
+        operation['x-qauth-fresh-authentication']
+      );
       expect(ACT_CHAIN_RULES).toContain(operation['x-qauth-act-chain']);
       expect(operation['x-qauth-fresh-authentication']).toBe(EXPECTED[id]?.[0]);
       expect(operation['x-qauth-act-chain']).toBe(EXPECTED[id]?.[1]);
-      expect(operation.description.endsWith(tokenSentence(operationNamed(id)))).toBe(true);
+      expect(
+        operation.description.endsWith(tokenSentence(operationNamed(id)))
+      ).toBe(true);
       expect(operation.security).toEqual(ACCOUNT_SECURITY);
     }
   );
@@ -146,7 +168,9 @@ describe('the operations', () => {
   });
 
   it('asks nothing of a read beyond the token', () => {
-    for (const operation of ACCOUNT_OPERATIONS.filter((entry) => entry.method === 'get')) {
+    for (const operation of ACCOUNT_OPERATIONS.filter(
+      (entry) => entry.method === 'get'
+    )) {
       expect(
         [operation.class, operation.freshAuthentication, operation.actChain],
         operation.id
@@ -157,23 +181,28 @@ describe('the operations', () => {
   it('answers the fresh-authentication challenge exactly where it is needed, with its header', () => {
     for (const operation of ACCOUNT_OPERATIONS) {
       const codes = operationCodes(operation);
-      expect(codes.includes('insufficient_user_authentication'), operation.id).toBe(
-        operation.freshAuthentication !== 'none'
-      );
+      expect(
+        codes.includes('insufficient_user_authentication'),
+        operation.id
+      ).toBe(operation.freshAuthentication !== 'none');
       expect(codes.includes('delegated_token_refused'), operation.id).toBe(
         operation.actChain === 'refused'
       );
       // The document offers DPoP-bound tokens, so every operation may refuse a proof.
       expect(codes, operation.id).toContain('invalid_dpop_proof');
       const unauthorized = publishedNamed(operation.id).responses['401'];
-      expect(unauthorized?.headers?.['WWW-Authenticate'], operation.id).toEqual({
-        $ref: '#/components/headers/Challenge',
-      });
+      expect(unauthorized?.headers?.['WWW-Authenticate'], operation.id).toEqual(
+        {
+          $ref: '#/components/headers/Challenge',
+        }
+      );
     }
     expect(FRESH_AUTHENTICATION_MAX_AGE_SECONDS).toBe(300);
     // RFC 6750 §3: a 401 always carries its challenge.
     const headers = (
-      ACCOUNT_OPENAPI as { components: { headers: Record<string, { required?: boolean }> } }
+      ACCOUNT_OPENAPI as {
+        components: { headers: Record<string, { required?: boolean }> };
+      }
     ).components.headers;
     expect(headers['Challenge']?.required).toBe(true);
   });
@@ -183,27 +212,42 @@ describe('the operations', () => {
       const names = (publishedNamed(operation.id).parameters ?? []).map(
         (parameter) => `${parameter.in}:${parameter.name}`
       );
-      expect(names.includes('query:cursor'), operation.id).toBe(operation.list !== undefined);
-      expect(names.includes('header:If-Match'), operation.id).toBe(operation.method === 'patch');
-      expect(Boolean(operation.conditional), operation.id).toBe(operation.method === 'patch');
+      expect(names.includes('query:cursor'), operation.id).toBe(
+        operation.list !== undefined
+      );
+      expect(names.includes('header:If-Match'), operation.id).toBe(
+        operation.method === 'patch'
+      );
+      expect(Boolean(operation.conditional), operation.id).toBe(
+        operation.method === 'patch'
+      );
       if (operation.method === 'patch') {
-        expect(operation.body?.mediaType, operation.id).toBe('application/merge-patch+json');
+        expect(operation.body?.mediaType, operation.id).toBe(
+          'application/merge-patch+json'
+        );
       }
     }
   });
 
   it('keeps the served consent operations where they are', () => {
-    expect(paths['/account/v1-rc.1/consents']?.['get']?.operationId).toBe('account.consents.list');
-    expect(paths['/account/v1-rc.1/consents/{consentId}']?.['delete']?.operationId).toBe(
-      'account.consents.delete'
+    expect(paths['/account/v1-rc.1/consents']?.['get']?.operationId).toBe(
+      'account.consents.list'
     );
-    expect(operationNamed('account.consents.list').permission).toBe('consents.read');
-    expect(operationNamed('account.consents.delete').permission).toBe('consents.write');
+    expect(
+      paths['/account/v1-rc.1/consents/{consentId}']?.['delete']?.operationId
+    ).toBe('account.consents.delete');
+    expect(operationNamed('account.consents.list').permission).toBe(
+      'consents.read'
+    );
+    expect(operationNamed('account.consents.delete').permission).toBe(
+      'consents.write'
+    );
   });
 
   it('gives each write a permission of its own resource, and each read a .read one', () => {
     for (const operation of ACCOUNT_OPERATIONS) {
-      if (operation.class === 'read') expect(operation.permission, operation.id).toMatch(/\.read$/);
+      if (operation.class === 'read')
+        expect(operation.permission, operation.id).toMatch(/\.read$/);
       else expect(operation.permission, operation.id).not.toMatch(/\.read$/);
     }
   });

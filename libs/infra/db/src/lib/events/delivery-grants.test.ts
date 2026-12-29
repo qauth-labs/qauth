@@ -35,11 +35,25 @@ describe('eventDeliveryGrantStatements', () => {
         'backchannel_logout_session_required',
         'id_token_signed_response_alg',
       ],
-      ssf_stream_subjects: ['stream_id', 'event_subject_type', 'event_subject_id', 'ended_at'],
-      webhook_subscriptions: ['id', 'realm_id', 'url', 'event_types', 'categories', 'enabled'],
+      ssf_stream_subjects: [
+        'stream_id',
+        'event_subject_type',
+        'event_subject_id',
+        'ended_at',
+      ],
+      webhook_subscriptions: [
+        'id',
+        'realm_id',
+        'url',
+        'event_types',
+        'categories',
+        'enabled',
+      ],
     });
     // Never a subscription's secret reference: the signer alone resolves it.
-    expect(EVENT_DELIVERY_COLUMNS['webhook_subscriptions']).not.toContain('secret_ref');
+    expect(EVENT_DELIVERY_COLUMNS['webhook_subscriptions']).not.toContain(
+      'secret_ref'
+    );
     expect(eventDeliveryGrantStatements('qauth_delivery')).toEqual([
       'REVOKE ALL ON TABLE "events" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "event_deliveries" FROM "qauth_delivery"',

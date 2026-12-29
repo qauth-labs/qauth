@@ -17,7 +17,11 @@ import {
 
 const KEK_REF = 'vault:transit/keys/qauth-kek#v2';
 
-function http(operation: VaultOperation, status: number, ...errors: string[]): VaultHttpError {
+function http(
+  operation: VaultOperation,
+  status: number,
+  ...errors: string[]
+): VaultHttpError {
   return new VaultHttpError(operation, status, errors);
 }
 
@@ -28,7 +32,11 @@ describe('how a failed Vault call maps onto the key-custody errors', () => {
       http('decrypt', 403, '* permission denied * invalid token'),
       'KEK_ACCESS_DENIED',
     ],
-    ['a policy without the path', http('encrypt', 403, '* permission denied'), 'KEK_ACCESS_DENIED'],
+    [
+      'a policy without the path',
+      http('encrypt', 403, '* permission denied'),
+      'KEK_ACCESS_DENIED',
+    ],
     [
       'a refused AppRole login',
       http('approle-login', 400, 'invalid role or secret ID'),
@@ -40,7 +48,11 @@ describe('how a failed Vault call maps onto the key-custody errors', () => {
       http('decrypt', 400, 'encryption key not found'),
       'KEK_ACCESS_DENIED',
     ],
-    ['an unmounted path', http('decrypt', 404, 'no handler for route'), 'KEK_ACCESS_DENIED'],
+    [
+      'an unmounted path',
+      http('decrypt', 404, 'no handler for route'),
+      'KEK_ACCESS_DENIED',
+    ],
     [
       'an unexpected refusal of encrypt',
       http('encrypt', 400, 'something else'),
@@ -68,23 +80,40 @@ describe('how a failed Vault call maps onto the key-custody errors', () => {
     ],
     [
       'a version below min_decryption_version',
-      http('decrypt', 400, 'ciphertext or signature version is disallowed by policy (too old)'),
+      http(
+        'decrypt',
+        400,
+        'ciphertext or signature version is disallowed by policy (too old)'
+      ),
       'KEK_UNKNOWN_REF',
     ],
-    ['a sealed Vault', http('decrypt', 503, 'Vault is sealed'), 'KEK_UNAVAILABLE'],
+    [
+      'a sealed Vault',
+      http('decrypt', 503, 'Vault is sealed'),
+      'KEK_UNAVAILABLE',
+    ],
     ['throttling', http('encrypt', 429), 'KEK_UNAVAILABLE'],
-    ['a performance standby that is not caught up', http('decrypt', 412), 'KEK_UNAVAILABLE'],
+    [
+      'a performance standby that is not caught up',
+      http('decrypt', 412),
+      'KEK_UNAVAILABLE',
+    ],
     ['a redirect', http('encrypt', 307), 'KEK_UNAVAILABLE'],
     [
       'no answer',
-      new VaultTransportError('encrypt', Object.assign(new Error('x'), { code: 'ECONNREFUSED' })),
+      new VaultTransportError(
+        'encrypt',
+        Object.assign(new Error('x'), { code: 'ECONNREFUSED' })
+      ),
       'KEK_UNAVAILABLE',
     ],
     [
       'an untrusted certificate',
       new VaultTransportError(
         'encrypt',
-        Object.assign(new Error('x'), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' })
+        Object.assign(new Error('x'), {
+          code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+        })
       ),
       'KEK_ACCESS_DENIED',
     ],
@@ -109,10 +138,16 @@ describe('how a failed Vault call maps onto the key-custody errors', () => {
       new VaultAnswerError('encrypt', 'has no data'),
       'KEK_UNAVAILABLE',
     ],
-    ['a key that is not derived', new VaultKeyRefusedError('not derived'), 'KEK_ACCESS_DENIED'],
+    [
+      'a key that is not derived',
+      new VaultKeyRefusedError('not derived'),
+      'KEK_ACCESS_DENIED',
+    ],
     [
       'a token file that vanished',
-      new InvalidConfigurationError('The file KEK_VAULT_TOKEN_FILE names does not exist.'),
+      new InvalidConfigurationError(
+        'The file KEK_VAULT_TOKEN_FILE names does not exist.'
+      ),
       'KEK_ACCESS_DENIED',
     ],
     ['anything else', new Error('unexpected'), 'KEK_UNAVAILABLE'],
@@ -124,19 +159,22 @@ describe('how a failed Vault call maps onto the key-custody errors', () => {
   });
 
   it('names the kekRef of a version Vault does not decrypt with', () => {
-    expect(toKeyCustodyError(http('decrypt', 400, 'version is too new'), KEK_REF)).toMatchObject({
+    expect(
+      toKeyCustodyError(http('decrypt', 400, 'version is too new'), KEK_REF)
+    ).toMatchObject({
       code: 'KEK_UNKNOWN_REF',
       kekRef: KEK_REF,
     });
   });
 
   it('reads a version refusal outside decrypt, or without a kekRef, as no unknown kekRef', () => {
-    expect(toKeyCustodyError(http('decrypt', 400, 'version is too new')).code).toBe(
-      'KEY_DECRYPTION_FAILED'
-    );
-    expect(toKeyCustodyError(http('encrypt', 400, 'version is too new'), KEK_REF).code).toBe(
-      'KEK_ACCESS_DENIED'
-    );
+    expect(
+      toKeyCustodyError(http('decrypt', 400, 'version is too new')).code
+    ).toBe('KEY_DECRYPTION_FAILED');
+    expect(
+      toKeyCustodyError(http('encrypt', 400, 'version is too new'), KEK_REF)
+        .code
+    ).toBe('KEK_ACCESS_DENIED');
   });
 
   it('passes a key-custody error through unchanged', () => {
@@ -149,6 +187,8 @@ describe('how a failed Vault call maps onto the key-custody errors', () => {
     expect(http('decrypt', 403, 'permission denied').message).toBe(
       'Vault answered 403 to decrypt: permission denied'
     );
-    expect(http('read-key', 404).message).toBe('Vault answered 404 to read-key');
+    expect(http('read-key', 404).message).toBe(
+      'Vault answered 404 to read-key'
+    );
   });
 });

@@ -81,21 +81,34 @@ export const realmUpstreamProviders = pgTable(
     iconSha256: varchar('icon_sha256', { length: 64 }),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // One provider per type in a realm. Its leading `realm_id` also serves
     // the realm foreign key's cascade and the listing of a realm's providers,
     // which are few enough to sort in memory.
-    uniqueIndex('idx_realm_upstream_providers_realm_type_unique').on(t.realmId, t.type),
+    uniqueIndex('idx_realm_upstream_providers_realm_type_unique').on(
+      t.realmId,
+      t.type
+    ),
     // `UPSTREAM_OIDC_TYPE_PATTERN` of the federation contract.
-    check('realm_upstream_providers_type_form', sql`${t.type} ~ '^oidc_[a-z0-9][a-z0-9_]{0,57}$'`),
+    check(
+      'realm_upstream_providers_type_form',
+      sql`${t.type} ~ '^oidc_[a-z0-9][a-z0-9_]{0,57}$'`
+    ),
     check(
       'realm_upstream_providers_display_name_length',
       sql`char_length(${t.displayName}) BETWEEN 1 AND 64`
     ),
-    check('realm_upstream_providers_config_object', sql`jsonb_typeof(${t.config}) = 'object'`),
+    check(
+      'realm_upstream_providers_config_object',
+      sql`jsonb_typeof(${t.config}) = 'object'`
+    ),
     check(
       'realm_upstream_providers_icon_form',
       sql`num_nonnulls(${t.iconName}, ${t.iconSha256}) <= 1 AND (${t.iconName} IS NULL OR ${t.iconName} ~ '^[a-z][a-z0-9-]{0,31}$') AND (${t.iconSha256} IS NULL OR ${t.iconSha256} ~ '^[0-9a-f]{64}$')`
@@ -104,6 +117,12 @@ export const realmUpstreamProviders = pgTable(
   ]
 );
 
-export const realmUpstreamProvidersRelations = relations(realmUpstreamProviders, ({ one }) => ({
-  realm: one(realms, { fields: [realmUpstreamProviders.realmId], references: [realms.id] }),
-}));
+export const realmUpstreamProvidersRelations = relations(
+  realmUpstreamProviders,
+  ({ one }) => ({
+    realm: one(realms, {
+      fields: [realmUpstreamProviders.realmId],
+      references: [realms.id],
+    }),
+  })
+);

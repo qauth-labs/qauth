@@ -14,7 +14,10 @@ import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
 import { TABLE_GRANTS } from '../database-users/grants-map';
-import { PROTECTED_RESOURCE_STATUSES, protectedResources } from './protected-resources';
+import {
+  PROTECTED_RESOURCE_STATUSES,
+  protectedResources,
+} from './protected-resources';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0116_protected_resources_registration';
@@ -48,9 +51,13 @@ describe('migration 0116 (protected_resources registration)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0115', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0115_event_viewer_reads');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0115_event_viewer_reads'
+    );
   });
 
   it('adds three columns, the owner key and index, and two CHECKs, and rewrites no row', () => {
@@ -67,13 +74,17 @@ describe('migration 0116 (protected_resources registration)', () => {
 
   it('is the columns the schema declares: status in force by default, name and owner nullable', () => {
     const config = getTableConfig(protectedResources);
-    const column = (name: string) => config.columns.find((candidate) => candidate.name === name);
+    const column = (name: string) =>
+      config.columns.find((candidate) => candidate.name === name);
     expect(column('name')?.notNull).toBe(false);
     expect(column('owner_user_id')?.notNull).toBe(false);
     expect(column('status')?.notNull).toBe(true);
     expect(column('status')?.default).toBe('approved');
     expect(config.checks.map((check) => check.name)).toEqual(
-      expect.arrayContaining(['protected_resources_status', 'protected_resources_name_form'])
+      expect.arrayContaining([
+        'protected_resources_status',
+        'protected_resources_name_form',
+      ])
     );
   });
 

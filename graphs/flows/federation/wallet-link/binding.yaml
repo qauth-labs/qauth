@@ -121,46 +121,87 @@ states:
   waitingForReturn:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVxdWVzdC10aGlzLWRldmljZS0',
+          },
+        ],
     }
   sayingLinked:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmtlZC1pbnRlcmFjdGlvbi1vZi0zMi0',
+          },
+        ],
     }
   sayingConflict:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWNvbmZsaWN0LWludGVyYWN0aW9uLW9mLTM' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWNvbmZsaWN0LWludGVyYWN0aW9uLW9mLTM',
+          },
+        ],
     }
   sayingRejected:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVqZWN0ZWQtaW50ZXJhY3Rpb24' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstcmVqZWN0ZWQtaW50ZXJhY3Rpb24',
+          },
+        ],
     }
   sayingExpired:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstZXhwaXJlZC1pbnRlcmFjdGlvbi0' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstZXhwaXJlZC1pbnRlcmFjdGlvbi0',
+          },
+        ],
     }
   sayingUnavailable:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWxpbmstdW5hdmFpbGFibGUtaW50ZXJhY3Q',
+          },
+        ],
     }
   account_finished.linked:
-    { url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed' }
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed',
+    }
   account_finished.conflict:
-    { url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed' }
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed',
+    }
   account_finished.unavailable:
-    { url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed' }
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=closed',
+    }
   account_finished.cancelled:
-    { url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=cancelled' }
+    {
+      url: '{ceremonyApp}/ui/error?code=account_finished&trace_id=stub-api-trace&result=cancelled',
+    }
 
 nodes:
   linkPage: { role: main }
   waitPage: { role: main }
   resultPage: { role: main }
-  noLinkAlert: { skip: 'gone once the script has read the link (apps/ui-checks/pages.json)' }
-  checkHint: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
-  checkButton: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
+  noLinkAlert:
+    {
+      skip: 'gone once the script has read the link (apps/ui-checks/pages.json)',
+    }
+  checkHint:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  checkButton:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }

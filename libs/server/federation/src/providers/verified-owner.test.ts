@@ -4,7 +4,9 @@ import { buildPasswordCredentialData } from './password.provider';
 import { decideVerifiedOwner, primaryIdentityKindOf } from './verified-owner';
 
 /** A passkey's `credential_data` as a registration stores it. */
-function passkeyData(userVerified: boolean | undefined): Record<string, unknown> {
+function passkeyData(
+  userVerified: boolean | undefined
+): Record<string, unknown> {
   return {
     public_key: 'pQECAyYgASFYIK_voW-Xypst',
     algorithm: -7,
@@ -32,7 +34,11 @@ const WALLET_DATA = {
   enrolled_at: 1,
 };
 
-const UPSTREAM_DATA = { kind: 'upstream', iss: 'https://idp.example.com', verified: true };
+const UPSTREAM_DATA = {
+  kind: 'upstream',
+  iss: 'https://idp.example.com',
+  verified: true,
+};
 
 describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
   describe('a password account', () => {
@@ -40,7 +46,11 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
       expect(
         decideVerifiedOwner({
           providerType: 'password',
-          credentialData: buildPasswordCredentialData('$argon2id$h', true, 'nfc'),
+          credentialData: buildPasswordCredentialData(
+            '$argon2id$h',
+            true,
+            'nfc'
+          ),
         })
       ).toEqual({ verified: true, identity: 'password' });
     });
@@ -49,48 +59,83 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
       expect(
         decideVerifiedOwner({
           providerType: 'password',
-          credentialData: buildPasswordCredentialData('$argon2id$h', false, 'nfc'),
+          credentialData: buildPasswordCredentialData(
+            '$argon2id$h',
+            false,
+            'nfc'
+          ),
         })
-      ).toEqual({ verified: false, identity: 'password', reason: 'account_not_verified' });
+      ).toEqual({
+        verified: false,
+        identity: 'password',
+        reason: 'account_not_verified',
+      });
     });
 
     it('proves nothing with malformed data', () => {
       expect(
-        decideVerifiedOwner({ providerType: 'password', credentialData: { email_verified: true } })
-      ).toEqual({ verified: false, identity: 'password', reason: 'account_not_verified' });
+        decideVerifiedOwner({
+          providerType: 'password',
+          credentialData: { email_verified: true },
+        })
+      ).toEqual({
+        verified: false,
+        identity: 'password',
+        reason: 'account_not_verified',
+      });
     });
   });
 
   describe('a passkey account', () => {
     it('is verified when its registration checked the user-verification flag', () => {
       expect(
-        decideVerifiedOwner({ providerType: 'webauthn', credentialData: passkeyData(true) })
+        decideVerifiedOwner({
+          providerType: 'webauthn',
+          credentialData: passkeyData(true),
+        })
       ).toEqual({ verified: true, identity: 'passkey' });
     });
 
     it('is verified when it was registered before the flag was stored, which every such registration required', () => {
       expect(
-        decideVerifiedOwner({ providerType: 'webauthn', credentialData: passkeyData(undefined) })
+        decideVerifiedOwner({
+          providerType: 'webauthn',
+          credentialData: passkeyData(undefined),
+        })
       ).toEqual({ verified: true, identity: 'passkey' });
     });
 
     it('is not verified when its registration says the flag was not set', () => {
       expect(
-        decideVerifiedOwner({ providerType: 'webauthn', credentialData: passkeyData(false) })
-      ).toEqual({ verified: false, identity: 'passkey', reason: 'account_not_verified' });
+        decideVerifiedOwner({
+          providerType: 'webauthn',
+          credentialData: passkeyData(false),
+        })
+      ).toEqual({
+        verified: false,
+        identity: 'passkey',
+        reason: 'account_not_verified',
+      });
     });
   });
 
   describe('a wallet account', () => {
     it("is verified: only QAuth's verifier writes a wallet credential", () => {
-      expect(decideVerifiedOwner({ providerType: 'wallet', credentialData: WALLET_DATA })).toEqual({
+      expect(
+        decideVerifiedOwner({
+          providerType: 'wallet',
+          credentialData: WALLET_DATA,
+        })
+      ).toEqual({
         verified: true,
         identity: 'wallet',
       });
     });
 
     it('proves nothing with data no verifier wrote', () => {
-      expect(decideVerifiedOwner({ providerType: 'wallet', credentialData: {} })).toEqual({
+      expect(
+        decideVerifiedOwner({ providerType: 'wallet', credentialData: {} })
+      ).toEqual({
         verified: false,
         identity: 'wallet',
         reason: 'account_not_verified',
@@ -99,7 +144,10 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
   });
 
   describe('an upstream account', () => {
-    const primary = { providerType: 'oidc_corp', credentialData: UPSTREAM_DATA };
+    const primary = {
+      providerType: 'oidc_corp',
+      credentialData: UPSTREAM_DATA,
+    };
 
     it("is verified while the provider's verified switch is on", () => {
       expect(decideVerifiedOwner(primary, { marksVerified: true })).toEqual({
@@ -136,7 +184,11 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
           { providerType: 'oidc_corp', credentialData: { kind: 'upstream' } },
           { marksVerified: true }
         )
-      ).toEqual({ verified: false, identity: 'upstream', reason: 'account_not_verified' });
+      ).toEqual({
+        verified: false,
+        identity: 'upstream',
+        reason: 'account_not_verified',
+      });
     });
   });
 
@@ -144,9 +196,15 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
     it('makes an account verified whose primary identity is not proved, and says so', () => {
       const unconfirmed = {
         providerType: 'password',
-        credentialData: buildPasswordCredentialData('$argon2id$h', false, 'nfc'),
+        credentialData: buildPasswordCredentialData(
+          '$argon2id$h',
+          false,
+          'nfc'
+        ),
       };
-      expect(decideVerifiedOwner(unconfirmed, undefined, { operatorVerified: true })).toEqual({
+      expect(
+        decideVerifiedOwner(unconfirmed, undefined, { operatorVerified: true })
+      ).toEqual({
         verified: true,
         identity: 'password',
         operatorVerified: true,
@@ -157,8 +215,14 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
           { marksVerified: false },
           { operatorVerified: true }
         )
-      ).toEqual({ verified: true, identity: 'upstream', operatorVerified: true });
-      expect(decideVerifiedOwner(unconfirmed, undefined, { operatorVerified: false })).toEqual({
+      ).toEqual({
+        verified: true,
+        identity: 'upstream',
+        operatorVerified: true,
+      });
+      expect(
+        decideVerifiedOwner(unconfirmed, undefined, { operatorVerified: false })
+      ).toEqual({
         verified: false,
         identity: 'password',
         reason: 'account_not_verified',
@@ -170,7 +234,11 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
         decideVerifiedOwner(
           {
             providerType: 'password',
-            credentialData: buildPasswordCredentialData('$argon2id$h', true, 'nfc'),
+            credentialData: buildPasswordCredentialData(
+              '$argon2id$h',
+              true,
+              'nfc'
+            ),
           },
           undefined,
           { operatorVerified: true }
@@ -180,7 +248,9 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
 
     it('verifies an account that has no primary identity left (#1052)', () => {
       // Its primary upstream identity unlinked while a passkey still signs in.
-      expect(decideVerifiedOwner(undefined, undefined, { operatorVerified: true })).toEqual({
+      expect(
+        decideVerifiedOwner(undefined, undefined, { operatorVerified: true })
+      ).toEqual({
         verified: true,
         identity: 'none',
         operatorVerified: true,
@@ -198,11 +268,13 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
 
   it('refuses a primary credential of a type with no proof', () => {
     for (const providerType of ['totp', 'did', 'test']) {
-      expect(decideVerifiedOwner({ providerType, credentialData: {} })).toEqual({
-        verified: false,
-        identity: 'other',
-        reason: 'account_not_verified',
-      });
+      expect(decideVerifiedOwner({ providerType, credentialData: {} })).toEqual(
+        {
+          verified: false,
+          identity: 'other',
+          reason: 'account_not_verified',
+        }
+      );
     }
   });
 
@@ -212,22 +284,39 @@ describe('decideVerifiedOwner (ADR-015 Decision 8, #846)', () => {
       decideVerifiedOwner(
         {
           providerType: 'password',
-          credentialData: buildPasswordCredentialData('$argon2id$h', false, null),
+          credentialData: buildPasswordCredentialData(
+            '$argon2id$h',
+            false,
+            null
+          ),
         },
         { marksVerified: true }
       )
-    ).toEqual({ verified: false, identity: 'password', reason: 'account_not_verified' });
+    ).toEqual({
+      verified: false,
+      identity: 'password',
+      reason: 'account_not_verified',
+    });
   });
 
   it('tells the kind of a primary credential by its type, and an upstream one by its data', () => {
-    expect(primaryIdentityKindOf({ providerType: 'password', credentialData: {} })).toBe(
-      'password'
-    );
-    expect(primaryIdentityKindOf({ providerType: 'webauthn', credentialData: {} })).toBe('passkey');
-    expect(primaryIdentityKindOf({ providerType: 'wallet', credentialData: {} })).toBe('wallet');
     expect(
-      primaryIdentityKindOf({ providerType: 'oidc_corp', credentialData: UPSTREAM_DATA })
+      primaryIdentityKindOf({ providerType: 'password', credentialData: {} })
+    ).toBe('password');
+    expect(
+      primaryIdentityKindOf({ providerType: 'webauthn', credentialData: {} })
+    ).toBe('passkey');
+    expect(
+      primaryIdentityKindOf({ providerType: 'wallet', credentialData: {} })
+    ).toBe('wallet');
+    expect(
+      primaryIdentityKindOf({
+        providerType: 'oidc_corp',
+        credentialData: UPSTREAM_DATA,
+      })
     ).toBe('upstream');
-    expect(primaryIdentityKindOf({ providerType: 'oidc_corp', credentialData: {} })).toBe('other');
+    expect(
+      primaryIdentityKindOf({ providerType: 'oidc_corp', credentialData: {} })
+    ).toBe('other');
   });
 });

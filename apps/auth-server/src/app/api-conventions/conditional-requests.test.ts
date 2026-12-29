@@ -23,22 +23,32 @@ describe('conditional requests (#524)', () => {
     expect(entityTagOf({ a: 1, b: 'y' })).not.toBe(tag);
     expect(ifMatchAllows(tag, entityTagValue(tag))).toBe(true);
     expect(ifMatchAllows(`W/${tag}`, entityTagValue(tag))).toBe(false);
-    expect(ifMatchAllows(entityTagOf({ a: 2 }), entityTagValue(tag))).toBe(false);
+    expect(ifMatchAllows(entityTagOf({ a: 2 }), entityTagValue(tag))).toBe(
+      false
+    );
   });
 
   it('refuses an update without If-Match with 428, before validation', async () => {
-    await expect(requireIfMatch(request({}))).rejects.toThrow(PreconditionRequiredError);
-    await expect(requireIfMatch(request({ 'if-match': '"x"' }))).resolves.toBeUndefined();
+    await expect(requireIfMatch(request({}))).rejects.toThrow(
+      PreconditionRequiredError
+    );
+    await expect(
+      requireIfMatch(request({ 'if-match': '"x"' }))
+    ).resolves.toBeUndefined();
   });
 
   it('takes only a JSON Merge Patch as an update body (415 otherwise)', async () => {
     await expect(
-      requireMergePatch(request({ 'content-type': 'application/merge-patch+json; charset=utf-8' }))
+      requireMergePatch(
+        request({
+          'content-type': 'application/merge-patch+json; charset=utf-8',
+        })
+      )
     ).resolves.toBeUndefined();
     for (const contentType of ['application/json', undefined, 'text/plain']) {
-      await expect(requireMergePatch(request({ 'content-type': contentType }))).rejects.toThrow(
-        UnsupportedMediaTypeError
-      );
+      await expect(
+        requireMergePatch(request({ 'content-type': contentType }))
+      ).rejects.toThrow(UnsupportedMediaTypeError);
     }
   });
 });

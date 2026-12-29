@@ -1,6 +1,14 @@
-import { ACCOUNT_API_AUDIENCE, ACCOUNT_API_PREFIX, CONTRACT_SITE_PATH } from './identifiers';
+import {
+  ACCOUNT_API_AUDIENCE,
+  ACCOUNT_API_PREFIX,
+  CONTRACT_SITE_PATH,
+} from './identifiers';
 import { NOTICES } from './notices';
-import { ACCOUNT_OPERATIONS, ACCOUNT_TAGS, type AccountOperation } from './operations';
+import {
+  ACCOUNT_OPERATIONS,
+  ACCOUNT_TAGS,
+  type AccountOperation,
+} from './operations';
 import {
   ACCOUNT_PROBLEM_CODES,
   ADDED_PROBLEM_CODES,
@@ -27,7 +35,8 @@ import { SECURITY_LOG_KINDS, type SecurityLogSource } from './security-log';
 /** The date the page's prose was last checked; change it with the prose. */
 export const ACCOUNT_PAGE_LAST_VERIFIED = '2026-11-02';
 
-const bullets = (lines: readonly string[]) => lines.map((line) => `- ${line}`).join('\n');
+const bullets = (lines: readonly string[]) =>
+  lines.map((line) => `- ${line}`).join('\n');
 
 const code = (value: string) => `\`${value}\``;
 
@@ -43,16 +52,18 @@ function operationRow(operation: AccountOperation): string {
   )} | ${FRESH[operation.freshAuthentication]} | ${
     operation.actChain === 'refused' ? 'Refused' : 'Accepted'
   } | ${operation.success.status} | ${
-    (operation.codes ?? []).length === 0 ? '—' : (operation.codes ?? []).map(code).join(', ')
+    (operation.codes ?? []).length === 0
+      ? '—'
+      : (operation.codes ?? []).map(code).join(', ')
   } |`;
 }
 
 function operationTables(): string {
   return Object.entries(ACCOUNT_TAGS)
     .map(([tag, description]) => {
-      const rows = ACCOUNT_OPERATIONS.filter((operation) => operation.tag === tag).map(
-        operationRow
-      );
+      const rows = ACCOUNT_OPERATIONS.filter(
+        (operation) => operation.tag === tag
+      ).map(operationRow);
       return `### ${tag}
 
 ${description}
@@ -87,7 +98,8 @@ function noticeRows(): string[] {
 
 function problemRows(): string[] {
   return Object.entries(ACCOUNT_PROBLEM_CODES).map(
-    ([name, entry]) => `| ${code(name)} | ${entry.status} | ${entry.description} |`
+    ([name, entry]) =>
+      `| ${code(name)} | ${entry.status} | ${entry.description} |`
   );
 }
 

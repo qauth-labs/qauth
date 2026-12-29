@@ -22,7 +22,12 @@ export const MIN_KEY_ROTATION_TEST_DAY_SECONDS = 10;
  */
 export const keyRotationEnvSchema = z.object({
   /** Days a realm's key signs before the rotation job replaces it. */
-  KEY_ROTATION_PERIOD_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
+  KEY_ROTATION_PERIOD_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3650)
+    .default(90),
 
   /** Days a new key is published, signing nothing, before it replaces the active key. */
   KEY_PREPUBLISH_DAYS: z.coerce.number().int().min(1).max(365).default(7),
@@ -32,7 +37,12 @@ export const keyRotationEnvSchema = z.object({
    * decrypting stored data, at least: never less than the longest lifetime
    * of what it signed or sealed.
    */
-  KEY_RETIRED_RETENTION_DAYS: z.coerce.number().int().min(0).max(365).default(14),
+  KEY_RETIRED_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(365)
+    .default(14),
 
   /**
    * Test support (#543): the length, in seconds, of the day the three windows
@@ -76,9 +86,15 @@ export function keyRotationProblems(
  * process runs as a test. The auth server refuses to boot with any.
  */
 export function keyRotationTestDayProblems(
-  env: Pick<KeyRotationEnv, 'KEY_ROTATION_TEST_DAY_SECONDS'> & { readonly NODE_ENV: string }
+  env: Pick<KeyRotationEnv, 'KEY_ROTATION_TEST_DAY_SECONDS'> & {
+    readonly NODE_ENV: string;
+  }
 ): string[] {
-  if (env.KEY_ROTATION_TEST_DAY_SECONDS === undefined || env.NODE_ENV === 'test') return [];
+  if (
+    env.KEY_ROTATION_TEST_DAY_SECONDS === undefined ||
+    env.NODE_ENV === 'test'
+  )
+    return [];
   return [
     `KEY_ROTATION_TEST_DAY_SECONDS is test support: it makes the rotation windows' day ${env.KEY_ROTATION_TEST_DAY_SECONDS} seconds long, and is refused unless NODE_ENV is test (it is ${env.NODE_ENV}). Remove it.`,
   ];

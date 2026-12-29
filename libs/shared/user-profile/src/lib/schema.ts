@@ -31,7 +31,11 @@ export const PROFILE_FIELD_NAME_PATTERN = /^[a-z][a-zA-Z0-9]{0,63}$/;
  * `ProfileField.type` names it: one line of text (`text`), an RFC 3339 full
  * date (`date`), or one of the field's options (`choice`).
  */
-export const PROFILE_FIELD_TYPES = Object.freeze(['text', 'date', 'choice'] as const);
+export const PROFILE_FIELD_TYPES = Object.freeze([
+  'text',
+  'date',
+  'choice',
+] as const);
 export type ProfileFieldType = (typeof PROFILE_FIELD_TYPES)[number];
 
 /** Who may edit a field's value: the person, or an admin of the realm. */
@@ -63,7 +67,9 @@ export type ProfileEditorSource = (typeof PROFILE_SOURCES)[ProfileEditor];
 export const IMPORTED_PROFILE_SOURCE = 'imported';
 
 /** Every source a profile value is held under. */
-export type ProfileSource = ProfileEditorSource | typeof IMPORTED_PROFILE_SOURCE;
+export type ProfileSource =
+  | ProfileEditorSource
+  | typeof IMPORTED_PROFILE_SOURCE;
 
 /** The validators a field may have, by kind. */
 export const PROFILE_VALIDATOR_KINDS = Object.freeze([
@@ -130,7 +136,11 @@ const DISPLAY_TEXT = new RegExp(PROFILE_DISPLAY_TEXT_PATTERN, 'u');
 
 /** Whether `value` is display text of at most `max` characters. */
 export function isDisplayText(value: unknown, max: number): value is string {
-  return typeof value === 'string' && lengthOf(value) <= max && DISPLAY_TEXT.test(value);
+  return (
+    typeof value === 'string' &&
+    lengthOf(value) <= max &&
+    DISPLAY_TEXT.test(value)
+  );
 }
 
 /** The length of `value` in characters (code points), as a person counts them. */
@@ -212,7 +222,11 @@ export type ProfileValidator =
   | { readonly kind: 'length'; readonly min: number; readonly max: number }
   | { readonly kind: 'email' }
   | { readonly kind: 'url' }
-  | { readonly kind: 'dateRange'; readonly min: string | null; readonly max: string | null }
+  | {
+      readonly kind: 'dateRange';
+      readonly min: string | null;
+      readonly max: string | null;
+    }
   | { readonly kind: 'options'; readonly options: readonly ProfileOption[] };
 
 /** One field of a realm's profile schema, as the realm policy stores it. */
@@ -259,17 +273,26 @@ export const DEFAULT_DISPLAY_NAME_FIELD = Object.freeze({
   required: false,
   editor: 'user',
   validators: Object.freeze([
-    Object.freeze({ kind: 'length', min: 1, max: DISPLAY_NAME_MAX_LENGTH } as const),
+    Object.freeze({
+      kind: 'length',
+      min: 1,
+      max: DISPLAY_NAME_MAX_LENGTH,
+    } as const),
   ]),
 } as const) satisfies ProfileField;
 
 /** Whether `editor` may edit `field`'s value. */
-export function canEdit(field: Pick<ProfileField, 'editor'>, editor: ProfileEditor): boolean {
+export function canEdit(
+  field: Pick<ProfileField, 'editor'>,
+  editor: ProfileEditor
+): boolean {
   return field.editor === editor;
 }
 
 /** The options of a `choice` field; none for another type. */
-export function optionsOf(field: Pick<ProfileField, 'validators'>): readonly ProfileOption[] {
+export function optionsOf(
+  field: Pick<ProfileField, 'validators'>
+): readonly ProfileOption[] {
   for (const validator of field.validators) {
     if (validator.kind === 'options') return validator.options;
   }
@@ -280,10 +303,15 @@ export function optionsOf(field: Pick<ProfileField, 'validators'>): readonly Pro
  * The longest value a field takes: its `length` validator's `max`, or
  * {@link PROFILE_VALUE_MAX_LENGTH}.
  */
-export function maxLengthOf(field: Pick<ProfileField, 'type' | 'validators'>): number {
+export function maxLengthOf(
+  field: Pick<ProfileField, 'type' | 'validators'>
+): number {
   if (field.type === 'date') return 10;
   if (field.type === 'choice') {
-    return Math.max(1, ...optionsOf(field).map((option) => option.value.length));
+    return Math.max(
+      1,
+      ...optionsOf(field).map((option) => option.value.length)
+    );
   }
   for (const validator of field.validators) {
     if (validator.kind === 'length') return validator.max;
@@ -293,8 +321,13 @@ export function maxLengthOf(field: Pick<ProfileField, 'type' | 'validators'>): n
 
 /** Whether `value` is an RFC 3339 full date that names a day of the calendar. */
 export function isFullDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !PROFILE_DATE_PATTERN.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
+  if (typeof value !== 'string' || !PROFILE_DATE_PATTERN.test(value))
+    return false;
+  const [year, month, day] = value.split('-').map(Number) as [
+    number,
+    number,
+    number,
+  ];
   if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const date = new Date(Date.UTC(2000, month - 1, day));
   date.setUTCFullYear(year);

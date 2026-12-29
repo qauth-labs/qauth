@@ -11,7 +11,10 @@ import { STEP_GRAMMAR } from './steps';
  * already failed.
  */
 
-const codesOf = (result: { success: boolean; error?: { issues: { code: string }[] } }) =>
+const codesOf = (result: {
+  success: boolean;
+  error?: { issues: { code: string }[] };
+}) =>
   result.success ? [] : (result.error?.issues ?? []).map((issue) => issue.code);
 
 afterEach(() => {
@@ -23,15 +26,22 @@ describe('a value over its maximum length', () => {
     const parse = vi.spyOn(JSON, 'parse');
     const answer = STEP_GRAMMAR.webauthn_get.answer;
     const oversized = `{"id":"${'a'.repeat(5 * 1024 * 1024)}"}`;
-    expect(codesOf(answer.safeParse({ webauthn_response: oversized }))).toEqual(['too_big']);
+    expect(codesOf(answer.safeParse({ webauthn_response: oversized }))).toEqual(
+      ['too_big']
+    );
     expect(parse).not.toHaveBeenCalled();
     // At its maximum, the string is parsed and checked as before.
-    expect(codesOf(answer.safeParse({ webauthn_response: 'x'.repeat(8192) }))).toEqual(['custom']);
+    expect(
+      codesOf(answer.safeParse({ webauthn_response: 'x'.repeat(8192) }))
+    ).toEqual(['custom']);
     expect(parse).toHaveBeenCalledTimes(1);
   });
 
   it('is refused before the pattern and the uri check of a resource indicator', () => {
-    const params = stepNamed('consent').example.step.params as Record<string, unknown>;
+    const params = stepNamed('consent').example.step.params as Record<
+      string,
+      unknown
+    >;
     const result = STEP_GRAMMAR.consent.params.safeParse({
       ...params,
       resources: [`javascript:${'<x>'.repeat(1000)}`],
@@ -40,7 +50,10 @@ describe('a value over its maximum length', () => {
   });
 
   it('is refused before the pattern and the uri check of an otpauth URI', () => {
-    const personal = stepNamed('totp_setup').example.personal as Record<string, unknown>;
+    const personal = stepNamed('totp_setup').example.personal as Record<
+      string,
+      unknown
+    >;
     const result = STEP_GRAMMAR.totp_setup.personal.safeParse({
       ...personal,
       otpauth_uri: `otpauth://totp/${' '.repeat(2000)}`,
@@ -49,7 +62,10 @@ describe('a value over its maximum length', () => {
   });
 
   it('is refused before the pattern and the date-time check of a time', () => {
-    const params = stepNamed('device_confirm').example.step.params as Record<string, unknown>;
+    const params = stepNamed('device_confirm').example.step.params as Record<
+      string,
+      unknown
+    >;
     const result = STEP_GRAMMAR.device_confirm.params.safeParse({
       ...params,
       requested_at: '9'.repeat(4096),
@@ -58,13 +74,18 @@ describe('a value over its maximum length', () => {
   });
 
   it('within its maximum, still meets every later check', () => {
-    const params = stepNamed('device_confirm').example.step.params as Record<string, unknown>;
+    const params = stepNamed('device_confirm').example.step.params as Record<
+      string,
+      unknown
+    >;
     expect(
       STEP_GRAMMAR.device_confirm.params.safeParse({
         ...params,
         requested_at: '2026-02-30T09:30:00Z',
       }).success
     ).toBe(false);
-    expect(STEP_GRAMMAR.device_confirm.params.safeParse(params).success).toBe(true);
+    expect(STEP_GRAMMAR.device_confirm.params.safeParse(params).success).toBe(
+      true
+    );
   });
 });

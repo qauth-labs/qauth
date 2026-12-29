@@ -14,9 +14,14 @@ const CI_VARIABLES = [
 ] as const;
 
 /** `stdoutIsTerminal` with `isTTY` and only these CI variables set. */
-function terminalWith(isTTY: boolean | undefined, env: Readonly<Record<string, string>> = {}) {
+function terminalWith(
+  isTTY: boolean | undefined,
+  env: Readonly<Record<string, string>> = {}
+) {
   for (const name of CI_VARIABLES) vi.stubEnv(name, env[name]);
-  vi.spyOn(process, 'stdout', 'get').mockReturnValue({ isTTY } as typeof process.stdout);
+  vi.spyOn(process, 'stdout', 'get').mockReturnValue({
+    isTTY,
+  } as typeof process.stdout);
   return processRuntime().stdoutIsTerminal;
 }
 
@@ -31,9 +36,12 @@ describe('stdoutIsTerminal', () => {
     expect(terminalWith(undefined)).toBe(false);
   });
 
-  it.each(CI_VARIABLES)('is false in a CI job that gives its steps a terminal: %s', (name) => {
-    expect(terminalWith(true, { [name]: 'true' })).toBe(false);
-  });
+  it.each(CI_VARIABLES)(
+    'is false in a CI job that gives its steps a terminal: %s',
+    (name) => {
+      expect(terminalWith(true, { [name]: 'true' })).toBe(false);
+    }
+  );
 
   it.each(['', '0', 'false', 'FALSE'])('reads CI=%j as no CI job', (value) => {
     expect(terminalWith(true, { CI: value })).toBe(true);

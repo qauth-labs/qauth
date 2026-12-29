@@ -1,9 +1,20 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -63,7 +74,8 @@ const MERGE_PATCH = 'application/merge-patch+json';
 const SETUP_LINK_ISSUED = 'urn:qauth:event:user.setup_link_issued:v1-rc.0';
 const IDENTIFIER_CHANGED = 'urn:qauth:event:user.identifier_changed:v1-rc.0';
 const CREDENTIAL_REMOVED = 'urn:qauth:event:user.credential_removed:v1-rc.0';
-const RECOVERY_CODES_REMOVED = 'urn:qauth:event:user.recovery_codes_removed:v1-rc.0';
+const RECOVERY_CODES_REMOVED =
+  'urn:qauth:event:user.recovery_codes_removed:v1-rc.0';
 const UPSTREAM_UNLINKED = 'urn:qauth:event:user.upstream_unlinked:v1-rc.0';
 const WALLET_UNLINKED = 'urn:qauth:event:user.wallet_unlinked:v1-rc.0';
 const SESSION_REVOKED = 'urn:qauth:event:user.session_revoked:v1-rc.0';
@@ -136,7 +148,11 @@ interface AuditRow {
 interface AccountView {
   id: string;
   credentials: { id: string; type: string; identifier: string | null }[];
-  invitation: { address: string | null; delivery: 'mail' | 'copy'; usedAt: string | null } | null;
+  invitation: {
+    address: string | null;
+    delivery: 'mail' | 'copy';
+    usedAt: string | null;
+  } | null;
   recoveryCodes?: { issuedAt: string; unused: number } | null;
 }
 
@@ -161,7 +177,12 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     // The admin listener holds the same mail sender as the app.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realmId,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       sent.push({ realmId, to, mail });
       return original(realmId, to, mail, context);
     };
@@ -180,7 +201,8 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     sent.length = 0;
     logLines.length = 0;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -226,7 +248,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
   ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -240,11 +265,16 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
-  const accountPath = (realmId: string, userId: string) => `${realmPath(realmId)}/users/${userId}`;
+  const accountPath = (realmId: string, userId: string) =>
+    `${realmPath(realmId)}/users/${userId}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -258,7 +288,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     return admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, proofUrl)), ...headers },
+      headers: {
+        ...(await adminCallHeaders(token, method, proofUrl)),
+        ...headers,
+      },
       ...(payload === undefined
         ? {}
         : typeof payload === 'string'
@@ -287,7 +320,11 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       approver: approver.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver.approver),
@@ -306,7 +343,8 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       operation,
       params,
       ...(body === undefined ? {} : { body }),
-      reason: 'The person proved who they are on a call to the help desk, ticket OPS-1323.',
+      reason:
+        'The person proved who they are on a call to the help desk, ticket OPS-1323.',
     });
   }
 
@@ -321,7 +359,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const filed = await file(realmId, requester, operation, params, body);
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
-    expect((await approve(realmId, approvalId, requester)).status).toBe('approved');
+    expect((await approve(realmId, approvalId, requester)).status).toBe(
+      'approved'
+    );
     return approvalId;
   }
 
@@ -356,7 +396,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
   }
 
   /** Wait until the server has handed the transport a mail `match` accepts, and answer it. */
-  async function mailMatching(match: (mail: SentMail) => boolean): Promise<SentMail> {
+  async function mailMatching(
+    match: (mail: SentMail) => boolean
+  ): Promise<SentMail> {
     const deadline = Date.now() + 5_000;
     for (;;) {
       const found = sent.find(match);
@@ -373,7 +415,11 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
   /** Let any mail queued after a commit go out, so a test can say none other did. */
   const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
-  async function eventsOf(realmId: string, userId: string, types: string[]): Promise<EventRow[]> {
+  async function eventsOf(
+    realmId: string,
+    userId: string,
+    types: string[]
+  ): Promise<EventRow[]> {
     const { rows } = await app().dbPool.query<EventRow>(
       `SELECT type, actor_id, data FROM events
         WHERE realm_id = $1 AND subject_id = $2 AND type = ANY($3::text[])
@@ -383,7 +429,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     return rows;
   }
 
-  async function auditRowsBy(realmId: string, actorId: string): Promise<AuditRow[]> {
+  async function auditRowsBy(
+    realmId: string,
+    actorId: string
+  ): Promise<AuditRow[]> {
     const { rows } = await app().dbPool.query<AuditRow>(
       `SELECT operation_id, outcome FROM admin_audit_log
         WHERE realm_id = $1 AND actor_id = $2 ORDER BY seq`,
@@ -436,23 +485,35 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const bound = await app().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     expect(bound).toBeDefined();
-    const row = (await credentialRows(userId)).find((c) => c.provider_type === 'totp');
+    const row = (await credentialRows(userId)).find(
+      (c) => c.provider_type === 'totp'
+    );
     if (row === undefined) throw new Error('no authenticator app was bound');
     return row.id;
   }
 
   /** A linked upstream identity of the account, as a link stores it. */
-  async function bindUpstream(realmId: string, userId: string): Promise<string> {
+  async function bindUpstream(
+    realmId: string,
+    userId: string
+  ): Promise<string> {
     const row = await app().repositories.userCredentials.create({
       userId,
       realmId,
       providerType: 'oidc_acme',
       externalSub: `upstream-${randomUUID()}`,
-      credentialData: { kind: 'upstream', iss: 'https://idp.acme.example', verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: 'https://idp.acme.example',
+        verified: true,
+      },
     });
     return row.id;
   }
@@ -469,11 +530,17 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     return row.id;
   }
 
-  async function issueRecoveryCodes(realmId: string, userId: string): Promise<void> {
+  async function issueRecoveryCodes(
+    realmId: string,
+    userId: string
+  ): Promise<void> {
     await app().repositories.userRecoveryCodes.replaceSet({
       realmId,
       userId,
-      codeHashes: Array.from({ length: 10 }, (_, i) => `hash-${i}-${randomUUID()}`),
+      codeHashes: Array.from(
+        { length: 10 },
+        (_, i) => `hash-${i}-${randomUUID()}`
+      ),
       createdAt: Date.now(),
     });
   }
@@ -495,7 +562,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       id: string;
       revoked_at: string | null;
       revoked_reason: string | null;
-    }>('SELECT id, revoked_at, revoked_reason FROM sessions WHERE user_id = $1', [userId]);
+    }>(
+      'SELECT id, revoked_at, revoked_reason FROM sessions WHERE user_id = $1',
+      [userId]
+    );
     return rows;
   }
 
@@ -512,7 +582,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const unconditional = await send('POST', path, securityAdmin.token, body);
     expect(unconditional.statusCode).toBe(428);
     const { etag } = await read(realm.id, userId, securityAdmin);
-    const unapproved = await send('POST', path, securityAdmin.token, body, { 'if-match': etag });
+    const unapproved = await send('POST', path, securityAdmin.token, body, {
+      'if-match': etag,
+    });
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
@@ -530,11 +602,19 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     });
     expect(copied.statusCode, copied.body).toBe(200);
     expect(copied.headers['cache-control']).toBe('no-store');
-    const answer = copied.json<{ user: AccountView; link: { url: string; expiresAt: string } }>();
-    expect(answer.user).toMatchObject({ id: userId, invitation: { delivery: 'copy' } });
+    const answer = copied.json<{
+      user: AccountView;
+      link: { url: string; expiresAt: string };
+    }>();
+    expect(answer.user).toMatchObject({
+      id: userId,
+      invitation: { delivery: 'copy' },
+    });
     const url = new URL(answer.link.url);
     expect(`${url.protocol}//${url.host}`).toBe(new URL(realm.issuer).origin);
-    const token = [...url.searchParams.values()].find((value) => /^[A-Za-z0-9_-]{43}$/.test(value));
+    const token = [...url.searchParams.values()].find((value) =>
+      /^[A-Za-z0-9_-]{43}$/.test(value)
+    );
     if (token === undefined) throw new Error(`no pass in ${answer.link.url}`);
     // It lives the minutes the approved body asked for.
     const expiresAt = Date.parse(answer.link.expiresAt);
@@ -553,29 +633,47 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     );
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({
-      hash: createHash('sha256').update(Buffer.from(token, 'base64url')).digest('hex'),
+      hash: createHash('sha256')
+        .update(Buffer.from(token, 'base64url'))
+        .digest('hex'),
       delivery: 'copy',
     });
     expect(stored[0]?.row).not.toContain(token);
 
     // The account is told at its contact address, with no link.
     const notice = await mailMatching(
-      ({ mail }) => mail.template === 'admin_account_change' && mail.change === 'link_copied'
+      ({ mail }) =>
+        mail.template === 'admin_account_change' &&
+        mail.change === 'link_copied'
     );
     expect(notice).toMatchObject({ realmId: realm.id, to: email });
     await settle();
-    expect(sent.some(({ mail }) => mail.template === 'account_link')).toBe(false);
+    expect(sent.some(({ mail }) => mail.template === 'account_link')).toBe(
+      false
+    );
     for (const mail of sent) expect(JSON.stringify(mail)).not.toContain(token);
 
     // A later read shows how the link went out, never the link.
-    const { response: later, account } = await read(realm.id, userId, securityAdmin);
-    expect(account.invitation).toMatchObject({ address: null, delivery: 'copy', usedAt: null });
+    const { response: later, account } = await read(
+      realm.id,
+      userId,
+      securityAdmin
+    );
+    expect(account.invitation).toMatchObject({
+      address: null,
+      delivery: 'copy',
+      usedAt: null,
+    });
     const approval = await send(
       'GET',
       `${realmPath(realm.id)}/approvals/${approvalId}`,
       securityAdmin.token
     );
-    const listed = await send('GET', `${realmPath(realm.id)}/users`, securityAdmin.token);
+    const listed = await send(
+      'GET',
+      `${realmPath(realm.id)}/users`,
+      securityAdmin.token
+    );
     for (const response of [later, approval, listed]) {
       expect(response.body).not.toContain(token);
       expect(JSON.stringify(response.headers)).not.toContain(token);
@@ -596,7 +694,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(events.length).toBeGreaterThan(0);
     for (const { row } of events) expect(row).not.toContain(token);
 
-    const { rows: audit } = await app().dbPool.query<{ row: string; outcome: string }>(
+    const { rows: audit } = await app().dbPool.query<{
+      row: string;
+      outcome: string;
+    }>(
       `SELECT row_to_json(a)::text AS row, outcome FROM admin_audit_log a
         WHERE realm_id = $1 AND actor_id = $2 AND operation_id = 'users.links.copy'`,
       [realm.id, securityAdmin.userId]
@@ -621,35 +722,52 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const elsewhere = `elsewhere-${randomUUID().slice(0, 8)}@example.com`;
 
     // No member of any name takes an address.
-    for (const body of [{ email: elsewhere }, { address: elsewhere }, { to: elsewhere }]) {
+    for (const body of [
+      { email: elsewhere },
+      { address: elsewhere },
+      { to: elsewhere },
+    ]) {
       const refused = await send('POST', path, editor.token, body);
       expect(refused.statusCode, JSON.stringify(body)).toBe(400);
     }
     await settle();
-    expect(sent.filter(({ mail }) => mail.template === 'account_link')).toEqual([]);
+    expect(sent.filter(({ mail }) => mail.template === 'account_link')).toEqual(
+      []
+    );
     expect(await eventsOf(realm.id, userId, [SETUP_LINK_ISSUED])).toEqual([]);
 
     // A write scope sends it: no approval, no If-Match.
     const done = await send('POST', path, editor.token, {});
     expect(done.statusCode, done.body).toBe(200);
-    expect(done.json<AccountView>().invitation).toMatchObject({ delivery: 'mail' });
-    const mail = await mailMatching(({ mail }) => mail.template === 'account_link');
+    expect(done.json<AccountView>().invitation).toMatchObject({
+      delivery: 'mail',
+    });
+    const mail = await mailMatching(
+      ({ mail }) => mail.template === 'account_link'
+    );
     expect(mail).toMatchObject({ realmId: realm.id, to: email });
     const link = mail.mail as Extract<EngineMail, { template: 'account_link' }>;
     expect(link.kind).toBe('reset');
     expect(link.setupToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(done.body).not.toContain(link.setupToken);
     await settle();
-    expect(sent.filter(({ mail }) => mail.template === 'account_link')).toHaveLength(1);
+    expect(
+      sent.filter(({ mail }) => mail.template === 'account_link')
+    ).toHaveLength(1);
     expect(sent.some(({ to }) => to === elsewhere)).toBe(false);
 
-    const { rows: stored } = await app().dbPool.query<{ hash: string; delivery: string }>(
+    const { rows: stored } = await app().dbPool.query<{
+      hash: string;
+      delivery: string;
+    }>(
       "SELECT encode(token_hash, 'hex') AS hash, delivery FROM user_invitations WHERE user_id = $1",
       [userId]
     );
     expect(stored).toEqual([
       {
-        hash: createHash('sha256').update(Buffer.from(link.setupToken, 'base64url')).digest('hex'),
+        hash: createHash('sha256')
+          .update(Buffer.from(link.setupToken, 'base64url'))
+          .digest('hex'),
         delivery: 'mail',
       },
     ]);
@@ -668,10 +786,15 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
 
     // An account with no password gets a set-up link at its invitation's address.
     const invited = `invited-${randomUUID().slice(0, 8)}@example.com`;
-    const created = await send('POST', `${realmPath(realm.id)}/users`, editor.token, {
-      firstName: 'Invited',
-      email: invited,
-    });
+    const created = await send(
+      'POST',
+      `${realmPath(realm.id)}/users`,
+      editor.token,
+      {
+        firstName: 'Invited',
+        email: invited,
+      }
+    );
     expect(created.statusCode, created.body).toBe(201);
     const invitedId = created.json<{ id: string }>().id;
     sent.length = 0;
@@ -681,7 +804,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       editor.token
     );
     expect(setup.statusCode, setup.body).toBe(200);
-    const setupMail = await mailMatching(({ mail }) => mail.template === 'account_link');
+    const setupMail = await mailMatching(
+      ({ mail }) => mail.template === 'account_link'
+    );
     expect(setupMail).toMatchObject({ to: invited, mail: { kind: 'setup' } });
 
     // An account with no contact address has nowhere to send one.
@@ -718,7 +843,11 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     await app().dbPool.query(
       `INSERT INTO user_attributes (user_id, source, attr_key, attr_value, verified, created_at, updated_at)
        VALUES ($1, 'self_reported', 'email', $2, true, $3, $3)`,
-      [passkeyOnly, `proved-${randomUUID().slice(0, 8)}@example.com`, Date.now()]
+      [
+        passkeyOnly,
+        `proved-${randomUUID().slice(0, 8)}@example.com`,
+        Date.now(),
+      ]
     );
     sent.length = 0;
     for (const userId of [unproved.userId, invitedId, passkeyOnly]) {
@@ -731,7 +860,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       expect(refused.json()).toMatchObject({ code: 'conflict' });
     }
     await settle();
-    expect(sent.filter(({ mail }) => mail.template === 'account_link')).toEqual([]);
+    expect(sent.filter(({ mail }) => mail.template === 'account_link')).toEqual(
+      []
+    );
   });
 
   // ── Criterion 3 ────────────────────────────────────────────────────────
@@ -753,19 +884,31 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
 
     for (const [method, path, body] of [
       ['POST', `${base}/links/copy`, {}],
-      ['PUT', `${base}/identifiers`, { email: `other-${randomUUID().slice(0, 8)}@example.com` }],
+      [
+        'PUT',
+        `${base}/identifiers`,
+        { email: `other-${randomUUID().slice(0, 8)}@example.com` },
+      ],
       ['DELETE', `${base}/passkeys/${passkeyId}`, undefined],
       ['DELETE', `${base}/totp`, undefined],
       ['DELETE', `${base}/recovery-codes`, undefined],
       ['DELETE', `${base}/linked-accounts/${upstreamId}`, undefined],
     ] as const) {
-      const refused = await send(method, path, editor.token, body, { 'if-match': etag });
+      const refused = await send(method, path, editor.token, body, {
+        'if-match': etag,
+      });
       expect(refused.statusCode, `${method} ${path}`).toBe(403);
       expect(refused.json()).toMatchObject({ code: 'forbidden' });
-      const scoped = await send(method, path, securityAdmin.token, body, { 'if-match': etag });
+      const scoped = await send(method, path, securityAdmin.token, body, {
+        'if-match': etag,
+      });
       expect(scoped.statusCode, `${method} ${path}`).toBe(403);
-      expect(scoped.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(scoped.headers['www-authenticate']).toContain('qauth:admin:security');
+      expect(scoped.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(scoped.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
     }
 
     // Nothing changed, and nothing was mailed for it.
@@ -776,9 +919,12 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     await settle();
     expect(
       sent.filter(({ mail }) =>
-        ['account_link', 'admin_account_change', 'passkey_removed', 'totp_removed'].includes(
-          mail.template
-        )
+        [
+          'account_link',
+          'admin_account_change',
+          'passkey_removed',
+          'totp_removed',
+        ].includes(mail.template)
       )
     ).toEqual([]);
     expect(
@@ -812,7 +958,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(changed.json<AccountView>().credentials).toContainEqual(
       expect.objectContaining({ type: 'password', identifier: fresh })
     );
-    const password = (await credentialRows(userId)).find((c) => c.provider_type === 'password');
+    const password = (await credentialRows(userId)).find(
+      (c) => c.provider_type === 'password'
+    );
     expect(password?.external_sub).toBe(fresh);
     expect(password?.credential_data['email_verified']).toBe(false);
 
@@ -824,11 +972,15 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       },
     ]);
     const notice = await mailMatching(
-      ({ mail }) => mail.template === 'admin_account_change' && mail.change === 'identifier_changed'
+      ({ mail }) =>
+        mail.template === 'admin_account_change' &&
+        mail.change === 'identifier_changed'
     );
     expect(notice.to).toBe(old);
     await settle();
-    expect(sent.filter(({ mail }) => mail.template === 'admin_account_change')).toHaveLength(1);
+    expect(
+      sent.filter(({ mail }) => mail.template === 'admin_account_change')
+    ).toHaveLength(1);
     expect(await auditRowsBy(realm.id, securityAdmin.userId)).toContainEqual({
       operation_id: 'users.identifiers.update',
       outcome: 'succeeded',
@@ -846,7 +998,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(
       (await credentialRows(userId)).find((c) => c.provider_type === 'password')
     ).toMatchObject({ external_sub: fresh });
-    expect(await eventsOf(realm.id, userId, [IDENTIFIER_CHANGED])).toHaveLength(1);
+    expect(await eventsOf(realm.id, userId, [IDENTIFIER_CHANGED])).toHaveLength(
+      1
+    );
   });
 
   it('gives an account with no password a new contact address: a set-up link to the new one, a notice to the old one', async () => {
@@ -854,10 +1008,15 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const editor = await adminWith('editor', WRITE_SCOPES);
     const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
     const old = `invited-${randomUUID().slice(0, 8)}@example.com`;
-    const created = await send('POST', `${realmPath(realm.id)}/users`, editor.token, {
-      firstName: 'Moving',
-      email: old,
-    });
+    const created = await send(
+      'POST',
+      `${realmPath(realm.id)}/users`,
+      editor.token,
+      {
+        firstName: 'Moving',
+        email: old,
+      }
+    );
     expect(created.statusCode, created.body).toBe(201);
     const userId = created.json<{ id: string }>().id;
     await mailMatching(({ mail }) => mail.template === 'invitation');
@@ -876,14 +1035,23 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       invitation: { address: fresh, delivery: 'mail', usedAt: null },
     });
 
-    const link = await mailMatching(({ mail }) => mail.template === 'account_link');
+    const link = await mailMatching(
+      ({ mail }) => mail.template === 'account_link'
+    );
     expect(link).toMatchObject({ to: fresh, mail: { kind: 'setup' } });
-    const notice = await mailMatching(({ mail }) => mail.template === 'admin_account_change');
-    expect(notice).toMatchObject({ to: old, mail: { change: 'identifier_changed' } });
+    const notice = await mailMatching(
+      ({ mail }) => mail.template === 'admin_account_change'
+    );
+    expect(notice).toMatchObject({
+      to: old,
+      mail: { change: 'identifier_changed' },
+    });
     await settle();
     expect(sent).toHaveLength(2);
 
-    expect(await eventsOf(realm.id, userId, [SETUP_LINK_ISSUED, IDENTIFIER_CHANGED])).toEqual([
+    expect(
+      await eventsOf(realm.id, userId, [SETUP_LINK_ISSUED, IDENTIFIER_CHANGED])
+    ).toEqual([
       {
         type: SETUP_LINK_ISSUED,
         actor_id: securityAdmin.userId,
@@ -891,7 +1059,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       },
       { type: IDENTIFIER_CHANGED, actor_id: securityAdmin.userId, data: {} },
     ]);
-    const token = (link.mail as Extract<EngineMail, { template: 'account_link' }>).setupToken;
+    const token = (
+      link.mail as Extract<EngineMail, { template: 'account_link' }>
+    ).setupToken;
     expect(changed.body).not.toContain(token);
     for (const line of logLines) expect(line).not.toContain(token);
   });
@@ -909,8 +1079,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const sessionId = await session(realm.id, userId);
     const securityAdmin = await adminWith('security-admin', SECURITY_SCOPES);
     const base = accountPath(realm.id, userId);
-    const passwordId = (await credentialRows(userId)).find((c) => c.provider_type === 'password')
-      ?.id as string;
+    const passwordId = (await credentialRows(userId)).find(
+      (c) => c.provider_type === 'password'
+    )?.id as string;
 
     // Each removal ends the session it finds, whichever route serves it.
     const expectEnded = async (id: string) =>
@@ -920,7 +1091,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
 
     // users.get shows the recovery codes, never a code.
     const { account } = await read(realm.id, userId, securityAdmin);
-    expect(account.recoveryCodes).toEqual({ issuedAt: expect.any(String), unused: 10 });
+    expect(account.recoveryCodes).toEqual({
+      issuedAt: expect.any(String),
+      unused: 10,
+    });
     sent.length = 0;
 
     // The passkey: its sessions end with it.
@@ -932,7 +1106,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     });
     expect(passkey.statusCode, passkey.body).toBe(200);
     expect(passkey.headers['cache-control']).toBe('no-store');
-    expect(passkey.json<AccountView>().credentials.map(({ id }) => id)).not.toContain(passkeyId);
+    expect(
+      passkey.json<AccountView>().credentials.map(({ id }) => id)
+    ).not.toContain(passkeyId);
     expect(await sessionsOf(userId)).toEqual([
       expect.objectContaining({ id: sessionId, revoked_at: expect.anything() }),
     ]);
@@ -940,10 +1116,15 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       {
         type: SESSION_REVOKED,
         actor_id: securityAdmin.userId,
-        data: expect.objectContaining({ sid: sessionId, reason: 'credentials_removed' }),
+        data: expect.objectContaining({
+          sid: sessionId,
+          reason: 'credentials_removed',
+        }),
       },
     ]);
-    expect(await mailMatching(({ mail }) => mail.template === 'passkey_removed')).toMatchObject({
+    expect(
+      await mailMatching(({ mail }) => mail.template === 'passkey_removed')
+    ).toMatchObject({
       to: email,
       mail: { by: 'admin' },
     });
@@ -957,7 +1138,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     });
     expect(totp.statusCode, totp.body).toBe(200);
     await expectEnded(totpSession);
-    expect(await mailMatching(({ mail }) => mail.template === 'totp_removed')).toMatchObject({
+    expect(
+      await mailMatching(({ mail }) => mail.template === 'totp_removed')
+    ).toMatchObject({
       to: email,
       mail: { by: 'admin' },
     });
@@ -974,7 +1157,8 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(
       await mailMatching(
         ({ mail }) =>
-          mail.template === 'admin_account_change' && mail.change === 'recovery_codes_removed'
+          mail.template === 'admin_account_change' &&
+          mail.change === 'recovery_codes_removed'
       )
     ).toMatchObject({ to: email });
 
@@ -988,7 +1172,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     });
     expect(upstream.statusCode, upstream.body).toBe(200);
     await expectEnded(upstreamSession);
-    expect(await mailMatching(({ mail }) => mail.template === 'upstream_unlinked')).toMatchObject({
+    expect(
+      await mailMatching(({ mail }) => mail.template === 'upstream_unlinked')
+    ).toMatchObject({
       to: email,
       mail: { by: 'admin', providerName: expect.any(String) },
     });
@@ -1005,7 +1191,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     await expectEnded(walletSession);
     expect(
       await mailMatching(
-        ({ mail }) => mail.template === 'admin_account_change' && mail.change === 'wallet_unlinked'
+        ({ mail }) =>
+          mail.template === 'admin_account_change' &&
+          mail.change === 'wallet_unlinked'
       )
     ).toMatchObject({ to: email });
 
@@ -1021,14 +1209,21 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       {
         type: CREDENTIAL_REMOVED,
         actor_id: securityAdmin.userId,
-        data: expect.objectContaining({ type: 'passkey', credentialId: passkeyId }),
+        data: expect.objectContaining({
+          type: 'passkey',
+          credentialId: passkeyId,
+        }),
       },
       {
         type: CREDENTIAL_REMOVED,
         actor_id: securityAdmin.userId,
         data: expect.objectContaining({ type: 'totp', credentialId: totpId }),
       },
-      { type: RECOVERY_CODES_REMOVED, actor_id: securityAdmin.userId, data: {} },
+      {
+        type: RECOVERY_CODES_REMOVED,
+        actor_id: securityAdmin.userId,
+        data: {},
+      },
       {
         type: UPSTREAM_UNLINKED,
         actor_id: securityAdmin.userId,
@@ -1051,11 +1246,16 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
         'users.linkedAccounts.delete',
       ])
     );
-    expect(succeeded.filter((id) => id === 'users.linkedAccounts.delete')).toHaveLength(2);
+    expect(
+      succeeded.filter((id) => id === 'users.linkedAccounts.delete')
+    ).toHaveLength(2);
 
     // What is left is the password: no removal linked an account in its place.
     expect(
-      (await credentialRows(userId)).map(({ id, provider_type }) => [id, provider_type])
+      (await credentialRows(userId)).map(({ id, provider_type }) => [
+        id,
+        provider_type,
+      ])
     ).toEqual([[passwordId, 'password']]);
     const { account: after } = await read(realm.id, userId, securityAdmin);
     expect(after.recoveryCodes).toBeNull();
@@ -1094,9 +1294,13 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       params: { credentialId: passkeyId },
     });
     expect(removed.statusCode, removed.body).toBe(200);
-    expect(await eventsOf(realm.id, userId, [CREDENTIAL_REMOVED])).toHaveLength(1);
+    expect(await eventsOf(realm.id, userId, [CREDENTIAL_REMOVED])).toHaveLength(
+      1
+    );
     const { REDIS_KEYS } = await import('./constants/redis-keys');
-    expect(await app().redis.get(REDIS_KEYS.PASSWORD_CHANGED(realm.id, userId))).not.toBeNull();
+    expect(
+      await app().redis.get(REDIS_KEYS.PASSWORD_CHANGED(realm.id, userId))
+    ).not.toBeNull();
   });
 
   it('ends a session stored while a removal commits, of a passkey and of the recovery codes', async () => {
@@ -1112,18 +1316,23 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
         path: `${base}/passkeys/${passkeyId}`,
         params: { credentialId: passkeyId },
       },
-      { operation: 'users.recoveryCodes.delete', path: `${base}/recovery-codes` },
+      {
+        operation: 'users.recoveryCodes.delete',
+        path: `${base}/recovery-codes`,
+      },
     ];
     for (const removal of removals) {
       const { sessions } = admin().repositories;
       const revoke = sessions.revokeForUser.bind(sessions);
       let late = '';
-      const spy = vi.spyOn(sessions, 'revokeForUser').mockImplementationOnce(async (...args) => {
-        const ended = await revoke(...args);
-        // Stored by the sign-in's own process, after the removal listed them.
-        late = await session(realm.id, userId);
-        return ended;
-      });
+      const spy = vi
+        .spyOn(sessions, 'revokeForUser')
+        .mockImplementationOnce(async (...args) => {
+          const ended = await revoke(...args);
+          // Stored by the sign-in's own process, after the removal listed them.
+          late = await session(realm.id, userId);
+          return ended;
+        });
       try {
         const removed = await runApproved(realm.id, userId, securityAdmin, {
           ...removal,
@@ -1142,8 +1351,12 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       );
       await vi.waitFor(
         async () =>
-          expect(await eventsOf(realm.id, userId, [SESSION_REVOKED])).toContainEqual(
-            expect.objectContaining({ data: expect.objectContaining({ sid: late }) })
+          expect(
+            await eventsOf(realm.id, userId, [SESSION_REVOKED])
+          ).toContainEqual(
+            expect.objectContaining({
+              data: expect.objectContaining({ sid: late }),
+            })
           ),
         { timeout: 5_000, interval: 50 }
       );
@@ -1174,8 +1387,12 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(await credentialRows(userId)).toEqual([]);
     // No contact address: its security log is where it learns of it.
     await settle();
-    expect(sent.filter(({ mail }) => mail.template === 'passkey_removed')).toEqual([]);
-    expect(await eventsOf(realm.id, userId, [CREDENTIAL_REMOVED])).toHaveLength(1);
+    expect(
+      sent.filter(({ mail }) => mail.template === 'passkey_removed')
+    ).toEqual([]);
+    expect(await eventsOf(realm.id, userId, [CREDENTIAL_REMOVED])).toHaveLength(
+      1
+    );
   });
 
   it('refuses every credential operation on an account that holds an admin grant (409), before anything is filed', async () => {
@@ -1217,18 +1434,32 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const sendLink = await send('POST', `${base}/links/send`, editor.token, {});
     expect(sendLink.statusCode).toBe(409);
 
-    expect((await credentialRows(other.userId)).map(({ id }) => id)).toContain(passkeyId);
-    expect(await eventsOf(realm.id, other.userId, [CREDENTIAL_REMOVED, SETUP_LINK_ISSUED])).toEqual(
-      []
+    expect((await credentialRows(other.userId)).map(({ id }) => id)).toContain(
+      passkeyId
     );
+    expect(
+      await eventsOf(realm.id, other.userId, [
+        CREDENTIAL_REMOVED,
+        SETUP_LINK_ISSUED,
+      ])
+    ).toEqual([]);
   });
 
   // ── Criterion 5 ────────────────────────────────────────────────────────
 
   it('waits for a second admin to remove a passkey where the realm makes it mandatory, and refuses it without one', async () => {
     const realmId = await tenant();
-    const requester = await adminWith('security-admin', ALL_ADMIN_SCOPES, realmId);
-    const userId = (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    const requester = await adminWith(
+      'security-admin',
+      ALL_ADMIN_SCOPES,
+      realmId
+    );
+    const userId = (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
     const passkeyId = await bindPasskey(realmId, userId);
     const path = `${accountPath(realmId, userId)}/passkeys/${passkeyId}`;
     const params = { userId, credentialId: passkeyId };
@@ -1237,14 +1468,23 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     // the requester's own approval alone.
     const policies = await send('GET', realmPath(realmId), requester.token);
     expect(policies.statusCode, policies.body).toBe(200);
-    const mandatoryBody = { admin: { twoAdminMandatoryOperations: ['users.passkeys.delete'] } };
-    const policyFiled = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
-      operation: 'realms.policies.update',
-      body: mandatoryBody,
-    });
+    const mandatoryBody = {
+      admin: { twoAdminMandatoryOperations: ['users.passkeys.delete'] },
+    };
+    const policyFiled = await send(
+      'POST',
+      `${realmPath(realmId)}/approvals`,
+      requester.token,
+      {
+        operation: 'realms.policies.update',
+        body: mandatoryBody,
+      }
+    );
     expect(policyFiled.statusCode, policyFiled.body).toBe(201);
     const policyApproval = policyFiled.json<{ id: string }>().id;
-    expect((await approve(realmId, policyApproval, requester)).status).toBe('approved');
+    expect((await approve(realmId, policyApproval, requester)).status).toBe(
+      'approved'
+    );
     const patched = await send(
       'PATCH',
       `${realmPath(realmId)}/policies`,
@@ -1259,52 +1499,89 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     expect(patched.statusCode, patched.body).toBe(200);
 
     // No other admin can approve: nothing is filed, and the removal fails closed.
-    const unavailable = await file(realmId, requester, 'users.passkeys.delete', params);
+    const unavailable = await file(
+      realmId,
+      requester,
+      'users.passkeys.delete',
+      params
+    );
     expect(unavailable.statusCode, unavailable.body).toBe(409);
     expect(unavailable.json()).toMatchObject({ code: 'approval_unavailable' });
     const { etag } = await read(realmId, userId, requester);
-    const direct = await send('DELETE', path, requester.token, undefined, { 'if-match': etag });
+    const direct = await send('DELETE', path, requester.token, undefined, {
+      'if-match': etag,
+    });
     expect(direct.statusCode).toBe(409);
     expect(direct.json()).toMatchObject({ code: 'approval_unavailable' });
-    expect((await credentialRows(userId)).map(({ id }) => id)).toContain(passkeyId);
+    expect((await credentialRows(userId)).map(({ id }) => id)).toContain(
+      passkeyId
+    );
 
     // A second admin, past the rule's 7-day window.
     const second = await adminWith('security-admin', ALL_ADMIN_SCOPES, realmId);
     await ageAdminAccount(app().dbPool, second.userId);
-    const filed = await file(realmId, requester, 'users.passkeys.delete', params);
+    const filed = await file(
+      realmId,
+      requester,
+      'users.passkeys.delete',
+      params
+    );
     expect(filed.statusCode, filed.body).toBe(201);
-    const approval = filed.json<{ id: string; approvalsRequired: number; twoAdmin: string }>();
-    expect(approval).toMatchObject({ approvalsRequired: 2, twoAdmin: 'mandatory' });
+    const approval = filed.json<{
+      id: string;
+      approvalsRequired: number;
+      twoAdmin: string;
+    }>();
+    expect(approval).toMatchObject({
+      approvalsRequired: 2,
+      twoAdmin: 'mandatory',
+    });
 
     // The requester's own approval is not enough.
-    expect((await approve(realmId, approval.id, requester)).status).toBe('pending');
+    expect((await approve(realmId, approval.id, requester)).status).toBe(
+      'pending'
+    );
     const early = await send('DELETE', path, requester.token, undefined, {
       'if-match': etag,
       'qauth-approval': approval.id,
     });
     expect(early.statusCode).toBe(403);
     expect(early.json()).toMatchObject({ code: 'approval_required' });
-    expect((await credentialRows(userId)).map(({ id }) => id)).toContain(passkeyId);
+    expect((await credentialRows(userId)).map(({ id }) => id)).toContain(
+      passkeyId
+    );
 
     // The second admin's gives it.
-    expect((await approve(realmId, approval.id, second)).status).toBe('approved');
+    expect((await approve(realmId, approval.id, second)).status).toBe(
+      'approved'
+    );
     const ran = await send('DELETE', path, requester.token, undefined, {
       'if-match': etag,
       'qauth-approval': approval.id,
     });
     expect(ran.statusCode, ran.body).toBe(200);
-    expect((await credentialRows(userId)).map(({ id }) => id)).not.toContain(passkeyId);
+    expect((await credentialRows(userId)).map(({ id }) => id)).not.toContain(
+      passkeyId
+    );
     expect(await eventsOf(realmId, userId, [CREDENTIAL_REMOVED])).toEqual([
-      expect.objectContaining({ type: CREDENTIAL_REMOVED, actor_id: requester.userId }),
+      expect.objectContaining({
+        type: CREDENTIAL_REMOVED,
+        actor_id: requester.userId,
+      }),
     ]);
   }, 120_000);
 
   // ── Criterion 6: the served document ───────────────────────────────────
 
   it('serves no operation that links an upstream or wallet account to a user', async () => {
-    const served = await admin().inject({ method: 'GET', url: '/admin/v1-rc.0/openapi.json' });
+    const served = await admin().inject({
+      method: 'GET',
+      url: '/admin/v1-rc.0/openapi.json',
+    });
     expect(served.statusCode).toBe(200);
-    const { paths } = served.json<{ paths: Record<string, Record<string, unknown>> }>();
+    const { paths } = served.json<{
+      paths: Record<string, Record<string, unknown>>;
+    }>();
     const userPaths = Object.keys(paths).filter((path) =>
       path.startsWith('/admin/v1-rc.0/realms/{realmId}/users/{userId}/')
     );
@@ -1322,7 +1599,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     );
     // Under a user, nothing about a linked account, an upstream identity or a
     // wallet does more than read or remove.
-    const linking = userPaths.filter((path) => /linked-accounts|upstream|wallet/.test(path));
+    const linking = userPaths.filter((path) =>
+      /linked-accounts|upstream|wallet/.test(path)
+    );
     expect(linking.length).toBeGreaterThan(0);
     for (const path of linking) {
       const methods = Object.keys(paths[path] ?? {}).filter((key) =>

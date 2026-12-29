@@ -39,10 +39,18 @@ describe('manifestSchema', () => {
     const idJagClient = {
       ...machineClient,
       grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'],
-      id_jag_targets: ['https://as.partner.example', 'https://mcp.partner.example/mcp'],
+      id_jag_targets: [
+        'https://as.partner.example',
+        'https://mcp.partner.example/mcp',
+      ],
     };
-    const parsed = manifestSchema.parse({ realm: 'master', clients: [idJagClient] });
-    expect(parsed.clients?.[0]?.id_jag_targets).toEqual(idJagClient.id_jag_targets);
+    const parsed = manifestSchema.parse({
+      realm: 'master',
+      clients: [idJagClient],
+    });
+    expect(parsed.clients?.[0]?.id_jag_targets).toEqual(
+      idJagClient.id_jag_targets
+    );
     expect(parsed.clients?.[0]?.audience).toEqual(machineClient.audience);
   });
 
@@ -58,14 +66,18 @@ describe('manifestSchema', () => {
   });
 
   it('accepts a manifest with only CIMD entries, or with both kinds', () => {
-    expect(manifestSchema.safeParse({ realm: 'master', cimd_clients: [cimdClient] }).success).toBe(
-      true
-    );
+    expect(
+      manifestSchema.safeParse({ realm: 'master', cimd_clients: [cimdClient] })
+        .success
+    ).toBe(true);
     expect(
       manifestSchema.safeParse({
         realm: 'master',
         clients: [machineClient],
-        cimd_clients: [cimdClient, { client_id: 'https://other.example.com/c', scopes: [] }],
+        cimd_clients: [
+          cimdClient,
+          { client_id: 'https://other.example.com/c', scopes: [] },
+        ],
       }).success
     ).toBe(true);
   });
@@ -103,7 +115,10 @@ describe('manifestSchema', () => {
       { post_logout_redirect_uris: ['https://client.example.com/bye'] },
     ],
     ['a secret', { client_secret: 'x' }],
-    ['ID-JAG targets (#434)', { id_jag_targets: ['https://as.partner.example'] }],
+    [
+      'ID-JAG targets (#434)',
+      { id_jag_targets: ['https://as.partner.example'] },
+    ],
   ])('refuses a CIMD entry carrying %s', (_label, extra) => {
     const result = manifestSchema.safeParse({
       realm: 'master',
@@ -117,7 +132,12 @@ describe('manifestSchema', () => {
     (audience) => {
       const result = manifestSchema.safeParse({
         realm: 'master',
-        cimd_clients: [{ ...cimdClient, audience: ['https://mcp.example.com/mcp', audience] }],
+        cimd_clients: [
+          {
+            ...cimdClient,
+            audience: ['https://mcp.example.com/mcp', audience],
+          },
+        ],
       });
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]).toMatchObject({
@@ -130,8 +150,13 @@ describe('manifestSchema', () => {
   );
 
   it('lets a provisioned client list a reserved audience (#509)', () => {
-    const accountConsole = { ...machineClient, audience: ['urn:qauth:aud:account:v1-rc.1'] };
-    expect(manifestSchema.parse({ realm: 'master', clients: [accountConsole] })).toEqual({
+    const accountConsole = {
+      ...machineClient,
+      audience: ['urn:qauth:aud:account:v1-rc.1'],
+    };
+    expect(
+      manifestSchema.parse({ realm: 'master', clients: [accountConsole] })
+    ).toEqual({
       realm: 'master',
       clients: [accountConsole],
     });
@@ -147,7 +172,10 @@ describe('manifestSchema', () => {
       };
       if (method === undefined) delete entry['token_endpoint_auth_method'];
       else entry['token_endpoint_auth_method'] = method;
-      const result = manifestSchema.safeParse({ realm: 'master', clients: [entry] });
+      const result = manifestSchema.safeParse({
+        realm: 'master',
+        clients: [entry],
+      });
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]).toMatchObject({
         path: ['clients', 0, 'audience'],
@@ -165,16 +193,24 @@ describe('manifestSchema', () => {
       token_endpoint_auth_method: 'private_key_jwt',
       jwks_uri: 'https://ci.example.com/jwks.json',
     };
-    expect(manifestSchema.parse({ realm: 'master', clients: [keyed] })).toEqual({
-      realm: 'master',
-      clients: [keyed],
-    });
+    expect(manifestSchema.parse({ realm: 'master', clients: [keyed] })).toEqual(
+      {
+        realm: 'master',
+        clients: [keyed],
+      }
+    );
   });
 
   it('requires a CIMD entry to state its scopes', () => {
-    const withoutScopes = { client_id: cimdClient.client_id, audience: cimdClient.audience };
+    const withoutScopes = {
+      client_id: cimdClient.client_id,
+      audience: cimdClient.audience,
+    };
     expect(
-      manifestSchema.safeParse({ realm: 'master', cimd_clients: [withoutScopes] }).success
+      manifestSchema.safeParse({
+        realm: 'master',
+        cimd_clients: [withoutScopes],
+      }).success
     ).toBe(false);
   });
 
@@ -189,7 +225,9 @@ describe('manifestSchema', () => {
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]).toMatchObject({
         path: ['cimd_clients', 0, 'scopes', 1],
-        message: expect.stringContaining(`"${scope}" is in the "qauth:" scope namespace`),
+        message: expect.stringContaining(
+          `"${scope}" is in the "qauth:" scope namespace`
+        ),
       });
     }
   );
@@ -199,7 +237,10 @@ describe('manifestSchema', () => {
       realm: 'master',
       cimd_clients: [{ ...cimdClient, scopes: ['admin:org', 'admin:read'] }],
     });
-    expect(parsed.cimd_clients?.[0]?.scopes).toEqual(['admin:org', 'admin:read']);
+    expect(parsed.cimd_clients?.[0]?.scopes).toEqual([
+      'admin:org',
+      'admin:read',
+    ]);
   });
 
   // An operator-provisioned client is the operator's own decision; the admin
@@ -215,7 +256,12 @@ describe('manifestSchema', () => {
   it('refuses a CIMD client_id that is not a CIMD client_id', () => {
     const result = manifestSchema.safeParse({
       realm: 'master',
-      cimd_clients: [{ ...cimdClient, client_id: 'http://client.example.com/oauth/metadata.json' }],
+      cimd_clients: [
+        {
+          ...cimdClient,
+          client_id: 'http://client.example.com/oauth/metadata.json',
+        },
+      ],
     });
     expect(result.success).toBe(false);
   });
@@ -263,7 +309,8 @@ describe('isCimdClientIdShape', () => {
         },
       ],
     });
-    const APK_ORIGIN = 'android:apk-key-hash:sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE';
+    const APK_ORIGIN =
+      'android:apk-key-hash:sYUC8p5I9SxqFernBPHmDxz_YVZXmVJdW8s-m3RTTqE';
 
     it('accepts an Android app origin and an https origin, in the browser form', () => {
       const parsed = manifestSchema.parse(
@@ -288,7 +335,9 @@ describe('isCimdClientIdShape', () => {
 
     it('refuses more than 20 origins', () => {
       expect(
-        manifestSchema.safeParse(nativeClient(Array.from({ length: 21 }, () => APK_ORIGIN))).success
+        manifestSchema.safeParse(
+          nativeClient(Array.from({ length: 21 }, () => APK_ORIGIN))
+        ).success
       ).toBe(false);
     });
   });
@@ -307,14 +356,17 @@ describe('isCimdClientIdShape', () => {
     });
 
     it('accepts true and false, and leaves it out when omitted', () => {
-      expect(manifestSchema.parse(dpopClient(true)).clients?.[0]?.dpop_bound_access_tokens).toBe(
-        true
-      );
-      expect(manifestSchema.parse(dpopClient(false)).clients?.[0]?.dpop_bound_access_tokens).toBe(
-        false
-      );
       expect(
-        defined(manifestSchema.parse(dpopClient(undefined)).clients?.[0]).dpop_bound_access_tokens
+        manifestSchema.parse(dpopClient(true)).clients?.[0]
+          ?.dpop_bound_access_tokens
+      ).toBe(true);
+      expect(
+        manifestSchema.parse(dpopClient(false)).clients?.[0]
+          ?.dpop_bound_access_tokens
+      ).toBe(false);
+      expect(
+        defined(manifestSchema.parse(dpopClient(undefined)).clients?.[0])
+          .dpop_bound_access_tokens
       ).toBeUndefined();
     });
 
@@ -342,13 +394,16 @@ describe('isCimdClientIdShape', () => {
 
     it('stores the domain lower case and in its xn-- form, and leaves it out when omitted', () => {
       expect(
-        manifestSchema.parse(verifiedClient('Notes.Example.com')).clients?.[0]?.verified_domain
+        manifestSchema.parse(verifiedClient('Notes.Example.com')).clients?.[0]
+          ?.verified_domain
       ).toBe('notes.example.com');
       expect(
-        manifestSchema.parse(verifiedClient('bücher.example')).clients?.[0]?.verified_domain
+        manifestSchema.parse(verifiedClient('bücher.example')).clients?.[0]
+          ?.verified_domain
       ).toBe('xn--bcher-kva.example');
       expect(
-        defined(manifestSchema.parse(verifiedClient(undefined)).clients?.[0]).verified_domain
+        defined(manifestSchema.parse(verifiedClient(undefined)).clients?.[0])
+          .verified_domain
       ).toBeUndefined();
     });
 
@@ -371,12 +426,17 @@ describe('isCimdClientIdShape', () => {
             client_id: 'notes',
             name: 'Notes',
             grant_types: ['authorization_code'],
-            redirect_uris: ['https://notes.example.com/cb', 'https://notes_app.example.com/cb'],
+            redirect_uris: [
+              'https://notes.example.com/cb',
+              'https://notes_app.example.com/cb',
+            ],
           },
         ],
       });
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.message).toContain('"https://notes_app.example.com/cb"');
+      expect(result.error?.issues[0]?.message).toContain(
+        '"https://notes_app.example.com/cb"'
+      );
     });
 
     // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
@@ -385,25 +445,33 @@ describe('isCimdClientIdShape', () => {
       ['state', 'https://notes.example.com/cb?state=a'],
       ['iss', 'https://notes.example.com/cb?iss=x'],
       ['error', 'https://notes.example.com/cb?error=e'],
-    ])('refuses a redirect URI whose query carries %s, naming it', (name, uri) => {
-      const result = manifestSchema.safeParse({
-        realm: 'master',
-        clients: [
-          {
-            client_id: 'notes',
-            name: 'Notes',
-            grant_types: ['authorization_code'],
-            redirect_uris: ['https://notes.example.com/cb?tab=1', uri],
-          },
-        ],
-      });
-      expect(result.success).toBe(false);
-      expect(result.error?.issues).toHaveLength(1);
-      expect(result.error?.issues[0]?.path).toEqual(['clients', 0, 'redirect_uris', 1]);
-      expect(result.error?.issues[0]?.message).toBe(
-        `"${uri}": the query carries "${name}", a parameter of the authorization response, which a redirect URI must not carry`
-      );
-    });
+    ])(
+      'refuses a redirect URI whose query carries %s, naming it',
+      (name, uri) => {
+        const result = manifestSchema.safeParse({
+          realm: 'master',
+          clients: [
+            {
+              client_id: 'notes',
+              name: 'Notes',
+              grant_types: ['authorization_code'],
+              redirect_uris: ['https://notes.example.com/cb?tab=1', uri],
+            },
+          ],
+        });
+        expect(result.success).toBe(false);
+        expect(result.error?.issues).toHaveLength(1);
+        expect(result.error?.issues[0]?.path).toEqual([
+          'clients',
+          0,
+          'redirect_uris',
+          1,
+        ]);
+        expect(result.error?.issues[0]?.message).toBe(
+          `"${uri}": the query carries "${name}", a parameter of the authorization response, which a redirect URI must not carry`
+        );
+      }
+    );
 
     it('takes a redirect URI whose query carries other parameters', () => {
       expect(
@@ -459,20 +527,32 @@ describe('isCimdClientIdShape', () => {
         'https://notes.example.com/bye?state=a',
       ];
       expect(
-        manifestSchema.parse(logoutClient(uris)).clients?.[0]?.post_logout_redirect_uris
+        manifestSchema.parse(logoutClient(uris)).clients?.[0]
+          ?.post_logout_redirect_uris
       ).toEqual(uris);
       expect(
-        defined(manifestSchema.parse(logoutClient()).clients?.[0]).post_logout_redirect_uris
+        defined(manifestSchema.parse(logoutClient()).clients?.[0])
+          .post_logout_redirect_uris
       ).toBeUndefined();
     });
 
     it.each([
-      ['a URI the consent screen cannot show', 'https://notes_app.example.com/bye'],
+      [
+        'a URI the consent screen cannot show',
+        'https://notes_app.example.com/bye',
+      ],
       ['a relative reference', '/bye'],
     ])('refuses %s, naming it', (_label, uri) => {
-      const result = manifestSchema.safeParse(logoutClient(['https://notes.example.com/bye', uri]));
+      const result = manifestSchema.safeParse(
+        logoutClient(['https://notes.example.com/bye', uri])
+      );
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.path).toEqual(['clients', 0, 'post_logout_redirect_uris', 1]);
+      expect(result.error?.issues[0]?.path).toEqual([
+        'clients',
+        0,
+        'post_logout_redirect_uris',
+        1,
+      ]);
     });
   });
 
@@ -493,11 +573,14 @@ describe('isCimdClientIdShape', () => {
     it('accepts an https URI and the sid flag, and leaves both out when omitted', () => {
       const entry = manifestSchema.parse(
         logoutClient({
-          backchannel_logout_uri: 'https://notes.example.com/backchannel?tenant=a',
+          backchannel_logout_uri:
+            'https://notes.example.com/backchannel?tenant=a',
           backchannel_logout_session_required: true,
         })
       ).clients?.[0];
-      expect(entry?.backchannel_logout_uri).toBe('https://notes.example.com/backchannel?tenant=a');
+      expect(entry?.backchannel_logout_uri).toBe(
+        'https://notes.example.com/backchannel?tenant=a'
+      );
       expect(entry?.backchannel_logout_session_required).toBe(true);
       const bare = manifestSchema.parse(logoutClient()).clients?.[0];
       expect(bare?.backchannel_logout_uri).toBeUndefined();
@@ -506,14 +589,20 @@ describe('isCimdClientIdShape', () => {
 
     it.each([
       ['an http URI', 'http://notes.example.com/backchannel', 'must use https'],
-      ['a fragment', 'https://notes.example.com/backchannel#x', 'must not include a fragment'],
+      [
+        'a fragment',
+        'https://notes.example.com/backchannel#x',
+        'must not include a fragment',
+      ],
       [
         'credentials',
         'https://u:p@notes.example.com/backchannel',
         'must not carry a user name or password',
       ],
     ])('refuses %s, naming the field and why', (_label, uri, problem) => {
-      const result = manifestSchema.safeParse(logoutClient({ backchannel_logout_uri: uri }));
+      const result = manifestSchema.safeParse(
+        logoutClient({ backchannel_logout_uri: uri })
+      );
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]).toMatchObject({
         path: ['clients', 0, 'backchannel_logout_uri'],
@@ -543,7 +632,11 @@ describe('isCimdClientIdShape', () => {
         {
           client_id: 'notes-app',
           name: 'Notes',
-          grant_types: ['authorization_code', 'refresh_token', 'client_credentials'],
+          grant_types: [
+            'authorization_code',
+            'refresh_token',
+            'client_credentials',
+          ],
           redirect_uris: ['https://notes.example.com/callback'],
           scopes: ['openid', 'notes:read', 'ssf:stream'],
           audience: ['https://auth.example.com'],
@@ -554,27 +647,38 @@ describe('isCimdClientIdShape', () => {
 
     it('accepts a list of scopes the client holds, and leaves it out when omitted', () => {
       expect(
-        manifestSchema.parse(receiverClient({ client_credentials_scopes: ['ssf:stream'] }))
-          .clients?.[0]?.client_credentials_scopes
+        manifestSchema.parse(
+          receiverClient({ client_credentials_scopes: ['ssf:stream'] })
+        ).clients?.[0]?.client_credentials_scopes
       ).toEqual(['ssf:stream']);
       expect(
-        defined(manifestSchema.parse(receiverClient({})).clients?.[0]).client_credentials_scopes
+        defined(manifestSchema.parse(receiverClient({})).clients?.[0])
+          .client_credentials_scopes
       ).toBeUndefined();
     });
 
     it('refuses a scope the client does not hold in scopes, naming it', () => {
       const result = manifestSchema.safeParse(
-        receiverClient({ client_credentials_scopes: ['ssf:stream', 'notes:write'] })
+        receiverClient({
+          client_credentials_scopes: ['ssf:stream', 'notes:write'],
+        })
       );
       expect(result.success).toBe(false);
       expect(result.error?.issues).toHaveLength(1);
-      expect(result.error?.issues[0]?.path).toEqual(['clients', 0, 'client_credentials_scopes']);
+      expect(result.error?.issues[0]?.path).toEqual([
+        'clients',
+        0,
+        'client_credentials_scopes',
+      ]);
       expect(result.error?.issues[0]?.message).toContain('"notes:write"');
     });
 
     it('refuses any scope when the entry has no scopes', () => {
       const result = manifestSchema.safeParse(
-        receiverClient({ scopes: undefined, client_credentials_scopes: ['ssf:stream'] })
+        receiverClient({
+          scopes: undefined,
+          client_credentials_scopes: ['ssf:stream'],
+        })
       );
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]?.message).toContain('"ssf:stream"');
@@ -588,13 +692,19 @@ describe('isCimdClientIdShape', () => {
         })
       );
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.message).toContain('client_credentials grant');
+      expect(result.error?.issues[0]?.message).toContain(
+        'client_credentials grant'
+      );
     });
 
     it('refuses an empty list, and says how to give the client no token of its own', () => {
-      const result = manifestSchema.safeParse(receiverClient({ client_credentials_scopes: [] }));
+      const result = manifestSchema.safeParse(
+        receiverClient({ client_credentials_scopes: [] })
+      );
       expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.message).toContain('leave client_credentials out');
+      expect(result.error?.issues[0]?.message).toContain(
+        'leave client_credentials out'
+      );
     });
 
     it.each([
@@ -603,7 +713,9 @@ describe('isCimdClientIdShape', () => {
       ['null', null],
     ])('refuses %s', (_name, value) => {
       expect(
-        manifestSchema.safeParse(receiverClient({ client_credentials_scopes: value })).success
+        manifestSchema.safeParse(
+          receiverClient({ client_credentials_scopes: value })
+        ).success
       ).toBe(false);
     });
   });
@@ -624,11 +736,13 @@ describe('isCimdClientIdShape', () => {
 
     it('accepts a list of scopes the entry grants, and leaves it out when omitted', () => {
       expect(
-        manifestSchema.parse(cimdEntry({ client_credentials_scopes: ['ssf:stream'] }))
-          .cimd_clients?.[0]?.client_credentials_scopes
+        manifestSchema.parse(
+          cimdEntry({ client_credentials_scopes: ['ssf:stream'] })
+        ).cimd_clients?.[0]?.client_credentials_scopes
       ).toEqual(['ssf:stream']);
       expect(
-        defined(manifestSchema.parse(cimdEntry({})).cimd_clients?.[0]).client_credentials_scopes
+        defined(manifestSchema.parse(cimdEntry({})).cimd_clients?.[0])
+          .client_credentials_scopes
       ).toBeUndefined();
     });
 
@@ -657,13 +771,16 @@ describe('isCimdClientIdShape', () => {
     // `scopes` refuses QAuth's own scopes first; the list can name none either.
     it('refuses a scope in the qauth: namespace', () => {
       expect(
-        manifestSchema.safeParse(cimdEntry({ client_credentials_scopes: ['qauth:admin:read'] }))
-          .success
+        manifestSchema.safeParse(
+          cimdEntry({ client_credentials_scopes: ['qauth:admin:read'] })
+        ).success
       ).toBe(false);
     });
 
     it('refuses an empty list, and says that leaving it out gives no token', () => {
-      const result = manifestSchema.safeParse(cimdEntry({ client_credentials_scopes: [] }));
+      const result = manifestSchema.safeParse(
+        cimdEntry({ client_credentials_scopes: [] })
+      );
       expect(result.success).toBe(false);
       expect(result.error?.issues[0]?.message).toContain('leave it out');
     });
@@ -674,7 +791,9 @@ describe('isCimdClientIdShape', () => {
       ['null', null],
     ])('refuses %s', (_name, value) => {
       expect(
-        manifestSchema.safeParse(cimdEntry({ client_credentials_scopes: value })).success
+        manifestSchema.safeParse(
+          cimdEntry({ client_credentials_scopes: value })
+        ).success
       ).toBe(false);
     });
   });
@@ -682,7 +801,13 @@ describe('isCimdClientIdShape', () => {
 
 describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
   const KEYS = {
-    keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+    keys: [
+      {
+        kty: 'OKP',
+        crv: 'Ed25519',
+        x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+      },
+    ],
   };
   const nativeBackend = {
     client_id: 'notes-backend',
@@ -707,22 +832,37 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
 
   /** The messages of a refused entry. */
   function refusal(client: Record<string, unknown>): string[] {
-    const result = manifestSchema.safeParse({ realm: 'master', clients: [client] });
+    const result = manifestSchema.safeParse({
+      realm: 'master',
+      clients: [client],
+    });
     expect(result.success, JSON.stringify(client)).toBe(false);
     return result.error?.issues.map((issue) => issue.message) ?? [];
   }
 
-  function without(client: Record<string, unknown>, ...keys: string[]): Record<string, unknown> {
-    return Object.fromEntries(Object.entries(client).filter(([key]) => !keys.includes(key)));
+  function without(
+    client: Record<string, unknown>,
+    ...keys: string[]
+  ): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(client).filter(([key]) => !keys.includes(key))
+    );
   }
 
   it('accepts a native backend and fills its policy defaults', () => {
-    const parsed = manifestSchema.parse({ realm: 'master', clients: [nativeBackend] });
+    const parsed = manifestSchema.parse({
+      realm: 'master',
+      clients: [nativeBackend],
+    });
     const client = parsed.clients?.[0];
     expect(client?.first_party_profile).toBe('native_backend');
     expect(client && firstPartyColumnsOf(client)).toEqual({
       profile: 'native_backend',
-      policy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      policy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
       reason: 'Notes is our own app, published under our brand.',
     });
   });
@@ -733,7 +873,10 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
       clients: [
         {
           ...nativeBackend,
-          first_party_policy: { flows: ['login', 'register', 'reset'], pkce_required: false },
+          first_party_policy: {
+            flows: ['login', 'register', 'reset'],
+            pkce_required: false,
+          },
           first_party_reason: '  Our own app.  ',
         },
       ],
@@ -751,7 +894,10 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
   });
 
   it('accepts a web front-end, with no policy', () => {
-    const parsed = manifestSchema.parse({ realm: 'master', clients: [webFrontEnd] });
+    const parsed = manifestSchema.parse({
+      realm: 'master',
+      clients: [webFrontEnd],
+    });
     const client = parsed.clients?.[0];
     expect(client && firstPartyColumnsOf(client)).toEqual({
       profile: 'web_redirect',
@@ -763,7 +909,9 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
   it('writes no first-party column for an entry without a profile', () => {
     const parsed = manifestSchema.parse({
       realm: 'master',
-      clients: [without(webFrontEnd, 'first_party_profile', 'first_party_reason')],
+      clients: [
+        without(webFrontEnd, 'first_party_profile', 'first_party_reason'),
+      ],
     });
     const client = parsed.clients?.[0];
     expect(client && firstPartyColumnsOf(client)).toEqual({
@@ -782,8 +930,12 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
         'first_party_profile requires first_party_reason'
       );
     }
-    expect(refusal({ ...webFrontEnd, first_party_reason: '   ' })).not.toEqual([]);
-    expect(refusal({ ...webFrontEnd, first_party_reason: 'x'.repeat(1001) })).not.toEqual([]);
+    expect(refusal({ ...webFrontEnd, first_party_reason: '   ' })).not.toEqual(
+      []
+    );
+    expect(
+      refusal({ ...webFrontEnd, first_party_reason: 'x'.repeat(1001) })
+    ).not.toEqual([]);
     expect(
       manifestSchema.safeParse({
         realm: 'master',
@@ -793,17 +945,23 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
   });
 
   it('refuses a reason or a policy without the profile it belongs to', () => {
-    expect(refusal(without(webFrontEnd, 'first_party_profile')).join('\n')).toContain(
+    expect(
+      refusal(without(webFrontEnd, 'first_party_profile')).join('\n')
+    ).toContain(
       'first_party_reason applies only together with first_party_profile'
     );
-    expect(refusal({ ...webFrontEnd, first_party_policy: {} }).join('\n')).toContain(
+    expect(
+      refusal({ ...webFrontEnd, first_party_policy: {} }).join('\n')
+    ).toContain(
       'first_party_policy applies only to first_party_profile=native_backend'
     );
   });
 
   it('refuses a native profile without the backend keys', () => {
     const messages = refusal(without(nativeBackend, 'jwks')).join('\n');
-    expect(messages).toContain('first_party_profile=native_backend requires the backend');
+    expect(messages).toContain(
+      'first_party_profile=native_backend requires the backend'
+    );
   });
 
   it('refuses a native profile without a browser-leg redirect URI', () => {
@@ -818,9 +976,10 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
         redirectUris === undefined
           ? without(nativeBackend, 'redirect_uris')
           : { ...nativeBackend, redirect_uris: redirectUris };
-      expect(refusal(client).join('\n'), JSON.stringify(redirectUris)).toContain(
-        'requires at least one redirect URI for the browser leg'
-      );
+      expect(
+        refusal(client).join('\n'),
+        JSON.stringify(redirectUris)
+      ).toContain('requires at least one redirect URI for the browser leg');
     }
     for (const redirectUri of [
       'https://notes.example.com/app/callback',
@@ -832,7 +991,10 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
         manifestSchema.safeParse({
           realm: 'master',
           clients: [
-            { ...nativeBackend, redirect_uris: ['http://localhost:8080/callback', redirectUri] },
+            {
+              ...nativeBackend,
+              redirect_uris: ['http://localhost:8080/callback', redirectUri],
+            },
           ],
         }).success,
         redirectUri
@@ -841,19 +1003,31 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
   });
 
   it('refuses a native profile without the authorization_code grant', () => {
-    expect(refusal({ ...nativeBackend, grant_types: ['refresh_token'] }).join('\n')).toContain(
+    expect(
+      refusal({ ...nativeBackend, grant_types: ['refresh_token'] }).join('\n')
+    ).toContain(
       'first_party_profile=native_backend requires the authorization_code grant'
     );
   });
 
   it('refuses a profile on a client that does not use private_key_jwt, or on an agent', () => {
-    for (const method of ['client_secret_basic', 'client_secret_post', 'none']) {
+    for (const method of [
+      'client_secret_basic',
+      'client_secret_post',
+      'none',
+    ]) {
       expect(
-        refusal({ ...webFrontEnd, token_endpoint_auth_method: method }).join('\n'),
+        refusal({ ...webFrontEnd, token_endpoint_auth_method: method }).join(
+          '\n'
+        ),
         method
-      ).toContain('first_party_profile requires token_endpoint_auth_method=private_key_jwt');
+      ).toContain(
+        'first_party_profile requires token_endpoint_auth_method=private_key_jwt'
+      );
     }
-    expect(refusal(without(webFrontEnd, 'token_endpoint_auth_method')).join('\n')).toContain(
+    expect(
+      refusal(without(webFrontEnd, 'token_endpoint_auth_method')).join('\n')
+    ).toContain(
       'first_party_profile requires token_endpoint_auth_method=private_key_jwt'
     );
     expect(refusal({ ...webFrontEnd, is_agent: true }).join('\n')).toContain(
@@ -862,7 +1036,9 @@ describe('first-party profiles (#631, ADR-017 Decision 2)', () => {
   });
 
   it('refuses an unknown profile and a policy that does not parse', () => {
-    expect(refusal({ ...nativeBackend, first_party_profile: 'native_attested' })).not.toEqual([]);
+    expect(
+      refusal({ ...nativeBackend, first_party_profile: 'native_attested' })
+    ).not.toEqual([]);
     for (const policy of [
       { flows: [] },
       { flows: ['login', 'login'] },
@@ -882,7 +1058,13 @@ describe('parseManifest: the system client id', () => {
   const SECTION = {
     redirect_uris: ['https://portal.example.com/callback'],
     jwks: {
-      keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+      keys: [
+        {
+          kty: 'OKP',
+          crv: 'Ed25519',
+          x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+        },
+      ],
     },
   };
 
@@ -903,7 +1085,8 @@ describe('parseManifest: the system client id', () => {
     ).toBe('named');
     for (const env of [{}, { SYSTEM_CLIENT_ID: '  ' }]) {
       expect(
-        parseManifest({ realm: 'master', system_client: SECTION }, env).system_client?.client_id
+        parseManifest({ realm: 'master', system_client: SECTION }, env)
+          .system_client?.client_id
       ).toBe('system');
     }
   });
@@ -958,8 +1141,12 @@ describe('hosted flows (#640, ADR-017 Decision 8)', () => {
   });
 
   it('refuses an unknown flow, a repeat, and a client without the authorization_code grant', () => {
-    expect(parse({ ...webClient, hosted_flows: ['login'] }).success).toBe(false);
-    expect(parse({ ...webClient, hosted_flows: ['register', 'register'] }).success).toBe(false);
+    expect(parse({ ...webClient, hosted_flows: ['login'] }).success).toBe(
+      false
+    );
+    expect(
+      parse({ ...webClient, hosted_flows: ['register', 'register'] }).success
+    ).toBe(false);
     const machine = parse({
       ...webClient,
       grant_types: ['client_credentials'],
@@ -967,9 +1154,9 @@ describe('hosted flows (#640, ADR-017 Decision 8)', () => {
       hosted_flows: ['register'],
     });
     expect(machine.success).toBe(false);
-    expect(machine.error?.issues.map((issue) => issue.message).join('\n')).toContain(
-      'hosted_flows requires the authorization_code grant'
-    );
+    expect(
+      machine.error?.issues.map((issue) => issue.message).join('\n')
+    ).toContain('hosted_flows requires the authorization_code grant');
   });
 });
 
@@ -1001,7 +1188,9 @@ describe('the registration challenge (#643, ADR-017 Decision 7)', () => {
   });
 
   it('refuses anything but a boolean', () => {
-    expect(parse({ ...webClient, registration_challenge: 'yes' }).success).toBe(false);
+    expect(parse({ ...webClient, registration_challenge: 'yes' }).success).toBe(
+      false
+    );
   });
 });
 
@@ -1032,14 +1221,22 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
     expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
     expect(parsed.data?.clients?.[0]?.management_api_access).toBe(true);
     // Left out or false: not listed.
-    expect(parse({ ...cliClient, management_api_access: false }).success).toBe(true);
+    expect(parse({ ...cliClient, management_api_access: false }).success).toBe(
+      true
+    );
     const { management_api_access: _listed, ...unlisted } = cliClient;
-    expect(parse(unlisted).data?.clients?.[0]?.management_api_access).toBeUndefined();
+    expect(
+      parse(unlisted).data?.clients?.[0]?.management_api_access
+    ).toBeUndefined();
   });
 
   it('refuses anything but a boolean', () => {
-    expect(parse({ ...cliClient, management_api_access: 'yes' }).success).toBe(false);
-    expect(parse({ ...cliClient, management_api_access: 1 }).success).toBe(false);
+    expect(parse({ ...cliClient, management_api_access: 'yes' }).success).toBe(
+      false
+    );
+    expect(parse({ ...cliClient, management_api_access: 1 }).success).toBe(
+      false
+    );
   });
 
   it('requires the authorization_code grant', () => {
@@ -1057,13 +1254,14 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
     expect(messages({ ...cliClient, audience: undefined })).toContain(
       "management_api_access requires audience to list the developer API's audience"
     );
-    expect(messages({ ...cliClient, audience: ['https://mcp.example.com/mcp'] })).toContain(
-      'urn:qauth:aud:developer:v1-rc.1'
-    );
+    expect(
+      messages({ ...cliClient, audience: ['https://mcp.example.com/mcp'] })
+    ).toContain('urn:qauth:aud:developer:v1-rc.1');
     // Without the flag, the same client needs no audience.
-    expect(parse({ ...cliClient, audience: undefined, management_api_access: false }).success).toBe(
-      true
-    );
+    expect(
+      parse({ ...cliClient, audience: undefined, management_api_access: false })
+        .success
+    ).toBe(true);
   });
 
   it('refuses it on an agent', () => {
@@ -1086,12 +1284,18 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
 
   it('allows only the grants a sign-in at the browser gives', () => {
     expect(
-      parse({ ...cliClient, grant_types: ['authorization_code', 'refresh_token'] }).success
+      parse({
+        ...cliClient,
+        grant_types: ['authorization_code', 'refresh_token'],
+      }).success
     ).toBe(true);
     expect(
       messages({
         ...cliClient,
-        grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+        grant_types: [
+          'authorization_code',
+          'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        ],
       })
     ).toContain(
       'management_api_access allows only the authorization_code and refresh_token grants'
@@ -1100,7 +1304,10 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
     expect(
       parse({
         ...cliClient,
-        grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+        grant_types: [
+          'authorization_code',
+          'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        ],
         management_api_access: false,
       }).success
     ).toBe(true);
@@ -1111,8 +1318,15 @@ describe('resources (#1087)', () => {
   const resource = {
     resource: 'https://mcp.example.com/mcp',
     scopes: [
-      { scope: 'files:read', text: { en: 'Read your files', tr: 'Dosyalarınızı okusun' } },
-      { scope: 'files:write', text: { en: 'Change your files' }, sensitive: true },
+      {
+        scope: 'files:read',
+        text: { en: 'Read your files', tr: 'Dosyalarınızı okusun' },
+      },
+      {
+        scope: 'files:write',
+        text: { en: 'Change your files' },
+        sensitive: true,
+      },
     ],
     clients: 'any_client',
   };
@@ -1123,12 +1337,19 @@ describe('resources (#1087)', () => {
   });
 
   it('accepts a resource open to a list of clients', () => {
-    const listed = { ...resource, clients: ['app', 'https://agent.example/client.json'] };
-    expect(manifestSchema.safeParse({ realm: 'master', resources: [listed] }).success).toBe(true);
+    const listed = {
+      ...resource,
+      clients: ['app', 'https://agent.example/client.json'],
+    };
+    expect(
+      manifestSchema.safeParse({ realm: 'master', resources: [listed] }).success
+    ).toBe(true);
   });
 
   it('still refuses a manifest that lists nothing', () => {
-    expect(manifestSchema.safeParse({ realm: 'master', resources: [] }).success).toBe(false);
+    expect(
+      manifestSchema.safeParse({ realm: 'master', resources: [] }).success
+    ).toBe(false);
   });
 
   it.each([
@@ -1136,10 +1357,22 @@ describe('resources (#1087)', () => {
     ['a fragment', { ...resource, resource: 'https://mcp.example.com/mcp#x' }],
     ['a QAuth API audience', { ...resource, resource: 'urn:qauth:aud:admin' }],
     ['no scope', { ...resource, scopes: [] }],
-    ['a scope of QAuth’s own', { ...resource, scopes: [{ scope: 'openid', text: { en: 'x' } }] }],
-    ['an agent mode', { ...resource, scopes: [{ scope: 'agent:exec', text: { en: 'x' } }] }],
-    ['a text without English', { ...resource, scopes: [{ scope: 'a', text: { tr: 'x' } }] }],
-    ['markup in a text', { ...resource, scopes: [{ scope: 'a', text: { en: '<b>x</b>' } }] }],
+    [
+      'a scope of QAuth’s own',
+      { ...resource, scopes: [{ scope: 'openid', text: { en: 'x' } }] },
+    ],
+    [
+      'an agent mode',
+      { ...resource, scopes: [{ scope: 'agent:exec', text: { en: 'x' } }] },
+    ],
+    [
+      'a text without English',
+      { ...resource, scopes: [{ scope: 'a', text: { tr: 'x' } }] },
+    ],
+    [
+      'markup in a text',
+      { ...resource, scopes: [{ scope: 'a', text: { en: '<b>x</b>' } }] },
+    ],
     [
       'a scope listed twice',
       {
@@ -1154,11 +1387,16 @@ describe('resources (#1087)', () => {
     ['a client listed twice', { ...resource, clients: ['app', 'app'] }],
     ['an unknown member', { ...resource, audience: ['x'] }],
   ])('refuses %s', (_name, entry) => {
-    expect(manifestSchema.safeParse({ realm: 'master', resources: [entry] }).success).toBe(false);
+    expect(
+      manifestSchema.safeParse({ realm: 'master', resources: [entry] }).success
+    ).toBe(false);
   });
 
   it('refuses a resource listed twice', () => {
-    const result = manifestSchema.safeParse({ realm: 'master', resources: [resource, resource] });
+    const result = manifestSchema.safeParse({
+      realm: 'master',
+      resources: [resource, resource],
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues.map((issue) => issue.message)).toContain(
       '"https://mcp.example.com/mcp" is listed twice in resources'

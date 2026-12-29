@@ -104,7 +104,9 @@ export interface ProvisionedSigningKeys {
  * @param keys - provisioned signing key material.
  * @returns the capability descriptor handed to `createConfiguredProviders`.
  */
-export function deriveCryptoCapabilities(keys: ProvisionedSigningKeys): VerifierCryptoCapabilities {
+export function deriveCryptoCapabilities(
+  keys: ProvisionedSigningKeys
+): VerifierCryptoCapabilities {
   const signingKeyProvisioned = {
     // The algorithm every QAuth access token is signed with. The key boot step
     // leaves the default realm an active EdDSA key or refuses to start, but the

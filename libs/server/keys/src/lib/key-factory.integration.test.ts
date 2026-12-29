@@ -25,7 +25,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { Pool, type PoolClient } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
@@ -79,7 +87,13 @@ interface PublicKeyRow {
 const NOW = 1_800_000_000_000;
 /** What SIGNING_ALGORITHM_MODE=ecdsa-p384 enables, the mode of a deployment with hybrid signing off (#1195). */
 const CLASSICAL_MODE: readonly SignatureAlgorithm[] = ['ES384', 'EdDSA'];
-const PKCS8_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ES384', 'RS256', 'ES256', 'ECDH-ES'];
+const PKCS8_ALGORITHMS: readonly KeyAlgorithm[] = [
+  'EdDSA',
+  'ES384',
+  'RS256',
+  'ES256',
+  'ECDH-ES',
+];
 
 /**
  * The start of every PKCS#8 private key this library writes (RFC 5208 §5):
@@ -205,16 +219,32 @@ describe('key creation integration (real Postgres)', () => {
   }
 
   /** The public members the stored private material implies, as a JWK subset. */
-  function impliedPublicJwk(row: KeyRow, material: Buffer): Record<string, unknown> {
+  function impliedPublicJwk(
+    row: KeyRow,
+    material: Buffer
+  ): Record<string, unknown> {
     if (row.algorithm === 'ML-DSA-65') {
       const backend = getSignatureBackend('ML-DSA-65', ['EdDSA', 'ML-DSA-65']);
-      const privateKey = backend.importKey(material.toString('base64url'), 'private');
+      const privateKey = backend.importKey(
+        material.toString('base64url'),
+        'private'
+      );
       const derived = deriveMlDsaPublicKey(privateKey);
       privateKey.destroy();
-      return { kty: 'AKP', pub: Buffer.from(derived.material()).toString('base64url') };
+      return {
+        kty: 'AKP',
+        pub: Buffer.from(derived.material()).toString('base64url'),
+      };
     }
-    const privateKey = createPrivateKey({ key: material, format: 'der', type: 'pkcs8' });
-    const jwk = { ...privateKey.export({ format: 'jwk' }) } as Record<string, unknown>;
+    const privateKey = createPrivateKey({
+      key: material,
+      format: 'der',
+      type: 'pkcs8',
+    });
+    const jwk = { ...privateKey.export({ format: 'jwk' }) } as Record<
+      string,
+      unknown
+    >;
     const members = defined(PUBLIC_MEMBERS[String(jwk['kty'])]);
     return Object.fromEntries(members.map((member) => [member, jwk[member]]));
   }
@@ -222,7 +252,8 @@ describe('key creation integration (real Postgres)', () => {
   /** Assert that no stored byte string of `row` holds a plaintext private key. */
   function expectNoPlaintextKey(row: KeyRow, material: Buffer): void {
     for (const stored of [row.ciphertext, row.iv, row.wrapped_dek]) {
-      for (const header of PKCS8_HEADERS) expect(stored.includes(header)).toBe(false);
+      for (const header of PKCS8_HEADERS)
+        expect(stored.includes(header)).toBe(false);
       expect(stored.includes(material.subarray(0, 16))).toBe(false);
       expect(stored.includes(Buffer.from('PRIVATE KEY'))).toBe(false);
     }
@@ -243,7 +274,8 @@ describe('key creation integration (real Postgres)', () => {
         .filter((algorithm) => !isHashBasedCompanion(definition, algorithm))
         .filter(
           (algorithm) =>
-            !isLeadAlgorithm(definition, algorithm) || algorithm === definition.defaultAlgorithm
+            !isLeadAlgorithm(definition, algorithm) ||
+            algorithm === definition.defaultAlgorithm
         )
         .map((algorithm): [KeyPurpose, KeyAlgorithm] => [purpose, algorithm]);
     });
@@ -257,7 +289,8 @@ describe('key creation integration (real Postgres)', () => {
     it.each(
       (Object.keys(KEY_PURPOSES) as KeyPurpose[]).filter(
         // An ML-DSA key needs a mode that enables ML-DSA (#1241).
-        (purpose) => purpose !== 'trust_anchor' && purpose !== 'ml_dsa_token_signing'
+        (purpose) =>
+          purpose !== 'trust_anchor' && purpose !== 'ml_dsa_token_signing'
       )
     )('stores a %s key in a standard deployment', async (purpose) => {
       const realmId = await seedRealm();
@@ -309,9 +342,14 @@ describe('key creation integration (real Postgres)', () => {
     it('stores a trust_anchor key in a federation-operator deployment', async () => {
       const realmId = await seedRealm();
 
-      await factory({ federationOperator: true }).createKey({ realmId, purpose: 'trust_anchor' });
+      await factory({ federationOperator: true }).createKey({
+        realmId,
+        purpose: 'trust_anchor',
+      });
 
-      expect((await keyRows(realmId)).map((row) => row.purpose)).toEqual(['trust_anchor']);
+      expect((await keyRows(realmId)).map((row) => row.purpose)).toEqual([
+        'trust_anchor',
+      ]);
       expect(await publicRows(realmId)).toHaveLength(1);
     });
 
@@ -320,7 +358,12 @@ describe('key creation integration (real Postgres)', () => {
       const keys = factory({ ...hybridOn, federationOperator: true });
 
       for (const [purpose, algorithm] of everyPurposeAndAlgorithm()) {
-        await keys.createKey({ realmId, purpose, algorithm, scopeId: scopeFor(purpose) });
+        await keys.createKey({
+          realmId,
+          purpose,
+          algorithm,
+          scopeId: scopeFor(purpose),
+        });
       }
       // The other companion comes only with a pair of its own (#1198).
       await keys.createKey({
@@ -332,7 +375,12 @@ describe('key creation integration (real Postgres)', () => {
       // A realm whose mode lists ES384 and ML-DSA-87 beside ML-DSA-65, for its token and event keys (#1245).
       const p384RealmId = await seedRealm();
       const p384 = factory({
-        enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
+        enabledSignatureAlgorithms: [
+          'ES384',
+          'ML-DSA-65',
+          'ML-DSA-87',
+          'EdDSA',
+        ],
         hybridSigning: true,
       });
       for (const purpose of ['token_signing', 'event_signing'] as const) {
@@ -378,7 +426,9 @@ describe('key creation integration (real Postgres)', () => {
       for (const row of rows) {
         const material = await open(row);
         if (PKCS8_ALGORITHMS.includes(row.algorithm)) {
-          expect(PKCS8_HEADERS.some((header) => material.includes(header))).toBe(true);
+          expect(
+            PKCS8_HEADERS.some((header) => material.includes(header))
+          ).toBe(true);
         }
         expectNoPlaintextKey(row, material);
       }
@@ -396,20 +446,33 @@ describe('key creation integration (real Postgres)', () => {
     it('stores the two keys of a hybrid pair under one pair_id', async () => {
       const realmId = await seedRealm();
 
-      const created = await factory(hybridOn).createKey({ realmId, purpose: 'token_signing' });
+      const created = await factory(hybridOn).createKey({
+        realmId,
+        purpose: 'token_signing',
+      });
 
       const rows = await keyRows(realmId);
-      expect(rows.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
+      expect(rows.map((row) => row.algorithm).sort()).toEqual([
+        'ES384',
+        'ML-DSA-65',
+      ]);
       expect(defined(rows[0]).pair_id).not.toBeNull();
       expect(rows[1]?.pair_id).toBe(defined(rows[0]).pair_id);
       expect(created[0]?.pairId).toBe(defined(rows[0]).pair_id);
 
       const published = await publicRows(realmId);
-      expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual(['AKP', 'EC']);
+      expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual([
+        'AKP',
+        'EC',
+      ]);
       for (const row of rows) {
         const material = await open(row);
-        const publicRow = published.find((candidate) => candidate.kid === row.kid);
-        expect(publicRow?.public_jwk).toMatchObject(impliedPublicJwk(row, material));
+        const publicRow = published.find(
+          (candidate) => candidate.kid === row.kid
+        );
+        expect(publicRow?.public_jwk).toMatchObject(
+          impliedPublicJwk(row, material)
+        );
       }
     });
 
@@ -419,7 +482,9 @@ describe('key creation integration (real Postgres)', () => {
       await factory().createKey({ realmId, purpose: 'token_signing' });
 
       const rows = await keyRows(realmId);
-      expect(rows.map((row) => [row.algorithm, row.pair_id])).toEqual([['ES384', null]]);
+      expect(rows.map((row) => [row.algorithm, row.pair_id])).toEqual([
+        ['ES384', null],
+      ]);
     });
   });
 
@@ -431,16 +496,17 @@ describe('key creation integration (real Postgres)', () => {
 
       expect(created).toHaveLength(4);
       const rows = await keyRows(realmId);
-      expect(rows.map((row) => [row.purpose, row.algorithm, row.status])).toEqual([
+      expect(
+        rows.map((row) => [row.purpose, row.algorithm, row.status])
+      ).toEqual([
         ['token_signing', 'ES384', 'active'],
         ['event_signing', 'ES384', 'active'],
         ['cookie_hmac', 'HS256', 'active'],
         ['data_at_rest', 'A256GCM', 'active'],
       ]);
-      expect((await publicRows(realmId)).map((row) => row.purpose).sort()).toEqual([
-        'event_signing',
-        'token_signing',
-      ]);
+      expect(
+        (await publicRows(realmId)).map((row) => row.purpose).sort()
+      ).toEqual(['event_signing', 'token_signing']);
       for (const row of rows) expectNoPlaintextKey(row, await open(row));
     });
 
@@ -458,9 +524,9 @@ describe('key creation integration (real Postgres)', () => {
         },
       };
 
-      await expect(factory({ store: failing }).provisionRealmKeys(realmId)).rejects.toThrow(
-        /division by zero/
-      );
+      await expect(
+        factory({ store: failing }).provisionRealmKeys(realmId)
+      ).rejects.toThrow(/division by zero/);
 
       expect(await keyRows(realmId)).toEqual([]);
       expect(await publicRows(realmId)).toEqual([]);
@@ -474,15 +540,23 @@ describe('key creation integration (real Postgres)', () => {
       const rows = await keyRows(realmId);
       expect(rows).toHaveLength(6);
       const tokenKeys = rows.filter((row) => row.purpose === 'token_signing');
-      expect(tokenKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
+      expect(tokenKeys.map((row) => row.algorithm).sort()).toEqual([
+        'ES384',
+        'ML-DSA-65',
+      ]);
       expect(defined(tokenKeys[0]).pair_id).not.toBeNull();
       expect(tokenKeys[1]?.pair_id).toBe(defined(tokenKeys[0]).pair_id);
       // The event key leads a set of its own (ADR-022 §5, #1235).
       const eventKeys = rows.filter((row) => row.purpose === 'event_signing');
-      expect(eventKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
+      expect(eventKeys.map((row) => row.algorithm).sort()).toEqual([
+        'ES384',
+        'ML-DSA-65',
+      ]);
       expect(defined(eventKeys[0]).pair_id).not.toBeNull();
       expect(eventKeys[1]?.pair_id).toBe(defined(eventKeys[0]).pair_id);
-      expect(defined(eventKeys[0]).pair_id).not.toBe(defined(tokenKeys[0]).pair_id);
+      expect(defined(eventKeys[0]).pair_id).not.toBe(
+        defined(tokenKeys[0]).pair_id
+      );
     });
 
     it('fills only the missing keys when called again', async () => {
@@ -506,13 +580,16 @@ describe('key creation integration (real Postgres)', () => {
       try {
         await client.query('BEGIN');
         realmId = await seedRealm(client);
-        const created = await factory().provisionRealmKeys(realmId, { tx: client });
+        const created = await factory().provisionRealmKeys(realmId, {
+          tx: client,
+        });
 
         // Written inside the caller's transaction: visible to it, not yet to others.
         expect(created).toHaveLength(4);
-        const inside = await client.query('SELECT kid FROM realm_keys WHERE realm_id = $1', [
-          realmId,
-        ]);
+        const inside = await client.query(
+          'SELECT kid FROM realm_keys WHERE realm_id = $1',
+          [realmId]
+        );
         expect(inside.rows.map((row) => row.kid).sort()).toEqual(
           created.map((key) => key.kid).sort()
         );
@@ -524,7 +601,9 @@ describe('key creation integration (real Postgres)', () => {
       }
 
       expect(await keyRows(realmId)).toEqual([]);
-      const { rows } = await db().query('SELECT id FROM realms WHERE id = $1', [realmId]);
+      const { rows } = await db().query('SELECT id FROM realms WHERE id = $1', [
+        realmId,
+      ]);
       expect(rows).toEqual([]);
     });
   });
@@ -555,7 +634,11 @@ describe('key creation integration (real Postgres)', () => {
       const realmId = await seedRealm();
       let clock = NOW;
       const keys = factory({ now: () => clock });
-      const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
+      const scope = {
+        realmId,
+        purpose: 'upstream_client_assertion',
+        scopeId: 'idp-1',
+      } as const;
       const [old] = await keys.createKey(scope);
       assert.isDefined(old);
       const [next] = await keys.createKey({ ...scope, status: 'next' });
@@ -574,11 +657,19 @@ describe('key creation integration (real Postgres)', () => {
         ])
       );
       expect(statuses).toEqual({
-        [old.kid]: ['retired', String(NOW), String(clock), String(clock + 14 * DAY_MS)],
+        [old.kid]: [
+          'retired',
+          String(NOW),
+          String(clock),
+          String(clock + 14 * DAY_MS),
+        ],
         [next.kid]: ['active', String(clock), null, null],
       });
       const published = Object.fromEntries(
-        (await publicRows(realmId)).map((row) => [row.kid, [row.status, row.unpublish_at]])
+        (await publicRows(realmId)).map((row) => [
+          row.kid,
+          [row.status, row.unpublish_at],
+        ])
       );
       expect(published).toEqual({
         [old.kid]: ['retired', String(clock + 14 * DAY_MS)],
@@ -589,7 +680,11 @@ describe('key creation integration (real Postgres)', () => {
     it('deletes a scope with its public rows, inside the owner’s transaction', async () => {
       const realmId = await seedRealm();
       const keys = factory();
-      const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
+      const scope = {
+        realmId,
+        purpose: 'upstream_client_assertion',
+        scopeId: 'idp-1',
+      } as const;
       await keys.createKey(scope);
       await keys.createKey({ ...scope, status: 'next' });
       await keys.createKey({ ...scope, scopeId: 'idp-2' });
@@ -597,7 +692,9 @@ describe('key creation integration (real Postgres)', () => {
       const client = await db().connect();
       try {
         await client.query('BEGIN');
-        await expect(keys.deleteScopedKeys({ ...scope, tx: client })).resolves.toHaveLength(2);
+        await expect(
+          keys.deleteScopedKeys({ ...scope, tx: client })
+        ).resolves.toHaveLength(2);
         await client.query('ROLLBACK');
       } finally {
         client.release();
@@ -605,7 +702,9 @@ describe('key creation integration (real Postgres)', () => {
       expect(await keyRows(realmId)).toHaveLength(3);
 
       await expect(keys.deleteScopedKeys(scope)).resolves.toHaveLength(2);
-      expect((await keyRows(realmId)).map((row) => row.scope_id)).toEqual(['idp-2']);
+      expect((await keyRows(realmId)).map((row) => row.scope_id)).toEqual([
+        'idp-2',
+      ]);
       expect(await publicRows(realmId)).toHaveLength(1);
     });
   });

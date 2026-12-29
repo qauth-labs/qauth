@@ -9,7 +9,12 @@ import {
 import { clientKeyOf } from './client-key';
 import { clientAttributeRule, clientRule } from './client-rules';
 import type { KeycloakClient } from './export-model';
-import { type ClientReport, elementOf, type Finding, type ReportLine } from './report';
+import {
+  type ClientReport,
+  elementOf,
+  type Finding,
+  type ReportLine,
+} from './report';
 import { isOff, Ledger, OFF } from './rules';
 import { registrableUri, resolvedUri } from './uris';
 import {
@@ -105,7 +110,9 @@ export interface ConvertedClient {
 }
 
 /** The secrets of `client`. */
-export const clientSecrets = (client: KeycloakClient): (string | null | undefined)[] => [
+export const clientSecrets = (
+  client: KeycloakClient
+): (string | null | undefined)[] => [
   client.secret,
   client.attributes?.['client.secret.rotated'],
   client.attributes?.['jwt.credential.private.key'],
@@ -113,20 +120,29 @@ export const clientSecrets = (client: KeycloakClient): (string | null | undefine
 ];
 
 /** Why `client` is Keycloak's own, if it is. */
-function builtInFinding(client: KeycloakClient, context: ClientContext): Finding | undefined {
+function builtInFinding(
+  client: KeycloakClient,
+  context: ClientContext
+): Finding | undefined {
   const own =
     BUILT_IN_CLIENTS.has(client.clientId) ||
     client.clientId === context.adminPermissionsClient ||
-    (context.isMaster && client.bearerOnly === true && client.clientId.endsWith('-realm'));
+    (context.isMaster &&
+      client.bearerOnly === true &&
+      client.clientId.endsWith('-realm'));
   if (!own) return undefined;
   return {
     status: 'dropped',
-    detail: 'Keycloak’s own client, with its roles and settings. QAuth has its own consoles.',
+    detail:
+      'Keycloak’s own client, with its roles and settings. QAuth has its own consoles.',
   };
 }
 
 /** Why `client` cannot be a client of the realm file at all, if it cannot. */
-function refusalOf(client: KeycloakClient, keptSubs: ReadonlySet<string>): ReportLine | undefined {
+function refusalOf(
+  client: KeycloakClient,
+  keptSubs: ReadonlySet<string>
+): ReportLine | undefined {
   const protocol = filled(client.protocol) ?? OIDC;
   if (protocol !== OIDC) {
     return {
@@ -173,7 +189,9 @@ function refusalOf(client: KeycloakClient, keptSubs: ReadonlySet<string>): Repor
     );
   }
   if (client.clientId === SYSTEM_CLIENT_ID) {
-    return refuseId('QAuth keeps this client_id for its own client. Give the app another one.');
+    return refuseId(
+      'QAuth keeps this client_id for its own client. Give the app another one.'
+    );
   }
   if (keptSubs.has(client.clientId)) {
     return refuseId(
@@ -191,7 +209,10 @@ function refusalOf(client: KeycloakClient, keptSubs: ReadonlySet<string>): Repor
 /** The lines of a client that is not converted: why, and what it has that is a secret. */
 function refusedClient(client: KeycloakClient, line: ReportLine): ReportLine[] {
   const lines: ReportLine[] = [
-    { ...line, detail: `${line.detail} None of its settings are in realm.json.` },
+    {
+      ...line,
+      detail: `${line.detail} None of its settings are in realm.json.`,
+    },
   ];
   if (secretState(client.secret) !== 'absent') {
     lines.push({
@@ -225,7 +246,11 @@ class ClientConversion {
 
   /** Record what became of the attribute `name`. */
   #attributeLine(name: string, finding: Finding, suffix = ''): void {
-    this.#attributes.add(name, finding, `${elementOf('attributes', name)}${suffix}`);
+    this.#attributes.add(
+      name,
+      finding,
+      `${elementOf('attributes', name)}${suffix}`
+    );
   }
 
   #identity(): Pick<ClientEntry, 'client_id' | 'name' | 'description'> {
@@ -259,9 +284,13 @@ class ClientConversion {
     let description = filled(this.#client.description);
     if (withSecret(description)) {
       description = undefined;
-      this.#members.add('description', { status: 'dropped', detail: HOLDS_SECRET });
+      this.#members.add('description', {
+        status: 'dropped',
+        detail: HOLDS_SECRET,
+      });
     } else if (description === undefined) {
-      if (this.#client.description !== undefined) this.#members.add('description', OFF);
+      if (this.#client.description !== undefined)
+        this.#members.add('description', OFF);
     } else {
       const fits = description.length <= MAX_DESCRIPTION_LENGTH;
       this.#members.add('description', {
@@ -343,9 +372,14 @@ class ClientConversion {
     });
   }
 
-  #secretAuthentication(type: string | undefined): Pick<ClientEntry, 'token_endpoint_auth_method'> {
-    const allowed = this.#attribute('client.secret.authentication.allowed.method');
-    const method = allowed === 'client_secret_post' ? allowed : 'client_secret_basic';
+  #secretAuthentication(
+    type: string | undefined
+  ): Pick<ClientEntry, 'token_endpoint_auth_method'> {
+    const allowed = this.#attribute(
+      'client.secret.authentication.allowed.method'
+    );
+    const method =
+      allowed === 'client_secret_post' ? allowed : 'client_secret_basic';
     this.#members.add('clientAuthenticatorType', {
       status: 'mapped',
       ...(type === undefined ? {} : { value: type }),
@@ -360,7 +394,9 @@ class ClientConversion {
       this.#attributeLine('client.secret.authentication.allowed.method', {
         status: known ? 'mapped' : 'changed',
         target: 'token_endpoint_auth_method',
-        detail: known ? SAME : 'QAuth has no such method, so this became `client_secret_basic`.',
+        detail: known
+          ? SAME
+          : 'QAuth has no such method, so this became `client_secret_basic`.',
       });
     }
     this.#members.add('secret', {
@@ -372,7 +408,9 @@ class ClientConversion {
 
   #keyAuthentication(
     type: string
-  ): Pick<ClientEntry, 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'> | undefined {
+  ):
+    | Pick<ClientEntry, 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'>
+    | undefined {
     this.#unusedSecret('The app signs in with its key.');
     const key = clientKeyOf(this.#client, this.#secrets);
     if (key === undefined) {
@@ -390,14 +428,18 @@ class ClientConversion {
         value: type,
         detail: `The app’s key cannot be carried over: see ${'`'}${key.attribute}${'`'}.`,
       });
-      this.#attributeLine(key.attribute, { status: 'needs-operator', detail: key.problem });
+      this.#attributeLine(key.attribute, {
+        status: 'needs-operator',
+        detail: key.problem,
+      });
       return undefined;
     }
     this.#members.add('clientAuthenticatorType', {
       status: 'mapped',
       value: type,
       target: 'token_endpoint_auth_method',
-      detail: 'The app signs a JWT with its key (`private_key_jwt`). It goes on with the same key.',
+      detail:
+        'The app signs a JWT with its key (`private_key_jwt`). It goes on with the same key.',
     });
     const fromUrl = 'jwks_uri' in key;
     this.#attributeLine(key.attribute, {
@@ -432,7 +474,11 @@ class ClientConversion {
         authorizationResponse: true,
       });
       if ('problem' in outcome) {
-        return add({ status: 'needs-operator', value: uri, detail: outcome.problem });
+        return add({
+          status: 'needs-operator',
+          value: uri,
+          detail: outcome.problem,
+        });
       }
       if (kept.includes(outcome.uri)) {
         return add({ status: 'dropped', value: uri, detail: 'Listed twice.' });
@@ -541,7 +587,8 @@ class ClientConversion {
       this.#attributeLine(name, {
         status: 'mapped',
         target,
-        detail: 'Not set, so Keycloak takes the redirect URIs, and so does the entry.',
+        detail:
+          'Not set, so Keycloak takes the redirect URIs, and so does the entry.',
       });
       return [...redirectUris];
     }
@@ -558,7 +605,8 @@ class ClientConversion {
     const kept = new Set<string>();
     entries.forEach((entry, index) => {
       const suffix = entries.length === 1 ? '' : `[${index}]`;
-      const add = (finding: Finding) => this.#attributeLine(name, finding, suffix);
+      const add = (finding: Finding) =>
+        this.#attributeLine(name, finding, suffix);
       if (entry === '') return add(OFF);
       if (entry === '+') {
         for (const uri of redirectUris) kept.add(uri);
@@ -569,11 +617,20 @@ class ClientConversion {
           detail: 'The redirect URIs that were carried over.',
         });
       }
-      const outcome = registrableUri(entry, this.#client.rootUrl, this.#secrets, {
-        authorizationResponse: false,
-      });
+      const outcome = registrableUri(
+        entry,
+        this.#client.rootUrl,
+        this.#secrets,
+        {
+          authorizationResponse: false,
+        }
+      );
       if ('problem' in outcome) {
-        return add({ status: 'needs-operator', value: entry, detail: outcome.problem });
+        return add({
+          status: 'needs-operator',
+          value: entry,
+          detail: outcome.problem,
+        });
       }
       kept.add(outcome.uri);
       return add({
@@ -602,7 +659,9 @@ class ClientConversion {
     } else {
       const outcome = resolvedUri(url, this.#client.rootUrl, this.#secrets);
       const problem =
-        'problem' in outcome ? outcome.problem : backchannelLogoutUriProblem(outcome.uri);
+        'problem' in outcome
+          ? outcome.problem
+          : backchannelLogoutUriProblem(outcome.uri);
       if ('uri' in outcome && problem === undefined) {
         uri = outcome.uri;
         this.#attributeLine(urlName, {
@@ -640,10 +699,16 @@ class ClientConversion {
         detail: SAME,
       });
     }
-    return { backchannel_logout_uri: uri, backchannel_logout_session_required: needsSession };
+    return {
+      backchannel_logout_uri: uri,
+      backchannel_logout_session_required: needsSession,
+    };
   }
 
-  #tokens(): Pick<ClientEntry, 'dpop_bound_access_tokens' | 'id_token_signed_response_alg'> {
+  #tokens(): Pick<
+    ClientEntry,
+    'dpop_bound_access_tokens' | 'id_token_signed_response_alg'
+  > {
     const dpopName = 'dpop.bound.access.tokens';
     const dpop = this.#attribute(dpopName) === 'true';
     if (dpop) {
@@ -681,7 +746,9 @@ class ClientConversion {
 
   /** Consent, which concerns only a client people sign in to. */
   #consent(grants: Pick<ClientEntry, 'grant_types'> | undefined): void {
-    const people = grants?.grant_types.some((grant) => grant !== 'client_credentials') ?? true;
+    const people =
+      grants?.grant_types.some((grant) => grant !== 'client_credentials') ??
+      true;
     if (this.#client.consentRequired === undefined || people) return;
     this.#members.add('consentRequired', {
       status: 'dropped',
@@ -695,7 +762,10 @@ class ClientConversion {
     if (!Array.isArray(values) || values.every((value) => isOff(value))) return;
     const finding = clientRule('webOrigins')?.(values);
     if (finding !== undefined) {
-      this.#members.add('webOrigins', { ...finding, value: (values as string[]).join(', ') });
+      this.#members.add('webOrigins', {
+        ...finding,
+        value: (values as string[]).join(', '),
+      });
     }
   }
 
@@ -717,8 +787,12 @@ class ClientConversion {
         : {
             ...identity,
             ...grants,
-            ...(redirectUris.length === 0 ? {} : { redirect_uris: redirectUris }),
-            ...(postLogout.length === 0 ? {} : { post_logout_redirect_uris: postLogout }),
+            ...(redirectUris.length === 0
+              ? {}
+              : { redirect_uris: redirectUris }),
+            ...(postLogout.length === 0
+              ? {}
+              : { post_logout_redirect_uris: postLogout }),
             ...backchannel,
             ...tokens,
             require_pkce: true,
@@ -739,8 +813,10 @@ class ClientConversion {
     );
     this.#members.addAll(
       'attributes',
-      this.#attributes.settle(this.#client.attributes ?? {}, clientAttributeRule, (name) =>
-        elementOf('attributes', name)
+      this.#attributes.settle(
+        this.#client.attributes ?? {},
+        clientAttributeRule,
+        (name) => elementOf('attributes', name)
       )
     );
     return { entry, lines: this.#members };
@@ -771,9 +847,14 @@ export function convertClient(
 ): ConvertedClient {
   const { secrets } = context;
   // `refusalOf` keeps such a client out of realm.json, and the report must not name it.
-  const client_id = holdsCredentials(client.clientId) ? `clients[${index}]` : client.clientId;
+  const client_id = holdsCredentials(client.clientId)
+    ? `clients[${index}]`
+    : client.clientId;
   /** One that is not in the file at all, for which `lines` say everything. */
-  const outside = (own: readonly ReportLine[], builtIn: boolean): ConvertedClient => ({
+  const outside = (
+    own: readonly ReportLine[],
+    builtIn: boolean
+  ): ConvertedClient => ({
     client,
     builtIn,
     entry: undefined,
@@ -803,9 +884,10 @@ export function convertClient(
       return {
         client_id,
         converted: entry !== undefined,
-        lines: [...(entry === undefined ? settled.map(notCarried) : settled), ...more].map(
-          withholding(secrets)
-        ),
+        lines: [
+          ...(entry === undefined ? settled.map(notCarried) : settled),
+          ...more,
+        ].map(withholding(secrets)),
       };
     },
   };

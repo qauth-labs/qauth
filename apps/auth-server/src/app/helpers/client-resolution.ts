@@ -265,7 +265,9 @@ function cimdRowMatchesInsert(row: object, insert: object): boolean {
   const current = row as Record<string, unknown>;
   const next = insert as Record<string, unknown>;
   return CIMD_REFRESHED_FIELDS.every(
-    (field) => canonicalJson(current[field] ?? null) === canonicalJson(next[field] ?? null)
+    (field) =>
+      canonicalJson(current[field] ?? null) ===
+      canonicalJson(next[field] ?? null)
   );
 }
 
@@ -290,7 +292,9 @@ export type ClientResolution =
   | { client: null; reason: string; failure: ClientResolutionFailure };
 
 /** The OAuth `error` of {@link unresolvedClientError} for a failure, for the event. */
-export function unresolvedClientErrorCode(failure: ClientResolutionFailure | undefined): string {
+export function unresolvedClientErrorCode(
+  failure: ClientResolutionFailure | undefined
+): string {
   if (failure === 'refused') return 'invalid_client';
   if (failure === 'transient') return 'temporarily_unavailable';
   return 'invalid_request';
@@ -315,7 +319,9 @@ export function unresolvedClientError(
 ): InvalidRequestError | CimdClientRefusedError | TemporarilyUnavailableError {
   if (failure === 'refused') return new CimdClientRefusedError();
   if (failure === 'transient') return cimdUnavailableError();
-  return new InvalidRequestError('client_id does not name a client of this realm');
+  return new InvalidRequestError(
+    'client_id does not name a client of this realm'
+  );
 }
 
 /**
@@ -379,7 +385,10 @@ export async function resolveClient(
 ): Promise<ClientResolution> {
   const realmId = realm.id;
   // 1. Pre-registered (DB) — highest priority.
-  const persisted = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+  const persisted = await fastify.repositories.oauthClients.findByClientId(
+    realmId,
+    clientId
+  );
   if (persisted && !isCimdClient(persisted)) {
     return { client: persisted };
   }
@@ -405,19 +414,30 @@ export async function resolveClient(
       return { client: null, reason: 'invalid_client', failure: 'unknown' };
     }
     if (await isReservedCimdClientId(fastify, realm, clientId)) {
-      return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
+      return {
+        client: null,
+        reason: 'cimd_client_id_confusable',
+        failure: 'refused',
+      };
     }
     const startTime = Date.now();
     try {
-      const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy, {
-        // A client the realm has no row for yet counts against its domain.
-        admit: persisted ? undefined : () => admitNewCimdClient(fastify, realmId, clientId, policy),
-        // Until its first token, its document counts as a new one's.
-        mayCache:
-          persisted && persisted.unusedSince == null
+      const doc = await fetchAndValidateCimdDocument(
+        fastify,
+        clientId,
+        policy,
+        {
+          // A client the realm has no row for yet counts against its domain.
+          admit: persisted
             ? undefined
-            : () => mayCacheUnusedCimdDocument(fastify, realmId, policy),
-      });
+            : () => admitNewCimdClient(fastify, realmId, clientId, policy),
+          // Until its first token, its document counts as a new one's.
+          mayCache:
+            persisted && persisted.unusedSince == null
+              ? undefined
+              : () => mayCacheUnusedCimdDocument(fastify, realmId, policy),
+        }
+      );
       // A revocation an earlier mismatch could not complete is completed
       // before the client is served again; a failure refuses it.
       if (persisted) await settleOwedRevocation(fastify, persisted);
@@ -429,7 +449,12 @@ export async function resolveClient(
       // (Ignored on conflict: the upsert never rewrites an existing secret.)
       const sentinelSecretHash = cimdSentinelSecretHash();
 
-      const insert = toCimdClientInsert(realmId, clientId, doc, sentinelSecretHash);
+      const insert = toCimdClientInsert(
+        realmId,
+        clientId,
+        doc,
+        sentinelSecretHash
+      );
       // An operator's `enabled = false` survives re-resolution; the document
       // can never re-enable a client the server disabled. This snapshot
       // predates the fetch above, so the upsert ANDs it with the live row
@@ -437,28 +462,44 @@ export async function resolveClient(
       // part of the insert at all and the upsert never names it, so a
       // re-resolution can neither set nor clear an operator's suspension
       // (ANT-2026-DR5XI3LV); `.returning()` hands back the live value.
-      const data = persisted ? { ...insert, enabled: persisted.enabled } : insert;
+      const data = persisted
+        ? { ...insert, enabled: persisted.enabled }
+        : insert;
       // Unchanged document (the common, cache-served case) → no write.
       if (persisted && cimdRowMatchesInsert(persisted, data)) {
         // Read again: `persisted` predates the fetch, which waits for as long
         // as the client's host takes, and an operator may have suspended,
         // changed or deleted the client since.
-        const live = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
-        if (!live) return { client: null, reason: 'invalid_client', failure: 'unknown' };
+        const live = await fastify.repositories.oauthClients.findByClientId(
+          realmId,
+          clientId
+        );
+        if (!live)
+          return { client: null, reason: 'invalid_client', failure: 'unknown' };
         return { client: live };
       }
-      const row = await fastify.repositories.oauthClients.upsertCimdClient(data);
+      const row =
+        await fastify.repositories.oauthClients.upsertCimdClient(data);
       return { client: row };
     } catch (err) {
       if (err instanceof CimdNewClientLimitError) {
-        return { client: null, reason: 'cimd_new_client_limit', failure: 'transient' };
+        return {
+          client: null,
+          reason: 'cimd_new_client_limit',
+          failure: 'transient',
+        };
       }
       if (err instanceof CimdTransientFailure) {
         // A host that does not resolve and one whose address is not public get
         // one answer, after the same minimum time.
-        await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.CIMD_UNAVAILABLE);
+        await ensureMinimumResponseTime(
+          startTime,
+          MIN_RESPONSE_TIME_MS.CIMD_UNAVAILABLE
+        );
         const reason =
-          err instanceof CimdAddressFailure ? 'cimd_document_blocked' : 'cimd_document_unavailable';
+          err instanceof CimdAddressFailure
+            ? 'cimd_document_blocked'
+            : 'cimd_document_unavailable';
         return { client: null, reason, failure: 'transient' };
       }
       if (err instanceof CimdClientIdMismatchError && persisted) {
@@ -515,12 +556,14 @@ async function namesRegisteredResource(
   realm: RealmRow,
   clientId: string
 ): Promise<boolean> {
-  const registered = await fastify.repositories.protectedResources.findByResource(
-    realm.id,
-    clientId
-  );
+  const registered =
+    await fastify.repositories.protectedResources.findByResource(
+      realm.id,
+      clientId
+    );
   return (
-    registered !== undefined && (registered.status === 'disabled' || registered.vouched !== false)
+    registered !== undefined &&
+    (registered.status === 'disabled' || registered.vouched !== false)
   );
 }
 
@@ -576,5 +619,6 @@ async function settleOwedRevocation(
   } catch {
     return;
   }
-  if (owed === CIMD_REVOCATION_OWED) await revokeMismatchedClientTokens(fastify, client);
+  if (owed === CIMD_REVOCATION_OWED)
+    await revokeMismatchedClientTokens(fastify, client);
 }

@@ -28,11 +28,12 @@ import {
 } from './sd-jwt-vc.fixture';
 
 /** The claim set a fixture credential discloses unless a test says otherwise. */
-export const FIXTURE_SUBJECT_CLAIMS: Readonly<Record<string, unknown>> = Object.freeze({
-  given_name: 'Alice',
-  family_name: 'Doe',
-  birth_date: '1990-01-01',
-});
+export const FIXTURE_SUBJECT_CLAIMS: Readonly<Record<string, unknown>> =
+  Object.freeze({
+    given_name: 'Alice',
+    family_name: 'Doe',
+    birth_date: '1990-01-01',
+  });
 
 /** What {@link validatedFixtureCredential} may vary. */
 export interface ValidatedFixtureOptions {

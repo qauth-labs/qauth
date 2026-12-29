@@ -44,7 +44,9 @@ export interface KekProviderContractOptions {
 /** One check of the contract. */
 export interface KekProviderContractCase {
   readonly name: string;
-  readonly run: (createProvider: KekProviderContractOptions['createProvider']) => Promise<void>;
+  readonly run: (
+    createProvider: KekProviderContractOptions['createProvider']
+  ) => Promise<void>;
 }
 
 /** The key the cases wrap for. */
@@ -117,8 +119,15 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
       assert.equal(typeof kekRef, 'string', 'kekRef is a string');
       assert.ok(kekRef.length > 0, 'kekRef is not empty');
       assert.ok(bytes.length > 0, 'the wrapped data key is not empty');
-      assert.deepEqual(given, dek, 'wrap leaves the data key it is given as it was');
-      assert.deepEqual(Buffer.from(await provider.unwrap(bytes, AAD, kekRef)), dek);
+      assert.deepEqual(
+        given,
+        dek,
+        'wrap leaves the data key it is given as it was'
+      );
+      assert.deepEqual(
+        Buffer.from(await provider.unwrap(bytes, AAD, kekRef)),
+        dek
+      );
     },
   },
   {
@@ -128,9 +137,19 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
       // the algorithm as associated data, whatever it is.
       const provider = await createProvider();
       const dek = randomBytes(32);
-      const aad: KeyAad = { ...AAD, kid: 'contract-kid-p384', algorithm: 'ES384' };
-      const { wrapped: bytes, kekRef } = await provider.wrap(Buffer.from(dek), aad);
-      assert.deepEqual(Buffer.from(await provider.unwrap(bytes, aad, kekRef)), dek);
+      const aad: KeyAad = {
+        ...AAD,
+        kid: 'contract-kid-p384',
+        algorithm: 'ES384',
+      };
+      const { wrapped: bytes, kekRef } = await provider.wrap(
+        Buffer.from(dek),
+        aad
+      );
+      assert.deepEqual(
+        Buffer.from(await provider.unwrap(bytes, aad, kekRef)),
+        dek
+      );
     },
   },
   {
@@ -142,16 +161,26 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
       const first = await provider.unwrap(bytes, AAD, kekRef);
       first.fill(0);
 
-      assert.deepEqual(Buffer.from(await provider.unwrap(bytes, AAD, kekRef)), dek);
+      assert.deepEqual(
+        Buffer.from(await provider.unwrap(bytes, AAD, kekRef)),
+        dek
+      );
     },
   },
   {
     name: 'opens with a second instance what the first one wrapped',
     async run(createProvider) {
-      const { dek, wrapped: bytes, kekRef } = await wrapped(await createProvider());
+      const {
+        dek,
+        wrapped: bytes,
+        kekRef,
+      } = await wrapped(await createProvider());
       const restarted = await createProvider();
 
-      assert.deepEqual(Buffer.from(await restarted.unwrap(bytes, AAD, kekRef)), dek);
+      assert.deepEqual(
+        Buffer.from(await restarted.unwrap(bytes, AAD, kekRef)),
+        dek
+      );
     },
   },
   {
@@ -159,7 +188,10 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
     async run(createProvider) {
       const { dek, wrapped: bytes } = await wrapped(await createProvider());
 
-      assert.ok(!Buffer.from(bytes).includes(dek), 'the wrapped bytes contain the data key');
+      assert.ok(
+        !Buffer.from(bytes).includes(dek),
+        'the wrapped bytes contain the data key'
+      );
     },
   },
   {
@@ -170,17 +202,27 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
       const scopedAad: KeyAad = { ...AAD, scopeId: 'contract-scope-1' };
       const scoped = await wrapped(provider, scopedAad);
 
-      const variants: ReadonlyArray<readonly [string, typeof unscoped, KeyAad]> = [
+      const variants: ReadonlyArray<
+        readonly [string, typeof unscoped, KeyAad]
+      > = [
         ['another realmId', unscoped, { ...AAD, realmId: 'contract-realm-b' }],
         ['another purpose', unscoped, { ...AAD, purpose: 'event_signing' }],
         ['a scopeId where none was', unscoped, scopedAad],
         ['no scopeId where one was', scoped, AAD],
-        ['another scopeId', scoped, { ...scopedAad, scopeId: 'contract-scope-2' }],
+        [
+          'another scopeId',
+          scoped,
+          { ...scopedAad, scopeId: 'contract-scope-2' },
+        ],
         ['another kid', unscoped, { ...AAD, kid: 'contract-kid-2' }],
         ['another algorithm', unscoped, { ...AAD, algorithm: 'ML-DSA-65' }],
         // The two classical token algorithms (#1245): an Ed25519 key's data
         // key never opens as a P-384 key's.
-        ['another classical algorithm', unscoped, { ...AAD, algorithm: 'ES384' }],
+        [
+          'another classical algorithm',
+          unscoped,
+          { ...AAD, algorithm: 'ES384' },
+        ],
       ];
       for (const [what, sealed, aad] of variants) {
         await rejectsWith(
@@ -234,11 +276,18 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
       const { kekRef } = await wrapped(provider);
       const health = await provider.health();
 
-      assert.ok(KEK_PROVIDER_NAME.test(provider.name), 'name is a valid KEK_PROVIDER value');
+      assert.ok(
+        KEK_PROVIDER_NAME.test(provider.name),
+        'name is a valid KEK_PROVIDER value'
+      );
       assert.equal(health.ok, true, 'health is ok');
       assert.equal(health.provider, provider.name, 'health names the provider');
       if (health.kekRef !== undefined) {
-        assert.equal(health.kekRef, kekRef, 'health names the kekRef wrap returns');
+        assert.equal(
+          health.kekRef,
+          kekRef,
+          'health names the kekRef wrap returns'
+        );
       }
     },
   },
@@ -250,9 +299,15 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
 
       const sealed = await sealKeyMaterial(provider, material, IDENTITY);
 
-      assert.deepEqual(await openKeyMaterial(provider, sealed, IDENTITY), material);
+      assert.deepEqual(
+        await openKeyMaterial(provider, sealed, IDENTITY),
+        material
+      );
       await rejectsWith(
-        openKeyMaterial(provider, sealed, { ...IDENTITY, realmId: 'contract-realm-b' }),
+        openKeyMaterial(provider, sealed, {
+          ...IDENTITY,
+          realmId: 'contract-realm-b',
+        }),
         'KEY_DECRYPTION_FAILED',
         "open under another realm's identity"
       );
@@ -266,7 +321,9 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
  * Every adapter package calls it in a test file, against its backend or a
  * test double of it. See {@link KekProviderContractOptions}.
  */
-export function runKekProviderContract(options: KekProviderContractOptions): void {
+export function runKekProviderContract(
+  options: KekProviderContractOptions
+): void {
   options.describe(`KEK provider contract: ${options.name}`, () => {
     for (const check of KEK_PROVIDER_CONTRACT_CASES) {
       options.it(check.name, () => check.run(options.createProvider));

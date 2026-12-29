@@ -39,7 +39,10 @@ import {
   type UpstreamProviderIconColumns,
   upstreamProviderIconUrl,
 } from './upstream-provider-icons';
-import { pluginProviderTrustOf, upstreamProviderTrustOf } from './upstream-provider-trust';
+import {
+  pluginProviderTrustOf,
+  upstreamProviderTrustOf,
+} from './upstream-provider-trust';
 
 /**
  * THE REALM'S UPSTREAM IDENTITY PROVIDERS (#639): who a person may sign in
@@ -121,13 +124,19 @@ export interface UpstreamProviderCatalog {
    */
   linkable(realmId: string): Promise<UpstreamProviderEntry[]>;
   /** The provider of `type`, hidden or not, while it is on; `undefined` otherwise. */
-  find(realmId: string, type: string): Promise<RealmUpstreamProviderOf | undefined>;
+  find(
+    realmId: string,
+    type: string
+  ): Promise<RealmUpstreamProviderOf | undefined>;
   /**
    * {@link find} without the context (#1507): for who names a provider and
    * never speaks to it. It reads no config, which the `api` role's database
    * user may not read.
    */
-  describe(realmId: string, type: string): Promise<UpstreamProviderDescription | undefined>;
+  describe(
+    realmId: string,
+    type: string
+  ): Promise<UpstreamProviderDescription | undefined>;
 }
 
 /**
@@ -142,7 +151,10 @@ export function upstreamOidcMethod(type: string): AuthMethod {
   let method = oidcMethods.get(type);
   if (method === undefined) {
     // The button's name is the realm's row's, never the method's.
-    method = createUpstreamOidcMethod({ type, display: { name: type } }) as unknown as AuthMethod;
+    method = createUpstreamOidcMethod({
+      type,
+      display: { name: type },
+    }) as unknown as AuthMethod;
     oidcMethods.set(type, method);
   }
   return method;
@@ -154,8 +166,10 @@ export function upstreamOidcMethod(type: string): AuthMethod {
  * each request runs the routes of its own provider's method.
  */
 export function upstreamOidcRoutes(): AuthMethod['routes'] {
-  return createUpstreamOidcMethod({ type: 'oidc_routes', display: { name: 'routes' } })
-    .routes as AuthMethod['routes'];
+  return createUpstreamOidcMethod({
+    type: 'oidc_routes',
+    display: { name: 'routes' },
+  }).routes as AuthMethod['routes'];
 }
 
 /**
@@ -176,13 +190,20 @@ async function oidcContext(
   }
   const config = await openUpstreamOidcConfig(
     fastify.signer,
-    { realmId: realm.id, providerId: row.type, caller: AUTH_METHOD_PLUGIN_SIGNER_CALLER },
+    {
+      realmId: realm.id,
+      providerId: row.type,
+      caller: AUTH_METHOD_PLUGIN_SIGNER_CALLER,
+    },
     row.config
   );
   const secrets = new Map<string, string>();
   const authentication = config.clientAuthentication;
   if ('clientSecret' in authentication) {
-    secrets.set('clientAuthentication.clientSecret', authentication.clientSecret);
+    secrets.set(
+      'clientAuthentication.clientSecret',
+      authentication.clientSecret
+    );
   }
   return createAuthMethodContext(method, {
     config,
@@ -203,7 +224,10 @@ async function oidcContext(
 function installedPlugins(
   fastify: Pick<UpstreamProviderServer, 'authMethodPlugins'>
 ): AuthMethodPluginRuntime['installed'] {
-  return (fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined)?.installed ?? [];
+  return (
+    (fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined)
+      ?.installed ?? []
+  );
 }
 
 /** One listed provider, before the realm's issuer makes its icon a URL. */
@@ -223,7 +247,9 @@ async function entriesOf(
   realmId: string,
   listed: readonly ListedProvider[]
 ): Promise<UpstreamProviderEntry[]> {
-  const withIcon = listed.some(({ icon }) => icon.iconName != null || icon.iconSha256 != null);
+  const withIcon = listed.some(
+    ({ icon }) => icon.iconName != null || icon.iconSha256 != null
+  );
   const issuer = withIcon
     ? (await fastify.repositories.realms.findById(realmId))?.issuer
     : undefined;
@@ -231,7 +257,11 @@ async function entriesOf(
     const url = issuer?.startsWith('https://')
       ? upstreamProviderIconUrl(issuer, type, icon)
       : undefined;
-    return { provider: type, name, ...(url === undefined ? {} : { icon: url }) };
+    return {
+      provider: type,
+      name,
+      ...(url === undefined ? {} : { icon: url }),
+    };
   });
 }
 
@@ -251,9 +281,14 @@ export function upstreamClientCredentialMissing(config: unknown): boolean {
 }
 
 /** What `row` says of a generic OpenID Connect provider. */
-function describeOidc(row: RealmUpstreamProviderSummary): UpstreamProviderDescription {
+function describeOidc(
+  row: RealmUpstreamProviderSummary
+): UpstreamProviderDescription {
   return {
-    entry: Object.freeze({ provider: row.type, name: buttonName(row.displayName) }),
+    entry: Object.freeze({
+      provider: row.type,
+      name: buttonName(row.displayName),
+    }),
     method: upstreamOidcMethod(row.type),
     hidden: row.hidden,
     marksVerified: row.marksVerified,
@@ -274,14 +309,19 @@ async function enabledPlugin(
   type: string
 ): Promise<EnabledPlugin | undefined> {
   if (!STEP_PROVIDER_PATTERN.test(type)) return undefined;
-  const plugin = installedPlugins(fastify).find((installed) => installed.type === type);
+  const plugin = installedPlugins(fastify).find(
+    (installed) => installed.type === type
+  );
   if (plugin === undefined) return undefined;
   const state = await enabledAuthMethodPluginState(fastify, realmId, plugin);
   return state === undefined ? undefined : { plugin, state };
 }
 
 /** What an AuthMethod plugin the realm has on is as a provider. */
-function describePlugin({ plugin, state }: EnabledPlugin): UpstreamProviderDescription {
+function describePlugin({
+  plugin,
+  state,
+}: EnabledPlugin): UpstreamProviderDescription {
   return {
     entry: Object.freeze({
       provider: plugin.type,
@@ -296,7 +336,9 @@ function describePlugin({ plugin, state }: EnabledPlugin): UpstreamProviderDescr
 }
 
 /** The icon a row names; none for a summary, which leaves it out. */
-const iconOf = (row: Partial<UpstreamProviderIconColumns>): UpstreamProviderIconColumns => ({
+const iconOf = (
+  row: Partial<UpstreamProviderIconColumns>
+): UpstreamProviderIconColumns => ({
   iconName: row.iconName ?? null,
   iconSha256: row.iconSha256 ?? null,
 });
@@ -308,49 +350,92 @@ const iconOf = (row: Partial<UpstreamProviderIconColumns>): UpstreamProviderIcon
 async function listedProviders(
   fastify: UpstreamProviderServer,
   realmId: string,
-  rows: readonly (RealmUpstreamProviderSummary & Partial<UpstreamProviderIconColumns>)[]
+  rows: readonly (RealmUpstreamProviderSummary &
+    Partial<UpstreamProviderIconColumns>)[]
 ): Promise<ListedProvider[]> {
   const listed: ListedProvider[] = [];
   for (const row of rows) {
-    if (!row.enabled || row.hidden || !UPSTREAM_OIDC_TYPE_PATTERN.test(row.type)) continue;
+    if (
+      !row.enabled ||
+      row.hidden ||
+      !UPSTREAM_OIDC_TYPE_PATTERN.test(row.type)
+    )
+      continue;
     const name = buttonName(row.displayName);
     if (showable(name)) {
-      listed.push({ type: row.type, name, order: row.displayOrder ?? 0, icon: iconOf(row) });
+      listed.push({
+        type: row.type,
+        name,
+        order: row.displayOrder ?? 0,
+        icon: iconOf(row),
+      });
     }
   }
   for (const plugin of installedPlugins(fastify)) {
-    if (!STEP_PROVIDER_PATTERN.test(plugin.type) || UPSTREAM_OIDC_TYPE_PATTERN.test(plugin.type)) {
+    if (
+      !STEP_PROVIDER_PATTERN.test(plugin.type) ||
+      UPSTREAM_OIDC_TYPE_PATTERN.test(plugin.type)
+    ) {
       continue;
     }
     const state = await enabledAuthMethodPluginState(fastify, realmId, plugin);
     if (state === undefined || state.hidden) continue;
     const name = buttonName(state.displayName ?? plugin.method.display.name);
     if (showable(name)) {
-      listed.push({ type: plugin.type, name, order: state.displayOrder ?? 0, icon: iconOf(state) });
+      listed.push({
+        type: plugin.type,
+        name,
+        order: state.displayOrder ?? 0,
+        icon: iconOf(state),
+      });
     }
   }
-  return listed.sort(compareUpstreamProviders).slice(0, MAX_OFFERED_UPSTREAM_PROVIDERS);
+  return listed
+    .sort(compareUpstreamProviders)
+    .slice(0, MAX_OFFERED_UPSTREAM_PROVIDERS);
 }
 
 /** The realm's upstream providers over the server's repositories and plugins. */
-export function upstreamProviderCatalog(fastify: UpstreamProviderServer): UpstreamProviderCatalog {
+export function upstreamProviderCatalog(
+  fastify: UpstreamProviderServer
+): UpstreamProviderCatalog {
   return Object.freeze({
     async offered(realmId: string): Promise<UpstreamProviderEntry[]> {
-      const rows = await fastify.repositories.realmUpstreamProviders.listByRealm(realmId);
-      const usable = rows.filter((row) => !upstreamClientCredentialMissing(row.config));
-      return entriesOf(fastify, realmId, await listedProviders(fastify, realmId, usable));
+      const rows =
+        await fastify.repositories.realmUpstreamProviders.listByRealm(realmId);
+      const usable = rows.filter(
+        (row) => !upstreamClientCredentialMissing(row.config)
+      );
+      return entriesOf(
+        fastify,
+        realmId,
+        await listedProviders(fastify, realmId, usable)
+      );
     },
 
     async linkable(realmId: string): Promise<UpstreamProviderEntry[]> {
-      const rows = await fastify.repositories.realmUpstreamProviders.listSummaries(realmId);
+      const rows =
+        await fastify.repositories.realmUpstreamProviders.listSummaries(
+          realmId
+        );
       const listed = await listedProviders(fastify, realmId, rows);
       return listed.map(({ type, name }) => ({ provider: type, name }));
     },
 
-    async find(realmId: string, type: string): Promise<RealmUpstreamProviderOf | undefined> {
+    async find(
+      realmId: string,
+      type: string
+    ): Promise<RealmUpstreamProviderOf | undefined> {
       if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
-        const row = await fastify.repositories.realmUpstreamProviders.find(realmId, type);
-        if (row === undefined || !row.enabled || upstreamClientCredentialMissing(row.config)) {
+        const row = await fastify.repositories.realmUpstreamProviders.find(
+          realmId,
+          type
+        );
+        if (
+          row === undefined ||
+          !row.enabled ||
+          upstreamClientCredentialMissing(row.config)
+        ) {
           return undefined;
         }
         const described = describeOidc(row);
@@ -377,11 +462,19 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
       type: string
     ): Promise<UpstreamProviderDescription | undefined> {
       if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
-        const row = await fastify.repositories.realmUpstreamProviders.findSummary(realmId, type);
-        return row === undefined || !row.enabled ? undefined : Object.freeze(describeOidc(row));
+        const row =
+          await fastify.repositories.realmUpstreamProviders.findSummary(
+            realmId,
+            type
+          );
+        return row === undefined || !row.enabled
+          ? undefined
+          : Object.freeze(describeOidc(row));
       }
       const enabled = await enabledPlugin(fastify, realmId, type);
-      return enabled === undefined ? undefined : Object.freeze(describePlugin(enabled));
+      return enabled === undefined
+        ? undefined
+        : Object.freeze(describePlugin(enabled));
     },
   });
 }
@@ -396,19 +489,29 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
  * as a provider since removed, is left out, and the list shows the type.
  */
 export async function upstreamProviderNames(
-  fastify: Pick<FastifyInstance, 'repositories' | 'authMethodPluginDescriptions'>,
+  fastify: Pick<
+    FastifyInstance,
+    'repositories' | 'authMethodPluginDescriptions'
+  >,
   realmId: string,
-  tx?: Parameters<FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']>[1]
+  tx?: Parameters<
+    FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']
+  >[1]
 ): Promise<ReadonlyMap<string, string>> {
   const names = new Map<string, string>();
   const { installed } = fastify.authMethodPluginDescriptions;
   const states =
     installed.length === 0
       ? []
-      : await fastify.repositories.realmAuthMethodPlugins.listByRealm(realmId, tx);
+      : await fastify.repositories.realmAuthMethodPlugins.listByRealm(
+          realmId,
+          tx
+        );
   for (const plugin of installed) {
     const state = states.find(
-      (row) => row.pluginId === plugin.id && authMethodPluginStateMismatch(plugin, row) === null
+      (row) =>
+        row.pluginId === plugin.id &&
+        authMethodPluginStateMismatch(plugin, row) === null
     );
     const name = buttonName(state?.displayName ?? plugin.displayName);
     if (showable(name)) names.set(plugin.type, name);
@@ -416,7 +519,10 @@ export async function upstreamProviderNames(
   const rows =
     tx === undefined
       ? await fastify.repositories.realmUpstreamProviders.listByRealm(realmId)
-      : await fastify.repositories.realmUpstreamProviders.listByRealm(realmId, tx);
+      : await fastify.repositories.realmUpstreamProviders.listByRealm(
+          realmId,
+          tx
+        );
   for (const row of rows) {
     const name = buttonName(row.displayName);
     if (showable(name)) names.set(row.type, name);
@@ -482,7 +588,9 @@ export async function allowedUpstreamProvider(
 ): Promise<RealmUpstreamProviderOf | undefined> {
   const provider = await catalog.find(scope.realmId, type);
   if (provider === undefined) return undefined;
-  return (await signInMethodAllowed(fastify, scope, 'upstream')) ? provider : undefined;
+  return (await signInMethodAllowed(fastify, scope, 'upstream'))
+    ? provider
+    : undefined;
 }
 
 /** The sign-in engine's provider directory (#639): the realm's listed providers. */

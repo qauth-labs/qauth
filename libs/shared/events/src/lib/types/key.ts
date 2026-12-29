@@ -165,7 +165,11 @@ const ROTATION_KEYS_MAX = 4;
 
 const rotatedKeySchema = z
   .strictObject({
-    keyId: z.string().min(1).max(255).describe('The `kid` of the key. Never the key itself.'),
+    keyId: z
+      .string()
+      .min(1)
+      .max(255)
+      .describe('The `kid` of the key. Never the key itself.'),
     algorithm: extensibleEnum(ROTATING_KEY_ALGORITHMS).describe(
       "The key's algorithm, such as `EdDSA` or `ES384`, `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid set, `SLH-DSA-SHA2-128f` for its hash-based third key, or `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` for a key of plain ML-DSA tokens. The set may grow in a minor release."
     ),
@@ -217,7 +221,9 @@ export const keyRotated = defineEventType({
       .array(rotatedKeySchema)
       .min(1)
       .max(ROTATION_KEYS_MAX)
-      .describe('The keys that sign from `activatesAt`: one key, or every key of a hybrid set.'),
+      .describe(
+        'The keys that sign from `activatesAt`: one key, or every key of a hybrid set.'
+      ),
     retired: z
       .array(rotatedKeySchema)
       .min(1)

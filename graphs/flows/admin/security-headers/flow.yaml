@@ -34,18 +34,18 @@ initial: idle
 states:
   idle:
     title: Wait for the security headers page to open
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:22
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:29
     on:
       OPEN_PAGE:
         target: security_headers_page.shown
         say: "a signed-in admin opens the console's /settings/security-headers"
-        source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:29
+        source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:43
 
   security_headers_page.shown:
     type: final
     title: Show the fixed security headers
     description: 'One entry per header of the generated list, in its order; no control changes any of them.'
-    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:64
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:80
     response:
       status: 200
       headers:

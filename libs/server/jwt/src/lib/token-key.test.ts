@@ -15,7 +15,12 @@ import { verifyAccessToken } from './jwt-service';
  * client that registered one, each verified with the realm's ML-DSA key of
  * its parameter set.
  */
-const ENABLED: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+const ENABLED: readonly SignatureAlgorithm[] = [
+  'EdDSA',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 const ISSUER = 'https://issuer.example';
 
 function keys(alg: 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87') {
@@ -49,27 +54,37 @@ function sign(
 describe('verifyAccessToken with an ML-DSA key (#1241)', () => {
   it('verifies a plain ML-DSA-87 access token and returns its claims', async () => {
     const { privateKey, publicKey } = keys('ML-DSA-87');
-    const claims = await verifyAccessToken(sign(privateKey, 'at+jwt'), publicKey, {
-      issuer: ISSUER,
-      audience: 'https://rs.example',
-      requireTyp: true,
-      enabledSignatureAlgorithms: ENABLED,
+    const claims = await verifyAccessToken(
+      sign(privateKey, 'at+jwt'),
+      publicKey,
+      {
+        issuer: ISSUER,
+        audience: 'https://rs.example',
+        requireTyp: true,
+        enabledSignatureAlgorithms: ENABLED,
+      }
+    );
+    expect(claims).toMatchObject({
+      sub: 'user-1',
+      clientId: 'client-1',
+      iss: ISSUER,
     });
-    expect(claims).toMatchObject({ sub: 'user-1', clientId: 'client-1', iss: ISSUER });
   });
 
   it('refuses it where the operator enabled no ML-DSA, and as an ID token', async () => {
     const { privateKey, publicKey } = keys('ML-DSA-65');
-    await expect(verifyAccessToken(sign(privateKey, 'at+jwt'), publicKey)).rejects.toThrow(
-      JWTInvalidError
-    );
+    await expect(
+      verifyAccessToken(sign(privateKey, 'at+jwt'), publicKey)
+    ).rejects.toThrow(JWTInvalidError);
     await expect(
       verifyAccessToken(sign(privateKey, 'at+jwt'), publicKey, {
         enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-87'],
       })
     ).rejects.toThrow(JWTInvalidError);
     await expect(
-      verifyAccessToken(sign(privateKey, 'JWT'), publicKey, { enabledSignatureAlgorithms: ENABLED })
+      verifyAccessToken(sign(privateKey, 'JWT'), publicKey, {
+        enabledSignatureAlgorithms: ENABLED,
+      })
     ).rejects.toThrow(/not an access token/);
   });
 
@@ -77,9 +92,13 @@ describe('verifyAccessToken with an ML-DSA key (#1241)', () => {
     const { privateKey, publicKey } = keys('ML-DSA-44');
     const past = Math.floor(Date.now() / 1000) - 600;
     await expect(
-      verifyAccessToken(sign(privateKey, 'at+jwt', { iat: past, exp: past + 60 }), publicKey, {
-        enabledSignatureAlgorithms: ENABLED,
-      })
+      verifyAccessToken(
+        sign(privateKey, 'at+jwt', { iat: past, exp: past + 60 }),
+        publicKey,
+        {
+          enabledSignatureAlgorithms: ENABLED,
+        }
+      )
     ).rejects.toThrow(JWTExpiredError);
     await expect(
       verifyAccessToken(sign(privateKey, 'at+jwt'), publicKey, {
@@ -100,8 +119,16 @@ describe('verifyIdTokenHint with an ML-DSA key (#1241)', () => {
       enabledSignatureAlgorithms: ENABLED,
     };
     await expect(
-      verifyIdTokenHint(sign(privateKey, 'JWT', { aud: 'client-1' }), publicKey, options)
-    ).resolves.toMatchObject({ sub: 'user-1', aud: ['client-1'], expired: false });
+      verifyIdTokenHint(
+        sign(privateKey, 'JWT', { aud: 'client-1' }),
+        publicKey,
+        options
+      )
+    ).resolves.toMatchObject({
+      sub: 'user-1',
+      aud: ['client-1'],
+      expired: false,
+    });
     await expect(
       verifyIdTokenHint(
         sign(privateKey, 'JWT', { aud: 'client-1', iat: past, exp: past + 60 }),

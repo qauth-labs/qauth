@@ -4,7 +4,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { emitUserEvent } = vi.hoisted(() => ({
-  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'event-id'),
+  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(
+    async () => 'event-id'
+  ),
 }));
 // The helpers' modules read the environment at import; these rules read none of it.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
@@ -77,7 +79,8 @@ function windowStart(window: number): number {
 
 /** The `i`-th of many well-formed user codes no device authorization holds. */
 function unknownCode(i: number): string {
-  const letter = (n: number) => USER_CODE_ALPHABET[n % USER_CODE_ALPHABET.length] as string;
+  const letter = (n: number) =>
+    USER_CODE_ALPHABET[n % USER_CODE_ALPHABET.length] as string;
   return `ZZZZ-Z${letter(i)}${letter(Math.floor(i / USER_CODE_ALPHABET.length))}Z`;
 }
 
@@ -140,7 +143,9 @@ function request(ip = '192.0.2.10'): FastifyRequest {
 
 function reply(): FastifyReply & { header: ReturnType<typeof vi.fn> } {
   const headers = vi.fn();
-  return { header: headers } as unknown as FastifyReply & { header: typeof headers };
+  return { header: headers } as unknown as FastifyReply & {
+    header: typeof headers;
+  };
 }
 
 /** The `device_code` step's state, for the session `sid` of `userId`. */
@@ -205,24 +210,37 @@ describe('the steps of the code entry (RFC 8628 §3.3)', () => {
       params: { length: 8 },
       alternatives: [],
     });
-    expect(deviceCodeStep('invalid_user_code')).toMatchObject({ error: 'invalid_user_code' });
+    expect(deviceCodeStep('invalid_user_code')).toMatchObject({
+      error: 'invalid_user_code',
+    });
   });
 
   it('shows the code as the device does, and when the device asked (§3.3.1, §5.4)', () => {
     expect(deviceConfirmStep({ createdAt: T0 }, 'BCDFGHJK')).toEqual({
       name: DEVICE_CONFIRM_STEP,
-      params: { user_code: 'BCDF-GHJK', requested_at: '2026-12-17T09:00:00.000Z' },
+      params: {
+        user_code: 'BCDF-GHJK',
+        requested_at: '2026-12-17T09:00:00.000Z',
+      },
       alternatives: [],
     });
   });
 
   it('without a location database, shows no location: the screen says it is unknown', () => {
     expect(
-      deviceConfirmPersonal({ request: { ipAddress: '198.51.100.7', userAgent: null } }, {})
+      deviceConfirmPersonal(
+        { request: { ipAddress: '198.51.100.7', userAgent: null } },
+        {}
+      )
     ).toEqual({});
     expect(
       deviceConfirmPersonal(
-        { request: { ipAddress: '198.51.100.7', userAgent: 'QAuthDeviceTest/1.0 (TV)' } },
+        {
+          request: {
+            ipAddress: '198.51.100.7',
+            userAgent: 'QAuthDeviceTest/1.0 (TV)',
+          },
+        },
         {}
       )
     ).toEqual({ user_agent: 'QAuthDeviceTest/1.0 (TV)' });
@@ -249,15 +267,29 @@ describe('a user code that names nothing', () => {
     const expired = await start();
     const used = await start();
     expect(
-      await decideDeviceAuthorization(redis, REALM, deviceCodeHash(used.deviceCode), {
-        kind: 'denied',
-      })
+      await decideDeviceAuthorization(
+        redis,
+        REALM,
+        deviceCodeHash(used.deviceCode),
+        {
+          kind: 'denied',
+        }
+      )
     ).toBe('decided');
 
-    const unknown = await enter('ZZZZ-ZZZZ', { sid: 'session-1', ip: '192.0.2.1' });
-    const afterUse = await enter(used.userCode, { sid: 'session-2', ip: '192.0.2.2' });
+    const unknown = await enter('ZZZZ-ZZZZ', {
+      sid: 'session-1',
+      ip: '192.0.2.1',
+    });
+    const afterUse = await enter(used.userCode, {
+      sid: 'session-2',
+      ip: '192.0.2.2',
+    });
     vi.setSystemTime(T0 + 301_000);
-    const afterExpiry = await enter(expired.userCode, { sid: 'session-3', ip: '192.0.2.3' });
+    const afterExpiry = await enter(expired.userCode, {
+      sid: 'session-3',
+      ip: '192.0.2.3',
+    });
 
     for (const attempt of [unknown, afterUse, afterExpiry]) {
       expect(await attempt.result).toEqual(INVALID);
@@ -288,11 +320,16 @@ describe('a user code that names nothing', () => {
 
   it('finds a pending code typed in any case, with or without its hyphen', async () => {
     const started = await start();
-    const attempt = await enter(started.userCode.toLowerCase().replace('-', ' '));
+    const attempt = await enter(
+      started.userCode.toLowerCase().replace('-', ' ')
+    );
     expect(await attempt.result).toEqual({ kind: 'finished' });
     expect(attempt.decided).toHaveBeenCalledWith({
       kind: 'found',
-      found: { codeHash: deviceCodeHash(started.deviceCode), record: started.record },
+      found: {
+        codeHash: deviceCodeHash(started.deviceCode),
+        record: started.record,
+      },
       userCode: started.userCode.replace('-', ''),
     });
   });
@@ -302,7 +339,10 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
   /** Expect `attempt` to be refused with 429 and the window's Retry-After. */
   async function expectThrottled(attempt: Awaited<ReturnType<typeof enter>>) {
     await expect(attempt.result).rejects.toMatchObject({ statusCode: 429 });
-    expect(attempt.reply.header).toHaveBeenCalledWith('Retry-After', expect.any(String));
+    expect(attempt.reply.header).toHaveBeenCalledWith(
+      'Retry-After',
+      expect.any(String)
+    );
     const seconds = Number(attempt.reply.header.mock.calls[0]?.[1]);
     expect(seconds).toBeGreaterThan(0);
     expect(seconds).toBeLessThanOrEqual(DEVICE_ENTRY_WINDOW_SECONDS);
@@ -312,7 +352,11 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
   it('stops one browser session after its failed entries, even for the right code', async () => {
     const started = await start();
     for (let i = 0; i < DEVICE_ENTRY_LIMITS.session; i++) {
-      expect(await (await enter(unknownCode(i), { ip: `192.0.2.${i}` })).result).toEqual(INVALID);
+      expect(
+        await (
+          await enter(unknownCode(i), { ip: `192.0.2.${i}` })
+        ).result
+      ).toEqual(INVALID);
     }
     await expectThrottled(await enter(started.userCode, { ip: '192.0.2.200' }));
     expect(emitUserEvent).toHaveBeenLastCalledWith(
@@ -334,7 +378,10 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     for (let i = 0; i < DEVICE_ENTRY_LIMITS.address; i++) {
       expect(
         await (
-          await enter(unknownCode(i), { sid: `session-${i}`, userId: userOf(i) })
+          await enter(unknownCode(i), {
+            sid: `session-${i}`,
+            userId: userOf(i),
+          })
         ).result
       ).toEqual(INVALID);
     }
@@ -343,7 +390,11 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     );
     expect(
       await (
-        await enter(started.userCode, { sid: 'session-new', userId: userOf(99), ip: '192.0.2.77' })
+        await enter(started.userCode, {
+          sid: 'session-new',
+          userId: userOf(99),
+          ip: '192.0.2.77',
+        })
       ).result
     ).toEqual({ kind: 'finished' });
   });
@@ -380,11 +431,15 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     const started = await start();
     for (let i = 0; i < DEVICE_ENTRY_LIMITS.account; i++) {
       const sid = `session-${Math.floor(i / DEVICE_ENTRY_LIMITS.session)}`;
-      expect(await (await enter(unknownCode(i), { sid, ip: `192.0.2.${i}` })).result).toEqual(
-        INVALID
-      );
+      expect(
+        await (
+          await enter(unknownCode(i), { sid, ip: `192.0.2.${i}` })
+        ).result
+      ).toEqual(INVALID);
     }
-    await expectThrottled(await enter(started.userCode, { sid: 'session-new', ip: '192.0.2.200' }));
+    await expectThrottled(
+      await enter(started.userCode, { sid: 'session-new', ip: '192.0.2.200' })
+    );
     expect(
       await (
         await enter(started.userCode, {
@@ -402,16 +457,22 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
         enter(unknownCode(i), { ip: `192.0.2.${i}` })
       )
     );
-    const outcomes = await Promise.allSettled(entries.map((entry) => entry.result));
-    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(
-      DEVICE_ENTRY_LIMITS.session
+    const outcomes = await Promise.allSettled(
+      entries.map((entry) => entry.result)
     );
-    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(5);
+    expect(
+      outcomes.filter((outcome) => outcome.status === 'fulfilled')
+    ).toHaveLength(DEVICE_ENTRY_LIMITS.session);
+    expect(
+      outcomes.filter((outcome) => outcome.status === 'rejected')
+    ).toHaveLength(5);
   });
 
   it('ends a stop with its window, and gives a count left without its expiry one', async () => {
     const sessionKey = `device-entry:${REALM}:session:${sha256Hex('session-a')}:${windowAt(T0)}`;
-    const strings = (redis as unknown as { strings: Map<string, { value: string }> }).strings;
+    const strings = (
+      redis as unknown as { strings: Map<string, { value: string }> }
+    ).strings;
     strings.set(sessionKey, { value: String(DEVICE_ENTRY_LIMITS.session) });
     await expectThrottled(await enter(unknownCode(1)));
     expect(await redis.ttl(sessionKey)).toBe(2 * DEVICE_ENTRY_WINDOW_SECONDS);
@@ -428,10 +489,12 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     // A refused entry whose window ends after its last count, before its
     // counts are given back.
     const incr = vi.mocked(redis.incr).getMockImplementation();
-    if (incr === undefined) throw new Error('the in-memory Redis counts with incr');
+    if (incr === undefined)
+      throw new Error('the in-memory Redis counts with incr');
     vi.mocked(redis.incr).mockImplementation(async (key) => {
       const count = await incr(key);
-      if (String(key).includes(':code:')) vi.setSystemTime(windowStart(windowAt(T0) + 1));
+      if (String(key).includes(':code:'))
+        vi.setSystemTime(windowStart(windowAt(T0) + 1));
       return count;
     });
     await expectThrottled(await enter(unknownCode(50), { ip: '192.0.2.50' }));
@@ -465,11 +528,16 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     for (let i = 0; i < DEVICE_ENTRY_LIMITS.code; i++) {
       expect(
         await (
-          await enter(started.userCode, { sid: `session-${i}`, ip: `192.0.2.${i}` })
+          await enter(started.userCode, {
+            sid: `session-${i}`,
+            ip: `192.0.2.${i}`,
+          })
         ).result
       ).toEqual({ kind: 'finished' });
     }
-    await expectThrottled(await enter(started.userCode, { sid: 'session-x', ip: '192.0.2.99' }));
+    await expectThrottled(
+      await enter(started.userCode, { sid: 'session-x', ip: '192.0.2.99' })
+    );
   });
 
   it('lets the person type a code after links brought more than their limit', async () => {
@@ -479,7 +547,8 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
         session: { userId: USER, sid: 'session-a', authTime: T0 },
         userCode,
       });
-    for (let i = 0; i < DEVICE_ENTRY_LIMITS.address + 5; i++) await visit(unknownCode(i));
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.address + 5; i++)
+      await visit(unknownCode(i));
     expect(emitUserEvent).toHaveBeenLastCalledWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
@@ -487,7 +556,9 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
       expect.objectContaining({ userId: USER })
     );
 
-    expect(await (await enter(started.userCode)).result).toEqual({ kind: 'finished' });
+    expect(await (await enter(started.userCode)).result).toEqual({
+      kind: 'finished',
+    });
   });
 
   it('lets entries through again once the window has passed', async () => {
@@ -500,7 +571,11 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     await expectThrottled(await enter(unknownCode(99), { ip: '192.0.2.250' }));
     vi.setSystemTime(T0 + DEVICE_ENTRY_WINDOW_SECONDS * 1000 + 1000);
     // The device authorization expired meanwhile: the code names nothing now.
-    expect(await (await enter(started.userCode, { ip: '192.0.2.251' })).result).toEqual(INVALID);
+    expect(
+      await (
+        await enter(started.userCode, { ip: '192.0.2.251' })
+      ).result
+    ).toEqual(INVALID);
   });
 
   it('counts by hashes, never by the address, the session, the account or the code', async () => {
@@ -508,7 +583,9 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     await (
       await enter(started.userCode)
     ).result;
-    const strings = (redis as unknown as { strings: Map<string, { value: string }> }).strings;
+    const strings = (
+      redis as unknown as { strings: Map<string, { value: string }> }
+    ).strings;
     const counts = [...strings.entries()]
       .filter(([key]) => key.startsWith('device-entry:'))
       .map(([key, { value }]) => [key, value] as const);
@@ -534,7 +611,10 @@ describe('an answer the interaction does not hold', () => {
       decideDeviceAnswer(
         request(),
         reply(),
-        { ...entryState(), step: deviceConfirmStep({ createdAt: T0 }, 'BCDFGHJK') },
+        {
+          ...entryState(),
+          step: deviceConfirmStep({ createdAt: T0 }, 'BCDFGHJK'),
+        },
         { step: 'device_confirm', decision: 'confirm' },
         vi.fn()
       )
@@ -549,7 +629,9 @@ describe('an answer given after the codes expired', () => {
     vi.setSystemTime(T0 + 301_000);
     const fastify = {
       redis,
-      policyStore: { ofRealm: () => ({ policies: { ceremonyApp: { errorPage: null } } }) },
+      policyStore: {
+        ofRealm: () => ({ policies: { ceremonyApp: { errorPage: null } } }),
+      },
     } as unknown as FastifyInstance;
     const realm = { id: REALM, issuer: 'https://auth.example.com' };
     const finished = {
@@ -562,9 +644,17 @@ describe('an answer given after the codes expired', () => {
         codeHash: deviceCodeHash(deviceCode),
         authorizationId: record.id,
       },
-      transaction: { userId: USER, sid: 'session-a', authTime: T0 - 60_000, amr: [] },
+      transaction: {
+        userId: USER,
+        sid: 'session-a',
+        authTime: T0 - 60_000,
+        amr: [],
+      },
       continuation: { secrets: [], expiresAt: T0 + 1_800_000 },
-    } as unknown as Extract<InteractionFinished, { readonly purpose: 'device' }>;
+    } as unknown as Extract<
+      InteractionFinished,
+      { readonly purpose: 'device' }
+    >;
     return finishDeviceInteraction(
       fastify,
       { ...request(), realm } as unknown as FastifyRequest,
@@ -580,9 +670,14 @@ describe('an answer given after the codes expired', () => {
     ['confirmation', { kind: 'confirmed' }],
     ['denial', { kind: 'denied' }],
     ['consent', { kind: 'consent', step, decision: 'allow', remember: true }],
-    ['refused consent', { kind: 'consent', step, decision: 'deny', remember: false }],
+    [
+      'refused consent',
+      { kind: 'consent', step, decision: 'deny', remember: false },
+    ],
   ])('decides nothing and ends as expired: a %s', async (_, outcome) => {
-    expect(await finishLate(outcome)).toBe('https://auth.example.com/device/status?result=expired');
+    expect(await finishLate(outcome)).toBe(
+      'https://auth.example.com/device/status?result=expired'
+    );
     expect(emitUserEvent).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',

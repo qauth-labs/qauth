@@ -5,7 +5,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { describeProvider, emit } = vi.hoisted(() => ({
-  describeProvider: vi.fn(async (): Promise<{ marksVerified: boolean } | undefined> => undefined),
+  describeProvider: vi.fn(
+    async (): Promise<{ marksVerified: boolean } | undefined> => undefined
+  ),
   emit: vi.fn(async () => 'event-1'),
 }));
 vi.mock('./upstream-providers', () => ({
@@ -13,7 +15,11 @@ vi.mock('./upstream-providers', () => ({
 }));
 vi.mock('./user-events', () => ({ emitUserEvent: emit }));
 
-import { assertVerifiedOwner, checkVerifiedOwner, isVerifiedOwner } from './verified-owner';
+import {
+  assertVerifiedOwner,
+  checkVerifiedOwner,
+  isVerifiedOwner,
+} from './verified-owner';
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
 const USER = '0199fa20-5e1a-7000-8000-000000000001';
@@ -24,11 +30,21 @@ const REFUSED = 'urn:qauth:event:user.agent_ownership_refused:v1-rc.0';
  * A server whose account `USER` has `primary` as its primary credential, and
  * an operator's verification at `operatorVerifiedAt` (#1052).
  */
-function serverWith(primary: unknown, operatorVerifiedAt: number | null = null) {
+function serverWith(
+  primary: unknown,
+  operatorVerifiedAt: number | null = null
+) {
   const findPrimaryByUserId = vi.fn(async () => primary);
-  const findById = vi.fn(async () => ({ id: USER, enabled: true, operatorVerifiedAt }));
+  const findById = vi.fn(async () => ({
+    id: USER,
+    enabled: true,
+    operatorVerifiedAt,
+  }));
   const fastify = {
-    repositories: { userCredentials: { findPrimaryByUserId }, users: { findById } },
+    repositories: {
+      userCredentials: { findPrimaryByUserId },
+      users: { findById },
+    },
   } as unknown as FastifyInstance;
   return { fastify, findPrimaryByUserId, findById };
 }
@@ -39,7 +55,11 @@ const UNCONFIRMED_PASSWORD = {
 };
 const UPSTREAM = {
   providerType: 'oidc_corp',
-  credentialData: { kind: 'upstream', iss: 'https://idp.example.com', verified: true },
+  credentialData: {
+    kind: 'upstream',
+    iss: 'https://idp.example.com',
+    verified: true,
+  },
 };
 
 beforeEach(() => {
@@ -84,7 +104,10 @@ describe('checkVerifiedOwner (ADR-015 Decision 8, #846)', () => {
   });
 
   it("counts an operator's verification of the account, read in the account's realm (#1052)", async () => {
-    const { fastify, findById } = serverWith(UNCONFIRMED_PASSWORD, 1_700_000_000_000);
+    const { fastify, findById } = serverWith(
+      UNCONFIRMED_PASSWORD,
+      1_700_000_000_000
+    );
     expect(await checkVerifiedOwner(fastify, ACCOUNT)).toEqual({
       verified: true,
       identity: 'password',
@@ -93,9 +116,12 @@ describe('checkVerifiedOwner (ADR-015 Decision 8, #846)', () => {
     expect(findById).toHaveBeenCalledWith(REALM, USER);
 
     // An upstream identity whose provider vouches for nothing, verified by an operator.
-    expect(await isVerifiedOwner(serverWith(UPSTREAM, 1_700_000_000_000).fastify, ACCOUNT)).toBe(
-      true
-    );
+    expect(
+      await isVerifiedOwner(
+        serverWith(UPSTREAM, 1_700_000_000_000).fastify,
+        ACCOUNT
+      )
+    ).toBe(true);
   });
 
   it("counts an operator's verification of an account with no primary identity left (#1052)", async () => {
@@ -129,9 +155,16 @@ describe('assertVerifiedOwner', () => {
   it('records the refusal on the account, then answers 403 with no scope to ask for', async () => {
     const { fastify } = serverWith(UNCONFIRMED_PASSWORD);
     const request = requestOf(fastify);
-    const refused = assertVerifiedOwner(request, ACCOUNT, 'client_registration');
+    const refused = assertVerifiedOwner(
+      request,
+      ACCOUNT,
+      'client_registration'
+    );
     await expect(refused).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(refused).rejects.toMatchObject({ statusCode: 403, requiredScope: undefined });
+    await expect(refused).rejects.toMatchObject({
+      statusCode: 403,
+      requiredScope: undefined,
+    });
     expect(emit).toHaveBeenCalledExactlyOnceWith(
       request,
       REFUSED,
@@ -159,7 +192,11 @@ describe('the user.agent_ownership_refused event', () => {
         'none',
       ]) {
         expect(
-          type?.data.safeParse({ action: 'client_registration', reason, primaryIdentity }).success
+          type?.data.safeParse({
+            action: 'client_registration',
+            reason,
+            primaryIdentity,
+          }).success
         ).toBe(true);
       }
     }

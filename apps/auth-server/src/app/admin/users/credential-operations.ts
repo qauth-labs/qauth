@@ -12,7 +12,12 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
-import { type AccountState, accountStateVersion, contactAddressOf, readAccount } from './accounts';
+import {
+  type AccountState,
+  accountStateVersion,
+  contactAddressOf,
+  readAccount,
+} from './accounts';
 import { maskIdentifier } from './operations';
 
 /**
@@ -59,7 +64,11 @@ export const CREDENTIAL_OPERATION_IDS = Object.freeze({
  * identities or a wallet, but for an enterprise ID-JAG subject's link, which
  * signs nothing in and goes through `users.idJagSubjects.delete` (#432).
  */
-const NOT_LINKED_TYPES: ReadonlySet<string> = new Set(['password', 'webauthn', 'totp']);
+const NOT_LINKED_TYPES: ReadonlySet<string> = new Set([
+  'password',
+  'webauthn',
+  'totp',
+]);
 
 /** Whether an account's credential, as its state shows it, is a linked account. */
 export function isLinkedCredentialType(type: string): boolean {
@@ -73,7 +82,8 @@ export function isLinkedCredentialType(type: string): boolean {
  * @throws AccountAdministrationConflictError naming the refusal
  */
 export function refuseCredentialChange(state: AccountState): void {
-  if (state.serviceAccount) throw new AccountAdministrationConflictError('service_account');
+  if (state.serviceAccount)
+    throw new AccountAdministrationConflictError('service_account');
   if (state.administrator) {
     throw new AccountAdministrationConflictError('administrator_credentials');
   }
@@ -81,7 +91,9 @@ export function refuseCredentialChange(state: AccountState): void {
 
 /** The kind of link an account gets: a reset for an account with a password, a set-up otherwise. */
 export function linkKindOf(state: AccountState): 'setup' | 'reset' {
-  return state.credentials.some((credential) => credential.type === 'password') ? 'reset' : 'setup';
+  return state.credentials.some((credential) => credential.type === 'password')
+    ? 'reset'
+    : 'setup';
 }
 
 /** The path parameters these operations read. */
@@ -106,11 +118,14 @@ export async function loadCredentialState(
   // imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('A credential operation reads its account only behind the admin pipeline');
+    throw new Error(
+      'A credential operation reads its account only behind the admin pipeline'
+    );
   }
   const params = (input.params ?? {}) as CredentialParams;
   // The route's schema holds the path to UUIDs; anything else names nothing.
-  if (typeof params.userId !== 'string') throw new NotFoundError('User', String(params.userId));
+  if (typeof params.userId !== 'string')
+    throw new NotFoundError('User', String(params.userId));
   const { state } = await readAccount(
     request.server,
     caller.targetRealm.id,
@@ -129,14 +144,18 @@ export async function loadCredentialState(
 
 const holdsPasskey = (state: AccountState, params: CredentialParams) =>
   state.credentials.some(
-    (credential) => credential.id === params.credentialId && credential.type === 'webauthn'
+    (credential) =>
+      credential.id === params.credentialId && credential.type === 'webauthn'
   );
 const holdsTotp = (state: AccountState) =>
   state.credentials.some((credential) => credential.type === 'totp');
-const holdsRecoveryCodes = (state: AccountState) => state.recoveryCodes !== null;
+const holdsRecoveryCodes = (state: AccountState) =>
+  state.recoveryCodes !== null;
 const holdsLinkedAccount = (state: AccountState, params: CredentialParams) =>
   state.credentials.some(
-    (credential) => credential.id === params.credentialId && isLinkedCredentialType(credential.type)
+    (credential) =>
+      credential.id === params.credentialId &&
+      isLinkedCredentialType(credential.type)
   );
 
 /** The most credentials one approval shows, under the display's cap of 50 lines. */
@@ -146,7 +165,9 @@ const MAX_RENDERED_CREDENTIALS = 40;
 export function stateOf(input: RenderInput, operation: string): AccountState {
   const state = input.state as AccountState | undefined;
   if (state === undefined) {
-    throw new Error(`${operation} is shown against the account it was filed against`);
+    throw new Error(
+      `${operation} is shown against the account it was filed against`
+    );
   }
   return state;
 }
@@ -167,7 +188,10 @@ export function accountFields(state: AccountState): RenderedField[] {
 }
 
 /** Each credential the account holds, its identifier masked, as they stood at filing. */
-export function credentialFields(state: AccountState, removing?: string): RenderedField[] {
+export function credentialFields(
+  state: AccountState,
+  removing?: string
+): RenderedField[] {
   const shown = state.credentials.slice(0, MAX_RENDERED_CREDENTIALS);
   const fields = shown.map((credential): RenderedField => ({
     label: `credential ${credential.type}${credential.primary ? ' (primary)' : ''}${credential.disabled ? ' (disabled)' : ''}${credential.id === removing ? ' (removed)' : ''}`,
@@ -176,7 +200,8 @@ export function credentialFields(state: AccountState, removing?: string): Render
         ? credential.id
         : `${credential.id}, identifier ${maskIdentifier(credential.identifier)}`,
   }));
-  if (state.credentials.length === 0) fields.push({ label: 'credentials', value: 'none' });
+  if (state.credentials.length === 0)
+    fields.push({ label: 'credentials', value: 'none' });
   if (state.credentials.length > shown.length) {
     fields.push({
       label: 'and more',
@@ -187,20 +212,28 @@ export function credentialFields(state: AccountState, removing?: string): Render
 }
 
 /** The default and the bounds of a copied link's life, in minutes. */
-export const COPIED_LINK_MINUTES = Object.freeze({ default: 60, min: 5, max: 1440 });
+export const COPIED_LINK_MINUTES = Object.freeze({
+  default: 60,
+  min: 5,
+  max: 1440,
+});
 
 /** What an approver is shown of a copied link: whose, what kind, for how long. */
 function renderCopyLink(input: RenderInput): RenderedOperation {
   const state = stateOf(input, CREDENTIAL_OPERATION_IDS.copyLink);
   const minutes =
-    (input.body as { expiresInMinutes?: unknown } | null | undefined)?.expiresInMinutes ??
-    COPIED_LINK_MINUTES.default;
+    (input.body as { expiresInMinutes?: unknown } | null | undefined)
+      ?.expiresInMinutes ?? COPIED_LINK_MINUTES.default;
   const kind = linkKindOf(state);
   return {
-    title: kind === 'reset' ? 'Copy a password reset link' : 'Copy a set-up link',
+    title:
+      kind === 'reset' ? 'Copy a password reset link' : 'Copy a set-up link',
     fields: [
       ...accountFields(state),
-      { label: 'link', value: `${kind}, one use, for ${JSON.stringify(minutes)} minutes` },
+      {
+        label: 'link',
+        value: `${kind}, one use, for ${JSON.stringify(minutes)} minutes`,
+      },
       {
         label: 'effect',
         value:
@@ -220,7 +253,9 @@ function renderUpdateIdentifier(input: RenderInput): RenderedOperation {
   const state = stateOf(input, CREDENTIAL_OPERATION_IDS.updateIdentifier);
   const email = (input.body as { email?: unknown } | null | undefined)?.email;
   const address = typeof email === 'string' ? normalizeEmail(email) : null;
-  const password = state.credentials.some((credential) => credential.type === 'password');
+  const password = state.credentials.some(
+    (credential) => credential.type === 'password'
+  );
   return {
     title: "Change an account's email address",
     fields: [
@@ -253,7 +288,8 @@ function renderRemoval(
     const removing =
       typeof credentialId === 'string'
         ? credentialId
-        : state.credentials.find((credential) => credential.type === 'totp')?.id;
+        : state.credentials.find((credential) => credential.type === 'totp')
+            ?.id;
     return {
       title,
       fields: [
@@ -292,100 +328,102 @@ function renderDeleteRecoveryCodes(input: RenderInput): RenderedOperation {
   };
 }
 
-const stateVersion = (state: unknown) => accountStateVersion(state as AccountState);
+const stateVersion = (state: unknown) =>
+  accountStateVersion(state as AccountState);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: CREDENTIAL_OPERATION_IDS.sendLink,
-    class: 'write',
-    effects: [],
-    permissions: ['users.write'],
-    description:
-      "Mail a one-time set-up or reset link to the account's own contact address, and to no address the call names; it replaces any earlier link. Not a security operation: it reaches only whoever a self-service reset reaches (ADR-019 Decision 7).",
-  },
-  {
-    id: CREDENTIAL_OPERATION_IDS.copyLink,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Copy a one-time, short-lived set-up or reset link, returned once to the admin who asked and kept nowhere; the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
-    loadState: (request: FastifyRequest, input: ClassifyInput) =>
-      loadCredentialState(request, input),
-    stateVersion,
-    render: renderCopyLink,
-  },
-  {
-    id: CREDENTIAL_OPERATION_IDS.updateIdentifier,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Change an account's email address: the address its password signs in with, or the contact address of an account with no password; the old address is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
-    loadState: (request: FastifyRequest, input: ClassifyInput) =>
-      loadCredentialState(request, input),
-    stateVersion,
-    render: renderUpdateIdentifier,
-  },
-  {
-    id: CREDENTIAL_OPERATION_IDS.deletePasskey,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Remove a passkey from an account; every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
-    loadState: (request: FastifyRequest, input: ClassifyInput) =>
-      loadCredentialState(request, input, holdsPasskey),
-    stateVersion,
-    render: renderRemoval(
-      'Remove a passkey from an account',
-      CREDENTIAL_OPERATION_IDS.deletePasskey,
-      `The passkey no longer signs in. ${ENDS_SESSIONS}`
-    ),
-  },
-  {
-    id: CREDENTIAL_OPERATION_IDS.deleteTotp,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Remove an account's authenticator app (TOTP); every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
-    loadState: (request: FastifyRequest, input: ClassifyInput) =>
-      loadCredentialState(request, input, holdsTotp),
-    stateVersion,
-    render: renderRemoval(
-      "Remove an account's authenticator app",
-      CREDENTIAL_OPERATION_IDS.deleteTotp,
-      `The authenticator app no longer proves the account's second factor. ${ENDS_SESSIONS}`
-    ),
-  },
-  {
-    id: CREDENTIAL_OPERATION_IDS.deleteRecoveryCodes,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Remove an account's recovery codes; every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
-    loadState: (request: FastifyRequest, input: ClassifyInput) =>
-      loadCredentialState(request, input, holdsRecoveryCodes),
-    stateVersion,
-    render: renderDeleteRecoveryCodes,
-  },
-  {
-    id: CREDENTIAL_OPERATION_IDS.deleteLinkedAccount,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Unlink an upstream or wallet account from an account; every session and refresh token of the account ends and the account is told. It links none: the one link an admin may make is `users.idJagSubjects.create`'s. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
-    loadState: (request: FastifyRequest, input: ClassifyInput) =>
-      loadCredentialState(request, input, holdsLinkedAccount),
-    stateVersion,
-    render: renderRemoval(
-      'Unlink an account from an upstream provider or a wallet',
-      CREDENTIAL_OPERATION_IDS.deleteLinkedAccount,
-      `The account no longer signs in through it. ${ENDS_SESSIONS}`
-    ),
-  },
-] as AdminOperationDefinition[]);
+export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: CREDENTIAL_OPERATION_IDS.sendLink,
+      class: 'write',
+      effects: [],
+      permissions: ['users.write'],
+      description:
+        "Mail a one-time set-up or reset link to the account's own contact address, and to no address the call names; it replaces any earlier link. Not a security operation: it reaches only whoever a self-service reset reaches (ADR-019 Decision 7).",
+    },
+    {
+      id: CREDENTIAL_OPERATION_IDS.copyLink,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Copy a one-time, short-lived set-up or reset link, returned once to the admin who asked and kept nowhere; the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      loadState: (request: FastifyRequest, input: ClassifyInput) =>
+        loadCredentialState(request, input),
+      stateVersion,
+      render: renderCopyLink,
+    },
+    {
+      id: CREDENTIAL_OPERATION_IDS.updateIdentifier,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Change an account's email address: the address its password signs in with, or the contact address of an account with no password; the old address is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      loadState: (request: FastifyRequest, input: ClassifyInput) =>
+        loadCredentialState(request, input),
+      stateVersion,
+      render: renderUpdateIdentifier,
+    },
+    {
+      id: CREDENTIAL_OPERATION_IDS.deletePasskey,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Remove a passkey from an account; every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      loadState: (request: FastifyRequest, input: ClassifyInput) =>
+        loadCredentialState(request, input, holdsPasskey),
+      stateVersion,
+      render: renderRemoval(
+        'Remove a passkey from an account',
+        CREDENTIAL_OPERATION_IDS.deletePasskey,
+        `The passkey no longer signs in. ${ENDS_SESSIONS}`
+      ),
+    },
+    {
+      id: CREDENTIAL_OPERATION_IDS.deleteTotp,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Remove an account's authenticator app (TOTP); every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      loadState: (request: FastifyRequest, input: ClassifyInput) =>
+        loadCredentialState(request, input, holdsTotp),
+      stateVersion,
+      render: renderRemoval(
+        "Remove an account's authenticator app",
+        CREDENTIAL_OPERATION_IDS.deleteTotp,
+        `The authenticator app no longer proves the account's second factor. ${ENDS_SESSIONS}`
+      ),
+    },
+    {
+      id: CREDENTIAL_OPERATION_IDS.deleteRecoveryCodes,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Remove an account's recovery codes; every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      loadState: (request: FastifyRequest, input: ClassifyInput) =>
+        loadCredentialState(request, input, holdsRecoveryCodes),
+      stateVersion,
+      render: renderDeleteRecoveryCodes,
+    },
+    {
+      id: CREDENTIAL_OPERATION_IDS.deleteLinkedAccount,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Unlink an upstream or wallet account from an account; every session and refresh token of the account ends and the account is told. It links none: the one link an admin may make is `users.idJagSubjects.create`'s. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      loadState: (request: FastifyRequest, input: ClassifyInput) =>
+        loadCredentialState(request, input, holdsLinkedAccount),
+      stateVersion,
+      render: renderRemoval(
+        'Unlink an account from an upstream provider or a wallet',
+        CREDENTIAL_OPERATION_IDS.deleteLinkedAccount,
+        `The account no longer signs in through it. ${ENDS_SESSIONS}`
+      ),
+    },
+  ] as AdminOperationDefinition[]);

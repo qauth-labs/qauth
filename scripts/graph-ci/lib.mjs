@@ -20,11 +20,15 @@ const REPORT_SCHEMA = 'delurio-coverage/0';
 export function flowsOfReport(text) {
   if (text.trim() === '') throw new Error('the file is empty');
   const report = JSON.parse(text);
-  if (report?.schema !== REPORT_SCHEMA) throw new Error(`its schema is not ${REPORT_SCHEMA}`);
+  if (report?.schema !== REPORT_SCHEMA)
+    throw new Error(`its schema is not ${REPORT_SCHEMA}`);
   const flows = Object.entries(report.flows ?? {});
   if (flows.length === 0) throw new Error('it names no flow');
   for (const [id, reached] of flows) {
-    if (!Array.isArray(reached?.states) || !Array.isArray(reached.transitions)) {
+    if (
+      !Array.isArray(reached?.states) ||
+      !Array.isArray(reached.transitions)
+    ) {
       throw new Error(`it gives no list of states and transitions for ${id}`);
     }
   }
@@ -41,8 +45,13 @@ export function flowsOfReport(text) {
  */
 export function missingFlows(flows, reported) {
   return flows
-    .filter(({ id, replay }) => replay !== undefined && !reported[replay]?.has(id))
-    .map(({ id, replay }) => `${id} has a binding, and no report of the ${replay} replay names it`);
+    .filter(
+      ({ id, replay }) => replay !== undefined && !reported[replay]?.has(id)
+    )
+    .map(
+      ({ id, replay }) =>
+        `${id} has a binding, and no report of the ${replay} replay names it`
+    );
 }
 
 const HEAD =
@@ -60,7 +69,9 @@ export function readCoverage(text) {
   for (const line of text.split('\n')) {
     const head = HEAD.exec(line);
     if (head !== null) {
-      const [states, allStates, transitions, allTransitions] = head.slice(2).map(Number);
+      const [states, allStates, transitions, allTransitions] = head
+        .slice(2)
+        .map(Number);
       flows.push({
         id: head[1],
         states: [states, allStates],
@@ -78,8 +89,10 @@ export function readCoverage(text) {
 const REPLAYS = { http: 'HTTP', browser: 'browser' };
 /** What reaches a flow: its replay, QAuth's own tests, both or neither. */
 const reachedBy = ({ replay, tested }) =>
-  [REPLAYS[replay], tested ? 'tests' : undefined].filter(Boolean).join(', ') || 'none yet';
-const isWalked = ({ replay, tested }) => replay !== undefined || tested === true;
+  [REPLAYS[replay], tested ? 'tests' : undefined].filter(Boolean).join(', ') ||
+  'none yet';
+const isWalked = ({ replay, tested }) =>
+  replay !== undefined || tested === true;
 const over = ([reached, all]) => `${reached} / ${all}`;
 const sum = (list, of) => list.reduce((total, item) => total + of(item), 0);
 
@@ -95,7 +108,9 @@ const sum = (list, of) => list.reduce((total, item) => total + of(item), 0);
  */
 export function summaryOf({ flows, problems, skipped }) {
   const lines = ['## Graph coverage', ''];
-  const covered = flows.filter(({ notReached }) => notReached.length === 0).length;
+  const covered = flows.filter(
+    ({ notReached }) => notReached.length === 0
+  ).length;
   const total = (key, at) => sum(flows, (flow) => flow[key][at]);
   lines.push(
     `The replays and the flow tests reached ${total('states', 0)} of ${total('states', 1)} states and ` +
@@ -112,11 +127,19 @@ export function summaryOf({ flows, problems, skipped }) {
     );
   }
   if (problems.length > 0) {
-    lines.push('### The reports are not complete', '', ...problems.map((p) => `- ${p}`), '');
+    lines.push(
+      '### The reports are not complete',
+      '',
+      ...problems.map((p) => `- ${p}`),
+      ''
+    );
   }
   if (flows.length > 0) {
     const rank = (flow) => (isWalked(flow) ? 0 : 1);
-    lines.push('| Flow | Reached by | States | Transitions |', '| --- | --- | ---: | ---: |');
+    lines.push(
+      '| Flow | Reached by | States | Transitions |',
+      '| --- | --- | ---: | ---: |'
+    );
     for (const flow of flows.toSorted((a, b) => rank(a) - rank(b))) {
       lines.push(
         `| \`${flow.id}\` | ${reachedBy(flow)} | ${over(flow.states)} | ${over(flow.transitions)} |`

@@ -60,7 +60,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:466
+    source: apps/account-console/src/components/sign-in-methods.tsx:552
   heading:
     type: text
     component: Heading
@@ -77,7 +77,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:481
+    source: apps/account-console/src/components/sign-in-methods.tsx:567
   intro:
     type: text
     component: Text
@@ -93,7 +93,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:482
+    source: apps/account-console/src/components/sign-in-methods.tsx:568
   methodsHeading:
     type: text
     component: Heading
@@ -110,7 +110,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:181
+    source: apps/account-console/src/components/sign-in-methods.tsx:213
   methodsList:
     type: list
     component: List
@@ -126,7 +126,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:184
+    source: apps/account-console/src/components/sign-in-methods.tsx:216
   passwordName:
     type: text
     component: Heading
@@ -142,7 +142,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:160
+    source: apps/account-console/src/components/sign-in-methods.tsx:189
   passwordStatus:
     type: text
     component: Text
@@ -157,7 +157,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:132
+    source: apps/account-console/src/components/sign-in-methods.tsx:159
   passwordAction:
     type: action
     component: LinkButton
@@ -175,7 +175,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:196
+    source: apps/account-console/src/components/sign-in-methods.tsx:228
   passkeysName:
     type: text
     component: Heading
@@ -193,7 +193,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys != 'notOffered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:160
+    source: apps/account-console/src/components/sign-in-methods.tsx:189
   passkeysStatus:
     type: text
     component: Text
@@ -210,7 +210,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:209
+    source: apps/account-console/src/components/sign-in-methods.tsx:249
   passkeysManage:
     type: action
     component: LinkButton
@@ -230,7 +230,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:211
+    source: apps/account-console/src/components/sign-in-methods.tsx:253
   passkeysEmpty:
     type: text
     component: Text
@@ -247,7 +247,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'offered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:200
+    source: apps/account-console/src/components/sign-in-methods.tsx:234
   passkeysSuggestion:
     type: text
     component: Text
@@ -264,7 +264,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'offered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:201
+    source: apps/account-console/src/components/sign-in-methods.tsx:239
   passkeysAdd:
     type: action
     component: LinkButton
@@ -284,7 +284,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'offered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:204
+    source: apps/account-console/src/components/sign-in-methods.tsx:242
   totpName:
     type: text
     component: Heading
@@ -301,7 +301,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:160
+    source: apps/account-console/src/components/sign-in-methods.tsx:189
   totpOn:
     type: text
     component: Text
@@ -318,7 +318,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "totp == 'on'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:216
+    source: apps/account-console/src/components/sign-in-methods.tsx:260
   totpOff:
     type: text
     component: Text
@@ -335,7 +335,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "totp == 'off'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:216
+    source: apps/account-console/src/components/sign-in-methods.tsx:260
   totpManage:
     type: action
     component: LinkButton
@@ -355,7 +355,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "totp == 'on'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:218
+    source: apps/account-console/src/components/sign-in-methods.tsx:266
   totpSetUp:
     type: action
     component: LinkButton
@@ -375,7 +375,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "totp == 'off'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:218
+    source: apps/account-console/src/components/sign-in-methods.tsx:266
   codesName:
     type: text
     component: Heading
@@ -393,7 +393,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'some' or totp == 'on' or codesLeft == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:160
+    source: apps/account-console/src/components/sign-in-methods.tsx:189
   codesStatus:
     type: text
     component: Text
@@ -410,7 +410,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'some' or totp == 'on' or codesLeft == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:225
+    source: apps/account-console/src/components/sign-in-methods.tsx:275
   codesManage:
     type: action
     component: LinkButton
@@ -430,7 +430,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "passkeys == 'some' or totp == 'on' or codesLeft == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:229
+    source: apps/account-console/src/components/sign-in-methods.tsx:279
   linkedName:
     type: text
     component: Heading
@@ -448,7 +448,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "linkedSignIns != 'notOffered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:160
+    source: apps/account-console/src/components/sign-in-methods.tsx:189
   linkedStatus:
     type: text
     component: Text
@@ -465,7 +465,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "linkedSignIns == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:237
+    source: apps/account-console/src/components/sign-in-methods.tsx:287
   linkedNone:
     type: text
     component: Text
@@ -482,7 +482,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "linkedSignIns == 'offered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:237
+    source: apps/account-console/src/components/sign-in-methods.tsx:287
   linkedManage:
     type: action
     component: LinkButton
@@ -502,7 +502,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "linkedSignIns == 'some'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:239
+    source: apps/account-console/src/components/sign-in-methods.tsx:291
   linkedAdd:
     type: action
     component: LinkButton
@@ -522,7 +522,7 @@ nodes:
       - signInAgain
       - passwordChanged
     when: "linkedSignIns == 'offered'"
-    source: apps/account-console/src/components/sign-in-methods.tsx:239
+    source: apps/account-console/src/components/sign-in-methods.tsx:291
   changeHeading:
     type: text
     component: Heading
@@ -538,7 +538,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:360
+    source: apps/account-console/src/components/sign-in-methods.tsx:421
   changeLead:
     type: text
     component: Text
@@ -553,7 +553,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:363
+    source: apps/account-console/src/components/sign-in-methods.tsx:424
   currentField:
     type: field
     component: TextField
@@ -571,13 +571,13 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:373
+    source: apps/account-console/src/components/sign-in-methods.tsx:436
   currentError:
     type: text
     component: Text
     text: { key: Security.change.wrongCurrent }
     in: [currentPasswordRefused]
-    source: apps/account-console/src/components/sign-in-methods.tsx:387
+    source: apps/account-console/src/components/sign-in-methods.tsx:457
   newField:
     type: field
     component: TextField
@@ -595,7 +595,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:394
+    source: apps/account-console/src/components/sign-in-methods.tsx:466
   newRule:
     type: text
     component: Text
@@ -610,7 +610,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:407
+    source: apps/account-console/src/components/sign-in-methods.tsx:481
   refusedAlert:
     type: alert
     component: Alert
@@ -618,20 +618,20 @@ nodes:
     tone: danger
     text: { key: Security.change.refused }
     in: [newPasswordRefused]
-    source: apps/account-console/src/components/sign-in-methods.tsx:411
+    source: apps/account-console/src/components/sign-in-methods.tsx:488
   reasonsList:
     type: list
     component: List
     role: list
     in: [newPasswordRefused]
-    source: apps/account-console/src/components/sign-in-methods.tsx:413
+    source: apps/account-console/src/components/sign-in-methods.tsx:493
   reason:
     type: text
     component: Text
     text: { key: Security.change.reason, params: { reason: row.text } }
     repeat: security.reasons
     in: [newPasswordRefused]
-    source: apps/account-console/src/components/sign-in-methods.tsx:415
+    source: apps/account-console/src/components/sign-in-methods.tsx:495
   throttledAlert:
     type: alert
     component: Alert
@@ -639,7 +639,7 @@ nodes:
     tone: danger
     text: { key: Security.change.throttled }
     in: [attemptsHeldBack]
-    source: apps/account-console/src/components/sign-in-methods.tsx:426
+    source: apps/account-console/src/components/sign-in-methods.tsx:506
   signedOutAlert:
     type: alert
     component: Alert
@@ -647,7 +647,7 @@ nodes:
     tone: warning
     text: { key: Security.change.signedOut }
     in: [signedOut]
-    source: apps/account-console/src/components/account-action.tsx:347
+    source: apps/account-console/src/components/account-action.tsx:369
   notChangedAlert:
     type: alert
     component: Alert
@@ -655,7 +655,7 @@ nodes:
     tone: danger
     text: { key: Security.change.notChanged, params: { errorCode: errorCode } }
     in: [notChanged]
-    source: apps/account-console/src/components/account-action.tsx:352
+    source: apps/account-console/src/components/account-action.tsx:376
   undecidedAlert:
     type: alert
     component: Alert
@@ -663,7 +663,7 @@ nodes:
     tone: warning
     text: { key: Security.change.undecided, params: { errorCode: errorCode } }
     in: [changeUndecided]
-    source: apps/account-console/src/components/account-action.tsx:350
+    source: apps/account-console/src/components/account-action.tsx:372
   signInAgainAlert:
     type: alert
     component: Alert
@@ -671,7 +671,7 @@ nodes:
     tone: warning
     text: { key: Security.change.signInAgain }
     in: [signInAgain]
-    source: apps/account-console/src/components/account-action.tsx:341
+    source: apps/account-console/src/components/account-action.tsx:363
   changedStatus:
     type: status
     component: Status
@@ -679,7 +679,7 @@ nodes:
     tone: success
     text: { key: Security.change.changed }
     in: [passwordChanged]
-    source: apps/account-console/src/components/account-action.tsx:305
+    source: apps/account-console/src/components/account-action.tsx:325
   submitButton:
     type: action
     component: Button
@@ -697,7 +697,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:436
+    source: apps/account-console/src/components/sign-in-methods.tsx:518
   # The way to the account deletion page, last on the page (#692).
   deleteHeading:
     type: text
@@ -715,7 +715,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:452
+    source: apps/account-console/src/components/sign-in-methods.tsx:538
   deleteLead:
     type: text
     component: Text
@@ -731,7 +731,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:454
+    source: apps/account-console/src/components/sign-in-methods.tsx:540
   deleteLink:
     type: action
     component: LinkButton
@@ -750,7 +750,7 @@ nodes:
       - changeUndecided
       - signInAgain
       - passwordChanged
-    source: apps/account-console/src/components/sign-in-methods.tsx:456
+    source: apps/account-console/src/components/sign-in-methods.tsx:542
 
 rules:
   - id: no-password-in-an-address

@@ -1,5 +1,8 @@
 import type { RepositoryName } from '@qauth-labs/fastify-plugin-db';
-import { SERVICE_ROLE_NAMES, type ServiceRole } from '@qauth-labs/server-config';
+import {
+  SERVICE_ROLE_NAMES,
+  type ServiceRole,
+} from '@qauth-labs/server-config';
 import type { FastifyPluginAsync } from 'fastify';
 
 /**
@@ -164,7 +167,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     // the device authorization grant, with the sign-in it may need first.
     module: 'device',
     roles: ['web'],
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminGrants',
       'authorizationCodes',
@@ -218,7 +228,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
   {
     module: 'interaction-api',
     roles: ['web'],
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'jwt', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'jwt',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminApprovals',
       'adminAuditLog',
@@ -310,7 +328,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     // (#639, #709).
     module: 'interaction-upstream',
     roles: ['web'],
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminGrants',
       'authorizationCodes',
@@ -342,7 +367,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
   {
     module: 'interaction-wallet',
     roles: ['web'],
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminGrants',
       'authorizationCodes',
@@ -387,7 +419,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
   {
     module: 'upstream',
     roles: ['web'],
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'federation', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'federation',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminGrants',
       'authorizationCodes',
@@ -592,7 +632,14 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     // Its rounds run the sign-in engine (#665), so the module needs what the
     // engines read, as the Interaction API does, and mints codes. `dpop` checks
     // the proof that binds them (#716).
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminGrants',
       'authorizationCodes',
@@ -622,7 +669,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     // The passkey-first start (#651) runs the sign-in engine's first round,
     // so the module needs what the engines read, as the Interaction API does.
     // `jwt` verifies an `id_token_hint` (#548).
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'jwt', 'password', 'sessions'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'jwt',
+      'password',
+      'sessions',
+    ],
     repositories: [
       'adminGrants',
       'authorizationCodes',
@@ -827,14 +882,24 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/ssf',
     roles: ['api'],
     plugins: ['jwt', 'ssf'],
-    repositories: ['adminGrants', 'events', 'oauthClients', 'realms', 'ssfStreams'],
+    repositories: [
+      'adminGrants',
+      'events',
+      'oauthClients',
+      'realms',
+      'ssfStreams',
+    ],
     load: () => import('./routes/ssf'),
   },
 ];
 
 /** The route modules a process with `roles` registers, in manifest order. */
-export function routeModulesFor(roles: readonly ServiceRole[]): readonly RouteModule[] {
-  return ROUTE_MANIFEST.filter((entry) => entry.roles.some((role) => roles.includes(role)));
+export function routeModulesFor(
+  roles: readonly ServiceRole[]
+): readonly RouteModule[] {
+  return ROUTE_MANIFEST.filter((entry) =>
+    entry.roles.some((role) => roles.includes(role))
+  );
 }
 
 /** The modules every process registers to answer for itself (#500). */

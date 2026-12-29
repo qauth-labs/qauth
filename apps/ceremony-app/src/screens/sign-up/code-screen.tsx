@@ -4,7 +4,12 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { AddAccountForm, AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
+import {
+  AddAccountForm,
+  AnswerAlerts,
+  PathForm,
+  StepError,
+} from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { EMAIL_CODE_STEP } from './steps';
 
@@ -50,20 +55,31 @@ export function CodeScreen({ interactionId, interaction }: ScreenProps) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Heading level={1}>{t('ceremony.code.heading')}</Heading>
-        <Text tone="muted">{codeLead(t, params, offers(alternatives, IDENTIFIER_STEP))}</Text>
+        <Text tone="muted">
+          {codeLead(t, params, offers(alternatives, IDENTIFIER_STEP))}
+        </Text>
       </div>
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.code.sent-to', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {offers(alternatives, IDENTIFIER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
       <StepError
         id="code-error"
@@ -95,7 +111,9 @@ export function CodeScreen({ interactionId, interaction }: ScreenProps) {
             minLength={params.length}
             maxLength={params.length}
             pattern={`[0-9]{${params.length}}`}
-            aria-describedby={errorId === undefined ? 'otp-hint' : `otp-hint ${errorId}`}
+            aria-describedby={
+              errorId === undefined ? 'otp-hint' : `otp-hint ${errorId}`
+            }
             {...(errorId === undefined ? {} : { 'aria-invalid': true })}
           />
           <Text id="otp-hint" size="sm" tone="muted">
@@ -140,14 +158,20 @@ export function CodeScreen({ interactionId, interaction }: ScreenProps) {
  * for every address, or a forced update's, whose account the sign-in proved
  * (`signedIn`: the switch is offered).
  */
-function codeLead(t: Translator['t'], params: EmailCodeParams, signedIn: boolean): string {
+function codeLead(
+  t: Translator['t'],
+  params: EmailCodeParams,
+  signedIn: boolean
+): string {
   switch (params.purpose) {
     case 'verify_account':
       return params.length === 8
         ? t('ceremony.code.lead.register')
         : t('ceremony.code.lead.verify');
     case 'recovery':
-      return signedIn ? t('ceremony.code.lead.recovery') : t('ceremony.code.lead.reset');
+      return signedIn
+        ? t('ceremony.code.lead.recovery')
+        : t('ceremony.code.lead.reset');
     default:
       return t('ceremony.code.lead.confirm');
   }
@@ -156,6 +180,8 @@ function codeLead(t: Translator['t'], params: EmailCodeParams, signedIn: boolean
 /** When a new code is due: in seconds up to a minute and a half, in minutes past it. */
 function resendWait(t: Translator['t'], seconds: number): string {
   return seconds > 90
-    ? t('ceremony.code.resend-wait.minutes', { minutes: Math.ceil(seconds / 60) })
+    ? t('ceremony.code.resend-wait.minutes', {
+        minutes: Math.ceil(seconds / 60),
+      })
     : t('ceremony.code.resend-wait.seconds', { seconds });
 }

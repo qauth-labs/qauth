@@ -54,7 +54,12 @@
       "delete": {
         "x-qauth-stability": "stable",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
         ],
         "responses": { "204": { "description": "Deleted" } }
       }
@@ -76,7 +81,10 @@
                 "schema": {
                   "type": "object",
                   "required": ["id"],
-                  "properties": { "id": { "type": "string" }, "label": { "type": "string" } }
+                  "properties": {
+                    "id": { "type": "string" },
+                    "label": { "type": "string" }
+                  }
                 }
               }
             }

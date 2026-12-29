@@ -37,7 +37,10 @@ function anchoredPath(value: string): string | undefined {
 
 /** Every YAML file under `graphs/`, relative to the repository root. */
 function graphFiles(): string[] {
-  return readdirSync(join(REPO_ROOT, 'graphs'), { recursive: true, withFileTypes: true })
+  return readdirSync(join(REPO_ROOT, 'graphs'), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile() && /\.ya?ml$/.test(entry.name))
     .map((entry) => relative(REPO_ROOT, join(entry.parentPath, entry.name)));
 }
@@ -46,7 +49,9 @@ function graphFiles(): string[] {
 function anchoredFiles(): string[] {
   const found = new Set<string>();
   for (const file of graphFiles()) {
-    for (const match of readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(SOURCE_VALUE)) {
+    for (const match of readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(
+      SOURCE_VALUE
+    )) {
       const path = anchoredPath(match[1] ?? '');
       if (path !== undefined) found.add(path);
     }
@@ -56,11 +61,14 @@ function anchoredFiles(): string[] {
 
 /** The file patterns of `graphs:check`'s inputs, relative to the repository root. */
 function checkInputPatterns(): string[] {
-  const project = JSON.parse(readFileSync(join(REPO_ROOT, 'graphs/project.json'), 'utf8'));
+  const project = JSON.parse(
+    readFileSync(join(REPO_ROOT, 'graphs/project.json'), 'utf8')
+  );
   const inputs: unknown[] = project.targets.check.inputs;
   return inputs.flatMap((input) => {
     if (typeof input !== 'string') return [];
-    if (input.startsWith('{workspaceRoot}/')) return [input.slice('{workspaceRoot}/'.length)];
+    if (input.startsWith('{workspaceRoot}/'))
+      return [input.slice('{workspaceRoot}/'.length)];
     if (input.startsWith('{projectRoot}/'))
       return [`graphs/${input.slice('{projectRoot}/'.length)}`];
     return [];
@@ -71,20 +79,26 @@ describe('the inputs of graphs:check', () => {
   it('reads the anchors of the graphs and the inputs of the check', () => {
     const anchored = anchoredFiles();
     expect(anchored.length).toBeGreaterThan(50);
-    expect(anchored).toContain('apps/auth-server/src/app/routes/auth/mail-pass.ts');
-    expect(anchored).toContain('libs/infra/db/src/lib/repositories/user-credentials.repository.ts');
+    expect(anchored).toContain(
+      'apps/auth-server/src/app/routes/auth/mail-pass.ts'
+    );
+    expect(anchored).toContain(
+      'libs/infra/db/src/lib/repositories/user-credentials.repository.ts'
+    );
     expect(anchored).not.toContain('requester');
     expect(checkInputPatterns()).toContain('graphs/**/*');
   });
 
   it('reads an anchor with or without a line, and nothing else named source', () => {
-    expect(anchoredPath('apps/auth-server/src/main.ts:12')).toBe('apps/auth-server/src/main.ts');
+    expect(anchoredPath('apps/auth-server/src/main.ts:12')).toBe(
+      'apps/auth-server/src/main.ts'
+    );
     expect(anchoredPath('libs/infra/db/drizzle/0088_realm.sql')).toBe(
       'libs/infra/db/drizzle/0088_realm.sql'
     );
-    expect(anchoredPath('apps/console/src/app/[locale]/(auth)/page+x.tsx:3')).toBe(
-      'apps/console/src/app/[locale]/(auth)/page+x.tsx'
-    );
+    expect(
+      anchoredPath('apps/console/src/app/[locale]/(auth)/page+x.tsx:3')
+    ).toBe('apps/console/src/app/[locale]/(auth)/page+x.tsx');
     expect(anchoredPath('package.json:3')).toBe('package.json');
     expect(anchoredPath('requester')).toBeUndefined();
     expect(anchoredPath('https://api.consent.example/')).toBeUndefined();

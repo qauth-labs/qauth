@@ -15,7 +15,11 @@ const REALM_A = '01900000-0000-7000-8000-0000000000a1';
 const REALM_B = '01900000-0000-7000-8000-0000000000b1';
 const USER = '01900000-0000-7000-8000-000000000001';
 
-const ALL_ADMIN_SCOPES = ['qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'];
+const ALL_ADMIN_SCOPES = [
+  'qauth:admin:read',
+  'qauth:admin:write',
+  'qauth:admin:security',
+];
 
 /** A sign-in with a passkey that verified the user, as its code records it (#623). */
 const PASSKEY_SIGN_IN = { amr: ['pop', 'mfa'] } as const;
@@ -58,7 +62,10 @@ interface PasskeyRow {
 
 function server(
   grants: LiveAdminGrant[],
-  user: { realmId: string; enabled: boolean } = { realmId: OPERATOR, enabled: true },
+  user: { realmId: string; enabled: boolean } = {
+    realmId: OPERATOR,
+    enabled: true,
+  },
   passkeys: readonly PasskeyRow[] = []
 ) {
   const fastify = {
@@ -71,11 +78,16 @@ function server(
       // Realm-first (#489): the account is found only in its own realm.
       users: {
         findById: vi.fn(async (realmId: string, id: string) =>
-          realmId === user.realmId && id === USER ? { id: USER, ...user } : undefined
+          realmId === user.realmId && id === USER
+            ? { id: USER, ...user }
+            : undefined
         ),
       },
       realms: {
-        findById: vi.fn(async (id: string) => ({ id, isOperator: id === OPERATOR })),
+        findById: vi.fn(async (id: string) => ({
+          id,
+          isOperator: id === OPERATOR,
+        })),
       },
       adminGrants: { listLive: vi.fn(async () => grants) },
     },
@@ -162,7 +174,10 @@ describe('adminIssuance', () => {
 
   it("reads a custom role's permissions for its classes", async () => {
     const fastify = server([
-      grant(REALM_B, { realmId: OPERATOR, permissionIds: ['approvals.approve'] }),
+      grant(REALM_B, {
+        realmId: OPERATOR,
+        permissionIds: ['approvals.approve'],
+      }),
     ]);
     const decision = await adminIssuance(fastify, {
       realmId: OPERATOR,
@@ -212,7 +227,11 @@ describe('adminIssuance', () => {
         dpopBound: true,
         authentication: PASSKEY_SIGN_IN,
       })
-    ).resolves.toMatchObject({ scopes: ['openid'], audienceRefused: true, proofMissing: false });
+    ).resolves.toMatchObject({
+      scopes: ['openid'],
+      audienceRefused: true,
+      proofMissing: false,
+    });
   });
 
   it('gives nothing to a token that names no account', async () => {
@@ -238,7 +257,10 @@ describe('adminIssuance', () => {
   });
 
   it('gives nothing to a disabled account', async () => {
-    const fastify = server([grant(null, 'security-admin')], { realmId: OPERATOR, enabled: false });
+    const fastify = server([grant(null, 'security-admin')], {
+      realmId: OPERATOR,
+      enabled: false,
+    });
     const decision = await adminIssuance(fastify, {
       realmId: OPERATOR,
       client: ADMIN_CLIENT,
@@ -248,24 +270,38 @@ describe('adminIssuance', () => {
       dpopBound: true,
       authentication: PASSKEY_SIGN_IN,
     });
-    expect(decision).toMatchObject({ scopes: [], audienceRefused: true, proofMissing: false });
+    expect(decision).toMatchObject({
+      scopes: [],
+      audienceRefused: true,
+      proofMissing: false,
+    });
   });
 
   it('withholds admin scopes from a client that does not list the admin audience, or registered itself', async () => {
     const fastify = server([grant(null, 'security-admin')]);
     for (const client of [
-      { audience: [API_FAMILY_AUDIENCES.account], metadata: null, dynamicRegisteredAt: null },
+      {
+        audience: [API_FAMILY_AUDIENCES.account],
+        metadata: null,
+        dynamicRegisteredAt: null,
+      },
       { audience: null, metadata: null, dynamicRegisteredAt: null },
-      { audience: [ADMIN], metadata: { registrationType: 'dynamic' }, dynamicRegisteredAt: null },
+      {
+        audience: [ADMIN],
+        metadata: { registrationType: 'dynamic' },
+        dynamicRegisteredAt: null,
+      },
       { audience: [ADMIN], metadata: null, dynamicRegisteredAt: 1 },
       // #522: a client that does not authenticate with private_key_jwt lists
       // no admin audience, whatever its row holds.
-      ...['client_secret_basic', 'client_secret_post', 'none'].map((method) => ({
-        audience: [ADMIN],
-        metadata: null,
-        dynamicRegisteredAt: null,
-        tokenEndpointAuthMethod: method,
-      })),
+      ...['client_secret_basic', 'client_secret_post', 'none'].map(
+        (method) => ({
+          audience: [ADMIN],
+          metadata: null,
+          dynamicRegisteredAt: null,
+          tokenEndpointAuthMethod: method,
+        })
+      ),
     ]) {
       const decision = await adminIssuance(fastify, {
         realmId: OPERATOR,
@@ -300,7 +336,11 @@ describe('adminIssuance', () => {
     const decision = await adminIssuance(fastify, {
       realmId: OPERATOR,
       client: {
-        audience: [ADMIN, API_FAMILY_AUDIENCES.developer, API_FAMILY_AUDIENCES.account],
+        audience: [
+          ADMIN,
+          API_FAMILY_AUDIENCES.developer,
+          API_FAMILY_AUDIENCES.account,
+        ],
         metadata: null,
         dynamicRegisteredAt: null,
         tokenEndpointAuthMethod: 'private_key_jwt',
@@ -323,10 +363,13 @@ describe('adminIssuance', () => {
   it("counts only the grants that fit the realm rule for the account's realm", async () => {
     // A realm-local account holding grants the realm rule refuses (the
     // operator flag moved since they were written): nothing counts.
-    const fastify = server([grant(null, 'security-admin'), grant(REALM_B, 'editor')], {
-      realmId: REALM_A,
-      enabled: true,
-    });
+    const fastify = server(
+      [grant(null, 'security-admin'), grant(REALM_B, 'editor')],
+      {
+        realmId: REALM_A,
+        enabled: true,
+      }
+    );
     await expect(
       adminIssuance(fastify, {
         realmId: REALM_A,
@@ -337,7 +380,11 @@ describe('adminIssuance', () => {
         dpopBound: true,
         authentication: PASSKEY_SIGN_IN,
       })
-    ).resolves.toMatchObject({ scopes: [], audienceRefused: true, proofMissing: false });
+    ).resolves.toMatchObject({
+      scopes: [],
+      audienceRefused: true,
+      proofMissing: false,
+    });
   });
 
   it("reads the account and its grants in the request's realm only (#489)", async () => {
@@ -352,8 +399,15 @@ describe('adminIssuance', () => {
         dpopBound: true,
         authentication: PASSKEY_SIGN_IN,
       })
-    ).resolves.toMatchObject({ scopes: [], audienceRefused: true, proofMissing: false });
-    expect(fastify.repositories.users.findById).toHaveBeenCalledWith(REALM_A, USER);
+    ).resolves.toMatchObject({
+      scopes: [],
+      audienceRefused: true,
+      proofMissing: false,
+    });
+    expect(fastify.repositories.users.findById).toHaveBeenCalledWith(
+      REALM_A,
+      USER
+    );
     expect(fastify.repositories.adminGrants.listLive).not.toHaveBeenCalled();
 
     await adminIssuance(fastify, {
@@ -365,7 +419,10 @@ describe('adminIssuance', () => {
       dpopBound: true,
       authentication: PASSKEY_SIGN_IN,
     });
-    expect(fastify.repositories.adminGrants.listLive).toHaveBeenCalledWith(OPERATOR, USER);
+    expect(fastify.repositories.adminGrants.listLive).toHaveBeenCalledWith(
+      OPERATOR,
+      USER
+    );
   });
 });
 
@@ -405,7 +462,11 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
   it("withholds a family's scopes from a client that does not list its audience, or registered itself", async () => {
     const fastify = server([]);
     for (const client of [
-      { audience: [API_FAMILY_AUDIENCES.account], metadata: null, dynamicRegisteredAt: null },
+      {
+        audience: [API_FAMILY_AUDIENCES.account],
+        metadata: null,
+        dynamicRegisteredAt: null,
+      },
       { audience: [ADMIN], metadata: null, dynamicRegisteredAt: null },
       { audience: null, metadata: null, dynamicRegisteredAt: null },
       { ...FAMILY_CLIENT, metadata: { registrationType: 'dynamic' } },
@@ -448,7 +509,9 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
     });
     // A delegated token of token exchange, decided for no account by the
     // admin rule, names its user.
-    await expect(adminIssuance(fastify, { ...base, namesUser: true })).resolves.toEqual({
+    await expect(
+      adminIssuance(fastify, { ...base, namesUser: true })
+    ).resolves.toEqual({
       scopes: ACCOUNT_SCOPES,
       withheld: [],
       audienceRefused: false,
@@ -620,7 +683,9 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
         passkeyMissing: false,
       });
     }
-    expect(fastify.repositories.userCredentials.findAllByUserIdAndType).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userCredentials.findAllByUserIdAndType
+    ).not.toHaveBeenCalled();
   });
 
   it('withholds them from a sign-in that used no passkey, and says whether the account holds one', async () => {
@@ -671,7 +736,11 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
         dpopBound: true,
         authentication: SIGNED_IN_WITH_PASSWORD,
       })
-    ).resolves.toMatchObject({ scopes: ['openid'], audienceRefused: false, passkeyMissing: true });
+    ).resolves.toMatchObject({
+      scopes: ['openid'],
+      audienceRefused: false,
+      passkeyMissing: true,
+    });
   });
 
   it("counts only a passkey of the account's realm that is not disabled as one it holds", async () => {
@@ -680,7 +749,11 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
       [{ realmId: REALM_A, disabledAt: null }],
       [{ realmId: OPERATOR, disabledAt: 1 }],
     ]) {
-      const fastify = server([grant(null, 'security-admin')], undefined, passkeys);
+      const fastify = server(
+        [grant(null, 'security-admin')],
+        undefined,
+        passkeys
+      );
       await expect(
         adminIssuance(fastify, {
           realmId: OPERATOR,
@@ -692,7 +765,11 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
           authentication: SIGNED_IN_WITH_PASSWORD,
         }),
         JSON.stringify(passkeys)
-      ).resolves.toMatchObject({ scopes: [], passkeyMissing: true, passkeyEnrolled: false });
+      ).resolves.toMatchObject({
+        scopes: [],
+        passkeyMissing: true,
+        passkeyEnrolled: false,
+      });
     }
   });
 
@@ -752,6 +829,8 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
       proofMissing: false,
       passkeyMissing: false,
     });
-    expect(none.repositories.userCredentials.findAllByUserIdAndType).not.toHaveBeenCalled();
+    expect(
+      none.repositories.userCredentials.findAllByUserIdAndType
+    ).not.toHaveBeenCalled();
   });
 });

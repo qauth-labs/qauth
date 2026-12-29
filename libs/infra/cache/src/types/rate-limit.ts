@@ -20,7 +20,11 @@ export interface RateLimitStatus {
  * Rate limit utilities interface
  */
 export interface RateLimitUtilsInstance {
-  checkRateLimit(key: string, limit: number, windowSeconds?: number): Promise<RateLimitResult>;
+  checkRateLimit(
+    key: string,
+    limit: number,
+    windowSeconds?: number
+  ): Promise<RateLimitResult>;
   resetRateLimit(key: string): Promise<void>;
   getRateLimitStatus(key: string, limit: number): Promise<RateLimitStatus>;
 }

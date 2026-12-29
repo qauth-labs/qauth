@@ -1,6 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { and, eq, gt, type InferSelectModel, isNull, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  gt,
+  type InferSelectModel,
+  isNull,
+  lte,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { uuidv7 } from '../events/uuidv7';
@@ -32,7 +40,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function adminEnrolmentTokenHash(token: string): Buffer | undefined {
   if (typeof token !== 'string' || !TOKEN_FORM.test(token)) return undefined;
   const bytes = Buffer.from(token, 'base64url');
-  if (bytes.length !== ADMIN_ENROLMENT_TOKEN_BYTES || bytes.toString('base64url') !== token) {
+  if (
+    bytes.length !== ADMIN_ENROLMENT_TOKEN_BYTES ||
+    bytes.toString('base64url') !== token
+  ) {
     return undefined;
   }
   return createHash('sha256').update(bytes).digest();
@@ -87,7 +98,11 @@ export interface SplitOperatorRealm {
 /** What {@link AdminEnrolmentsRepository.issue} wrote, and the token it made. */
 export interface IssuedAdminEnrolment {
   /** The account: a user of the realm with no password and no credential. */
-  readonly account: { readonly id: string; readonly realmId: string; readonly createdAt: number };
+  readonly account: {
+    readonly id: string;
+    readonly realmId: string;
+    readonly createdAt: number;
+  };
   readonly enrolment: AdminEnrolment;
   /**
    * The token, in the form the enrolment URL carries. It exists only here:
@@ -156,7 +171,10 @@ export interface AdminEnrolmentsRepository {
    * {@link ADMIN_ENROLMENT_TOKEN_BYTES} random bytes, of which only the hash
    * is written. Pass a transaction to write both with the account's grant.
    */
-  issue(enrolment: NewAdminEnrolment, tx?: DbClient): Promise<IssuedAdminEnrolment>;
+  issue(
+    enrolment: NewAdminEnrolment,
+    tx?: DbClient
+  ): Promise<IssuedAdminEnrolment>;
 
   /**
    * Replace the enrolment of an admin account that exists with a new one
@@ -168,7 +186,10 @@ export interface AdminEnrolmentsRepository {
    *   is not a person's account of the realm holding an admin grant not
    *   revoked, or the enrolment does not expire within a day after it is made
    */
-  reissue(input: ReissuedAdminEnrolmentInput, tx?: DbClient): Promise<ReissuedAdminEnrolment>;
+  reissue(
+    input: ReissuedAdminEnrolmentInput,
+    tx?: DbClient
+  ): Promise<ReissuedAdminEnrolment>;
 
   /**
    * Delete the enrolment of an admin account that nobody has used, through
@@ -202,7 +223,10 @@ export interface AdminEnrolmentsRepository {
    *   operator realm and the deployment's only realm but the new one, which
    *   is no sandbox and holds no account; nothing is written
    */
-  splitOperatorRealm(split: OperatorRealmSplit, tx?: DbClient): Promise<SplitOperatorRealm>;
+  splitOperatorRealm(
+    split: OperatorRealmSplit,
+    tx?: DbClient
+  ): Promise<SplitOperatorRealm>;
 
   /**
    * Redeem `token` for an account of the realm, once: one conditional update
@@ -255,7 +279,11 @@ export interface AdminEnrolmentsRepository {
   ): Promise<RedeemedAdminEnrolment | undefined>;
 
   /** The account's enrolment, in the realm, or `undefined`. */
-  findByUser(realmId: string, userId: string, tx?: DbClient): Promise<AdminEnrolment | undefined>;
+  findByUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<AdminEnrolment | undefined>;
 }
 
 /** A fresh token and its stored hash; the token's bytes are wiped once hashed. */
@@ -270,7 +298,9 @@ function newToken(): { token: string; tokenHash: Buffer } {
 /**
  * @param defaultDb - the database a call without a transaction runs on
  */
-export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrolmentsRepository {
+export function createAdminEnrolmentsRepository(
+  defaultDb: DbClient
+): AdminEnrolmentsRepository {
   return {
     newAccountId: () => uuidv7(),
 
@@ -282,7 +312,9 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         !UUID.test(enrolment.realmId) ||
         (enrolment.accountId !== undefined && !UUID.test(enrolment.accountId))
       ) {
-        throw new RangeError('An admin enrolment names its realm and account by id');
+        throw new RangeError(
+          'An admin enrolment names its realm and account by id'
+        );
       }
       // As the database stores them: a UUID reads back in lower case.
       const realmId = enrolment.realmId.toLowerCase();
@@ -299,7 +331,8 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         sql`select "enrolment_id", "account_created_at" from "admin_enrolments_issue"(${realmId}::uuid, ${accountId}::uuid, ${tokenHash}, ${enrolment.createdAt}::bigint, ${enrolment.expiresAt}::bigint)`
       );
       const [row] = rows;
-      if (row === undefined) throw new Error('The admin enrolment was not written');
+      if (row === undefined)
+        throw new Error('The admin enrolment was not written');
       return {
         account: {
           id: accountId,
@@ -324,15 +357,24 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         throw new RangeError('An admin enrolment expires after it is made');
       }
       if (!UUID.test(input.realmId) || !UUID.test(input.userId)) {
-        throw new RangeError('An admin enrolment names its realm and account by id');
+        throw new RangeError(
+          'An admin enrolment names its realm and account by id'
+        );
       }
       const { token, tokenHash } = newToken();
-      const { rows } = await (tx ?? defaultDb).execute<{ enrolment_id: string }>(
+      const { rows } = await (tx ?? defaultDb).execute<{
+        enrolment_id: string;
+      }>(
         sql`select "enrolment_id" from "admin_enrolments_reissue"(${input.realmId}::uuid, ${input.userId}::uuid, ${tokenHash}, ${input.createdAt}::bigint, ${input.expiresAt}::bigint)`
       );
       const [row] = rows;
-      if (row === undefined) throw new Error('The admin enrolment was not written');
-      return { enrolmentId: row.enrolment_id, expiresAt: input.expiresAt, token };
+      if (row === undefined)
+        throw new Error('The admin enrolment was not written');
+      return {
+        enrolmentId: row.enrolment_id,
+        expiresAt: input.expiresAt,
+        token,
+      };
     },
 
     async withdraw({ realmId, userId }, tx) {
@@ -352,7 +394,9 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         !UUID.test(split.newRealmId) ||
         (split.createdBy !== null && !UUID.test(split.createdBy))
       ) {
-        throw new RangeError('The operator-realm split names its realms and its creator by id');
+        throw new RangeError(
+          'The operator-realm split names its realms and its creator by id'
+        );
       }
       const accountId = uuidv7(split.createdAt);
       const bytes = randomBytes(ADMIN_ENROLMENT_TOKEN_BYTES);
@@ -367,7 +411,8 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         sql`select "grant_id", "grant_created_at", "revoked_grant_ids"::text[] as "revoked_grant_ids" from "realms_split_operator"(${split.formerRealmId}::uuid, ${split.newRealmId}::uuid, ${accountId}::uuid, ${tokenHash}, ${split.createdAt}::bigint, ${split.expiresAt}::bigint, ${split.createdBy}::uuid)`
       );
       const [row] = rows;
-      if (row === undefined) throw new Error('The operator-realm split wrote nothing');
+      if (row === undefined)
+        throw new Error('The operator-realm split wrote nothing');
       return {
         revokedGrants: row.revoked_grant_ids ?? [],
         accountId,
@@ -429,7 +474,8 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
     },
 
     async redeemEnrolment(realmId, id, userId, now, tx) {
-      if (!UUID.test(realmId) || !UUID.test(id) || !UUID.test(userId)) return undefined;
+      if (!UUID.test(realmId) || !UUID.test(id) || !UUID.test(userId))
+        return undefined;
       const [row] = await (tx ?? defaultDb)
         .update(adminEnrolments)
         .set({ usedAt: now })
@@ -459,7 +505,12 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
       const [row] = await (tx ?? defaultDb)
         .select()
         .from(adminEnrolments)
-        .where(and(eq(adminEnrolments.realmId, realmId), eq(adminEnrolments.userId, userId)))
+        .where(
+          and(
+            eq(adminEnrolments.realmId, realmId),
+            eq(adminEnrolments.userId, userId)
+          )
+        )
         .limit(1);
       return row;
     },

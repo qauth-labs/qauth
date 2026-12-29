@@ -9,7 +9,10 @@ import {
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
-import { parseEnvironment, resolveEnvironmentPolicy } from './environment-policy';
+import {
+  parseEnvironment,
+  resolveEnvironmentPolicy,
+} from './environment-policy';
 import { createServerDigests } from './password-attempts';
 import type { RealmRow } from './request-realm';
 
@@ -29,7 +32,10 @@ import type { RealmRow } from './request-realm';
 export const ROUND_LIMIT_ALERT = 'a sign-in round limit was crossed';
 
 /** Tell the operator of a round limit's alert, as an `error` log line. */
-export function logRoundLimitAlert(log: FastifyBaseLogger, alert: RoundLimitAlertEvent): void {
+export function logRoundLimitAlert(
+  log: FastifyBaseLogger,
+  alert: RoundLimitAlertEvent
+): void {
   log.error({ ...alert }, ROUND_LIMIT_ALERT);
 }
 
@@ -77,9 +83,13 @@ export async function roundEnvironment(
   realm: RealmRow,
   clientId: string
 ): Promise<RoundEnvironment> {
-  if (parseEnvironment(realm.maxEnvironmentLaxity) === 'production') return 'production';
+  if (parseEnvironment(realm.maxEnvironmentLaxity) === 'production')
+    return 'production';
   try {
-    const client = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+    const client = await fastify.repositories.oauthClients.findByClientId(
+      realm.id,
+      clientId
+    );
     return resolveEnvironmentPolicy(client ?? null, realm).environment;
   } catch (error) {
     fastify.log.warn(

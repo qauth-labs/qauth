@@ -96,8 +96,16 @@ export const LADDER_MAX_KNOWN_IPS = 16;
 
 /** What the ladder needs of the Redis client (ioredis), by shape. */
 export interface LadderRedis {
-  evalsha(sha: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
-  eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
+  evalsha(
+    sha: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown>;
+  eval(
+    script: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown>;
   hget(key: string, field: string): Promise<string | null>;
   del(...keys: string[]): Promise<number>;
 }
@@ -282,14 +290,19 @@ redis.call('HSET', KEYS[1], fn, n + 1, fsince, string.format('%.0f', since))
 return 1
 `;
 
-const sha1 = (script: string) => createHash('sha1').update(script).digest('hex');
+const sha1 = (script: string) =>
+  createHash('sha1').update(script).digest('hex');
 export const RESERVE_SCRIPT_SHA = sha1(RESERVE_SCRIPT);
 export const SETTLE_SUCCESS_SCRIPT_SHA = sha1(SETTLE_SUCCESS_SCRIPT);
 export const REMEMBER_IP_SCRIPT_SHA = sha1(REMEMBER_IP_SCRIPT);
 export const SKIP_WAIT_SCRIPT_SHA = sha1(SKIP_WAIT_SCRIPT);
 
 /** The counter key of one counter (a factor, or the email codes) of one identifier in one realm. */
-export function ladderCounterKey(realmId: string, identifierHmac: string, factor: LadderCounter) {
+export function ladderCounterKey(
+  realmId: string,
+  identifierHmac: string,
+  factor: LadderCounter
+) {
   return `${LADDER_KEY_PREFIX}:{${realmId}:${identifierHmac}}:${factor}`;
 }
 
@@ -304,7 +317,11 @@ export function ladderNetworkKey(realmId: string, endUserIpHmac: string) {
 }
 
 /** The counter key of one counter of one account (the recovery codes', #649) in one realm. */
-export function ladderAccountCounterKey(realmId: string, userId: string, factor: LadderCounter) {
+export function ladderAccountCounterKey(
+  realmId: string,
+  userId: string,
+  factor: LadderCounter
+) {
   return ladderCounterKey(realmId, `user:${userId}`, factor);
 }
 
@@ -322,10 +339,17 @@ const ACCOUNT_COUNTERS: ReadonlySet<LadderCounter> = new Set<LadderCounter>([
 const KEY_PART = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** A Redis call bounded by `ms`: a call that takes longer rejects, and its late answer is dropped. */
-async function bounded<T>(call: Promise<T>, ms: number, what: string): Promise<T> {
+async function bounded<T>(
+  call: Promise<T>,
+  ms: number,
+  what: string
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`sign-in ladder: ${what} timed out`)), ms);
+    timer = setTimeout(
+      () => reject(new Error(`sign-in ladder: ${what} timed out`)),
+      ms
+    );
   });
   call.catch(() => undefined);
   try {
@@ -358,7 +382,8 @@ export function createRedisFailureLadder(
       totp: TOTP_LADDER_POLICY,
     }),
   });
-  for (const policy of Object.values(policies)) if (policy !== undefined) checkLadderPolicy(policy);
+  for (const policy of Object.values(policies))
+    if (policy !== undefined) checkLadderPolicy(policy);
   const now = options.now ?? (() => Date.now());
   const timeoutMs = options.timeoutMs ?? LADDER_REDIS_TIMEOUT_MS;
 
@@ -401,7 +426,9 @@ export function createRedisFailureLadder(
 
   const keyParts = (realmId: string, identifierHmac: string) => {
     if (!KEY_PART.test(realmId) || !KEY_PART.test(identifierHmac)) {
-      throw new Error('sign-in ladder: a realm id or an identifier HMAC out of shape');
+      throw new Error(
+        'sign-in ladder: a realm id or an identifier HMAC out of shape'
+      );
     }
   };
 
@@ -410,11 +437,17 @@ export function createRedisFailureLadder(
    * the user id for a counter of the account (#649). A counter is keyed on
    * the one its ladder names, never on the other (fail closed).
    */
-  const subjectPart = (realmId: string, subject: LadderSubject, factor: LadderCounter): string => {
+  const subjectPart = (
+    realmId: string,
+    subject: LadderSubject,
+    factor: LadderCounter
+  ): string => {
     const { identifierHmac, userId } = subject;
     if (ACCOUNT_COUNTERS.has(factor)) {
       if (userId === undefined || identifierHmac !== undefined) {
-        throw new Error(`sign-in ladder: the ${factor} counter is the account's`);
+        throw new Error(
+          `sign-in ladder: the ${factor} counter is the account's`
+        );
       }
       if (!KEY_PART.test(realmId) || !KEY_PART.test(userId)) {
         throw new Error('sign-in ladder: a realm id or a user id out of shape');
@@ -422,7 +455,9 @@ export function createRedisFailureLadder(
       return `user:${userId}`;
     }
     if (identifierHmac === undefined || userId !== undefined) {
-      throw new Error(`sign-in ladder: the ${factor} counter is an identifier's`);
+      throw new Error(
+        `sign-in ladder: the ${factor} counter is an identifier's`
+      );
     }
     keyParts(realmId, identifierHmac);
     return identifierHmac;
@@ -436,10 +471,12 @@ export function createRedisFailureLadder(
     }
   ): Promise<LadderVerdict> {
     const { realmId, factor, endUserIp } = input;
-    if (policies[factor] === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
+    if (policies[factor] === undefined)
+      throw new Error(`sign-in ladder: no ladder for ${factor}`);
     const part = subjectPart(realmId, input, factor);
     const policy = await policyOf(realmId, factor);
-    if (policy === undefined) throw new Error(`sign-in ladder: no ladder for ${factor}`);
+    if (policy === undefined)
+      throw new Error(`sign-in ladder: no ladder for ${factor}`);
     const counter = ladderCounterKey(realmId, part, factor);
     const known = ladderKnownIpsKey(realmId, part);
     const ip =
@@ -475,7 +512,8 @@ export function createRedisFailureLadder(
         ],
         'reserve'
       );
-      if (!Array.isArray(reply)) throw new Error('sign-in ladder: a reservation answered no list');
+      if (!Array.isArray(reply))
+        throw new Error('sign-in ladder: a reservation answered no list');
       return reply as unknown[];
     };
     let reply = await reserveWith(false);
@@ -484,14 +522,23 @@ export function createRedisFailureLadder(
         SKIP_WAIT_SCRIPT,
         SKIP_WAIT_SCRIPT_SHA,
         [network],
-        [now(), policy.knownIpMs, policy.knownIpDailySkips, KNOWN_IP_SKIP_WINDOW_MS, factor],
+        [
+          now(),
+          policy.knownIpMs,
+          policy.knownIpDailySkips,
+          KNOWN_IP_SKIP_WINDOW_MS,
+          factor,
+        ],
         'skip a wait'
       );
       reply = skipped === 1 ? await reserveWith(true) : [0, reply[1]];
     }
     const [kind, value, runId] = reply;
     if (kind === 0 && typeof value === 'number' && value > 0) {
-      return Object.freeze({ kind: 'wait', retryAfterSeconds: Math.ceil(value / 1000) });
+      return Object.freeze({
+        kind: 'wait',
+        retryAfterSeconds: Math.ceil(value / 1000),
+      });
     }
     if (kind !== 1 || typeof value !== 'number' || typeof runId !== 'string') {
       throw new Error('sign-in ladder: a reservation answered out of shape');
@@ -501,7 +548,8 @@ export function createRedisFailureLadder(
     const reservation: LadderReservation = {
       kind: 'reserved',
       async settle(outcome, options): Promise<LadderSettlement> {
-        if (settled) throw new Error('sign-in ladder: a reservation settled twice');
+        if (settled)
+          throw new Error('sign-in ladder: a reservation settled twice');
         settled = true;
         if (outcome === 'success') {
           // An empty IP HMAC records no known IP: the script skips it.
@@ -521,7 +569,14 @@ export function createRedisFailureLadder(
             SETTLE_SUCCESS_SCRIPT,
             SETTLE_SUCCESS_SCRIPT_SHA,
             [counter, known],
-            [now(), policy.onSuccess, runId, policy.knownIpMs, remembered, LADDER_MAX_KNOWN_IPS],
+            [
+              now(),
+              policy.onSuccess,
+              runId,
+              policy.knownIpMs,
+              remembered,
+              LADDER_MAX_KNOWN_IPS,
+            ],
             'settle'
           );
           return NOTHING_DUE;
@@ -533,16 +588,30 @@ export function createRedisFailureLadder(
             SETTLE_SUCCESS_SCRIPT,
             SETTLE_SUCCESS_SCRIPT_SHA,
             [counter, known],
-            [now(), 'withdraw', runId, policy.knownIpMs, '', LADDER_MAX_KNOWN_IPS],
+            [
+              now(),
+              'withdraw',
+              runId,
+              policy.knownIpMs,
+              '',
+              LADDER_MAX_KNOWN_IPS,
+            ],
             'settle'
           );
           return NOTHING_DUE;
         }
         // A failure stays counted. The hard action is due only when this
         // failure counted at the ceiling, in a run no success has ended since.
-        if (policy.hardCeiling === null || failures < policy.hardCeiling) return NOTHING_DUE;
-        const current = await bounded(redis.hget(counter, 'run'), timeoutMs, 'settle');
-        return current === runId ? Object.freeze({ ceilingReached: true }) : NOTHING_DUE;
+        if (policy.hardCeiling === null || failures < policy.hardCeiling)
+          return NOTHING_DUE;
+        const current = await bounded(
+          redis.hget(counter, 'run'),
+          timeoutMs,
+          'settle'
+        );
+        return current === runId
+          ? Object.freeze({ ceilingReached: true })
+          : NOTHING_DUE;
       },
     };
     return Object.freeze(reservation);
@@ -557,8 +626,13 @@ export function createRedisFailureLadder(
       const { realmId, counters } = input;
       const read = await Promise.all(
         counters.map(async (factor) => {
-          if (policies[factor] === undefined) return { policy: undefined, value: null };
-          const counter = ladderCounterKey(realmId, subjectPart(realmId, input, factor), factor);
+          if (policies[factor] === undefined)
+            return { policy: undefined, value: null };
+          const counter = ladderCounterKey(
+            realmId,
+            subjectPart(realmId, input, factor),
+            factor
+          );
           const [policy, value] = await Promise.all([
             policyOf(realmId, factor),
             bounded(redis.hget(counter, 'n'), timeoutMs, 'soft threshold'),
@@ -587,14 +661,22 @@ export function createRedisFailureLadder(
     },
     async resetAccount({ realmId, userId, factor }) {
       const part = subjectPart(realmId, { userId }, factor);
-      await bounded(redis.del(ladderCounterKey(realmId, part, factor)), timeoutMs, 'reset');
+      await bounded(
+        redis.del(ladderCounterKey(realmId, part, factor)),
+        timeoutMs,
+        'reset'
+      );
     },
   };
   return Object.freeze(ladder);
 }
 
 /** Whether a stored last sign-in (epoch ms) is within `knownIpMs` of `at`. */
-function signedInLately(stored: string | null, at: number, knownIpMs: number): boolean {
+function signedInLately(
+  stored: string | null,
+  at: number,
+  knownIpMs: number
+): boolean {
   if (stored === null || knownIpMs <= 0) return false;
   const lastSignIn = Number(stored);
   return Number.isFinite(lastSignIn) && lastSignIn > at - knownIpMs;
@@ -644,7 +726,11 @@ export async function knownEndUserIp(
   query: KnownIpQuery
 ): Promise<KnownEndUserIp> {
   const { realmId, identifierHmac, endUserIpHmac } = query;
-  if (!KEY_PART.test(realmId) || !KEY_PART.test(identifierHmac) || !KEY_PART.test(endUserIpHmac)) {
+  if (
+    !KEY_PART.test(realmId) ||
+    !KEY_PART.test(identifierHmac) ||
+    !KEY_PART.test(endUserIpHmac)
+  ) {
     throw new Error('sign-in ladder: a realm id or an HMAC out of shape');
   }
   const knownIpMs = query.knownIpMs ?? PASSWORD_LADDER_POLICY.knownIpMs;
@@ -659,5 +745,8 @@ export async function knownEndUserIp(
   );
   const at = (query.now ?? Date.now)();
   const inRealm = signedInLately(realmSeen, at, knownIpMs);
-  return { inRealm, toAccount: inRealm && signedInLately(accountSeen, at, knownIpMs) };
+  return {
+    inRealm,
+    toAccount: inRealm && signedInLately(accountSeen, at, knownIpMs),
+  };
 }

@@ -1,6 +1,13 @@
 import { randomBytes } from 'node:crypto';
 
-import { commonName, der, integer, oid, sequence, utcTime } from './test-certificate';
+import {
+  commonName,
+  der,
+  integer,
+  oid,
+  sequence,
+  utcTime,
+} from './test-certificate';
 
 /**
  * TEST SUPPORT — a TLS host that keeps its client inside OpenSSL
@@ -29,7 +36,9 @@ function bigInteger(value: bigint): Buffer {
   // A leading bit of 1 would make the INTEGER negative.
   return der(
     0x02,
-    ((bytes[0] ?? 0) & 0x80) !== 0 ? Buffer.concat([Buffer.from([0]), bytes]) : bytes
+    ((bytes[0] ?? 0) & 0x80) !== 0
+      ? Buffer.concat([Buffer.from([0]), bytes])
+      : bytes
   );
 }
 
@@ -79,7 +88,10 @@ export function explicitCurveCertificate(): Buffer {
     integer(serial++),
     ed25519,
     commonName('unsigned issuer'),
-    sequence(utcTime(new Date(Date.now() - 3_600_000)), utcTime(new Date(Date.now() + 3_600_000))),
+    sequence(
+      utcTime(new Date(Date.now() - 3_600_000)),
+      utcTime(new Date(Date.now() + 3_600_000))
+    ),
     commonName('unsigned subject'),
     subjectPublicKeyInfo
   );
@@ -95,7 +107,8 @@ export function explicitCurveCertificate(): Buffer {
  */
 export function serverFirstFlight(certificates: readonly Buffer[]): Buffer {
   const uint16 = (n: number) => Buffer.from([n >> 8, n & 0xff]);
-  const uint24 = (n: number) => Buffer.from([n >> 16, (n >> 8) & 0xff, n & 0xff]);
+  const uint24 = (n: number) =>
+    Buffer.from([n >> 16, (n >> 8) & 0xff, n & 0xff]);
   const message = (type: number, body: Buffer) =>
     Buffer.concat([Buffer.from([type]), uint24(body.length), body]);
   const serverHello = message(

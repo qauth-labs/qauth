@@ -7,11 +7,20 @@ import {
   API_FAMILY_SCOPES,
   type FamilyOperationClass,
 } from '../api-conventions/families';
-import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
+import {
+  accessTokenIssuedAt,
+  accountCredentialRefusal,
+} from './account-validity';
 import { isClientUsable } from './client-status';
-import { clientCredentialRefusal, issuedToEarlierClient } from './client-validity';
+import {
+  clientCredentialRefusal,
+  issuedToEarlierClient,
+} from './client-validity';
 import { assertGrantedScopes } from './family-token';
-import { getOrCreateSystemClient, isPortalTokenBeforeScopes } from './oauth-client';
+import {
+  getOrCreateSystemClient,
+  isPortalTokenBeforeScopes,
+} from './oauth-client';
 import { type RealmRow, requestRealm } from './request-realm';
 import { inactiveSubjectError } from './token-subject';
 
@@ -46,12 +55,18 @@ async function managementClientOf(
   clientId: string | undefined
 ): Promise<{ client: ManagementClient; isSystemClient: boolean } | undefined> {
   const systemClient = await getOrCreateSystemClient(realm.id, fastify);
-  if (clientId === systemClient.clientId) return { client: systemClient, isSystemClient: true };
+  if (clientId === systemClient.clientId)
+    return { client: systemClient, isSystemClient: true };
   if (typeof clientId !== 'string' || clientId.length === 0) return undefined;
   // Looked up in the request's realm (#489): a client of another realm with
   // the same `client_id` lists nothing here.
-  const client = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
-  return client?.managementApiAccess === true ? { client, isSystemClient: false } : undefined;
+  const client = await fastify.repositories.oauthClients.findByClientId(
+    realm.id,
+    clientId
+  );
+  return client?.managementApiAccess === true
+    ? { client, isSystemClient: false }
+    : undefined;
 }
 
 /**
@@ -115,19 +130,28 @@ export async function assertManagementToken(
 
   const management = await managementClientOf(fastify, realm, claims.clientId);
   if (management === undefined) {
-    throw new JWTInvalidError('Access token was not issued for the management API');
+    throw new JWTInvalidError(
+      'Access token was not issued for the management API'
+    );
   }
   const { client, isSystemClient } = management;
 
   if (claims.act !== undefined && claims.act !== null) {
-    throw new JWTInvalidError('A delegated access token cannot use the management API');
+    throw new JWTInvalidError(
+      'A delegated access token cannot use the management API'
+    );
   }
 
   // Exactly the developer API's audience, as the developer family's guard
   // reads it (#524): one value.
   const presented = claims.aud === undefined ? [] : [claims.aud].flat();
-  if (presented.length !== 1 || presented[0] !== API_FAMILY_AUDIENCES.developer) {
-    throw new JWTInvalidError('Access token audience does not match the management API');
+  if (
+    presented.length !== 1 ||
+    presented[0] !== API_FAMILY_AUDIENCES.developer
+  ) {
+    throw new JWTInvalidError(
+      'Access token audience does not match the management API'
+    );
   }
 
   // A token the client was issued before it was last suspended is refused,
@@ -140,7 +164,9 @@ export async function assertManagementToken(
     issuedToEarlierClient(client, accessTokenIssuedAt(claims)) ||
     clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null
   ) {
-    throw new JWTInvalidError('Access token client is not an active client of this realm');
+    throw new JWTInvalidError(
+      'Access token client is not an active client of this realm'
+    );
   }
   if (!claims.sub || !uuidSubjectSchema.safeParse(claims.sub).success) {
     throw inactiveSubjectError();
@@ -149,7 +175,10 @@ export async function assertManagementToken(
   // user here, refused exactly as an unknown or disabled subject is, so the
   // answer does not tell that the subject exists in another realm.
   const user = await fastify.repositories.users.findById(realm.id, claims.sub);
-  if (!user || accountCredentialRefusal(user, accessTokenIssuedAt(claims)) !== null) {
+  if (
+    !user ||
+    accountCredentialRefusal(user, accessTokenIssuedAt(claims)) !== null
+  ) {
     throw inactiveSubjectError();
   }
 }
@@ -179,10 +208,18 @@ export function createRequireManagementJwt(
   const requiredScopes = Object.freeze([scopes[operationClass]]);
   return async function requireManagementJwt(request, reply) {
     await fastify.requireJwt(request, reply);
-    await assertManagementToken(fastify, requestRealm(request), request.jwtPayload);
+    await assertManagementToken(
+      fastify,
+      requestRealm(request),
+      request.jwtPayload
+    );
     // As the developer API does, a portal token of the release before #933,
     // which names no scope, keeps working. REMOVE IN THE NEXT RELEASE.
-    if (request.jwtPayload !== undefined && isPortalTokenBeforeScopes(request.jwtPayload)) return;
+    if (
+      request.jwtPayload !== undefined &&
+      isPortalTokenBeforeScopes(request.jwtPayload)
+    )
+      return;
     assertGrantedScopes(request.jwtPayload, requiredScopes);
   };
 }

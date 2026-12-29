@@ -21,7 +21,9 @@ import {
 function fakeHasher() {
   return {
     hashPassword: vi.fn(async (plain: string) => `argon2id$${plain}`),
-    verifyPassword: vi.fn(async (hash: string, plain: string) => hash === `argon2id$${plain}`),
+    verifyPassword: vi.fn(
+      async (hash: string, plain: string) => hash === `argon2id$${plain}`
+    ),
   };
 }
 
@@ -94,14 +96,17 @@ describe('assertStaticApiKeysAllowed (the environment gate)', () => {
   });
 
   it('refuses a client with an UNSET environment with 403 (fail-safe to production)', () => {
-    expect(() => assertStaticApiKeysAllowed({}, { maxEnvironmentLaxity: 'development' })).toThrow(
-      ForbiddenError
-    );
+    expect(() =>
+      assertStaticApiKeysAllowed({}, { maxEnvironmentLaxity: 'development' })
+    ).toThrow(ForbiddenError);
   });
 
   it('refuses a staging client with 403 (staging keeps production-grade security)', () => {
     expect(() =>
-      assertStaticApiKeysAllowed({ environment: 'staging' }, { maxEnvironmentLaxity: 'staging' })
+      assertStaticApiKeysAllowed(
+        { environment: 'staging' },
+        { maxEnvironmentLaxity: 'staging' }
+      )
     ).toThrow(ForbiddenError);
   });
 
@@ -119,7 +124,9 @@ describe('assertStaticApiKeysAllowed (the environment gate)', () => {
 
 describe('parseApiKeyPrefix', () => {
   it('extracts the prefix from a raw key', () => {
-    expect(parseApiKeyPrefix('qauth_0123456789abcdef_deadbeef')).toBe('qauth_0123456789abcdef');
+    expect(parseApiKeyPrefix('qauth_0123456789abcdef_deadbeef')).toBe(
+      'qauth_0123456789abcdef'
+    );
   });
 
   it('extracts the prefix from a Bearer header value', () => {
@@ -136,7 +143,11 @@ describe('parseApiKeyPrefix', () => {
 });
 
 describe('authenticateApiKey', () => {
-  const liveKeyRow = (prefix: string, key: string, over: Record<string, unknown> = {}) => ({
+  const liveKeyRow = (
+    prefix: string,
+    key: string,
+    over: Record<string, unknown> = {}
+  ) => ({
     id: 'key-1',
     realmId: 'realm-1',
     clientId: 'client-uuid-1',
@@ -165,13 +176,21 @@ describe('authenticateApiKey', () => {
     const generated = await generateApiKey(fastify);
     const row = liveKeyRow(generated.prefix, generated.key);
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>).mockResolvedValue(
-      devClient
-    );
-    (fastify.repositories.realms.findById as ReturnType<typeof vi.fn>).mockResolvedValue(devRealm);
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(devClient);
+    (
+      fastify.repositories.realms.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(devRealm);
 
-    const result = await authenticateApiKey(fastify, devRealm, `Bearer ${generated.key}`);
+    const result = await authenticateApiKey(
+      fastify,
+      devRealm,
+      `Bearer ${generated.key}`
+    );
 
     expect(result).toEqual({
       clientId: 'client-uuid-1',
@@ -179,15 +198,21 @@ describe('authenticateApiKey', () => {
       apiKeyId: 'key-1',
       developerId: 'dev-1',
     });
-    expect(fastify.repositories.apiKeys.touchLastUsed).toHaveBeenCalledWith('key-1');
+    expect(fastify.repositories.apiKeys.touchLastUsed).toHaveBeenCalledWith(
+      'key-1'
+    );
   });
 
   it('rejects a REVOKED key (returns null, no client lookup)', async () => {
     const { fastify } = makeFastify();
     const generated = await generateApiKey(fastify);
-    const row = liveKeyRow(generated.prefix, generated.key, { revokedAt: 1800 });
+    const row = liveKeyRow(generated.prefix, generated.key, {
+      revokedAt: 1800,
+    });
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
 
     const result = await authenticateApiKey(fastify, devRealm, generated.key);
 
@@ -203,7 +228,9 @@ describe('authenticateApiKey', () => {
     const row = liveKeyRow(generated.prefix, `${generated.prefix}_wrongsecret`);
     row.keyHash = `argon2id$${generated.prefix}_wrongsecret`;
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
 
     const result = await authenticateApiKey(fastify, devRealm, generated.key);
     expect(result).toBeNull();
@@ -211,9 +238,9 @@ describe('authenticateApiKey', () => {
 
   it('rejects an unknown prefix (no row)', async () => {
     const { fastify } = makeFastify();
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(
-      undefined
-    );
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(undefined);
     const result = await authenticateApiKey(
       fastify,
       devRealm,
@@ -229,12 +256,18 @@ describe('authenticateApiKey', () => {
     const generated = await generateApiKey(fastify);
     const row = liveKeyRow(generated.prefix, generated.key);
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       ...devClient,
       audience: ['https://api.example.com', 'urn:qauth:aud:admin:v1-rc.0'],
     });
-    (fastify.repositories.realms.findById as ReturnType<typeof vi.fn>).mockResolvedValue(devRealm);
+    (
+      fastify.repositories.realms.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(devRealm);
 
     const result = await authenticateApiKey(fastify, devRealm, generated.key);
     expect(result).toBeNull();
@@ -246,12 +279,18 @@ describe('authenticateApiKey', () => {
     const generated = await generateApiKey(fastify);
     const row = liveKeyRow(generated.prefix, generated.key);
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       ...devClient,
       environment: 'production',
     });
-    (fastify.repositories.realms.findById as ReturnType<typeof vi.fn>).mockResolvedValue(devRealm);
+    (
+      fastify.repositories.realms.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(devRealm);
 
     const result = await authenticateApiKey(fastify, devRealm, generated.key);
     expect(result).toBeNull();
@@ -263,11 +302,15 @@ describe('authenticateApiKey', () => {
     const generated = await generateApiKey(fastify);
     const row = liveKeyRow(generated.prefix, generated.key);
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>).mockResolvedValue(
-      devClient
-    );
-    (fastify.repositories.realms.findById as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(devClient);
+    (
+      fastify.repositories.realms.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       id: 'realm-1',
       maxEnvironmentLaxity: 'production',
     });
@@ -281,9 +324,15 @@ describe('authenticateApiKey', () => {
     const generated = await generateApiKey(fastify);
     const row = liveKeyRow(generated.prefix, generated.key);
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
-    (fastify.repositories.realms.findById as ReturnType<typeof vi.fn>).mockResolvedValue(devRealm);
-    const findClient = fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>;
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.realms.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(devRealm);
+    const findClient = fastify.repositories.oauthClients.findById as ReturnType<
+      typeof vi.fn
+    >;
 
     // Control: the same key authenticates while the client is not suspended.
     findClient.mockResolvedValue({ ...devClient, suspended: false });
@@ -292,7 +341,11 @@ describe('authenticateApiKey', () => {
     ).resolves.not.toBeNull();
 
     // Suspended by the operator, though its owner keeps it enabled.
-    findClient.mockResolvedValue({ ...devClient, enabled: true, suspended: true });
+    findClient.mockResolvedValue({
+      ...devClient,
+      enabled: true,
+      suspended: true,
+    });
     await expect(
       authenticateApiKey(fastify, devRealm, `Bearer ${generated.key}`)
     ).resolves.toBeNull();
@@ -303,8 +356,12 @@ describe('authenticateApiKey', () => {
     const generated = await generateApiKey(fastify);
     const row = liveKeyRow(generated.prefix, generated.key);
 
-    (fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(row);
-    (fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (
+      fastify.repositories.apiKeys.findByPrefix as ReturnType<typeof vi.fn>
+    ).mockResolvedValue(row);
+    (
+      fastify.repositories.oauthClients.findById as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
       ...devClient,
       enabled: false,
     });
@@ -315,7 +372,11 @@ describe('authenticateApiKey', () => {
 
   it('returns null for a non-qauth credential without any DB hit', async () => {
     const { fastify } = makeFastify();
-    const result = await authenticateApiKey(fastify, devRealm, 'Bearer not-an-api-key');
+    const result = await authenticateApiKey(
+      fastify,
+      devRealm,
+      'Bearer not-an-api-key'
+    );
     expect(result).toBeNull();
     expect(fastify.repositories.apiKeys.findByPrefix).not.toHaveBeenCalled();
   });

@@ -37,7 +37,9 @@ function statementsOf(tag: string): string[] {
 }
 
 describe('migration 0036 (event retention)', () => {
-  const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+  const entry = journal.entries.find(
+    (candidate) => candidate.tag === MIGRATION_TAG
+  );
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal', () => {
@@ -45,7 +47,9 @@ describe('migration 0036 (event retention)', () => {
   });
 
   it('holds exactly the retention changes', () => {
-    expect(statements.map((statement) => statement.replace(/\s+/g, ' '))).toEqual([
+    expect(
+      statements.map((statement) => statement.replace(/\s+/g, ' '))
+    ).toEqual([
       expect.stringMatching(/^CREATE TABLE "event_chain_anchors" \(/),
       'DROP INDEX "idx_events_time";',
       'ALTER TABLE "realms" ADD COLUMN "user_event_retention_days" integer DEFAULT 90 NOT NULL;',
@@ -61,6 +65,8 @@ describe('migration 0036 (event retention)', () => {
       .filter((candidate) => candidate.idx < 36)
       .flatMap((candidate) => statementsOf(candidate.tag))
       .filter((statement) => statement.includes('idx_events_time'));
-    expect(earlier).toEqual(['CREATE INDEX "idx_events_time" ON "events" USING btree ("time");']);
+    expect(earlier).toEqual([
+      'CREATE INDEX "idx_events_time" ON "events" USING btree ("time");',
+    ]);
   });
 });

@@ -16,11 +16,22 @@ export const SEARCHED_SESSION_ID = 'a7000000-0000-4000-8000-000000000001';
 export const SEARCHED_TOKEN_ID = 'b7000000-0000-4000-8000-000000000001';
 
 /** A token the fake reads as another realm's: it answers that the realm did not issue it. */
-export const FOREIGN_TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUifQ.c2ln';
+export const FOREIGN_TOKEN =
+  'eyJhbGciOiJFUzM4NCJ9.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUifQ.c2ln';
 
 const USERS = [
-  { id: GRACE_USER_ID, name: 'Grace Hopper', identifier: 'grace@example.com', enabled: true },
-  { id: ALAN_USER_ID, name: 'Alan Turing', identifier: 'alan@example.com', enabled: false },
+  {
+    id: GRACE_USER_ID,
+    name: 'Grace Hopper',
+    identifier: 'grace@example.com',
+    enabled: true,
+  },
+  {
+    id: ALAN_USER_ID,
+    name: 'Alan Turing',
+    identifier: 'alan@example.com',
+    enabled: false,
+  },
 ];
 
 const CLIENTS = [
@@ -37,11 +48,19 @@ export function searchOf(realmId: string, query: URLSearchParams): object {
   const q = (query.get('q') ?? '').trim().toLowerCase();
   const limit = Math.min(Number(query.get('limit') ?? '5') || 5, 20);
   const own = realmId === OPERATOR_REALM_ID && q !== '';
-  const matches = (...values: string[]) => values.some((value) => value.toLowerCase().includes(q));
+  const matches = (...values: string[]) =>
+    values.some((value) => value.toLowerCase().includes(q));
   return {
-    users: own ? USERS.filter((user) => matches(user.name, user.identifier)).slice(0, limit) : [],
+    users: own
+      ? USERS.filter((user) => matches(user.name, user.identifier)).slice(
+          0,
+          limit
+        )
+      : [],
     clients: own
-      ? CLIENTS.filter((client) => matches(client.client_id, client.name)).slice(0, limit)
+      ? CLIENTS.filter((client) =>
+          matches(client.client_id, client.name)
+        ).slice(0, limit)
       : [],
     sessions:
       own && q === SEARCHED_SESSION_ID
@@ -78,7 +97,12 @@ export function inspectionOf(text: string): object | undefined {
   return {
     issuedByRealm: true,
     tokenType: 'access_token',
-    key: { kid: 'operator-2026-12', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+    key: {
+      kid: 'operator-2026-12',
+      algorithm: 'ES384',
+      purpose: 'token_signing',
+      state: 'active',
+    },
     subject: GRACE_USER_ID,
     client_id: 'docs-app',
     audience: ['https://api.example.com'],

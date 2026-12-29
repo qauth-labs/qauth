@@ -6,7 +6,9 @@ The app may not import a `scope:server` library, so this plugin reads the deploy
 decorates `fastify.egress`.
 
 ```typescript
-await fastify.register(egressPlugin, { allowlistPath: env.EGRESS_ALLOWLIST_PATH });
+await fastify.register(egressPlugin, {
+  allowlistPath: env.EGRESS_ALLOWLIST_PATH,
+});
 
 const res = await fastify.egress.request({
   method: 'GET',

@@ -25,7 +25,8 @@ import { InvalidTokenError } from './errors.js';
 export const PQC_SIGNATURE_FIELD = 'pqc-signature';
 
 /** Why a request is refused when its `PQC-Signature` field does not parse. */
-export const PQC_SIGNATURE_FIELD_REFUSAL = 'PQC-Signature field is not a byte sequence';
+export const PQC_SIGNATURE_FIELD_REFUSAL =
+  'PQC-Signature field is not a byte sequence';
 
 /**
  * The longest field value read. An ML-DSA-87 signature is 6174 characters
@@ -65,7 +66,8 @@ export function presentedPqcSignatureField(
  * @throws {InvalidTokenError} when the value is not a Byte Sequence.
  */
 export function signatureOfPqcSignatureField(value: string): string {
-  const match = value.length <= FIELD_MAX_LENGTH ? BYTE_SEQUENCE.exec(value) : null;
+  const match =
+    value.length <= FIELD_MAX_LENGTH ? BYTE_SEQUENCE.exec(value) : null;
   const content = match?.[1];
   const padding = match?.[2] ?? '';
   if (
@@ -74,7 +76,9 @@ export function signatureOfPqcSignatureField(value: string): string {
     // Padding, when present, completes the last group (RFC 4648 §3.2); a
     // value without it may leave two or three characters in the last group,
     // never one (RFC 9651 §4.2.7 asks parsers to accept missing padding).
-    (padding.length > 0 ? (content.length + padding.length) % 4 !== 0 : content.length % 4 === 1)
+    (padding.length > 0
+      ? (content.length + padding.length) % 4 !== 0
+      : content.length % 4 === 1)
   ) {
     throw new InvalidTokenError(PQC_SIGNATURE_FIELD_REFUSAL);
   }

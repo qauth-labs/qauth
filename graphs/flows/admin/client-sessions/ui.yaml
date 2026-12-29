@@ -65,7 +65,7 @@ nodes:
         accessRevoked,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:365
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -74,7 +74,7 @@ nodes:
     tone: success
     text: { key: ClientSessions.doneRevoked }
     in: [accessRevoked]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1047
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1240
   # The client changed since the page loaded: the revocation of all was refused (412).
   movedNotice:
     type: alert
@@ -83,7 +83,7 @@ nodes:
     tone: warning
     text: { key: ClientSessions.moved }
     in: [tabMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
     component: LinkButton
@@ -92,7 +92,7 @@ nodes:
     text: { key: ClientSessions.reload }
     emits: RELOAD
     in: [tabMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   heading:
     type: text
     component: Heading
@@ -113,7 +113,7 @@ nodes:
         endedMeanwhile,
         accessRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:668
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:804
   intro:
     type: text
     component: Text
@@ -133,7 +133,7 @@ nodes:
         endedMeanwhile,
         accessRevoked,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:143
+    source: libs/ui/src/client-access/sessions-panel.tsx:151
 
   # Signed-in sessions.
   sessionsHeading:
@@ -156,7 +156,7 @@ nodes:
         endedMeanwhile,
         accessRevoked,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:154
+    source: libs/ui/src/client-access/sessions-panel.tsx:162
   sessionName:
     type: text
     component: Text
@@ -175,7 +175,7 @@ nodes:
         notMade,
         tabMoved,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:166
+    source: libs/ui/src/client-access/sessions-panel.tsx:174
   sessionTimes:
     type: text
     component: Text
@@ -198,7 +198,7 @@ nodes:
         notMade,
         tabMoved,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:167
+    source: libs/ui/src/client-access/sessions-panel.tsx:175
   # Beside each session, while the page may change the client.
   endButton:
     type: action
@@ -211,7 +211,7 @@ nodes:
     repeat: sessions.rows
     when: canEnd
     in: [tabShown]
-    source: libs/ui/src/client-access/sessions-panel.tsx:174
+    source: libs/ui/src/client-access/sessions-panel.tsx:182
 
   # Refresh tokens.
   familiesHeading:
@@ -234,7 +234,7 @@ nodes:
         endedMeanwhile,
         accessRevoked,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:188
+    source: libs/ui/src/client-access/sessions-panel.tsx:198
   familyName:
     type: text
     component: Text
@@ -253,14 +253,19 @@ nodes:
         notMade,
         tabMoved,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:200
+    source: libs/ui/src/client-access/sessions-panel.tsx:210
   familyTimes:
     type: text
     component: Text
     text:
       {
         key: ClientSessions.familyTimes,
-        params: { granted: row.granted, refreshed: row.refreshed, expires: row.expires },
+        params:
+          {
+            granted: row.granted,
+            refreshed: row.refreshed,
+            expires: row.expires,
+          },
       }
     repeat: families.rows
     when: "families == 'some'"
@@ -276,7 +281,7 @@ nodes:
         notMade,
         tabMoved,
       ]
-    source: libs/ui/src/client-access/sessions-panel.tsx:201
+    source: libs/ui/src/client-access/sessions-panel.tsx:211
   revokeButton:
     type: action
     component: Button
@@ -288,7 +293,7 @@ nodes:
     repeat: families.rows
     when: canRevoke
     in: [tabShown]
-    source: libs/ui/src/client-access/sessions-panel.tsx:209
+    source: libs/ui/src/client-access/sessions-panel.tsx:219
 
   # Revoke all access, while the page may change the client.
   allHeading:
@@ -298,14 +303,14 @@ nodes:
     text: { key: ClientSessions.allHeading }
     when: changeable
     in: [tabShown]
-    source: libs/ui/src/client-access/sessions-panel.tsx:227
+    source: libs/ui/src/client-access/sessions-panel.tsx:237
   allBody:
     type: text
     component: Text
     text: { key: ClientSessions.allBody }
     when: changeable
     in: [tabShown]
-    source: libs/ui/src/client-access/sessions-panel.tsx:230
+    source: libs/ui/src/client-access/sessions-panel.tsx:240
   allButton:
     type: action
     component: Button
@@ -317,7 +322,7 @@ nodes:
     emits: REVOKE_ALL
     when: changeable
     in: [tabShown]
-    source: libs/ui/src/client-access/sessions-panel.tsx:231
+    source: libs/ui/src/client-access/sessions-panel.tsx:243
 
   # The panel's confirmation of one session or one refresh token.
   confirmDialog:
@@ -326,21 +331,24 @@ nodes:
     role: alertdialog
     name: { labelledBy: confirmTitle }
     in: [askingSession, askingFamily, sending, sendFailed]
-    source: libs/ui/src/client-access/sessions-panel.tsx:248
+    source: libs/ui/src/client-access/sessions-panel.tsx:260
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { oneOf: [ClientSessions.sessionTitle, ClientSessions.familyTitle] }
     in: [askingSession, askingFamily, sending, sendFailed]
-    source: libs/ui/src/client-access/sessions-panel.tsx:250
+    source: libs/ui/src/client-access/sessions-panel.tsx:262
   confirmBody:
     type: text
     component: Text
     text:
-      { oneOf: [ClientSessions.sessionBody, ClientSessions.familyBody], params: { person: person } }
+      {
+        oneOf: [ClientSessions.sessionBody, ClientSessions.familyBody],
+        params: { person: person },
+      }
     in: [askingSession, askingFamily, sending, sendFailed]
-    source: libs/ui/src/client-access/sessions-panel.tsx:286
+    source: libs/ui/src/client-access/sessions-panel.tsx:298
   sendError:
     type: alert
     component: Alert
@@ -357,7 +365,7 @@ nodes:
           ],
       }
     in: [sendFailed, endedMeanwhile]
-    source: libs/ui/src/client-access/sessions-panel.tsx:327
+    source: libs/ui/src/client-access/sessions-panel.tsx:339
   cancelButton:
     type: action
     component: Button
@@ -368,7 +376,7 @@ nodes:
     emits: CANCEL
     in: [askingSession, askingFamily, sending, sendFailed]
     disabledIn: [sending]
-    source: libs/ui/src/client-access/sessions-panel.tsx:261
+    source: libs/ui/src/client-access/sessions-panel.tsx:273
   confirmButton:
     type: action
     component: Button
@@ -378,17 +386,25 @@ nodes:
     name:
       {
         oneOf:
-          [ClientSessions.sessionConfirm, ClientSessions.familyConfirm, ClientSessions.revoking],
+          [
+            ClientSessions.sessionConfirm,
+            ClientSessions.familyConfirm,
+            ClientSessions.revoking,
+          ],
       }
     text:
       {
         oneOf:
-          [ClientSessions.sessionConfirm, ClientSessions.familyConfirm, ClientSessions.revoking],
+          [
+            ClientSessions.sessionConfirm,
+            ClientSessions.familyConfirm,
+            ClientSessions.revoking,
+          ],
       }
     emits: CONFIRM
     in: [askingSession, askingFamily, sending, sendFailed]
     disabledIn: [sending]
-    source: libs/ui/src/client-access/sessions-panel.tsx:269
+    source: libs/ui/src/client-access/sessions-panel.tsx:281
 
   # The review of revoking all, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -397,20 +413,20 @@ nodes:
     role: heading
     text: { key: ClientSessions.allReview }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
     text: { key: ClientSessions.allEffect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ClientSessions.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -421,7 +437,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -432,7 +448,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   notMadeAlert:
     type: alert
     component: Alert
@@ -449,7 +465,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

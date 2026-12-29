@@ -57,10 +57,24 @@ export const SEND_CAPS_REDIS_TIMEOUT_MS = 2_000;
 
 /** What the send caps need of the Redis client (ioredis), by shape. */
 export interface SendCapsRedis {
-  evalsha(sha: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
-  eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
+  evalsha(
+    sha: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown>;
+  eval(
+    script: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown>;
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: 'PX', ms: number, condition: 'NX'): Promise<'OK' | null>;
+  set(
+    key: string,
+    value: string,
+    mode: 'PX',
+    ms: number,
+    condition: 'NX'
+  ): Promise<'OK' | null>;
   del(key: string): Promise<number>;
 }
 
@@ -235,7 +249,8 @@ export const RELEASE_MARK_SCRIPT = `
 return redis.call('DEL', KEYS[1])
 `;
 
-const sha1 = (script: string) => createHash('sha1').update(script).digest('hex');
+const sha1 = (script: string) =>
+  createHash('sha1').update(script).digest('hex');
 export const RESERVE_SEND_SCRIPT_SHA = sha1(RESERVE_SEND_SCRIPT);
 export const CLAIM_MARK_SCRIPT_SHA = sha1(CLAIM_MARK_SCRIPT);
 export const RELEASE_MARK_SCRIPT_SHA = sha1(RELEASE_MARK_SCRIPT);
@@ -293,10 +308,17 @@ function clientPart(clientKey: string): string {
 const PASS_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /** A Redis call bounded by `ms`: a call that takes longer rejects, and its late answer is dropped. */
-async function bounded<T>(call: Promise<T>, ms: number, what: string): Promise<T> {
+async function bounded<T>(
+  call: Promise<T>,
+  ms: number,
+  what: string
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`send caps: ${what} timed out`)), ms);
+    timer = setTimeout(
+      () => reject(new Error(`send caps: ${what} timed out`)),
+      ms
+    );
   });
   call.catch(() => undefined);
   try {
@@ -312,7 +334,8 @@ function isNoScript(error: unknown): boolean {
 
 /** Read the reserve script's reply, refusing any shape it never returns. */
 function decisionOf(reply: unknown): SendCapDecision {
-  if (!Array.isArray(reply)) throw new Error('send caps: the script answered out of shape');
+  if (!Array.isArray(reply))
+    throw new Error('send caps: the script answered out of shape');
   const [kind, ...rest] = reply as unknown[];
   if (kind === 'quiet') {
     const [tier, alert] = rest;
@@ -377,16 +400,27 @@ export function createRedisSendCaps(
       const { realmId } = request;
       const address = part(request.addressHmac, 'an address HMAC');
       const ip =
-        request.endUserIpHmac === undefined ? undefined : part(request.endUserIpHmac, 'an IP HMAC');
-      const client = request.clientKey === undefined ? undefined : clientPart(request.clientKey);
+        request.endUserIpHmac === undefined
+          ? undefined
+          : part(request.endUserIpHmac, 'an IP HMAC');
+      const client =
+        request.clientKey === undefined
+          ? undefined
+          : clientPart(request.clientKey);
       const pass =
-        request.passHash === undefined ? undefined : part(request.passHash, 'a pass hash');
+        request.passHash === undefined
+          ? undefined
+          : part(request.passHash, 'a pass hash');
       const unused = sendCapKey(realmId, 'unused');
       const keys = [
         ip === undefined ? unused : sendCapKey(realmId, 'ip', ip),
         client === undefined ? unused : sendCapKey(realmId, 'client', client),
-        ip === undefined ? unused : sendCapKey(realmId, 'address-ip', address, ip),
-        client === undefined ? unused : sendCapKey(realmId, 'address-client', address, client),
+        ip === undefined
+          ? unused
+          : sendCapKey(realmId, 'address-ip', address, ip),
+        client === undefined
+          ? unused
+          : sendCapKey(realmId, 'address-client', address, client),
         sendCapKey(realmId, 'ceiling', address),
         sendCapKey(realmId, 'after-first-factor', address),
         pass === undefined ? unused : sendCapKey(realmId, 'pass', pass),
@@ -455,11 +489,15 @@ export function createRedisSendCaps(
         timeoutMs,
         'a pass'
       );
-      if (stored !== 'OK') throw new Error('send caps: the pass was not stored');
+      if (stored !== 'OK')
+        throw new Error('send caps: the pass was not stored');
       return pass;
     },
 
-    async peekPass(realmId: string, pass: string): Promise<MailPassBinding | undefined> {
+    async peekPass(
+      realmId: string,
+      pass: string
+    ): Promise<MailPassBinding | undefined> {
       if (!PASS_PATTERN.test(pass)) return undefined;
       const passHash = mailPassHash(pass);
       const bound = await bounded(

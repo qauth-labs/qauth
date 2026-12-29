@@ -39,7 +39,13 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const PROBLEM_MEMBERS = ['type', 'title', 'status', 'trace_id'];
 
 /** The members of the body every route answered before #513. */
-const LEGACY_MEMBERS = ['error', 'statusCode', 'message', 'details', 'feedback'];
+const LEGACY_MEMBERS = [
+  'error',
+  'statusCode',
+  'message',
+  'details',
+  'feedback',
+];
 
 type InjectResponse = Awaited<ReturnType<FastifyInstance['inject']>>;
 
@@ -52,7 +58,9 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
     await resetE2eState(booted.app);
   }, 240_000);
 
@@ -74,21 +82,34 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
    * RFC 6749 §5.2: a JSON object whose `error` is the registered token, and no
    * member QAuth used to add (#513).
    */
-  function expectOAuthError(response: InjectResponse, status: number, error: string): void {
+  function expectOAuthError(
+    response: InjectResponse,
+    status: number,
+    error: string
+  ): void {
     expect(response.statusCode).toBe(status);
-    expect(response.headers['content-type']).toMatch(/^application\/json(?:;|$)/);
+    expect(response.headers['content-type']).toMatch(
+      /^application\/json(?:;|$)/
+    );
     const body = response.json() as Record<string, unknown>;
     expect(body['error']).toBe(error);
-    for (const member of PROBLEM_MEMBERS) expect(body).not.toHaveProperty(member);
+    for (const member of PROBLEM_MEMBERS)
+      expect(body).not.toHaveProperty(member);
     for (const member of ['code', 'statusCode', 'feedback', 'retryAfter']) {
       expect(body).not.toHaveProperty(member);
     }
   }
 
   /** RFC 9457: a problem document with its `code`, and none of the old members (#513). */
-  function expectProblem(response: InjectResponse, status: number, code: string) {
+  function expectProblem(
+    response: InjectResponse,
+    status: number,
+    code: string
+  ) {
     expect(response.statusCode).toBe(status);
-    expect(response.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+    expect(response.headers['content-type']).toMatch(
+      /^application\/problem\+json(?:;|$)/
+    );
     const body = response.json() as Record<string, unknown>;
     expect(body).toMatchObject({ status, code });
     expect(String(body['type'])).toMatch(
@@ -99,7 +120,8 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
     // plugin sets it on every route, and the root's own answers echo it too.
     expect(typeof body['trace_id']).toBe('string');
     expect(body['trace_id']).toBe(response.headers['x-request-id']);
-    for (const member of LEGACY_MEMBERS) expect(body).not.toHaveProperty(member);
+    for (const member of LEGACY_MEMBERS)
+      expect(body).not.toHaveProperty(member);
     return body;
   }
 
@@ -180,10 +202,15 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
       url: '/no-such-route?x=1',
       headers: { 'x-request-id': 'trace-from-the-caller' },
     });
-    expect(expectProblem(unknown, 404, 'not_found')['trace_id']).toBe('trace-from-the-caller');
+    expect(expectProblem(unknown, 404, 'not_found')['trace_id']).toBe(
+      'trace-from-the-caller'
+    );
 
     // ...and a resource a route does not find, for the portal's own token.
-    const userId = await registerPasswordAccount(app(), 'portal-dev@example.com');
+    const userId = await registerPasswordAccount(
+      app(),
+      'portal-dev@example.com'
+    );
     const token = await developerPortalToken(app(), userId);
     const missing = await app().inject({
       method: 'GET',
@@ -191,26 +218,42 @@ describe('OAuth protocol endpoints keep their RFC error shape (real containers, 
       headers: { authorization: `Bearer ${token}` },
     });
     const body = expectProblem(missing, 404, 'not_found');
-    expect(body['instance']).toBe('/api/clients/7f0d6a4e-2c1b-4e8f-9a3d-5b6c7d8e9f01');
+    expect(body['instance']).toBe(
+      '/api/clients/7f0d6a4e-2c1b-4e8f-9a3d-5b6c7d8e9f01'
+    );
   });
 
   it('answers a validation failure with errors[] that point at each field and carry no schema internals (RFC 9457 §3)', async () => {
-    const userId = await registerPasswordAccount(app(), 'portal-validation@example.com');
+    const userId = await registerPasswordAccount(
+      app(),
+      'portal-validation@example.com'
+    );
     const response = await app().inject({
       method: 'POST',
       url: '/api/clients',
-      headers: { authorization: `Bearer ${await developerPortalToken(app(), userId)}` },
+      headers: {
+        authorization: `Bearer ${await developerPortalToken(app(), userId)}`,
+      },
       payload: { redirectUris: 'not-a-list' },
     });
 
     const body = expectProblem(response, 400, 'validation_error');
     const errors = body['errors'] as { pointer: string; message: string }[];
-    expect(errors.map(({ pointer }) => pointer).sort()).toEqual(['/name', '/redirectUris']);
+    expect(errors.map(({ pointer }) => pointer).sort()).toEqual([
+      '/name',
+      '/redirectUris',
+    ]);
     for (const entry of errors) {
       expect(Object.keys(entry).sort()).toEqual(['message', 'pointer']);
       expect(typeof entry.message).toBe('string');
     }
-    for (const internal of ['schemaPath', 'keyword', 'params', 'instancePath', 'FST_ERR']) {
+    for (const internal of [
+      'schemaPath',
+      'keyword',
+      'params',
+      'instancePath',
+      'FST_ERR',
+    ]) {
       expect(response.body).not.toContain(internal);
     }
   });

@@ -11,7 +11,8 @@ import { policyField } from '../field';
  * fragment, so a browser resolves it against the realm origin and nowhere
  * else, and a proxy routes it as written.
  */
-export const CEREMONY_APP_PAGE_PATTERN = /^\/ui(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63}){1,8}$/;
+export const CEREMONY_APP_PAGE_PATTERN =
+  /^\/ui(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63}){1,8}$/;
 
 /** The longest such path. */
 export const CEREMONY_APP_PAGE_MAX_LENGTH = 256;

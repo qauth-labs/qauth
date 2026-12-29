@@ -8,7 +8,12 @@ describe('pluginsEnvSchema (#600)', () => {
       AUTH_METHOD_PLUGINS: [],
       PLUGIN_API_ENABLED: false,
     });
-    expect(pluginsEnvSchema.parse({ AUTH_METHOD_PLUGINS: '  ', PLUGIN_API_ENABLED: '' })).toEqual({
+    expect(
+      pluginsEnvSchema.parse({
+        AUTH_METHOD_PLUGINS: '  ',
+        PLUGIN_API_ENABLED: '',
+      })
+    ).toEqual({
       AUTH_METHOD_PLUGINS: [],
       PLUGIN_API_ENABLED: false,
     });
@@ -16,7 +21,8 @@ describe('pluginsEnvSchema (#600)', () => {
 
   it('reads package names in the order written, trimmed', () => {
     const parsed = pluginsEnvSchema.parse({
-      AUTH_METHOD_PLUGINS: ' @example/qauth-plugin-corp-sso , qauth-plugin-partner.v2 ',
+      AUTH_METHOD_PLUGINS:
+        ' @example/qauth-plugin-corp-sso , qauth-plugin-partner.v2 ',
       PLUGIN_API_ENABLED: 'true',
     });
     expect(parsed.AUTH_METHOD_PLUGINS).toEqual([
@@ -41,11 +47,15 @@ describe('pluginsEnvSchema (#600)', () => {
     ['a name with a space', 'corp sso'],
     ['a name too long for npm', `a${'b'.repeat(214)}`],
   ])('refuses %s', (_case, value) => {
-    expect(pluginsEnvSchema.safeParse({ AUTH_METHOD_PLUGINS: value }).success).toBe(false);
+    expect(
+      pluginsEnvSchema.safeParse({ AUTH_METHOD_PLUGINS: value }).success
+    ).toBe(false);
   });
 
   it('refuses a package listed twice', () => {
-    const parsed = pluginsEnvSchema.safeParse({ AUTH_METHOD_PLUGINS: 'corp-sso, corp-sso' });
+    const parsed = pluginsEnvSchema.safeParse({
+      AUTH_METHOD_PLUGINS: 'corp-sso, corp-sso',
+    });
     expect(parsed.success).toBe(false);
     expect(parsed.error?.issues.map((issue) => issue.message)).toContain(
       'AUTH_METHOD_PLUGINS lists a package twice'
@@ -53,18 +63,26 @@ describe('pluginsEnvSchema (#600)', () => {
   });
 
   it(`refuses more than ${MAX_AUTH_METHOD_PLUGINS} packages`, () => {
-    const names = Array.from({ length: MAX_AUTH_METHOD_PLUGINS + 1 }, (_, index) => `p${index}`);
-    expect(pluginsEnvSchema.safeParse({ AUTH_METHOD_PLUGINS: names.join(',') }).success).toBe(
-      false
+    const names = Array.from(
+      { length: MAX_AUTH_METHOD_PLUGINS + 1 },
+      (_, index) => `p${index}`
     );
     expect(
-      pluginsEnvSchema.safeParse({ AUTH_METHOD_PLUGINS: names.slice(1).join(',') }).success
+      pluginsEnvSchema.safeParse({ AUTH_METHOD_PLUGINS: names.join(',') })
+        .success
+    ).toBe(false);
+    expect(
+      pluginsEnvSchema.safeParse({
+        AUTH_METHOD_PLUGINS: names.slice(1).join(','),
+      }).success
     ).toBe(true);
   });
 
   it('refuses a switch value other than true or false', () => {
     for (const value of ['1', 'yes', 'TRUE', 'on']) {
-      expect(pluginsEnvSchema.safeParse({ PLUGIN_API_ENABLED: value }).success).toBe(false);
+      expect(
+        pluginsEnvSchema.safeParse({ PLUGIN_API_ENABLED: value }).success
+      ).toBe(false);
     }
   });
 });

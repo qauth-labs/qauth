@@ -32,18 +32,42 @@ export const MAX_UPSTREAM_JWKS_KEYS = 64;
 const MAX_CACHED_KEY_SETS = 256;
 
 /** Members of a JWK that hold private or secret key material: `priv` is an `AKP` key's. */
-const SECRET_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
+const SECRET_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'oth',
+  'k',
+  'priv',
+] as const;
 
 /**
  * The members of a published key the client reads, each a string: `pub` is
  * an `AKP` key's public key, which the post-quantum half of a hybrid ID
  * token verifies with (ADR-022 §4, #1235).
  */
-const STRING_MEMBERS = ['kty', 'kid', 'alg', 'use', 'crv', 'x', 'y', 'n', 'e', 'pub'] as const;
+const STRING_MEMBERS = [
+  'kty',
+  'kid',
+  'alg',
+  'use',
+  'crv',
+  'x',
+  'y',
+  'n',
+  'e',
+  'pub',
+] as const;
 
 /** The key type, and the curve where there is one, each algorithm verifies with. */
 const KEY_FAMILY: Readonly<
-  Record<UpstreamIdTokenAlgorithm, { readonly kty: string; readonly crv?: string }>
+  Record<
+    UpstreamIdTokenAlgorithm,
+    { readonly kty: string; readonly crv?: string }
+  >
 > = Object.freeze({
   RS256: { kty: 'RSA' },
   RS384: { kty: 'RSA' },
@@ -68,7 +92,11 @@ const KEY_FAMILY: Readonly<
 export function parseJwks(document: Record<string, unknown>): readonly JWK[] {
   const purpose = UPSTREAM_OIDC_PURPOSES.jwks;
   const keys = Object.hasOwn(document, 'keys') ? document['keys'] : undefined;
-  if (!Array.isArray(keys) || keys.length === 0 || keys.length > MAX_UPSTREAM_JWKS_KEYS) {
+  if (
+    !Array.isArray(keys) ||
+    keys.length === 0 ||
+    keys.length > MAX_UPSTREAM_JWKS_KEYS
+  ) {
     throw invalidResponse(
       `${purpose}: the key set is not a list of 1 to ${MAX_UPSTREAM_JWKS_KEYS} keys`
     );
@@ -79,20 +107,29 @@ export function parseJwks(document: Record<string, unknown>): readonly JWK[] {
         throw invalidResponse(`${purpose}: a key is not an object`);
       }
       const member = (name: string): unknown =>
-        Object.hasOwn(key, name) ? (key as Record<string, unknown>)[name] : undefined;
+        Object.hasOwn(key, name)
+          ? (key as Record<string, unknown>)[name]
+          : undefined;
       if (SECRET_MEMBERS.some((name) => member(name) !== undefined)) {
-        throw invalidResponse(`${purpose}: a published key carries private key material`);
+        throw invalidResponse(
+          `${purpose}: a published key carries private key material`
+        );
       }
       const kept: Record<string, unknown> = {};
       for (const name of STRING_MEMBERS) {
         const value = member(name);
         if (value === undefined) continue;
-        if (typeof value !== 'string' || value.length === 0 || value.length > 8192) {
+        if (
+          typeof value !== 'string' ||
+          value.length === 0 ||
+          value.length > 8192
+        ) {
           throw invalidResponse(`${purpose}: a key's ${name} is not a string`);
         }
         kept[name] = value;
       }
-      if (kept['kty'] === undefined) throw invalidResponse(`${purpose}: a key has no kty`);
+      if (kept['kty'] === undefined)
+        throw invalidResponse(`${purpose}: a key has no kty`);
       // The post-quantum algorithms of the key's set (ADR-022, the #1195
       // amendment), kept only when it reads as such: one that does not
       // leaves the stricter rule in force for the key.
@@ -100,8 +137,13 @@ export function parseJwks(document: Record<string, unknown>): readonly JWK[] {
       if (pqcAlgs !== undefined) kept[PQC_ALGS_JWK_MEMBER] = pqcAlgs;
       const keyOps = member('key_ops');
       if (keyOps !== undefined) {
-        if (!Array.isArray(keyOps) || !keyOps.every((op) => typeof op === 'string')) {
-          throw invalidResponse(`${purpose}: a key's key_ops is not a list of strings`);
+        if (
+          !Array.isArray(keyOps) ||
+          !keyOps.every((op) => typeof op === 'string')
+        ) {
+          throw invalidResponse(
+            `${purpose}: a key's key_ops is not a list of strings`
+          );
         }
         kept['key_ops'] = Object.freeze([...keyOps]);
       }
@@ -121,7 +163,9 @@ export function verificationCandidates(
   algorithm: UpstreamIdTokenAlgorithm,
   kid: string | undefined
 ): readonly JWK[] {
-  const family = Object.hasOwn(KEY_FAMILY, algorithm) ? KEY_FAMILY[algorithm] : undefined;
+  const family = Object.hasOwn(KEY_FAMILY, algorithm)
+    ? KEY_FAMILY[algorithm]
+    : undefined;
   if (family === undefined) return [];
   return keys.filter(
     (key) =>
@@ -147,7 +191,10 @@ export interface JwksLocation {
 
 /** The key sets of one method's providers, fetched through the egress client. */
 export class UpstreamJwksCache {
-  readonly #sets = new TtlCache<readonly JWK[]>(UPSTREAM_JWKS_TTL_MS, MAX_CACHED_KEY_SETS);
+  readonly #sets = new TtlCache<readonly JWK[]>(
+    UPSTREAM_JWKS_TTL_MS,
+    MAX_CACHED_KEY_SETS
+  );
   /** When each key set was last fetched again for an unknown `kid`. */
   readonly #refreshedAt = new Map<string, number>();
 
@@ -167,7 +214,11 @@ export class UpstreamJwksCache {
   ): Promise<readonly JWK[]> {
     const key = JSON.stringify([location.scope, location.uri, location.source]);
     const load = () => fetchJwks(egress, location);
-    const found = verificationCandidates(await this.#sets.get(key, load), algorithm, kid);
+    const found = verificationCandidates(
+      await this.#sets.get(key, load),
+      algorithm,
+      kid
+    );
     if (found.length > 0) return found;
     const now = Date.now();
     const last = this.#refreshedAt.get(key);
@@ -175,7 +226,11 @@ export class UpstreamJwksCache {
       // Refreshed lately, perhaps while this call waited on the older set:
       // read what the cache holds now, which fetches nothing while the
       // refreshed set (or its fetch in flight) is there.
-      return verificationCandidates(await this.#sets.get(key, load), algorithm, kid);
+      return verificationCandidates(
+        await this.#sets.get(key, load),
+        algorithm,
+        kid
+      );
     }
     this.#refreshedAt.delete(key);
     this.#refreshedAt.set(key, now);
@@ -183,7 +238,11 @@ export class UpstreamJwksCache {
       this.#refreshedAt.delete(this.#refreshedAt.keys().next().value as string);
     }
     this.#sets.delete(key);
-    return verificationCandidates(await this.#sets.get(key, load), algorithm, kid);
+    return verificationCandidates(
+      await this.#sets.get(key, load),
+      algorithm,
+      kid
+    );
   }
 
   /**
@@ -193,7 +252,10 @@ export class UpstreamJwksCache {
    *
    * @throws UpstreamOidcError when the key set cannot be fetched or fails a check
    */
-  async keySet(egress: AuthMethodEgress, location: JwksLocation): Promise<readonly JWK[]> {
+  async keySet(
+    egress: AuthMethodEgress,
+    location: JwksLocation
+  ): Promise<readonly JWK[]> {
     const key = JSON.stringify([location.scope, location.uri, location.source]);
     return this.#sets.get(key, () => fetchJwks(egress, location));
   }
@@ -219,7 +281,9 @@ async function fetchJwks(
     caps: UPSTREAM_OIDC_CALL_CAPS.jwks,
   });
   if (response.status !== 200) {
-    throw invalidResponse(`${purpose}: the provider answered ${response.status}`);
+    throw invalidResponse(
+      `${purpose}: the provider answered ${response.status}`
+    );
   }
   return parseJwks(jsonObjectBody(response, purpose));
 }

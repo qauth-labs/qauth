@@ -18,23 +18,34 @@ describe('account validity', () => {
   describe('issuedBeforeDisablement', () => {
     it('accepts everything from an account that was never disabled', () => {
       expect(issuedBeforeDisablement({ notValidBefore: null }, 0)).toBe(false);
-      expect(issuedBeforeDisablement({ notValidBefore: null }, undefined)).toBe(false);
+      expect(issuedBeforeDisablement({ notValidBefore: null }, undefined)).toBe(
+        false
+      );
     });
 
     it('refuses a credential issued before the disablement, or at it', () => {
       const user = { notValidBefore: DISABLED_AT };
-      expect(issuedBeforeDisablement(user, DISABLED_AT - 86_400_000)).toBe(true);
+      expect(issuedBeforeDisablement(user, DISABLED_AT - 86_400_000)).toBe(
+        true
+      );
       expect(issuedBeforeDisablement(user, DISABLED_AT - 1)).toBe(true);
       expect(issuedBeforeDisablement(user, DISABLED_AT)).toBe(true);
     });
 
     it('counts one issued within the margin after it as issued before, and no later one', () => {
       const user = { notValidBefore: DISABLED_AT };
-      expect(issuedBeforeDisablement(user, DISABLED_AT + NOT_VALID_BEFORE_MARGIN_MS)).toBe(true);
-      expect(issuedBeforeDisablement(user, DISABLED_AT + NOT_VALID_BEFORE_MARGIN_MS + 1)).toBe(
+      expect(
+        issuedBeforeDisablement(user, DISABLED_AT + NOT_VALID_BEFORE_MARGIN_MS)
+      ).toBe(true);
+      expect(
+        issuedBeforeDisablement(
+          user,
+          DISABLED_AT + NOT_VALID_BEFORE_MARGIN_MS + 1
+        )
+      ).toBe(false);
+      expect(issuedBeforeDisablement(user, DISABLED_AT + 3_600_000)).toBe(
         false
       );
-      expect(issuedBeforeDisablement(user, DISABLED_AT + 3_600_000)).toBe(false);
     });
 
     it('refuses a credential with no issue time once the account has been disabled', () => {
@@ -52,18 +63,26 @@ describe('account validity', () => {
       expect(createdAt).toBe(1_793_000_001_000);
       expect(issuedBeforeDisablement(user, createdAt)).toBe(true);
       // An access token issued 1 ms before it: `iat` is whole seconds.
-      const issuedAt = accessTokenIssuedAt({ iat: Math.floor((disabledAt - 1) / 1000) });
+      const issuedAt = accessTokenIssuedAt({
+        iat: Math.floor((disabledAt - 1) / 1000),
+      });
       expect(issuedBeforeDisablement(user, issuedAt)).toBe(true);
     });
   });
 
   describe('accountCredentialRefusal', () => {
     it('refuses everything while the account is disabled', () => {
-      expect(accountCredentialRefusal({ enabled: false, notValidBefore: null }, Date.now())).toBe(
-        'user_disabled'
-      );
       expect(
-        accountCredentialRefusal({ enabled: false, notValidBefore: DISABLED_AT }, DISABLED_AT + 9e6)
+        accountCredentialRefusal(
+          { enabled: false, notValidBefore: null },
+          Date.now()
+        )
+      ).toBe('user_disabled');
+      expect(
+        accountCredentialRefusal(
+          { enabled: false, notValidBefore: DISABLED_AT },
+          DISABLED_AT + 9e6
+        )
       ).toBe('user_disabled');
     });
 
@@ -76,18 +95,24 @@ describe('account validity', () => {
     });
 
     it('accepts everything from an enabled account that was never disabled', () => {
-      expect(accountCredentialRefusal({ enabled: true, notValidBefore: null }, 0)).toBeNull();
+      expect(
+        accountCredentialRefusal({ enabled: true, notValidBefore: null }, 0)
+      ).toBeNull();
     });
   });
 
   describe('accessTokenIssuedAt', () => {
     it('reads `iat` in seconds as epoch milliseconds', () => {
-      expect(accessTokenIssuedAt({ iat: 1_793_000_000 })).toBe(1_793_000_000_000);
+      expect(accessTokenIssuedAt({ iat: 1_793_000_000 })).toBe(
+        1_793_000_000_000
+      );
     });
 
     it('has no issue time for a token without a numeric `iat`', () => {
       expect(accessTokenIssuedAt({})).toBeUndefined();
-      expect(accessTokenIssuedAt({ iat: Number.POSITIVE_INFINITY })).toBeUndefined();
+      expect(
+        accessTokenIssuedAt({ iat: Number.POSITIVE_INFINITY })
+      ).toBeUndefined();
     });
   });
 });

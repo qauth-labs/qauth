@@ -115,9 +115,14 @@ export function negotiatedTlsGroup(socket: unknown): string | undefined {
     return undefined;
   }
   if (info === null || typeof info !== 'object') return undefined;
-  const { name, type, size } = info as { name?: unknown; type?: unknown; size?: unknown };
+  const { name, type, size } = info as {
+    name?: unknown;
+    type?: unknown;
+    size?: unknown;
+  };
   if (typeof name === 'string' && name.length > 0) return name;
-  if (type === 'DH') return Number.isSafeInteger(size) ? `DH-${String(size)}` : 'DH';
+  if (type === 'DH')
+    return Number.isSafeInteger(size) ? `DH-${String(size)}` : 'DH';
   return Object.keys(info).length === 0 ? 'none' : undefined;
 }
 
@@ -133,14 +138,18 @@ export interface TlsKeyExchangeDescription {
  * negotiated, such as `PostgreSQL`: one sentence, with no address and no
  * secret.
  */
-export function describeTlsKeyExchange(service: string, group: string): TlsKeyExchangeDescription {
+export function describeTlsKeyExchange(
+  service: string,
+  group: string
+): TlsKeyExchangeDescription {
   if (isPostQuantumTlsGroup(group)) {
     return {
       level: 'info',
       message: `${service}: TLS key exchange ${group}, hybrid post-quantum`,
     };
   }
-  const what = group === 'none' ? 'with no ephemeral key (RSA key transport)' : group;
+  const what =
+    group === 'none' ? 'with no ephemeral key (RSA key transport)' : group;
   return {
     level: 'warn',
     message: `${service}: TLS key exchange ${what}, classical only: traffic recorded today can be decrypted once it is broken; enable ${HYBRID_TLS_GROUP} on the server (see the TLS key exchange guide)`,
@@ -229,7 +238,9 @@ export const NODE_TLS_STACK: TlsStackProbe = Object.freeze({
 });
 
 /** `major.minor.patch` of an OpenSSL version string such as `3.5.8` or `3.0.13+quic`. */
-function versionParts(version: string): readonly [number, number, number] | undefined {
+function versionParts(
+  version: string
+): readonly [number, number, number] | undefined {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
   if (match === null) return undefined;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -242,7 +253,9 @@ function versionParts(version: string): readonly [number, number, number] | unde
  * {@link QAUTH_TLS_GROUP_LISTS}: an OpenSSL built without ML-KEM refuses the
  * hybrid group. The answer names what to change, never a secret.
  */
-export function tlsKeyExchangeProblem(probe: TlsStackProbe = NODE_TLS_STACK): string | undefined {
+export function tlsKeyExchangeProblem(
+  probe: TlsStackProbe = NODE_TLS_STACK
+): string | undefined {
   const version = probe.opensslVersion;
   const parts = version === undefined ? undefined : versionParts(version);
   const [minMajor, minMinor] = MIN_OPENSSL_PARTS;

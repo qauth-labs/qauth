@@ -31,10 +31,14 @@ export const walletLinked = defineEventType({
       .string()
       .min(1)
       .max(64)
-      .describe('How the subject was resolved from the presentation (ADR-009).'),
+      .describe(
+        'How the subject was resolved from the presentation (ADR-009).'
+      ),
     rebound: z
       .boolean()
-      .describe('Whether the link replaced an earlier binding of the same credential.'),
+      .describe(
+        'Whether the link replaced an earlier binding of the same credential.'
+      ),
     verifierProfile: verifierProfile(),
   }),
   security: true,
@@ -42,7 +46,10 @@ export const walletLinked = defineEventType({
     event: CAEP_CREDENTIAL_CHANGE,
     members: {
       credential_type: { value: 'verifiable-credential' },
-      change_type: { data: 'rebound', map: { true: 'update', false: 'create' } },
+      change_type: {
+        data: 'rebound',
+        map: { true: 'update', false: 'create' },
+      },
     },
   },
 });
@@ -52,7 +59,8 @@ export const walletLinkFailed = defineEventType({
   version: 1,
   rc: 0,
   title: 'Wallet link refused',
-  description: 'A wallet could not be linked, for example because it is linked to another account.',
+  description:
+    'A wallet could not be linked, for example because it is linked to another account.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,

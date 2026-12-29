@@ -36,9 +36,10 @@ import { sdJwtVcClaimAdapter } from './sd-jwt-vc-claims';
  *
  * Frozen, and never mutated.
  */
-export const CREDENTIAL_CLAIM_ADAPTERS: CredentialClaimAdapterRegistry = Object.freeze({
-  [SD_JWT_VC_FORMAT]: sdJwtVcClaimAdapter,
-});
+export const CREDENTIAL_CLAIM_ADAPTERS: CredentialClaimAdapterRegistry =
+  Object.freeze({
+    [SD_JWT_VC_FORMAT]: sdJwtVcClaimAdapter,
+  });
 
 /**
  * Resolve the claim adapter for a Credential Format, fail-closed.

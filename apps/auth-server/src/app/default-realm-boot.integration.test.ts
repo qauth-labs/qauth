@@ -4,10 +4,21 @@ import {
   REALM_POLICY_SCHEMA_VERSION,
   realmPolicyPlugin,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -16,7 +27,10 @@ import {
   generateJwtPem,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { defaultRealmPlugin, type DefaultRealmPluginOptions } from './plugins/default-realm';
+import {
+  defaultRealmPlugin,
+  type DefaultRealmPluginOptions,
+} from './plugins/default-realm';
 
 /**
  * THE DEFAULT REALM'S BOOT STEP AGAINST A REAL POSTGRES (ADR-019 Decision 1,
@@ -94,7 +108,9 @@ describe('default realm boot step on a real Postgres', () => {
    * Boot a node with the given settings, the defaults being the single-realm
    * settings of a fresh deployment. Rejects with the boot step's error.
    */
-  async function bootNode(settings: Partial<DefaultRealmPluginOptions> = {}): Promise<Node> {
+  async function bootNode(
+    settings: Partial<DefaultRealmPluginOptions> = {}
+  ): Promise<Node> {
     if (!infra) throw new Error('database not started');
     const lines: LogLine[] = [];
     const app = Fastify({
@@ -112,9 +128,15 @@ describe('default realm boot step on a real Postgres', () => {
     // The realm policies as the app seeds them (#516).
     const seeds = defaultsFromEnv({});
     await app.register(databasePlugin, {
-      config: { connectionString: infra.postgres.connectionString, pool: { max: 2, min: 0 } },
+      config: {
+        connectionString: infra.postgres.connectionString,
+        pool: { max: 2, min: 0 },
+      },
       realmPolicySeeds: {
-        policies: { document: seeds, schemaVersion: REALM_POLICY_SCHEMA_VERSION },
+        policies: {
+          document: seeds,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
       },
     });
     await app.register(realmPolicyPlugin, {
@@ -133,16 +155,22 @@ describe('default realm boot step on a real Postgres', () => {
 
   /** The node's one "default realm ready" line. */
   function readyLine(node: Node): LogLine {
-    const lines = node.lines.filter((line) => line.msg === 'default realm ready');
+    const lines = node.lines.filter(
+      (line) => line.msg === 'default realm ready'
+    );
     expect(lines).toHaveLength(1);
     return defined(lines[0]);
   }
 
-  async function hostsOf(realmId: string): Promise<{ host: string; kind: string }[]> {
-    const { rows } = await database().dbPool.query<{ host: string; kind: string }>(
-      'SELECT host, kind FROM realm_hosts WHERE realm_id = $1 ORDER BY host',
-      [realmId]
-    );
+  async function hostsOf(
+    realmId: string
+  ): Promise<{ host: string; kind: string }[]> {
+    const { rows } = await database().dbPool.query<{
+      host: string;
+      kind: string;
+    }>('SELECT host, kind FROM realm_hosts WHERE realm_id = $1 ORDER BY host', [
+      realmId,
+    ]);
     return rows;
   }
 
@@ -158,7 +186,11 @@ describe('default realm boot step on a real Postgres', () => {
       const node = await bootNode();
 
       const realm = await realms().findByName('master');
-      expect(realm).toMatchObject({ issuer: ISSUER, isOperator: true, enabled: true });
+      expect(realm).toMatchObject({
+        issuer: ISSUER,
+        isOperator: true,
+        enabled: true,
+      });
       expect(await hostsOf(realm?.id ?? '')).toEqual([
         { host: 'auth.example.com', kind: 'primary' },
       ]);
@@ -184,7 +216,8 @@ describe('default realm boot step on a real Postgres', () => {
       );
       const snapshot = async () => ({
         users: (await pool.query('SELECT * FROM users ORDER BY id')).rows,
-        clients: (await pool.query('SELECT * FROM oauth_clients ORDER BY id')).rows,
+        clients: (await pool.query('SELECT * FROM oauth_clients ORDER BY id'))
+          .rows,
       });
       const before = await snapshot();
 
@@ -196,14 +229,18 @@ describe('default realm boot step on a real Postgres', () => {
         issuer: ISSUER,
         isOperator: true,
       });
-      expect(await hostsOf(bare.id)).toEqual([{ host: 'auth.example.com', kind: 'primary' }]);
+      expect(await hostsOf(bare.id)).toEqual([
+        { host: 'auth.example.com', kind: 'primary' },
+      ]);
       expect(await realmCount()).toBe(1);
     });
 
     it('refuses to boot when the stored issuer differs from JWT_ISSUER, naming both values', async () => {
       await bootNode();
 
-      await expect(bootNode({ jwtIssuer: 'https://login.example.com' })).rejects.toThrow(
+      await expect(
+        bootNode({ jwtIssuer: 'https://login.example.com' })
+      ).rejects.toThrow(
         'The default realm "master" has the issuer "https://auth.example.com", but JWT_ISSUER is "https://login.example.com".'
       );
       const realm = await realms().findByName('master');
@@ -212,7 +249,9 @@ describe('default realm boot step on a real Postgres', () => {
     });
 
     it('stores a JWT_ISSUER with a trailing slash without it, and boots again with or without it', async () => {
-      const node = await bootNode({ jwtIssuer: 'https://auth.example.com:8443/' });
+      const node = await bootNode({
+        jwtIssuer: 'https://auth.example.com:8443/',
+      });
 
       const realm = await realms().findByName('master');
       expect(realm?.issuer).toBe('https://auth.example.com:8443');
@@ -221,7 +260,9 @@ describe('default realm boot step on a real Postgres', () => {
       ]);
       expect(node.lines.filter((line) => line.level === 40)).toHaveLength(1);
 
-      await expect(bootNode({ jwtIssuer: 'https://auth.example.com:8443' })).resolves.toBeDefined();
+      await expect(
+        bootNode({ jwtIssuer: 'https://auth.example.com:8443' })
+      ).resolves.toBeDefined();
       await expect(
         bootNode({ jwtIssuer: 'https://auth.example.com:8443/' })
       ).resolves.toBeDefined();
@@ -232,7 +273,9 @@ describe('default realm boot step on a real Postgres', () => {
 
       const realm = await realms().findByName('master');
       expect(realm?.issuer).toBe('https://example.com/auth');
-      expect(await hostsOf(realm?.id ?? '')).toEqual([{ host: 'example.com', kind: 'primary' }]);
+      expect(await hostsOf(realm?.id ?? '')).toEqual([
+        { host: 'example.com', kind: 'primary' },
+      ]);
     });
 
     it("refuses a JWT_ISSUER whose host is another realm's, naming the host and that realm", async () => {
@@ -248,7 +291,9 @@ describe('default realm boot step on a real Postgres', () => {
     });
 
     it('refuses plain http off localhost, which no realm issuer may use, and writes nothing', async () => {
-      await expect(bootNode({ jwtIssuer: 'http://auth.example.com' })).rejects.toThrow(
+      await expect(
+        bootNode({ jwtIssuer: 'http://auth.example.com' })
+      ).rejects.toThrow(
         'JWT_ISSUER "http://auth.example.com" cannot be the issuer of the default realm "master": Realm issuer must use https'
       );
       expect(await realmCount()).toBe(0);
@@ -265,19 +310,30 @@ describe('default realm boot step on a real Postgres', () => {
 
       const node = await bootNode();
 
-      expect(await realms().findByName('master')).toMatchObject({ isOperator: false });
-      expect(await realms().findOperator()).toMatchObject({ id: tenant.realm.id });
-      expect(readyLine(node)).toMatchObject({ realm: 'master', operator: false });
+      expect(await realms().findByName('master')).toMatchObject({
+        isOperator: false,
+      });
+      expect(await realms().findOperator()).toMatchObject({
+        id: tenant.realm.id,
+      });
+      expect(readyLine(node)).toMatchObject({
+        realm: 'master',
+        operator: false,
+      });
     });
   });
 
   describe('nodes that boot together', () => {
     it('create one realm, one primary host and one operator', async () => {
       const booted = await Promise.allSettled(
-        Array.from({ length: 4 }, () => bootNode({ endpointHosts: ['auth-server'] }))
+        Array.from({ length: 4 }, () =>
+          bootNode({ endpointHosts: ['auth-server'] })
+        )
       );
 
-      expect(booted.map((result) => result.status)).toEqual(Array(4).fill('fulfilled'));
+      expect(booted.map((result) => result.status)).toEqual(
+        Array(4).fill('fulfilled')
+      );
       expect(await realmCount()).toBe(1);
       const realm = await realms().findByName('master');
       expect(realm).toMatchObject({ issuer: ISSUER, isOperator: true });
@@ -288,7 +344,9 @@ describe('default realm boot step on a real Postgres', () => {
       // Under the lock the steps ran one after another: one node added the
       // endpoint host, and every later one found it.
       const added = nodes.map((node) => readyLine(node)['endpointHostsAdded']);
-      expect(added.filter((hosts) => (hosts as string[]).length > 0)).toEqual([['auth-server']]);
+      expect(added.filter((hosts) => (hosts as string[]).length > 0)).toEqual([
+        ['auth-server'],
+      ]);
     });
   });
 
@@ -303,7 +361,9 @@ describe('default realm boot step on a real Postgres', () => {
     });
 
     it('removes nothing when a later boot has a shorter list', async () => {
-      await bootNode({ endpointHosts: ['auth-server', 'portal-backend', '10.0.0.5'] });
+      await bootNode({
+        endpointHosts: ['auth-server', 'portal-backend', '10.0.0.5'],
+      });
       const realm = await realms().findByName('master');
       const stored = await hostsOf(realm?.id ?? '');
       expect(stored).toHaveLength(4);
@@ -322,10 +382,14 @@ describe('default realm boot step on a real Postgres', () => {
       );
       await realms().addEndpointHost(tenant.realm.id, 'tenant-internal');
 
-      await expect(bootNode({ endpointHosts: ['tenant-internal'] })).rejects.toThrow(
+      await expect(
+        bootNode({ endpointHosts: ['tenant-internal'] })
+      ).rejects.toThrow(
         'DEFAULT_REALM_ENDPOINT_HOSTS names "tenant-internal", which is already an endpoint host of the realm "tenant".'
       );
-      await expect(bootNode({ endpointHosts: ['tenant.example.com'] })).rejects.toThrow(
+      await expect(
+        bootNode({ endpointHosts: ['tenant.example.com'] })
+      ).rejects.toThrow(
         'DEFAULT_REALM_ENDPOINT_HOSTS names "tenant.example.com", which is already the primary host of the realm "tenant".'
       );
       // The whole step is one transaction: the realm it was creating is gone too.
@@ -333,7 +397,9 @@ describe('default realm boot step on a real Postgres', () => {
     });
 
     it("refuses the default realm's own primary host", async () => {
-      await expect(bootNode({ endpointHosts: ['auth.example.com'] })).rejects.toThrow(
+      await expect(
+        bootNode({ endpointHosts: ['auth.example.com'] })
+      ).rejects.toThrow(
         'DEFAULT_REALM_ENDPOINT_HOSTS names "auth.example.com", the primary host of the default realm "master"'
       );
     });
@@ -367,7 +433,9 @@ describe('default realm boot step on a real Postgres', () => {
         EVENT_RETENTION_ADMIN_DAYS: '120',
       });
       try {
-        expect(await first.app.repositories.realms.findByName('master')).toMatchObject({
+        expect(
+          await first.app.repositories.realms.findByName('master')
+        ).toMatchObject({
           userEventRetentionDays: 30,
           adminEventRetentionDays: 120,
         });
@@ -382,7 +450,9 @@ describe('default realm boot step on a real Postgres', () => {
         EVENT_RETENTION_ADMIN_DAYS: '200',
       });
       try {
-        expect(await second.app.repositories.realms.findByName('master')).toMatchObject({
+        expect(
+          await second.app.repositories.realms.findByName('master')
+        ).toMatchObject({
           userEventRetentionDays: 30,
           adminEventRetentionDays: 120,
         });

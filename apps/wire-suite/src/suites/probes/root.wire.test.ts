@@ -17,8 +17,12 @@ describe('[GET /] the root answers on the realm host', () => {
     const response = await call('GET /');
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(JSON_CONTENT_TYPE);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      JSON_CONTENT_TYPE
+    );
     const body: unknown = await response.json();
-    expect(typeof body === 'object' && body !== null && !Array.isArray(body)).toBe(true);
+    expect(
+      typeof body === 'object' && body !== null && !Array.isArray(body)
+    ).toBe(true);
   });
 });

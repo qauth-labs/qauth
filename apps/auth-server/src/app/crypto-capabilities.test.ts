@@ -21,10 +21,14 @@
 import { createConfiguredProviders } from '@qauth-labs/fastify-plugin-federation';
 import { describe, expect, it } from 'vitest';
 
-import { deriveCryptoCapabilities, type ProvisionedSigningKeys } from './crypto-capabilities';
+import {
+  deriveCryptoCapabilities,
+  type ProvisionedSigningKeys,
+} from './crypto-capabilities';
 
 /** A PEM-shaped placeholder. Nothing here parses it; only presence is read. */
-const PEM = (label: string) => `-----BEGIN ${label}-----\nplaceholder\n-----END ${label}-----`;
+const PEM = (label: string) =>
+  `-----BEGIN ${label}-----\nplaceholder\n-----END ${label}-----`;
 
 /** The default posture: an EdDSA token key only, no RS256 key, no verifier identity. */
 const NOTHING_OPTIONAL: ProvisionedSigningKeys = {
@@ -66,18 +70,25 @@ const WRPAC_PROVISIONED = { available: ['non-self-signed-chain'] } as const;
 
 describe('deriveCryptoCapabilities (#298 F1, #377)', () => {
   it("claims EdDSA when the realm's key store holds an EdDSA token key", () => {
-    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).signingAlgs).toContain('EdDSA');
+    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).signingAlgs).toContain(
+      'EdDSA'
+    );
   });
 
   it('claims RS256 only when the key store holds an RS256 token key (#491)', () => {
     expect(deriveCryptoCapabilities(WITH_RS256).signingAlgs).toContain('RS256');
-    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).signingAlgs).not.toContain('RS256');
+    expect(
+      deriveCryptoCapabilities(NOTHING_OPTIONAL).signingAlgs
+    ).not.toContain('RS256');
   });
 
   it('claims no token algorithm the key store does not hold', () => {
     // Read from the store, never assumed: a realm without an EdDSA key claims none.
     expect(
-      deriveCryptoCapabilities({ ...NOTHING_OPTIONAL, tokenSigningAlgorithms: [] }).signingAlgs
+      deriveCryptoCapabilities({
+        ...NOTHING_OPTIONAL,
+        tokenSigningAlgorithms: [],
+      }).signingAlgs
     ).toEqual([]);
     // ML-DSA-65 is a token algorithm too, but no JOSE request is signed with it.
     expect(
@@ -90,7 +101,9 @@ describe('deriveCryptoCapabilities (#298 F1, #377)', () => {
 
   // The #377 and #546 acceptance criterion, stated as a test on the pure function.
   it('claims ES256 when the key store holds an ES256 request key AND a chain is configured (#546)', () => {
-    expect(deriveCryptoCapabilities(WITH_VERIFIER_IDENTITY).signingAlgs).toContain('ES256');
+    expect(
+      deriveCryptoCapabilities(WITH_VERIFIER_IDENTITY).signingAlgs
+    ).toContain('ES256');
   });
 
   it('does NOT claim ES256 on a key with no certificate chain', () => {
@@ -146,7 +159,9 @@ describe('deriveCryptoCapabilities (#298 F1, #377)', () => {
     // The default posture, and the one the gate must keep refusing: core-crypto
     // can compute an ES256 signature (#298), but a deployment with no key and no
     // chain cannot sign a request with one.
-    expect(deriveCryptoCapabilities(WITH_RS256).signingAlgs).not.toContain('ES256');
+    expect(deriveCryptoCapabilities(WITH_RS256).signingAlgs).not.toContain(
+      'ES256'
+    );
   });
 
   it('keeps the verifier key OUT of the token-issuance algorithms it claims', () => {
@@ -169,8 +184,12 @@ describe('deriveCryptoCapabilities (#298 F1, #377)', () => {
     // the private half the row carries — nothing for an operator to provision,
     // so a predicate here would only ever be false by mistake. Asserted on the
     // EMPTIEST fixture, so the claim cannot be riding on the verifier identity.
-    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).responseEncryption).toBe(true);
-    expect(deriveCryptoCapabilities(WITH_VERIFIER_IDENTITY).responseEncryption).toBe(true);
+    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).responseEncryption).toBe(
+      true
+    );
+    expect(
+      deriveCryptoCapabilities(WITH_VERIFIER_IDENTITY).responseEncryption
+    ).toBe(true);
   });
 
   it('claims response encryption without the at-rest secret — it changes storage, not capability', () => {
@@ -178,7 +197,9 @@ describe('deriveCryptoCapabilities (#298 F1, #377)', () => {
     // function cannot read it, and it must not. Since #546 the key is sealed
     // with the realm's data_at_rest key, which every realm holds.
     expect(Object.keys(NOTHING_OPTIONAL)).not.toContain('responseKeySecret');
-    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).responseEncryption).toBe(true);
+    expect(deriveCryptoCapabilities(NOTHING_OPTIONAL).responseEncryption).toBe(
+      true
+    );
   });
 });
 
@@ -222,7 +243,10 @@ describe('the #299 boot gate over the REAL bootstrap capabilities (#298 F1, #377
       createConfiguredProviders({
         walletFederationEnabled: true,
         verifierProfileId: 'haip-1.0',
-        cryptoCapabilities: { signingAlgs: real.signingAlgs, responseEncryption: false },
+        cryptoCapabilities: {
+          signingAlgs: real.signingAlgs,
+          responseEncryption: false,
+        },
         provisionedVerifierMaterial: WRPAC_PROVISIONED,
       })
     ).toThrow(/requires encrypted Authorization Responses/);

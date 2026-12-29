@@ -48,7 +48,9 @@ function canonical(value: unknown): string {
     JSON.stringify(value ?? null, (_key, member: unknown) =>
       isPlainObject(member)
         ? Object.fromEntries(
-            Object.entries(member).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            Object.entries(member).sort(([a], [b]) =>
+              a < b ? -1 : a > b ? 1 : 0
+            )
           )
         : member
     ) ?? 'null'
@@ -66,7 +68,8 @@ export function samePolicyValue(a: unknown, b: unknown): boolean {
  */
 export function mergePatchOf(before: unknown, after: unknown): unknown {
   if (samePolicyValue(before, after)) return undefined;
-  if (!isPlainObject(before) || !isPlainObject(after)) return after === undefined ? null : after;
+  if (!isPlainObject(before) || !isPlainObject(after))
+    return after === undefined ? null : after;
   const patch: Record<string, unknown> = {};
   for (const name of Object.keys(before)) {
     if (!Object.hasOwn(after, name)) patch[name] = null;
@@ -79,7 +82,11 @@ export function mergePatchOf(before: unknown, after: unknown): unknown {
 }
 
 /** `patch` with `value` at the dotted `path`. */
-function withMember(patch: Record<string, unknown>, path: string, value: unknown): void {
+function withMember(
+  patch: Record<string, unknown>,
+  path: string,
+  value: unknown
+): void {
   const segments = path.split('.');
   let node = patch;
   for (const segment of segments.slice(0, -1)) {
@@ -94,7 +101,10 @@ export function mergedPatch(
   patch: Readonly<Record<string, unknown>>,
   extra: Readonly<Record<string, unknown>>
 ): Record<string, unknown> {
-  const result: Record<string, unknown> = structuredClone(patch) as Record<string, unknown>;
+  const result: Record<string, unknown> = structuredClone(patch) as Record<
+    string,
+    unknown
+  >;
   for (const [name, value] of Object.entries(extra)) {
     result[name] =
       isPlainObject(result[name]) && isPlainObject(value)
@@ -123,7 +133,9 @@ export function patchOf(
 /** RFC 7396 JSON Merge Patch of `target` with `patch`: a copy. */
 function applyPatch(target: unknown, patch: unknown): unknown {
   if (!isPlainObject(patch)) return structuredClone(patch);
-  const result: Record<string, unknown> = isPlainObject(target) ? structuredClone(target) : {};
+  const result: Record<string, unknown> = isPlainObject(target)
+    ? structuredClone(target)
+    : {};
   for (const [name, value] of Object.entries(patch)) {
     if (value === null) delete result[name];
     else result[name] = applyPatch(result[name], value);
@@ -143,7 +155,12 @@ export function integerCheck(
 ): PolicyCheck {
   return (value) => {
     if (nullable && value === null) return undefined;
-    if (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max) {
+    if (
+      typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= min &&
+      value <= max
+    ) {
       return undefined;
     }
     return t('admin.realm-settings.integer', { min, max });
@@ -157,7 +174,11 @@ export function httpsLinkCheck(t: Translator['t']): PolicyCheck {
     if (typeof value === 'string' && value.length <= 2048) {
       try {
         const url = new URL(value);
-        if (url.protocol === 'https:' && url.hostname !== '' && url.username === '') {
+        if (
+          url.protocol === 'https:' &&
+          url.hostname !== '' &&
+          url.username === ''
+        ) {
           return undefined;
         }
       } catch {
@@ -176,7 +197,9 @@ export function consoleOriginCheck(t: Translator['t']): PolicyCheck {
       try {
         const url = new URL(value);
         // An origin as the URL parser writes it: no path, not even a final slash.
-        const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+        const local = ['localhost', '127.0.0.1', '[::1]'].includes(
+          url.hostname
+        );
         if (
           url.origin === value &&
           (url.protocol === 'https:' || (url.protocol === 'http:' && local))
@@ -214,7 +237,9 @@ export interface PolicyEditor {
   /** The last save ran. */
   readonly outcome: boolean;
   /** Ask the admin API for the preview of the drafts' patch, with `extra` members added. */
-  readonly startReview: (extra?: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly startReview: (
+    extra?: Readonly<Record<string, unknown>>
+  ) => Promise<void>;
   /** Close the review, back to editing. */
   readonly cancelReview: () => void;
   /** Forget every draft. */
@@ -248,18 +273,27 @@ export function usePolicyEditor({
 }: PolicyEditorOptions): PolicyEditor {
   const { t } = useTranslator();
   const [policies, setPolicies] = useState<RealmPolicyDocument>(loaded);
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, unknown>>(() => new Map());
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, unknown>>(
+    () => new Map()
+  );
   const [review, setReview] = useState<ProposedChange | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState(false);
 
-  const saved = useCallback((path: string) => valueAt(policies, path), [policies]);
+  const saved = useCallback(
+    (path: string) => valueAt(policies, path),
+    [policies]
+  );
   const changed = useMemo(
-    () => [...drafts.keys()].filter((path) => !samePolicyValue(drafts.get(path), saved(path))),
+    () =>
+      [...drafts.keys()].filter(
+        (path) => !samePolicyValue(drafts.get(path), saved(path))
+      ),
     [drafts, saved]
   );
-  const value = (path: string) => (drafts.has(path) ? drafts.get(path) : saved(path));
+  const value = (path: string) =>
+    drafts.has(path) ? drafts.get(path) : saved(path);
   const errorOf = (path: string) =>
     changed.includes(path) ? checks[path]?.(drafts.get(path)) : undefined;
   const invalid = changed.some((path) => errorOf(path) !== undefined);
@@ -268,7 +302,10 @@ export function usePolicyEditor({
     setPreviewError(null);
     setOutcome(false);
     const body = mergedPatch(
-      patchOf(policies, new Map(changed.map((path) => [path, drafts.get(path)]))),
+      patchOf(
+        policies,
+        new Map(changed.map((path) => [path, drafts.get(path)]))
+      ),
       extra
     );
     if (Object.keys(body).length === 0) return;
@@ -300,7 +337,8 @@ export function usePolicyEditor({
     // page says so, and reviews nothing.
     if (
       preview.changes.some(
-        (change) => !change.secret && !samePolicyValue(change.before, saved(change.path))
+        (change) =>
+          !change.secret && !samePolicyValue(change.before, saved(change.path))
       )
     ) {
       setPreviewError(t('admin.realm-settings.moved'));
@@ -317,11 +355,15 @@ export function usePolicyEditor({
 
   const done = useCallback(
     (result: DoneResult) => {
-      const answered = (result.data as { readonly policies?: unknown } | null)?.policies;
+      const answered = (result.data as { readonly policies?: unknown } | null)
+        ?.policies;
       setPolicies((current) =>
         isPlainObject(answered)
           ? answered
-          : (applyPatch(current, patchOf(current, drafts)) as RealmPolicyDocument)
+          : (applyPatch(
+              current,
+              patchOf(current, drafts)
+            ) as RealmPolicyDocument)
       );
       setDrafts(new Map());
       setReview(null);
@@ -393,10 +435,15 @@ export function PolicyForm({
   return (
     <div className="flex flex-col gap-4">
       {editor.outcome ? <ChangeOutcome>{savedText}</ChangeOutcome> : null}
-      <fieldset disabled={editor.busy} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
+      <fieldset
+        disabled={editor.busy}
+        className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0"
+      >
         {children}
       </fieldset>
-      {editor.previewError === null ? null : <Alert variant="error">{editor.previewError}</Alert>}
+      {editor.previewError === null ? null : (
+        <Alert variant="error">{editor.previewError}</Alert>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -447,7 +494,9 @@ export function SettingsSection({
       <h2 id={id} className="text-foreground text-lg font-semibold">
         {heading}
       </h2>
-      {body === undefined ? null : <div className="text-body text-sm">{body}</div>}
+      {body === undefined ? null : (
+        <div className="text-body text-sm">{body}</div>
+      )}
       <div className="flex flex-col">{children}</div>
     </section>
   );
@@ -462,7 +511,11 @@ const CHECKBOX_CLASS = 'accent-primary mt-0.5 size-5 shrink-0';
 
 /** The text a number draft shows: a number as written, a string as typed. */
 const numberText = (value: unknown) =>
-  typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
+  typeof value === 'number'
+    ? String(value)
+    : typeof value === 'string'
+      ? value
+      : '';
 
 /** What a number field typed: a whole number, or the text as typed, which its check refuses. */
 const typedNumber = (text: string): number | string =>
@@ -604,7 +657,9 @@ export function TextControl({
       spellCheck={false}
       value={typeof value === 'string' ? value : ''}
       onChange={(event) =>
-        onChange(nullable && event.target.value === '' ? null : event.target.value)
+        onChange(
+          nullable && event.target.value === '' ? null : event.target.value
+        )
       }
       className={FIELD_CLASS}
     />
@@ -621,7 +676,10 @@ export function SelectControl({
   readonly field: SettingControlProps;
   readonly value: unknown;
   readonly onChange: (value: string) => void;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
 }) {
   return (
     <select
@@ -643,7 +701,10 @@ export function SelectControl({
  * The locales a by-locale setting edits: the installed ones (`installedLocales()`), then any
  * other the stored value already names, so none of the realm's text is out of reach.
  */
-export function editableLocales(installed: readonly string[], stored: unknown): string[] {
+export function editableLocales(
+  installed: readonly string[],
+  stored: unknown
+): string[] {
   const named = isPlainObject(stored) ? Object.keys(stored) : [];
   return [...new Set([...installed, ...named])];
 }

@@ -84,7 +84,11 @@ export async function readPasswordMinLength(
  */
 export async function checkPasswordPolicy(
   updates: Pick<PasswordUpdates, 'check'>,
-  input: { readonly realmId: string; readonly identifier: string; readonly password: string }
+  input: {
+    readonly realmId: string;
+    readonly identifier: string;
+    readonly password: string;
+  }
 ): Promise<NewPasswordCheck> {
   const result = await updates.check(input);
   if (result?.kind === 'rejected') {
@@ -122,8 +126,14 @@ export async function checkPasswordPolicy(
  */
 export async function checkNewPassword(
   ports: NewPasswordPorts,
-  input: { readonly realmId: string; readonly identifier: string; readonly password: string },
-  policy: (check: () => Promise<NewPasswordCheck>) => Promise<NewPasswordCheck> = (check) => check()
+  input: {
+    readonly realmId: string;
+    readonly identifier: string;
+    readonly password: string;
+  },
+  policy: (
+    check: () => Promise<NewPasswordCheck>
+  ) => Promise<NewPasswordCheck> = (check) => check()
 ): Promise<NewPasswordVerdict> {
   const checked = await policy(() => checkPasswordPolicy(ports.updates, input));
   if (checked.kind === 'rejected') {
@@ -133,7 +143,11 @@ export async function checkNewPassword(
       cause: 'password_rejected',
     });
   }
-  const breach = await checkBreachList(ports.breachCheck, input.realmId, checked.password);
+  const breach = await checkBreachList(
+    ports.breachCheck,
+    input.realmId,
+    checked.password
+  );
   if (breach.kind === 'listed') {
     return Object.freeze({
       kind: 'rejected',

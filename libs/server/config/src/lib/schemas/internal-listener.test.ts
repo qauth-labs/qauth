@@ -27,7 +27,9 @@ describe('parsePeerSan', () => {
     expect(parsePeerSan('API.qauth.Internal')).toEqual({
       san: { type: 'dns', value: 'api.qauth.internal' },
     });
-    expect(parsePeerSan('signer')).toEqual({ san: { type: 'dns', value: 'signer' } });
+    expect(parsePeerSan('signer')).toEqual({
+      san: { type: 'dns', value: 'signer' },
+    });
   });
 
   it('refuses a wildcard, an IP address and a value that is neither', () => {
@@ -52,8 +54,12 @@ describe('parsePeerSan', () => {
   });
 
   it('keys a DNS name without regard to case and a URI exactly', () => {
-    expect(peerSanKey({ type: 'dns', value: 'Web.Internal' })).toBe('dns:web.internal');
-    expect(peerSanKey({ type: 'uri', value: 'spiffe://x/Web' })).toBe('uri:spiffe://x/Web');
+    expect(peerSanKey({ type: 'dns', value: 'Web.Internal' })).toBe(
+      'dns:web.internal'
+    );
+    expect(peerSanKey({ type: 'uri', value: 'spiffe://x/Web' })).toBe(
+      'uri:spiffe://x/Web'
+    );
   });
 });
 
@@ -80,9 +86,16 @@ describe('internalListenerEnvSchema', () => {
 
   it('reads SIGNER_SAN as a peer SAN, and leaves a blank one unset (#497)', () => {
     expect(internalListenerEnvSchema.parse({}).SIGNER_SAN).toBeUndefined();
-    expect(internalListenerEnvSchema.parse({ SIGNER_SAN: ' ' }).SIGNER_SAN).toBeUndefined();
-    for (const value of ['signer.qauth.internal', 'spiffe://example.org/qauth/signer']) {
-      expect(internalListenerEnvSchema.parse({ SIGNER_SAN: value }).SIGNER_SAN).toBe(value);
+    expect(
+      internalListenerEnvSchema.parse({ SIGNER_SAN: ' ' }).SIGNER_SAN
+    ).toBeUndefined();
+    for (const value of [
+      'signer.qauth.internal',
+      'spiffe://example.org/qauth/signer',
+    ]) {
+      expect(
+        internalListenerEnvSchema.parse({ SIGNER_SAN: value }).SIGNER_SAN
+      ).toBe(value);
     }
     for (const value of ['10.0.0.5', '*.qauth.internal', 'not a san']) {
       const result = internalListenerEnvSchema.safeParse({ SIGNER_SAN: value });
@@ -94,7 +107,9 @@ describe('internalListenerEnvSchema', () => {
 
   it('refuses a port out of range', () => {
     for (const value of ['0', '65536', 'https']) {
-      const result = internalListenerEnvSchema.safeParse({ INTERNAL_PORT: value });
+      const result = internalListenerEnvSchema.safeParse({
+        INTERNAL_PORT: value,
+      });
       expect(result.success, value).toBe(false);
       expect(result.error?.issues[0]?.path).toEqual(['INTERNAL_PORT']);
     }
@@ -117,10 +132,20 @@ describe('internalListenerEnvSchema', () => {
 
   it('maps a metrics scraper to the metrics peer role, which is no service role (#500)', () => {
     const { INTERNAL_PEER_ROLES: roles } = internalListenerEnvSchema.parse({
-      INTERNAL_PEER_ROLES: JSON.stringify({ 'spiffe://example.org/prometheus': 'metrics' }),
+      INTERNAL_PEER_ROLES: JSON.stringify({
+        'spiffe://example.org/prometheus': 'metrics',
+      }),
     });
-    expect([...roles]).toEqual([['uri:spiffe://example.org/prometheus', METRICS_PEER_ROLE]]);
-    expect(INTERNAL_PEER_ROLE_NAMES).toEqual(['web', 'api', 'admin', 'delivery', 'metrics']);
+    expect([...roles]).toEqual([
+      ['uri:spiffe://example.org/prometheus', METRICS_PEER_ROLE],
+    ]);
+    expect(INTERNAL_PEER_ROLE_NAMES).toEqual([
+      'web',
+      'api',
+      'admin',
+      'delivery',
+      'metrics',
+    ]);
     expect(isInternalPeerRole('metrics')).toBe(true);
     expect(isInternalPeerRole('signer')).toBe(true);
     expect(isInternalPeerRole('all')).toBe(false);
@@ -128,7 +153,10 @@ describe('internalListenerEnvSchema', () => {
 
   it('accepts two spellings of one DNS name that name the same role', () => {
     const { INTERNAL_PEER_ROLES: roles } = internalListenerEnvSchema.parse({
-      INTERNAL_PEER_ROLES: JSON.stringify({ 'web.internal': 'web', 'WEB.internal': 'web' }),
+      INTERNAL_PEER_ROLES: JSON.stringify({
+        'web.internal': 'web',
+        'WEB.internal': 'web',
+      }),
     });
     expect([...roles]).toEqual([['dns:web.internal', 'web']]);
   });
@@ -141,7 +169,11 @@ describe('internalListenerEnvSchema', () => {
     ['an unknown role', '{"web.internal":"browser"}', 'must name one role'],
     ['all', '{"web.internal":"all"}', 'must name one role'],
     ['a role list', '{"web.internal":["web","api"]}', 'must name one role'],
-    ['the signer role', '{"signer.internal":"signer"}', 'names signer: the signer serves'],
+    [
+      'the signer role',
+      '{"signer.internal":"signer"}',
+      'names signer: the signer serves',
+    ],
     ['a wildcard SAN', '{"*.internal":"web"}', 'no wildcard'],
     ['an IP SAN', '{"10.1.2.3":"web"}', 'an IP address is not a peer name'],
     ['the prototype', '{"__proto__":"web"}', '"__proto__"'],
@@ -151,7 +183,9 @@ describe('internalListenerEnvSchema', () => {
       'to both web and api',
     ],
   ])('refuses %s, naming the variable', (_case, value, message) => {
-    const result = internalListenerEnvSchema.safeParse({ INTERNAL_PEER_ROLES: value });
+    const result = internalListenerEnvSchema.safeParse({
+      INTERNAL_PEER_ROLES: value,
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual(['INTERNAL_PEER_ROLES']);
     expect(result.error?.issues[0]?.message).toContain('INTERNAL_PEER_ROLES');
@@ -160,7 +194,10 @@ describe('internalListenerEnvSchema', () => {
 
   it('refuses more SANs than it takes', () => {
     const many = Object.fromEntries(
-      Array.from({ length: 257 }, (_, index) => [`peer-${index}.internal`, 'web'])
+      Array.from({ length: 257 }, (_, index) => [
+        `peer-${index}.internal`,
+        'web',
+      ])
     );
     const result = internalListenerEnvSchema.safeParse({
       INTERNAL_PEER_ROLES: JSON.stringify(many),

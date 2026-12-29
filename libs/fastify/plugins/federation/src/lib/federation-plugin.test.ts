@@ -16,7 +16,9 @@ describe('federationPlugin', () => {
     app = undefined;
   });
 
-  async function bootApp(providers?: readonly CredentialProvider[]): Promise<FastifyInstance> {
+  async function bootApp(
+    providers?: readonly CredentialProvider[]
+  ): Promise<FastifyInstance> {
     app = Fastify({ logger: false });
     await app.register(federationPlugin, providers ? { providers } : {});
     await app.ready();
@@ -91,7 +93,12 @@ describe('federationPlugin', () => {
       rawClaims: { name: 'Stub User' },
     });
     expect(resolved.extractAttributes(identity)).toEqual([
-      { source: 'test-stub', attrKey: 'name', attrValue: 'Stub User', verified: true },
+      {
+        source: 'test-stub',
+        attrKey: 'name',
+        attrValue: 'Stub User',
+        verified: true,
+      },
     ]);
     // The password provider is untouched by the addition.
     expect(fastify.providerRegistry.has(PASSWORD_PROVIDER_TYPE)).toBe(true);

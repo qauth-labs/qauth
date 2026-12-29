@@ -1,7 +1,10 @@
 import { dirname, join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
-import { createRealmTurns, RealmTurnRefusedError } from '@qauth-labs/fastify-plugin-signer';
+import {
+  createRealmTurns,
+  RealmTurnRefusedError,
+} from '@qauth-labs/fastify-plugin-signer';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 
 import {
@@ -33,7 +36,12 @@ const PICTURE_DEADLINE_MS = 15_000;
 /** The `Retry-After` of a refused picture, in seconds. */
 const RETRY_AFTER_SECONDS = 5;
 
-const turns = createRealmTurns({ total: 1, perRealm: 1, queuePerRealm: 4, maxWaitMs: 10_000 });
+const turns = createRealmTurns({
+  total: 1,
+  perRealm: 1,
+  queuePerRealm: 4,
+  maxWaitMs: 10_000,
+});
 
 /** The thread's program: `png-upload.ts` from source, `png-reencode.js` beside the bundle. */
 export function pngThreadProgram(moduleFile: string): string {
@@ -84,8 +92,12 @@ function onThread(job: PngThreadJob): Promise<PngThreadAnswer> {
       void worker.terminate();
       reject(new Error('The picture thread failed', { cause }));
     };
-    const exited = (code: number): void => failed(new Error(`it exited (${code})`));
-    const deadline = setTimeout(() => failed(new Error('past its deadline')), PICTURE_DEADLINE_MS);
+    const exited = (code: number): void =>
+      failed(new Error(`it exited (${code})`));
+    const deadline = setTimeout(
+      () => failed(new Error('past its deadline')),
+      PICTURE_DEADLINE_MS
+    );
     worker.on('message', answered);
     worker.on('error', failed);
     worker.on('exit', exited);
@@ -110,7 +122,9 @@ export async function reencodePngAside(
     leave = await turns.enter(realmId);
   } catch (error) {
     if (!(error instanceof RealmTurnRefusedError)) throw error;
-    throw new TemporarilyUnavailableError(RETRY_AFTER_SECONDS, { reason: 'pictures_busy' });
+    throw new TemporarilyUnavailableError(RETRY_AFTER_SECONDS, {
+      reason: 'pictures_busy',
+    });
   }
   try {
     const answer = await onThread({ bytes, rules });

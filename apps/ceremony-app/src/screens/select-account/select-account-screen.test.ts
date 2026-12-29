@@ -45,7 +45,8 @@ async function page(body: unknown): Promise<{ html: string; app: TestApp }> {
 
 /** The row's template, and the page around it. */
 function parts(html: string): { row: string; rest: string } {
-  const row = /<template data-chooser-row="">.*?<\/template>/s.exec(html)?.[0] ?? '';
+  const row =
+    /<template data-chooser-row="">.*?<\/template>/s.exec(html)?.[0] ?? '';
   expect(row).not.toBe('');
   return { row, rest: html.replace(row, '') };
 }
@@ -74,7 +75,9 @@ describe('the account chooser (#658)', () => {
     expect(app.apiCalls[0]?.headers.has('cookie')).toBe(false);
     expect(html).not.toContain('@');
     // The list is empty and hidden until the script fills it.
-    expect(html).toMatch(/<ul[^>]*data-chooser-list=""[^>]*hidden=""[^>]*><\/ul>/);
+    expect(html).toMatch(
+      /<ul[^>]*data-chooser-list=""[^>]*hidden=""[^>]*><\/ul>/
+    );
   });
 
   it('refuses a request that carries the flow cookie, which the proxy must strip', async () => {
@@ -88,7 +91,9 @@ describe('the account chooser (#658)', () => {
 
   it('offers "Use another account" and says why nobody is listed without JavaScript', async () => {
     const { rest } = parts((await page(read())).html);
-    expect(rest).toMatch(/<noscript>.*because JavaScript is off.*<\/noscript>/s);
+    expect(rest).toMatch(
+      /<noscript>.*because JavaScript is off.*<\/noscript>/s
+    );
     // The one form outside the row: the switch to the sign-in, with the step view's CSRF value.
     const forms = rest.match(/<form[^>]*>.*?<\/form>/gs) ?? [];
     expect(forms).toHaveLength(1);
@@ -118,20 +123,30 @@ describe('the account chooser (#658)', () => {
   it('holds its loading line and its two error states hidden, for the script to show', async () => {
     const { rest } = parts((await page(read())).html);
     for (const state of ['loading', 'failed', 'ended']) {
-      expect(rest, state).toMatch(new RegExp(`<\\w+[^>]*data-chooser-${state}=""[^>]*hidden=""`));
+      expect(rest, state).toMatch(
+        new RegExp(`<\\w+[^>]*data-chooser-${state}=""[^>]*hidden=""`)
+      );
     }
     expect(rest).toContain('Your accounts could not be loaded');
-    expect(rest).toMatch(new RegExp(`<a[^>]*href="${START_PAGE}"[^>]*>Try again</a>`));
+    expect(rest).toMatch(
+      new RegExp(`<a[^>]*href="${START_PAGE}"[^>]*>Try again</a>`)
+    );
     expect(rest).toContain('This sign-in has ended');
     expect(rest).not.toContain('That account is no longer signed in');
   });
 
   it('says that the account is no longer signed in, with the trace id, after an answer that named none', async () => {
     const { rest } = parts(
-      (await page(read({ error: 'account_unavailable', trace_id: 'trace-658' }))).html
+      (
+        await page(
+          read({ error: 'account_unavailable', trace_id: 'trace-658' })
+        )
+      ).html
     );
     expect(rest).toMatch(/role="alert"[^>]*id="select-account-error"/);
-    expect(rest).toContain('That account is no longer signed in on this browser.');
+    expect(rest).toContain(
+      'That account is no longer signed in on this browser.'
+    );
     expect(rest).toContain('trace-658');
   });
 });

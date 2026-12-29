@@ -40,7 +40,9 @@ const DEFAULT_ENDPOINT_PATH = '/pqc/signature';
 export async function signingInputDigest(jws: string): Promise<string> {
   // The JWS Signing Input (RFC 7515 §5.1): the token up to its last full
   // stop, as ASCII bytes, the same bytes both of its signatures cover.
-  const signingInput = new TextEncoder().encode(jws.slice(0, jws.lastIndexOf('.')));
+  const signingInput = new TextEncoder().encode(
+    jws.slice(0, jws.lastIndexOf('.'))
+  );
   const digest = await globalThis.crypto.subtle.digest('SHA-256', signingInput);
   return base64url.encode(new Uint8Array(digest));
 }
@@ -150,7 +152,10 @@ export class PqcSignatureReference {
     if (typeof signature !== 'string' || signature.length === 0) {
       throw new IntrospectionError('malformed post-quantum signature response');
     }
-    return { transport: body as Readonly<Record<string, unknown>>, lasting: true };
+    return {
+      transport: body as Readonly<Record<string, unknown>>,
+      lasting: true,
+    };
   }
 
   /** The endpoint, read from the metadata as long as it may be used, and once for concurrent fetches. */
@@ -194,15 +199,23 @@ export class PqcSignatureReference {
           !Array.isArray(document) &&
           (document as Record<string, unknown>)['issuer'] === this.#issuer
         ) {
-          const named = (document as Record<string, unknown>)['pqc_signature_endpoint'];
+          const named = (document as Record<string, unknown>)[
+            'pqc_signature_endpoint'
+          ];
           url = named === undefined ? this.#fallback : this.#endpointOf(named);
         }
       }
     } catch {
       // Unreachable or malformed: the fallback, unsettled, read again sooner.
     }
-    const until = Date.now() + (url === undefined ? this.#metadataRetryMs : this.#metadataMaxAgeMs);
-    this.#endpoint = { url: url ?? this.#fallback, until, settled: url !== undefined || !served };
+    const until =
+      Date.now() +
+      (url === undefined ? this.#metadataRetryMs : this.#metadataMaxAgeMs);
+    this.#endpoint = {
+      url: url ?? this.#fallback,
+      until,
+      settled: url !== undefined || !served,
+    };
     return this.#endpoint;
   }
 
@@ -213,7 +226,10 @@ export class PqcSignatureReference {
     }
     const url = new URL(value);
     const issuerScheme = new URL(this.#issuer).protocol;
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && issuerScheme === 'http:')) {
+    if (
+      url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && issuerScheme === 'http:')
+    ) {
       return undefined;
     }
     return url.href;

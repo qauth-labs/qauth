@@ -11,11 +11,15 @@ import type { ImportChangeDraft } from './section';
  */
 
 /** The changes of `section`, by their item's key, each item's in the plan's order. */
-export function changesByKey(plan: ImportPlan, section: string): Map<string, ImportChange[]> {
+export function changesByKey(
+  plan: ImportPlan,
+  section: string
+): Map<string, ImportChange[]> {
   const byKey = new Map<string, ImportChange[]>();
   for (const change of plan.changes) {
     if (change.section !== section) continue;
-    if (change.key === null) throw new ImportApplyError(`A ${section} change names no item`);
+    if (change.key === null)
+      throw new ImportApplyError(`A ${section} change names no item`);
     byKey.set(change.key, [...(byKey.get(change.key) ?? []), change]);
   }
   return byKey;

@@ -5,7 +5,8 @@ import { explainFailure, isConsoleFailure } from './flow-test-errors';
 import { stepStates } from './flow-test-steps';
 import { decodeToken, numericDate } from './jwt-decode';
 
-const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const part = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 describe('decodeToken', () => {
   it('reads the header and claims of a JWS', () => {
@@ -48,19 +49,28 @@ describe('numericDate', () => {
 describe('explainFailure', () => {
   it("explains the console's own refusals", () => {
     expect(isConsoleFailure('environment_refused')).toBe(true);
-    const explanation = explainFailure({ stage: 'console', error: 'environment_refused' });
+    const explanation = explainFailure({
+      stage: 'console',
+      error: 'environment_refused',
+    });
     expect(explanation.hint).toMatch(/sandbox/i);
   });
 
   it('explains an OAuth error by the stage it came at', () => {
-    expect(explainFailure({ stage: 'token', error: 'invalid_client' }).hint).not.toBe(
+    expect(
+      explainFailure({ stage: 'token', error: 'invalid_client' }).hint
+    ).not.toBe(
       explainFailure({ stage: 'authorization', error: 'access_denied' }).hint
     );
-    expect(explainFailure({ stage: 'callback', error: 'state_mismatch' }).title).toMatch(/state/i);
+    expect(
+      explainFailure({ stage: 'callback', error: 'state_mismatch' }).title
+    ).toMatch(/state/i);
   });
 
   it('names an error it does not know', () => {
-    expect(explainFailure({ stage: 'token', error: 'made_up' }).title).toContain('made_up');
+    expect(
+      explainFailure({ stage: 'token', error: 'made_up' }).title
+    ).toContain('made_up');
   });
 });
 
@@ -78,20 +88,32 @@ describe('stepStates', () => {
       4: 'current',
       5: 'waiting',
     });
-    expect(stepStates('finished', null)).toEqual({ 2: 'done', 3: 'done', 4: 'done', 5: 'done' });
+    expect(stepStates('finished', null)).toEqual({
+      2: 'done',
+      3: 'done',
+      4: 'done',
+      5: 'done',
+    });
   });
 
   it('marks the step a failure stopped, the ones before it done and the rest to come', () => {
-    expect(stepStates('failed', { stage: 'callback', error: 'state_mismatch' })).toEqual({
+    expect(
+      stepStates('failed', { stage: 'callback', error: 'state_mismatch' })
+    ).toEqual({
       2: 'done',
       3: 'stopped',
       4: 'waiting',
       5: 'waiting',
     });
-    expect(stepStates('failed', { stage: 'authorization', error: 'access_denied' })[2]).toBe(
-      'stopped'
-    );
-    expect(stepStates('failed', { stage: 'token', error: 'invalid_client' })).toEqual({
+    expect(
+      stepStates('failed', {
+        stage: 'authorization',
+        error: 'access_denied',
+      })[2]
+    ).toBe('stopped');
+    expect(
+      stepStates('failed', { stage: 'token', error: 'invalid_client' })
+    ).toEqual({
       2: 'done',
       3: 'done',
       4: 'stopped',

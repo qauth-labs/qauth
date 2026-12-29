@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { validatedFixtureCredential } from '../../testing/subject-resolution.fixture';
-import { deriveEnrolmentWalletBinding, findInexactNumericBindingClaims } from './enrolment-binding';
-import type { SubjectAccountCandidate, SubjectResolutionContext } from './subject-resolution.types';
+import {
+  deriveEnrolmentWalletBinding,
+  findInexactNumericBindingClaims,
+} from './enrolment-binding';
+import type {
+  SubjectAccountCandidate,
+  SubjectResolutionContext,
+} from './subject-resolution.types';
 import {
   createSubjectResolutionStrategy,
   type SubjectResolutionConfig,
@@ -32,7 +38,9 @@ const ISSUER_SCOPED: SubjectResolutionConfig = {
 };
 
 /** A resolution context whose lookup answers with exactly these candidates. */
-function contextFor(candidates: readonly SubjectAccountCandidate[]): SubjectResolutionContext {
+function contextFor(
+  candidates: readonly SubjectAccountCandidate[]
+): SubjectResolutionContext {
   return {
     realmId: 'realm-1',
     assertedIdentifier: 'alice@example.com',
@@ -76,7 +84,9 @@ describe('deriveEnrolmentWalletBinding', () => {
       claims: { given_name: 'Mallory', family_name: 'Doe' },
     });
 
-    const outcome = await createSubjectResolutionStrategy(ASSERTED_LOOKUP).resolve(
+    const outcome = await createSubjectResolutionStrategy(
+      ASSERTED_LOOKUP
+    ).resolve(
       attacker,
       contextFor([{ userId: 'user-1', walletBinding: stored }])
     );
@@ -105,7 +115,9 @@ describe('deriveEnrolmentWalletBinding', () => {
       claims: { given_name: 'Alice', family_name: 'Doe' },
     });
 
-    const outcome = await createSubjectResolutionStrategy(ISSUER_SCOPED).resolve(
+    const outcome = await createSubjectResolutionStrategy(
+      ISSUER_SCOPED
+    ).resolve(
       withheld,
       contextFor([{ userId: 'user-1', walletBinding: stored }])
     );
@@ -116,9 +128,13 @@ describe('deriveEnrolmentWalletBinding', () => {
   it('returns null when the holder withheld a configured binding claim', async () => {
     // Fail-closed, and the caller must refuse: enrolling here would create an
     // account nothing could later prove entitlement to.
-    const credential = await validatedFixtureCredential({ claims: { given_name: 'Alice' } });
+    const credential = await validatedFixtureCredential({
+      claims: { given_name: 'Alice' },
+    });
 
-    expect(deriveEnrolmentWalletBinding(ASSERTED_LOOKUP, credential)).toBeNull();
+    expect(
+      deriveEnrolmentWalletBinding(ASSERTED_LOOKUP, credential)
+    ).toBeNull();
   });
 
   it('returns null for a credential whose issuer is not the branded ValidatedIssuer', async () => {
@@ -127,18 +143,31 @@ describe('deriveEnrolmentWalletBinding', () => {
     });
     const forged = {
       ...credential,
-      issuer: { identifier: 'https://issuer.example.com', keyResolution: 'issuer-metadata' },
+      issuer: {
+        identifier: 'https://issuer.example.com',
+        keyResolution: 'issuer-metadata',
+      },
     };
 
-    expect(deriveEnrolmentWalletBinding(ASSERTED_LOOKUP, forged as never)).toBeNull();
+    expect(
+      deriveEnrolmentWalletBinding(ASSERTED_LOOKUP, forged as never)
+    ).toBeNull();
   });
 
   it.each([
     ['no configuration', undefined],
-    ['an empty binding claim set', { strategy: 'asserted-lookup', bindingClaims: [] }],
+    [
+      'an empty binding claim set',
+      { strategy: 'asserted-lookup', bindingClaims: [] },
+    ],
     [
       'an issuer-scoped configuration with no fallback claims',
-      { strategy: 'issuer-scoped-claim', subjectClaim: 'x', issuers: [], fallback: undefined },
+      {
+        strategy: 'issuer-scoped-claim',
+        subjectClaim: 'x',
+        issuers: [],
+        fallback: undefined,
+      },
     ],
   ] as ReadonlyArray<readonly [string, unknown]>)(
     'returns null for %s rather than a binding derived from nothing',
@@ -148,7 +177,10 @@ describe('deriveEnrolmentWalletBinding', () => {
       });
 
       expect(
-        deriveEnrolmentWalletBinding(config as SubjectResolutionConfig, credential)
+        deriveEnrolmentWalletBinding(
+          config as SubjectResolutionConfig,
+          credential
+        )
       ).toBeNull();
     }
   );
@@ -162,7 +194,9 @@ describe('findInexactNumericBindingClaims (ANT-2026-FKDN4Q29)', () => {
       ),
     });
 
-    expect(findInexactNumericBindingClaims(ASSERTED_LOOKUP, credential)).toEqual(['family_name']);
+    expect(
+      findInexactNumericBindingClaims(ASSERTED_LOOKUP, credential)
+    ).toEqual(['family_name']);
     expect(findInexactNumericBindingClaims(ISSUER_SCOPED, credential)).toEqual([
       'personal_administrative_number',
       'family_name',
@@ -171,10 +205,17 @@ describe('findInexactNumericBindingClaims (ANT-2026-FKDN4Q29)', () => {
 
   it('names nothing for strings, safe integers and withheld claims', async () => {
     const credential = await validatedFixtureCredential({
-      claims: { given_name: 'Alice', personal_administrative_number: Number.MAX_SAFE_INTEGER },
+      claims: {
+        given_name: 'Alice',
+        personal_administrative_number: Number.MAX_SAFE_INTEGER,
+      },
     });
 
-    expect(findInexactNumericBindingClaims(ASSERTED_LOOKUP, credential)).toEqual([]);
-    expect(findInexactNumericBindingClaims(ISSUER_SCOPED, credential)).toEqual([]);
+    expect(
+      findInexactNumericBindingClaims(ASSERTED_LOOKUP, credential)
+    ).toEqual([]);
+    expect(findInexactNumericBindingClaims(ISSUER_SCOPED, credential)).toEqual(
+      []
+    );
   });
 });

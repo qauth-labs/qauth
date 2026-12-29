@@ -22,7 +22,9 @@ export function systemClientId(): string {
  * longer accepts the system client's `client_id` as a portal token's
  * audience.
  */
-export const SYSTEM_CLIENT_AUDIENCE: readonly string[] = [API_FAMILY_AUDIENCES.developer];
+export const SYSTEM_CLIENT_AUDIENCE: readonly string[] = [
+  API_FAMILY_AUDIENCES.developer,
+];
 
 /**
  * Whether `claims` are a developer-portal token of the release before #933:
@@ -46,7 +48,9 @@ export function isPortalTokenBeforeScopes(claims: {
 }
 
 /** Whether a stored `audience` is exactly {@link SYSTEM_CLIENT_AUDIENCE}. */
-export function hasSystemClientAudience(audience: readonly string[] | null | undefined): boolean {
+export function hasSystemClientAudience(
+  audience: readonly string[] | null | undefined
+): boolean {
   return (
     Array.isArray(audience) &&
     audience.length === SYSTEM_CLIENT_AUDIENCE.length &&
@@ -97,10 +101,16 @@ function unusableSecretHash(): string {
  * carries {@link SYSTEM_CLIENT_AUDIENCE}, as the row the operator provisions
  * does (#524).
  */
-export async function getOrCreateSystemClient(realmId: string, fastify: FastifyInstance) {
+export async function getOrCreateSystemClient(
+  realmId: string,
+  fastify: FastifyInstance
+) {
   const clientId = systemClientId();
 
-  let client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+  let client = await fastify.repositories.oauthClients.findByClientId(
+    realmId,
+    clientId
+  );
 
   if (!client) {
     client = await fastify.repositories.oauthClients.create({
@@ -123,9 +133,13 @@ export async function getOrCreateSystemClient(realmId: string, fastify: FastifyI
       provisionedByOperator: true,
     });
   } else if (!hasSystemClientAudience(client.audience)) {
-    client = await fastify.repositories.oauthClients.update(realmId, client.id, {
-      audience: [...SYSTEM_CLIENT_AUDIENCE],
-    });
+    client = await fastify.repositories.oauthClients.update(
+      realmId,
+      client.id,
+      {
+        audience: [...SYSTEM_CLIENT_AUDIENCE],
+      }
+    );
   }
 
   return client;

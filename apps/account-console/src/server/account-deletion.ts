@@ -53,7 +53,9 @@ export async function loadAccountDeletion(): Promise<AccountDeletion> {
   }
   const deletion = accountDeletionOf(data);
   if (deletion === undefined) {
-    throw new Error('the account API answered a deletion preview the console cannot read');
+    throw new Error(
+      'the account API answered a deletion preview the console cannot read'
+    );
   }
   return deletion;
 }

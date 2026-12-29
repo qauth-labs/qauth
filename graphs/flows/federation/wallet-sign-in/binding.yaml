@@ -110,44 +110,77 @@ states:
   waitingForScan:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU',
+          },
+        ],
     }
   waitingForReturn:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI',
+          },
+        ],
     }
   sayingCannotShow:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3QtdG9vLWxhcmdlLWludGVyYWM' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlcXVlc3QtdG9vLWxhcmdlLWludGVyYWM',
+          },
+        ],
     }
   sayingSignedIn:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXNpZ25lZC1pbi1pbnRlcmFjdGlvbi1vZi0' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXNpZ25lZC1pbi1pbnRlcmFjdGlvbi1vZi0',
+          },
+        ],
     }
   sayingRejected:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM',
+          },
+        ],
     }
   sayingExpired:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWV4cGlyZWQtaW50ZXJhY3Rpb24tb2YtMzI' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LWV4cGlyZWQtaW50ZXJhY3Rpb24tb2YtMzI',
+          },
+        ],
     }
   sayingUnavailable:
     {
       before:
-        [{ goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXVuYXZhaWxhYmxlLWludGVyYWN0aW9uLW8' }],
+        [
+          {
+            goto: '{ceremonyApp}/ui/interaction/d2FsbGV0LXVuYXZhaWxhYmxlLWludGVyYWN0aW9uLW8',
+          },
+        ],
     }
   signed_in.after_scan:
-    { before: [{ goto: '{client}/callback?code=stub-authorization-code' }], url: '{client}/**' }
+    {
+      before: [{ goto: '{client}/callback?code=stub-authorization-code' }],
+      url: '{client}/**',
+    }
   signed_in.after_return: { url: '{client}/**' }
   access_denied.cancelled: { url: '{client}/**' }
   step_continues.first_step:
-    { url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU' }
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
 
 nodes:
   firstPage: { role: main }
@@ -156,10 +189,21 @@ nodes:
   resultPage: { role: main }
   scanButton:
     before:
-      - fill: { role: textbox, name: Email or username, value: person@example.com }
+      - fill:
+          { role: textbox, name: Email or username, value: person@example.com }
   openHereButton:
     before:
-      - fill: { role: textbox, name: Email or username, value: person@example.com }
-  noLinkAlert: { skip: 'gone once the script has read the link (apps/ui-checks/pages.json)' }
-  checkHint: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
-  checkButton: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
+      - fill:
+          { role: textbox, name: Email or username, value: person@example.com }
+  noLinkAlert:
+    {
+      skip: 'gone once the script has read the link (apps/ui-checks/pages.json)',
+    }
+  checkHint:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  checkButton:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }

@@ -14,7 +14,9 @@ runCli(process.argv.slice(2), processRuntime()).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    process.stderr.write(`qauth: ${(error as Error)?.message ?? String(error)}\n`);
+    process.stderr.write(
+      `qauth: ${(error as Error)?.message ?? String(error)}\n`
+    );
     process.exitCode = EXIT.error;
   }
 );

@@ -17,7 +17,10 @@ export const APPROVAL_EXPIRY_INTERVAL_MS = 60_000;
 export const APPROVAL_EXPIRY_BATCH = 500;
 
 /** The repository the sweep writes. */
-export type ApprovalExpiryRepositories = Pick<FastifyInstance['repositories'], 'adminApprovals'>;
+export type ApprovalExpiryRepositories = Pick<
+  FastifyInstance['repositories'],
+  'adminApprovals'
+>;
 
 /**
  * The role whose nodes run the sweep: `admin`, whose listener files, reads
@@ -38,7 +41,9 @@ export const APPROVAL_EXPIRY_ROLE = 'admin';
  * One the operation's transaction holds is skipped and found again by the
  * next pass or run. Repeating the sweep marks nothing twice.
  */
-export function createApprovalExpiryJob(repositories: ApprovalExpiryRepositories): JobDefinition {
+export function createApprovalExpiryJob(
+  repositories: ApprovalExpiryRepositories
+): JobDefinition {
   return defineJob({
     name: APPROVAL_EXPIRY_JOB_NAME,
     role: APPROVAL_EXPIRY_ROLE,
@@ -47,7 +52,10 @@ export function createApprovalExpiryJob(repositories: ApprovalExpiryRepositories
       let expired = 0;
       for (;;) {
         signal.throwIfAborted();
-        const marked = await repositories.adminApprovals.expireLapsed(now(), APPROVAL_EXPIRY_BATCH);
+        const marked = await repositories.adminApprovals.expireLapsed(
+          now(),
+          APPROVAL_EXPIRY_BATCH
+        );
         expired += marked;
         if (marked < APPROVAL_EXPIRY_BATCH) break;
       }

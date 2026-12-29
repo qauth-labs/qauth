@@ -321,7 +321,9 @@ delivery role POSTs a SET to the stream's endpoint with `Content-Type: applicati
   "aud": "risk-engine",
   "sub_id": { "format": "opaque", "id": "<stream_id>" },
   "events": {
-    "https://schemas.openid.net/secevent/ssf/event-type/verification": { "state": "check-1" }
+    "https://schemas.openid.net/secevent/ssf/event-type/verification": {
+      "state": "check-1"
+    }
   }
 }
 ```

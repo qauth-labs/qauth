@@ -8,8 +8,16 @@ import {
 import { useEffect, useId, useMemo, useState } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
-import type { ImportIssue, ImportPlan, ImportSourceInput, PlanResult } from '../server/realm-file';
-import { REALM_IMPORT_ACTION_PATH, secretScreenOf } from '../server/realm-file-path';
+import type {
+  ImportIssue,
+  ImportPlan,
+  ImportSourceInput,
+  PlanResult,
+} from '../server/realm-file';
+import {
+  REALM_IMPORT_ACTION_PATH,
+  secretScreenOf,
+} from '../server/realm-file-path';
 import type { StepUpResult } from '../server/step-up';
 import { ChangeOutcome } from './administration';
 import { sectionHref } from './console-shell';
@@ -43,7 +51,9 @@ import {
  */
 
 /** How the page posts to the import route: `fetch` by default. */
-export type ImportPost = (body: Record<string, unknown>) => Promise<PlanResult | StepUpResult>;
+export type ImportPost = (
+  body: Record<string, unknown>
+) => Promise<PlanResult | StepUpResult>;
 
 /** Post `body` to the import route from the console's own page. */
 export const postRealmImport: ImportPost = async (body) => {
@@ -58,14 +68,19 @@ export const postRealmImport: ImportPost = async (body) => {
 };
 
 /** The page's path, where a new sign-in comes back to. */
-const currentPath = () => `${window.location.pathname}${window.location.search}`;
+const currentPath = () =>
+  `${window.location.pathname}${window.location.search}`;
 
 /**
  * Ask the import route for the plan of importing `source` into `realmId`: the dry run, which
  * applies nothing. Resolves `undefined` when the console stopped answering.
  */
 export async function planRealmImport(
-  input: { readonly realmId: string; readonly prune: boolean; readonly source: ImportSourceInput },
+  input: {
+    readonly realmId: string;
+    readonly prune: boolean;
+    readonly source: ImportSourceInput;
+  },
   options: { readonly csrf: string; readonly post?: ImportPost }
 ): Promise<PlanResult | undefined> {
   const post = options.post ?? postRealmImport;
@@ -145,7 +160,9 @@ type PlanChange = ImportPlan['changes'][number];
 
 /** A change's direction, read defensively: an unknown one is taken as loosening. */
 const directionOf = (change: PlanChange): ChangeDirection =>
-  Object.hasOwn(DIRECTION_TONES, change.direction) ? change.direction : 'loosening';
+  Object.hasOwn(DIRECTION_TONES, change.direction)
+    ? change.direction
+    : 'loosening';
 
 /** What a change changes: the section, the item by its natural key, and the field. */
 function targetOf(change: PlanChange): string {
@@ -162,12 +179,23 @@ function valueText(value: unknown): string | null {
 }
 
 /** A value of a change: a secret's is never shown, an absent one says so. */
-function PlanValue({ value, secret }: { readonly value: unknown; readonly secret: boolean }) {
+function PlanValue({
+  value,
+  secret,
+}: {
+  readonly value: unknown;
+  readonly secret: boolean;
+}) {
   const { t } = useTranslator();
-  if (secret) return <span className="italic">{t('admin.realm-file.secret-value')}</span>;
+  if (secret)
+    return <span className="italic">{t('admin.realm-file.secret-value')}</span>;
   const text = valueText(value);
   if (text === null) {
-    return <span className="text-muted-foreground italic">{t('admin.realm-file.no-value')}</span>;
+    return (
+      <span className="text-muted-foreground italic">
+        {t('admin.realm-file.no-value')}
+      </span>
+    );
   }
   return <code className="font-mono text-xs wrap-anywhere">{text}</code>;
 }
@@ -194,7 +222,10 @@ export function PlanTable({
         data-plan-table=""
         className="w-full min-w-[40rem] table-fixed border-collapse text-start text-sm"
       >
-        <caption id={captionId} className="text-foreground pb-2 text-start font-semibold">
+        <caption
+          id={captionId}
+          className="text-foreground pb-2 text-start font-semibold"
+        >
           {caption}
         </caption>
         <thead>
@@ -235,7 +266,9 @@ export function PlanTable({
                   className="text-foreground py-2 pe-3 align-top font-medium wrap-anywhere"
                 >
                   <span className="flex flex-col items-start gap-1">
-                    <code className="font-mono text-xs">{targetOf(change)}</code>
+                    <code className="font-mono text-xs">
+                      {targetOf(change)}
+                    </code>
                     <span className="text-muted-foreground text-xs font-normal">
                       {opText(t, change.op)}
                     </span>
@@ -327,7 +360,9 @@ export function ImportIssues({
         </ul>
       )}
       {traceId === null ? null : (
-        <p className="font-mono text-xs">{t('admin.server-info.failed-trace', { traceId })}</p>
+        <p className="font-mono text-xs">
+          {t('admin.server-info.failed-trace', { traceId })}
+        </p>
       )}
     </Alert>
   );
@@ -342,7 +377,8 @@ interface CreatedSecret {
 /** The secrets of the clients an apply created, from its answer. */
 function createdSecretsOf(data: unknown): CreatedSecret[] {
   if (typeof data !== 'object' || data === null) return [];
-  const secrets = (data as { readonly createdClientSecrets?: unknown }).createdClientSecrets;
+  const secrets = (data as { readonly createdClientSecrets?: unknown })
+    .createdClientSecrets;
   if (!Array.isArray(secrets)) return [];
   return secrets.filter(
     (entry): entry is CreatedSecret =>
@@ -379,7 +415,12 @@ export function ImportReview({
   const post = useMemo(
     () =>
       applyPost(
-        { realmId: plan.realmId, prune: plan.prune, planDigest: plan.digest, source },
+        {
+          realmId: plan.realmId,
+          prune: plan.prune,
+          planDigest: plan.digest,
+          source,
+        },
         importPost
       ),
     [plan.realmId, plan.prune, plan.digest, source, importPost]
@@ -417,18 +458,30 @@ export function ImportReview({
     void run('realms.imports.apply', { path: { realmId: plan.realmId } });
   };
   const planChanged =
-    result?.kind === 'refused' && result.status === 409 && result.code === 'plan_changed';
+    result?.kind === 'refused' &&
+    result.status === 409 &&
+    result.code === 'plan_changed';
 
   return (
-    <div className="flex flex-col gap-6" data-plan={plan.digest} data-plan-class={plan.class}>
-      <section aria-labelledby="realm-import-plan-heading" className="flex flex-col gap-3">
+    <div
+      className="flex flex-col gap-6"
+      data-plan={plan.digest}
+      data-plan-class={plan.class}
+    >
+      <section
+        aria-labelledby="realm-import-plan-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="realm-import-plan-heading">
           {t('admin.realm-file.plan.heading')}
         </Heading>
         {empty ? (
           <Alert variant="info">{t('admin.realm-file.plan.empty')}</Alert>
         ) : (
-          <Alert variant="info" data-save-class={security ? 'security' : 'write'}>
+          <Alert
+            variant="info"
+            data-save-class={security ? 'security' : 'write'}
+          >
             <p>
               {t('admin.realm-file.plan.counts', {
                 count: plan.changes.length,
@@ -441,7 +494,9 @@ export function ImportReview({
               {security
                 ? rich('admin.realm-file.plan.security', {
                     scope: 'qauth:admin:security',
-                    code: (chunks) => <code className="font-mono">{chunks}</code>,
+                    code: (chunks) => (
+                      <code className="font-mono">{chunks}</code>
+                    ),
                   })
                 : t('admin.realm-file.plan.write')}
             </p>
@@ -457,7 +512,9 @@ export function ImportReview({
         <Text size="sm">
           {rich('admin.realm-file.plan.digest', {
             digest: plan.digest,
-            code: (chunks) => <code className="font-mono wrap-anywhere">{chunks}</code>,
+            code: (chunks) => (
+              <code className="font-mono wrap-anywhere">{chunks}</code>
+            ),
           })}
         </Text>
         {plan.warnings.length === 0 ? null : (
@@ -472,15 +529,24 @@ export function ImportReview({
       </section>
 
       {changes.length === 0 ? null : (
-        <PlanTable caption={t('admin.realm-file.plan.changes')} changes={changes} />
+        <PlanTable
+          caption={t('admin.realm-file.plan.changes')}
+          changes={changes}
+        />
       )}
 
-      <section aria-labelledby="realm-import-deletions-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="realm-import-deletions-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="realm-import-deletions-heading">
           {t('admin.realm-file.deletions.heading')}
         </Heading>
         {deletions.length > 0 ? (
-          <PlanTable caption={t('admin.realm-file.deletions.caption')} changes={deletions} />
+          <PlanTable
+            caption={t('admin.realm-file.deletions.caption')}
+            changes={deletions}
+          />
         ) : (
           <Text>
             {plan.prune
@@ -491,12 +557,18 @@ export function ImportReview({
       </section>
 
       {plan.secretsToSet.length === 0 ? null : (
-        <section aria-labelledby="realm-import-secrets-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="realm-import-secrets-heading"
+          className="flex flex-col gap-3"
+        >
           <Heading level={2} id="realm-import-secrets-heading">
             {t('admin.realm-file.secrets.heading')}
           </Heading>
           <Text>{t('admin.realm-file.secrets.body')}</Text>
-          <ul className="flex list-disc flex-col gap-1 ps-5" data-secrets-to-set="">
+          <ul
+            className="flex list-disc flex-col gap-1 ps-5"
+            data-secrets-to-set=""
+          >
             {plan.secretsToSet.map((path) => {
               const screen = secretScreenOf(path);
               return (
@@ -517,12 +589,17 @@ export function ImportReview({
         </section>
       )}
 
-      <section aria-labelledby="realm-import-apply-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="realm-import-apply-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="realm-import-apply-heading">
           {t('admin.realm-file.apply.heading')}
         </Heading>
         <Text>
-          {security ? t('admin.realm-file.apply.security') : t('admin.realm-file.apply.write')}
+          {security
+            ? t('admin.realm-file.apply.security')
+            : t('admin.realm-file.apply.write')}
         </Text>
         <div>
           <Button
@@ -537,9 +614,15 @@ export function ImportReview({
         </div>
         {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
         {result === undefined ? null : (
-          <ApplyOutcome result={result} planChanged={planChanged} onPlanAgain={onPlanAgain} />
+          <ApplyOutcome
+            result={result}
+            planChanged={planChanged}
+            onPlanAgain={onPlanAgain}
+          />
         )}
-        {state.kind === 'lost' ? <Alert variant="error">{t('admin.step-up.lost')}</Alert> : null}
+        {state.kind === 'lost' ? (
+          <Alert variant="error">{t('admin.step-up.lost')}</Alert>
+        ) : null}
       </section>
 
       {dialogOpen && stepUpState !== null ? (
@@ -548,7 +631,11 @@ export function ImportReview({
           approval={{ twoAdmin: null, eligibleApprovers: null }}
           state={stepUpState}
           onStart={(note) => {
-            void run('realms.imports.apply', { path: { realmId: plan.realmId } }, note);
+            void run(
+              'realms.imports.apply',
+              { path: { realmId: plan.realmId } },
+              note
+            );
           }}
           onClose={() => setDialogOpen(false)}
         >
@@ -594,7 +681,9 @@ export function ApplyOutcome({
               {secrets.map((secret) => (
                 <CopyField
                   key={secret.client_id}
-                  label={t('admin.realm-file.apply.secret-label', { client: secret.client_id })}
+                  label={t('admin.realm-file.apply.secret-label', {
+                    client: secret.client_id,
+                  })}
                   value={secret.clientSecret}
                 />
               ))}
@@ -647,8 +736,18 @@ export interface EnvironmentOption {
  */
 export function environmentOptionsOf(plan: ImportPlan): EnvironmentOption[] {
   const options: EnvironmentOption[] = [
-    ...plan.withheld.map((entry) => ({ path: entry.path, reason: entry.reason, selected: false })),
-    ...plan.source.select.map((path) => ({ path, reason: null, selected: true })),
+    ...plan.withheld.map((entry) => ({
+      path: entry.path,
+      reason: entry.reason,
+      selected: false,
+    })),
+    ...plan.source.select.map((path) => ({
+      path,
+      reason: null,
+      selected: true,
+    })),
   ];
-  return options.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return options.sort((a, b) =>
+    a.path < b.path ? -1 : a.path > b.path ? 1 : 0
+  );
 }

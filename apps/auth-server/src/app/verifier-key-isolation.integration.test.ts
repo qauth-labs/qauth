@@ -1,4 +1,7 @@
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import { decodeProtectedHeader, importSPKI, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -79,7 +82,9 @@ beforeEach(async (ctx) => {
 });
 
 /** The variables of a deployment that provisions BOTH key sets. */
-async function verifierDeploymentEnvironment(): Promise<Record<string, string>> {
+async function verifierDeploymentEnvironment(): Promise<
+  Record<string, string>
+> {
   if (!infra) throw new Error('no infrastructure');
   return {
     ...baseEnvironment(infra, await generateJwtPem()),
@@ -138,7 +143,12 @@ describe('the verifier key never reaches the published JWKS (#377)', () => {
         'oid4vp_request_signing'
       );
       expect(
-        requestKeys.map((key) => [key.status, key.algorithm, key.publicJwk.x, key.publicJwk.y])
+        requestKeys.map((key) => [
+          key.status,
+          key.algorithm,
+          key.publicJwk.x,
+          key.publicJwk.y,
+        ])
       ).toEqual([['active', 'ES256', leaf.x, leaf.y]]);
       const tokenKeys = await server.app.signer.getVerificationKeys(
         'local',
@@ -176,8 +186,13 @@ describe('the verifier key never reaches the published JWKS (#377)', () => {
     const server = await bootWithVerifierIdentity();
 
     try {
-      const jwk = pki.leaf.publicKey.export({ format: 'jwk' }) as { x?: string; y?: string };
-      const published = JSON.stringify(await server.app.jwtUtils.getJwks(server.realm));
+      const jwk = pki.leaf.publicKey.export({ format: 'jwk' }) as {
+        x?: string;
+        y?: string;
+      };
+      const published = JSON.stringify(
+        await server.app.jwtUtils.getJwks(server.realm)
+      );
 
       expect(jwk.x).toBeDefined();
       expect(published).not.toContain(jwk.x as string);
@@ -196,9 +211,11 @@ describe('the verifier key never reaches the published JWKS (#377)', () => {
     try {
       const { keys } = await server.app.jwtUtils.getJwks(server.realm);
 
-      expect((keys as unknown as Array<Record<string, unknown>>).map((key) => key['kty'])).toEqual([
-        'OKP',
-      ]);
+      expect(
+        (keys as unknown as Array<Record<string, unknown>>).map(
+          (key) => key['kty']
+        )
+      ).toEqual(['OKP']);
     } finally {
       await server.close();
     }
@@ -245,7 +262,10 @@ describe('the token keys refuse the verifier key at ADMISSION (#377, #491)', () 
     // a token signer by configuration mistake. The JWT plugin itself takes no
     // key at all.
     await expect(
-      bootWithVerifierIdentity({ JWT_PRIVATE_KEY: pki.signingKeyPem, JWT_PUBLIC_KEY: '' })
+      bootWithVerifierIdentity({
+        JWT_PRIVATE_KEY: pki.signingKeyPem,
+        JWT_PUBLIC_KEY: '',
+      })
     ).rejects.toThrow(/JWT_PRIVATE_KEY/);
   });
 

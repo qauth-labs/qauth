@@ -13,12 +13,21 @@ import { TOTP_STEP, WEBAUTHN_GET_STEP } from '../reset/steps';
 import { TotpForm } from '../reset/totp-form';
 import { WALLET_STEP } from '../wallet/steps';
 import { type MethodFormProps, PasswordForm } from './password-form';
-import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP, UPSTREAM_STEP } from './steps';
+import {
+  IDENTIFIER_STEP,
+  methodAlternatives,
+  PASSWORD_STEP,
+  UPSTREAM_STEP,
+} from './steps';
 
 /** "Use a passkey" inside "Try another way" (#652): the passkey's form alone. */
 function PasskeyMethodForm({ interactionId, interaction }: MethodFormProps) {
   return (
-    <PasskeyGetForm interactionId={interactionId} interaction={interaction} way="another-way" />
+    <PasskeyGetForm
+      interactionId={interactionId}
+      interaction={interaction}
+      way="another-way"
+    />
   );
 }
 
@@ -27,10 +36,10 @@ function PasskeyMethodForm({ interactionId, interaction }: MethodFormProps) {
  * by its step: the passkey's (#652), the password's, a recovery code's (#650),
  * and a TOTP code's, which a reset's passkey page offers beside it (#645).
  */
-export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> = new Map<
+export const METHOD_FORMS: ReadonlyMap<
   string,
   ComponentType<MethodFormProps>
->([
+> = new Map<string, ComponentType<MethodFormProps>>([
   [WEBAUTHN_GET_STEP, PasskeyMethodForm],
   [PASSWORD_STEP, PasswordForm],
   [RECOVERY_CODE_STEP, RecoveryCodeForm],
@@ -58,7 +67,10 @@ const NEEDS_SCRIPT: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP]);
  * sign-in's (`upstream`), which is offered before anyone is named, or the
  * wallet's page (`wallet`).
  */
-const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP, TOTP_STEP]);
+const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([
+  PASSWORD_STEP,
+  TOTP_STEP,
+]);
 
 function methodLabel(t: Translator['t'], step: StepName): string | undefined {
   switch (step) {
@@ -81,7 +93,9 @@ function methodLabel(t: Translator['t'], step: StepName): string | undefined {
  * not hold yet, and a passkey whose params the read does not hold. A screen
  * asks it to know whether the page offers another way.
  */
-export function drawnMethods(interaction: ScreenProps['interaction']): StepName[] {
+export function drawnMethods(
+  interaction: ScreenProps['interaction']
+): StepName[] {
   const noIdentifier =
     interaction.step === IDENTIFIER_STEP ||
     interaction.step === UPSTREAM_STEP ||
@@ -111,7 +125,9 @@ export function TryAnotherWay({ interactionId, interaction }: ScreenProps) {
   const methods = drawnMethods(interaction).flatMap((step) => {
     const Form = METHOD_FORMS.get(step);
     const label = methodLabel(t, step);
-    return Form === undefined || label === undefined ? [] : [{ step, Form, label }];
+    return Form === undefined || label === undefined
+      ? []
+      : [{ step, Form, label }];
   });
   if (methods.length === 0) return null;
   // Only ways that need the script: without it the whole section waits, so no heading is left
@@ -131,7 +147,9 @@ export function TryAnotherWay({ interactionId, interaction }: ScreenProps) {
           <li
             key={step}
             data-method={stepShortName(step)}
-            {...(NEEDS_SCRIPT.has(step) ? { 'data-passkey-control': '', hidden: true } : {})}
+            {...(NEEDS_SCRIPT.has(step)
+              ? { 'data-passkey-control': '', hidden: true }
+              : {})}
           >
             <details className="rounded-control border-border border">
               <summary className="text-foreground flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium">

@@ -74,7 +74,9 @@ describe('migration 0090 — realm_public_keys.pair_id (seed-then-migrate)', () 
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
@@ -108,7 +110,9 @@ describe('migration 0090 — realm_public_keys.pair_id (seed-then-migrate)', () 
     }
   }
 
-  async function publicPairIds(realmId: string): Promise<Record<string, string | null>> {
+  async function publicPairIds(
+    realmId: string
+  ): Promise<Record<string, string | null>> {
     const { rows } = await db().query<{ kid: string; pair_id: string | null }>(
       'SELECT kid, pair_id FROM realm_public_keys WHERE realm_id = $1',
       [realmId]
@@ -164,10 +168,12 @@ describe('migration 0090 — realm_public_keys.pair_id (seed-then-migrate)', () 
       [realmId]
     );
 
-    const { rows } = await db().query<{ status: string; pair_id: string | null }>(
-      'SELECT status, pair_id FROM realm_public_keys WHERE realm_id = $1',
-      [realmId]
-    );
+    const { rows } = await db().query<{
+      status: string;
+      pair_id: string | null;
+    }>('SELECT status, pair_id FROM realm_public_keys WHERE realm_id = $1', [
+      realmId,
+    ]);
     expect(rows).toEqual([{ status: 'retired', pair_id: pairId }]);
   });
 });

@@ -39,9 +39,13 @@ describe('the admin CI job', () => {
     const exported = await job('export', file);
     expect(exported.code, exported.stderr).toBe(0);
 
-    const realmFile = JSON.parse(await readFile(file, 'utf8')) as { clients?: unknown[] };
+    const realmFile = JSON.parse(await readFile(file, 'utf8')) as {
+      clients?: unknown[];
+    };
     expect(realmFile.clients).toEqual(
-      expect.arrayContaining([expect.objectContaining({ client_id: stack.apiCaller.clientId })])
+      expect.arrayContaining([
+        expect.objectContaining({ client_id: stack.apiCaller.clientId }),
+      ])
     );
 
     const checked = await job('check', file);
@@ -57,14 +61,17 @@ describe('the admin CI job', () => {
     const edited = realmFile.clients.find(
       (client) => client.client_id === stack.apiCaller.clientId
     );
-    if (edited === undefined) throw new Error('the export has no examples-api-caller');
+    if (edited === undefined)
+      throw new Error('the export has no examples-api-caller');
     edited.name = 'Renamed in the repository';
     const drifted = join(dir, 'drifted.json');
     await writeFile(drifted, JSON.stringify(realmFile));
 
     const checked = await job('check', drifted);
     expect(checked.code, `${checked.stdout}${checked.stderr}`).toBe(1);
-    expect(checked.stdout).toContain(`update clients/${stack.apiCaller.clientId} name`);
+    expect(checked.stdout).toContain(
+      `update clients/${stack.apiCaller.clientId} name`
+    );
   });
 
   it('exits 2 on a usage error, before it calls anything', async () => {
@@ -75,7 +82,9 @@ describe('the admin CI job', () => {
 
   it('never prints a token or the key', async () => {
     const result = await job('check', join(dir, 'master.json'));
-    const key = JSON.parse(await readFile(stack.serviceAccount.privateKeyFile, 'utf8')) as {
+    const key = JSON.parse(
+      await readFile(stack.serviceAccount.privateKeyFile, 'utf8')
+    ) as {
       d: string;
     };
     expect(`${result.stdout}${result.stderr}`).not.toContain(key.d);

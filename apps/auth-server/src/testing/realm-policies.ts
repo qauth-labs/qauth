@@ -12,11 +12,16 @@ import {
 import { vi } from 'vitest';
 
 import type { RealmRow } from '../app/helpers/request-realm';
-import { scopedReader, type ServerSignInPolicyReader } from '../app/helpers/sign-in-policy';
+import {
+  scopedReader,
+  type ServerSignInPolicyReader,
+} from '../app/helpers/sign-in-policy';
 
 /** Members to override in each group of a test realm's policies (#528). */
 export type TestPolicyOverrides = {
-  readonly [G in Exclude<keyof RealmPolicies, 'tokens'>]?: Partial<RealmPolicies[G]>;
+  readonly [G in Exclude<keyof RealmPolicies, 'tokens'>]?: Partial<
+    RealmPolicies[G]
+  >;
 };
 
 /**
@@ -33,10 +38,16 @@ export function testPolicyStore(
   groups: TestPolicyOverrides = {}
 ) {
   const defaults = defaultsFromEnv({});
-  const policies = { ...defaults, tokens: { ...defaults.tokens, ...tokens } } as RealmPolicies;
+  const policies = {
+    ...defaults,
+    tokens: { ...defaults.tokens, ...tokens },
+  } as RealmPolicies;
   for (const [group, members] of Object.entries(groups)) {
     const name = group as keyof TestPolicyOverrides;
-    (policies as Record<string, unknown>)[name] = { ...defaults[name], ...members };
+    (policies as Record<string, unknown>)[name] = {
+      ...defaults[name],
+      ...members,
+    };
   }
   return {
     ofRealm: vi.fn((row: RealmRow): RealmPolicySnapshot => ({
@@ -47,7 +58,9 @@ export function testPolicyStore(
       policies,
     })),
     get: vi.fn(async (_realmId: string): Promise<RealmPolicySnapshot> => {
-      throw new Error('testPolicyStore: a token flow reads the row it loaded, never get()');
+      throw new Error(
+        'testPolicyStore: a token flow reads the row it loaded, never get()'
+      );
     }),
   };
 }
@@ -57,7 +70,10 @@ export function testPolicyStore(
  * reads, which take the realm's brand and texts from its policies, read anew
  * (#1599): `get` hands out the same policies `ofRealm` does, for `realm`.
  */
-export function testStepReadPolicyStore(realm: RealmRow, groups: TestPolicyOverrides = {}) {
+export function testStepReadPolicyStore(
+  realm: RealmRow,
+  groups: TestPolicyOverrides = {}
+) {
   const store = testPolicyStore({}, groups);
   store.get.mockImplementation(async () => store.ofRealm(realm));
   return store;

@@ -5,7 +5,10 @@ import {
   PQC_ALG_ML_DSA_87,
   PQC_HBS_ALG_SLH_DSA_SHA2_128F,
 } from '@qauth-labs/core-crypto';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -89,7 +92,10 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
     await throwaway.app.redis.flushdb();
     await throwaway.close();
 
-    const environment: Record<string, string> = { ...baseEnvironment(infra, jwt), ...extra };
+    const environment: Record<string, string> = {
+      ...baseEnvironment(infra, jwt),
+      ...extra,
+    };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     booted = await bootAuthServer(environment);
@@ -137,8 +143,11 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
   }
 
   /** The reference endpoint's answer for `digest`, asked with no credentials. */
-  function reference(digest: string | undefined): Promise<LightMyRequestResponse> {
-    const query = digest === undefined ? '' : `?digest=${encodeURIComponent(digest)}`;
+  function reference(
+    digest: string | undefined
+  ): Promise<LightMyRequestResponse> {
+    const query =
+      digest === undefined ? '' : `?digest=${encodeURIComponent(digest)}`;
     return app().inject({ method: 'GET', url: `/pqc/signature${query}` });
   }
 
@@ -150,9 +159,14 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
   }
 
   /** Assert a problem document of `status` that no cache keeps. */
-  function expectProblem(response: LightMyRequestResponse, status: number): void {
+  function expectProblem(
+    response: LightMyRequestResponse,
+    status: number
+  ): void {
     expect(response.statusCode, response.body).toBe(status);
-    expect(String(response.headers['content-type'])).toMatch(/^application\/problem\+json/);
+    expect(String(response.headers['content-type'])).toMatch(
+      /^application\/problem\+json/
+    );
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json<{ status: number }>().status).toBe(status);
   }
@@ -171,7 +185,9 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
       const response = await reference(jwsSigningInputDigest(token));
 
       expect(response.statusCode, response.body).toBe(200);
-      expect(String(response.headers['content-type'])).toMatch(/^application\/json/);
+      expect(String(response.headers['content-type'])).toMatch(
+        /^application\/json/
+      );
       const body = response.json<Record<string, unknown>>();
       expect(Object.keys(body).sort()).toEqual([
         'pqc_alg',
@@ -184,7 +200,10 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
 
       // The key any verifier obtains: the realm's JWKS, under the token's
       // signed `pqc_kid`.
-      const jwks = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
+      const jwks = await app().inject({
+        method: 'GET',
+        url: '/.well-known/jwks.json',
+      });
       expect(jwks.statusCode).toBe(200);
       const key = jwks
         .json<{ keys: Record<string, unknown>[] }>()
@@ -192,13 +211,17 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
       expect(key?.['kty']).toBe('AKP');
       expect(key?.['alg']).toBe(PQC_ALG_ML_DSA_87);
       const publicKey = ML_DSA_87.importKey(String(key?.['pub']), 'public');
-      const signature = new Uint8Array(Buffer.from(String(body['pqc_signature']), 'base64url'));
+      const signature = new Uint8Array(
+        Buffer.from(String(body['pqc_signature']), 'base64url')
+      );
       expect(() =>
         ML_DSA_87.verify(publicKey, extractJwsSigningInput(token), signature)
       ).not.toThrow();
       // And it is the signature introspection hands out for the same token.
       expect(
-        await app().redis.get(REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token)))
+        await app().redis.get(
+          REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token))
+        )
       ).toContain(String(body['pqc_signature']));
     });
 
@@ -218,7 +241,9 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
     });
 
     it('answers 404 for a digest no token of the realm has', async () => {
-      const unknown = jwsSigningInputDigest('eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJub2JvZHkifQ.sig');
+      const unknown = jwsSigningInputDigest(
+        'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJub2JvZHkifQ.sig'
+      );
 
       expectProblem(await reference(unknown), 404);
     });
@@ -263,14 +288,19 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
       expectProblem(await reference(digest), 400);
     });
 
-    it.each(METADATA_PATHS)('%s names the endpoint on the realm issuer', async (url) => {
-      const response = await app().inject({ method: 'GET', url });
+    it.each(METADATA_PATHS)(
+      '%s names the endpoint on the realm issuer',
+      async (url) => {
+        const response = await app().inject({ method: 'GET', url });
 
-      expect(response.statusCode, response.body).toBe(200);
-      const metadata = response.json<Record<string, unknown>>();
-      const issuer = String(metadata['issuer']).replace(/\/+$/, '');
-      expect(metadata['pqc_signature_endpoint']).toBe(`${issuer}/pqc/signature`);
-    });
+        expect(response.statusCode, response.body).toBe(200);
+        const metadata = response.json<Record<string, unknown>>();
+        const issuer = String(metadata['issuer']).replace(/\/+$/, '');
+        expect(metadata['pqc_signature_endpoint']).toBe(
+          `${issuer}/pqc/signature`
+        );
+      }
+    );
   });
 
   describe('with hybrid signing off', () => {

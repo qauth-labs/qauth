@@ -1,6 +1,14 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -76,14 +84,20 @@ describe("an owner's changes of a client (real containers)", () => {
   /** The portal's token for a new verified account. */
   async function developer(): Promise<string> {
     const email = `owner-${++accounts}-${Date.now()}@example.com`;
-    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
+    return developerPortalToken(
+      app(),
+      await registerPasswordAccount(app(), email)
+    );
   }
 
   function call(
     method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: string,
     token: string,
-    options: { payload?: string | object; headers?: Record<string, string> } = {}
+    options: {
+      payload?: string | object;
+      headers?: Record<string, string>;
+    } = {}
   ): Promise<LightMyRequestResponse> {
     return app().inject({
       method,
@@ -146,7 +160,10 @@ describe("an owner's changes of a client (real containers)", () => {
     });
   }
 
-  function tokenAsItself(client: Created, scope: string): Promise<LightMyRequestResponse> {
+  function tokenAsItself(
+    client: Created,
+    scope: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -161,25 +178,33 @@ describe("an owner's changes of a client (real containers)", () => {
   }
 
   /** An operator's write of the client's row. */
-  async function asOperator(client: Created, columns: { scopes?: string[]; audience?: string[] }) {
+  async function asOperator(
+    client: Created,
+    columns: { scopes?: string[]; audience?: string[] }
+  ) {
     for (const [column, value] of Object.entries(columns)) {
-      await app().dbPool.query(`UPDATE oauth_clients SET ${column} = $1::jsonb WHERE id = $2`, [
-        JSON.stringify(value),
-        client.id,
-      ]);
+      await app().dbPool.query(
+        `UPDATE oauth_clients SET ${column} = $1::jsonb WHERE id = $2`,
+        [JSON.stringify(value), client.id]
+      );
     }
   }
 
-  const MACHINE_GRANTS = ['authorization_code', 'refresh_token', 'client_credentials'];
+  const MACHINE_GRANTS = [
+    'authorization_code',
+    'refresh_token',
+    'client_credentials',
+  ];
 
   it.each(ROUTES)(
     '%s: an old secret is not accepted after a return to a secret method',
     async (route) => {
       const token = await developer();
       const client = await confidentialClient(token);
-      expect((await change(route, token, client, { grantTypes: MACHINE_GRANTS })).statusCode).toBe(
-        200
-      );
+      expect(
+        (await change(route, token, client, { grantTypes: MACHINE_GRANTS }))
+          .statusCode
+      ).toBe(200);
       expect((await tokenAsItself(client, 'openid')).statusCode).toBe(200);
 
       for (const method of ['private_key_jwt', 'client_secret_post']) {
@@ -187,7 +212,10 @@ describe("an owner's changes of a client (real containers)", () => {
         if (method === 'private_key_jwt' && changed.statusCode === 400) {
           // An owner names no key set here: `none` is the other way off a secret.
           const grants = ['authorization_code', 'refresh_token'];
-          const off = await change(route, token, client, { method: 'none', grantTypes: grants });
+          const off = await change(route, token, client, {
+            method: 'none',
+            grantTypes: grants,
+          });
           expect(off.statusCode, off.body).toBe(200);
         } else {
           expect(changed.statusCode, changed.body).toBe(200);
@@ -201,56 +229,78 @@ describe("an owner's changes of a client (real containers)", () => {
     }
   );
 
-  describe.each(ROUTES)('client_credentials added by the owner, %s', (route) => {
-    it.each([
-      ['a scope', { scopes: ['openid', OPERATOR_SCOPE] }, `openid ${OPERATOR_SCOPE}`],
-      ['an audience', { audience: ['https://reports.example.com'] }, 'openid'],
-    ])('is refused on a client an operator gave %s', async (_what, columns, scope) => {
-      const token = await developer();
-      const client = await confidentialClient(token);
-      await asOperator(client, columns);
+  describe.each(ROUTES)(
+    'client_credentials added by the owner, %s',
+    (route) => {
+      it.each([
+        [
+          'a scope',
+          { scopes: ['openid', OPERATOR_SCOPE] },
+          `openid ${OPERATOR_SCOPE}`,
+        ],
+        [
+          'an audience',
+          { audience: ['https://reports.example.com'] },
+          'openid',
+        ],
+      ])(
+        'is refused on a client an operator gave %s',
+        async (_what, columns, scope) => {
+          const token = await developer();
+          const client = await confidentialClient(token);
+          await asOperator(client, columns);
 
-      const refused = await change(route, token, client, { grantTypes: MACHINE_GRANTS });
-      expect(refused.statusCode, refused.body).toBeGreaterThanOrEqual(400);
-      expect(refused.statusCode).toBeLessThan(500);
+          const refused = await change(route, token, client, {
+            grantTypes: MACHINE_GRANTS,
+          });
+          expect(refused.statusCode, refused.body).toBeGreaterThanOrEqual(400);
+          expect(refused.statusCode).toBeLessThan(500);
 
-      const answer = await tokenAsItself(client, scope);
-      expect(answer.statusCode, answer.body).toBe(400);
-    });
-
-    it('is taken with a change that gives the scope up, or a list an operator set', async () => {
-      const token = await developer();
-      const client = await confidentialClient(token);
-      await asOperator(client, { scopes: ['openid', OPERATOR_SCOPE] });
-      const dropped = await change(route, token, client, {
-        scopes: ['openid'],
-        grantTypes: MACHINE_GRANTS,
-      });
-      expect(dropped.statusCode, dropped.body).toBe(200);
-
-      const listed = await confidentialClient(token);
-      await asOperator(listed, { scopes: ['openid', OPERATOR_SCOPE] });
-      await app().dbPool.query(
-        `UPDATE oauth_clients SET client_credentials_scopes = '["openid"]'::jsonb WHERE id = $1`,
-        [listed.id]
+          const answer = await tokenAsItself(client, scope);
+          expect(answer.statusCode, answer.body).toBe(400);
+        }
       );
-      const added = await change(route, token, listed, { grantTypes: MACHINE_GRANTS });
-      expect(added.statusCode, added.body).toBe(200);
-      expect((await tokenAsItself(listed, OPERATOR_SCOPE)).json()).toMatchObject({
-        error: 'invalid_scope',
+
+      it('is taken with a change that gives the scope up, or a list an operator set', async () => {
+        const token = await developer();
+        const client = await confidentialClient(token);
+        await asOperator(client, { scopes: ['openid', OPERATOR_SCOPE] });
+        const dropped = await change(route, token, client, {
+          scopes: ['openid'],
+          grantTypes: MACHINE_GRANTS,
+        });
+        expect(dropped.statusCode, dropped.body).toBe(200);
+
+        const listed = await confidentialClient(token);
+        await asOperator(listed, { scopes: ['openid', OPERATOR_SCOPE] });
+        await app().dbPool.query(
+          `UPDATE oauth_clients SET client_credentials_scopes = '["openid"]'::jsonb WHERE id = $1`,
+          [listed.id]
+        );
+        const added = await change(route, token, listed, {
+          grantTypes: MACHINE_GRANTS,
+        });
+        expect(added.statusCode, added.body).toBe(200);
+        expect(
+          (await tokenAsItself(listed, OPERATOR_SCOPE)).json()
+        ).toMatchObject({
+          error: 'invalid_scope',
+        });
       });
-    });
 
-    it('keeps the grant, and the other settings, of a client that has it already', async () => {
-      const token = await developer();
-      const client = await confidentialClient(token);
-      await change(route, token, client, { grantTypes: MACHINE_GRANTS });
-      await asOperator(client, { scopes: ['openid', OPERATOR_SCOPE] });
+      it('keeps the grant, and the other settings, of a client that has it already', async () => {
+        const token = await developer();
+        const client = await confidentialClient(token);
+        await change(route, token, client, { grantTypes: MACHINE_GRANTS });
+        await asOperator(client, { scopes: ['openid', OPERATOR_SCOPE] });
 
-      const kept = await change(route, token, client, { grantTypes: MACHINE_GRANTS });
-      expect(kept.statusCode, kept.body).toBe(200);
-    });
-  });
+        const kept = await change(route, token, client, {
+          grantTypes: MACHINE_GRANTS,
+        });
+        expect(kept.statusCode, kept.body).toBe(200);
+      });
+    }
+  );
 
   it('a scope an operator takes away while the owner sends it back stays away', async () => {
     const token = await developer();
@@ -261,9 +311,10 @@ describe("an owner's changes of a client (real containers)", () => {
     let pending: Promise<LightMyRequestResponse>;
     try {
       await operator.query('BEGIN');
-      await operator.query(`UPDATE oauth_clients SET scopes = '["openid"]'::jsonb WHERE id = $1`, [
-        client.id,
-      ]);
+      await operator.query(
+        `UPDATE oauth_clients SET scopes = '["openid"]'::jsonb WHERE id = $1`,
+        [client.id]
+      );
       pending = call('PATCH', `/api/clients/${client.id}`, token, {
         payload: { scopes: ['openid', OPERATOR_SCOPE] },
       });
@@ -295,9 +346,10 @@ describe("an owner's changes of a client (real containers)", () => {
   it('a client holds a bounded number of static API keys, and the deprecated list is bounded', async () => {
     const token = await developer();
     const client = await confidentialClient(token);
-    await app().dbPool.query(`UPDATE oauth_clients SET environment = 'development' WHERE id = $1`, [
-      client.id,
-    ]);
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET environment = 'development' WHERE id = $1`,
+      [client.id]
+    );
     await app().dbPool.query(
       `UPDATE realms SET max_environment_laxity = 'development' WHERE name = $1`,
       [E2E_REALM_NAME]
@@ -323,7 +375,11 @@ describe("an owner's changes of a client (real containers)", () => {
     expect(apiKeys.length).toBeLessThanOrEqual(500);
     expect(apiKeys.filter((key) => key.revokedAt === null)).toHaveLength(100);
 
-    const revoked = await call('DELETE', `${url}/${String(apiKeys[0]?.id)}`, token);
+    const revoked = await call(
+      'DELETE',
+      `${url}/${String(apiKeys[0]?.id)}`,
+      token
+    );
     expect(revoked.statusCode, revoked.body).toBe(200);
     const working = apiKeys.find((key) => key.revokedAt === null);
     await call('DELETE', `${url}/${String(working?.id)}`, token);

@@ -48,7 +48,10 @@ export type AccessTokenAlgorithmChoice =
   /** The realm's own algorithm: no registered resource among the audiences asked for another. */
   | { readonly kind: 'realm' }
   /** Every audience takes `algorithm`: each a registered resource that asked for it. */
-  | { readonly kind: 'algorithm'; readonly algorithm: AccessTokenSigningAlgorithm }
+  | {
+      readonly kind: 'algorithm';
+      readonly algorithm: AccessTokenSigningAlgorithm;
+    }
   /** The audiences take different algorithms: no one token serves them all. */
   | { readonly kind: 'conflict' };
 
@@ -63,12 +66,18 @@ function algorithmOfAudience(
   registered: RegisteredResources
 ): AccessTokenSigningAlgorithm | null {
   if (isReservedAudience(audience)) return null;
-  const resource = registered.find((candidate) => candidate.resource === audience);
+  const resource = registered.find(
+    (candidate) => candidate.resource === audience
+  );
   // A registration not in force (#605) asks for nothing: no token is issued
   // for it at all (`withheldResources`).
   const algorithm =
-    resource !== undefined && isInForce(resource) ? resource.accessTokenSigningAlg : undefined;
-  return algorithm === 'RS256' || isMlDsaAlgorithm(algorithm) ? algorithm : null;
+    resource !== undefined && isInForce(resource)
+      ? resource.accessTokenSigningAlg
+      : undefined;
+  return algorithm === 'RS256' || isMlDsaAlgorithm(algorithm)
+    ? algorithm
+    : null;
 }
 
 /**
@@ -95,7 +104,9 @@ export function accessTokenAlgorithmOf(
  * algorithm of a token for `aud`: not when every audience is a QAuth API
  * audience, which always takes the realm's own.
  */
-export function needsRegisteredResources(aud: string | readonly string[]): boolean {
+export function needsRegisteredResources(
+  aud: string | readonly string[]
+): boolean {
   const audiences = typeof aud === 'string' ? [aud] : aud;
   return audiences.some((audience) => !isReservedAudience(audience));
 }
@@ -119,12 +130,15 @@ export function unlistedAlgorithmResources(
   return [aud]
     .flat()
     .filter(
-      (audience) => algorithmOfAudience(audience, registered) !== null && !named.has(audience)
+      (audience) =>
+        algorithmOfAudience(audience, registered) !== null &&
+        !named.has(audience)
     );
 }
 
 /** The reason of the failure event of a token refused for want of its key. */
-export const ACCESS_TOKEN_KEY_MISSING_REASON = 'access_token_signing_key_missing';
+export const ACCESS_TOKEN_KEY_MISSING_REASON =
+  'access_token_signing_key_missing';
 
 /**
  * The reason of the failure event of a request for a resource with an

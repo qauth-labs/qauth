@@ -51,14 +51,21 @@ describe.each([
         <button type="button">After</button>
       </>
     );
-    await expect.element(page.getByRole(role, { name: 'Off limits' })).toBeDisabled();
+    await expect
+      .element(page.getByRole(role, { name: 'Off limits' }))
+      .toBeDisabled();
     await userEvent.tab();
-    await expect.element(page.getByRole('button', { name: 'After' })).toHaveFocus();
+    await expect
+      .element(page.getByRole('button', { name: 'After' }))
+      .toHaveFocus();
   });
 
   it('is invalid with an error, which describes it with the help', async () => {
     await render(
-      <Toggle description="We remember it for 30 days." error="Choose whether to remember it.">
+      <Toggle
+        description="We remember it for 30 days."
+        error="Choose whether to remember it."
+      >
         Remember this device
       </Toggle>
     );
@@ -66,29 +73,41 @@ describe.each([
     await expect.element(control).toHaveAttribute('aria-invalid', 'true');
     await expect
       .element(control)
-      .toHaveAccessibleDescription('We remember it for 30 days. Choose whether to remember it.');
+      .toHaveAccessibleDescription(
+        'We remember it for 30 days. Choose whether to remember it.'
+      );
   });
 
   it('is invalid without a message, and valid by default', async () => {
     const { rerender } = await render(<Toggle invalid>A</Toggle>);
-    await expect.element(page.getByRole(role)).toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(page.getByRole(role))
+      .toHaveAttribute('aria-invalid', 'true');
     await rerender(<Toggle>A</Toggle>);
-    await expect.element(page.getByRole(role)).not.toHaveAttribute('aria-invalid');
+    await expect
+      .element(page.getByRole(role))
+      .not.toHaveAttribute('aria-invalid');
   });
 
   it('marks a required control for assistive technology', async () => {
     await render(<Toggle required>Accept the terms</Toggle>);
-    await expect.element(page.getByRole(role)).toHaveAttribute('aria-required', 'true');
+    await expect
+      .element(page.getByRole(role))
+      .toHaveAttribute('aria-required', 'true');
   });
 
   it('draws its state from the real input, not from a data attribute', async () => {
     const { container } = await render(<Toggle>A</Toggle>);
     const indicator = container.querySelector('[data-slot="indicator"]');
-    expect(indicator?.className).toContain('group-has-[:checked]/toggle:bg-primary');
+    expect(indicator?.className).toContain(
+      'group-has-[:checked]/toggle:bg-primary'
+    );
     expect(indicator?.className).toContain(
       'group-has-[[aria-invalid=true]]/toggle:border-destructive'
     );
-    expect(indicator?.className).toContain('group-has-[:focus-visible]/toggle:outline-ring');
+    expect(indicator?.className).toContain(
+      'group-has-[:focus-visible]/toggle:outline-ring'
+    );
     expect(indicator?.className).not.toMatch(/data-\[|group-data-/);
   });
 
@@ -100,12 +119,14 @@ describe.each([
         <Toggle>A</Toggle>
       </div>
     );
-    const tokens = [...container.querySelectorAll('[class]')].flatMap((element) =>
-      [...element.classList].filter((token) => token.startsWith('group'))
+    const tokens = [...container.querySelectorAll('[class]')].flatMap(
+      (element) =>
+        [...element.classList].filter((token) => token.startsWith('group'))
     );
     expect(tokens).toContain('group/toggle');
     const variants = tokens.filter((token) => token.startsWith('group-'));
     expect(variants.length).toBeGreaterThan(0);
-    for (const token of variants) expect(token).toMatch(/^group-[^/]+\/toggle:/);
+    for (const token of variants)
+      expect(token).toMatch(/^group-[^/]+\/toggle:/);
   });
 });

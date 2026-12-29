@@ -60,10 +60,15 @@ async function request({ apiUrl, repository, token }, method, path, body) {
 }
 
 async function openIssue(github) {
-  const query = new URLSearchParams({ state: 'open', creator: AUTHOR, per_page: '100' });
+  const query = new URLSearchParams({
+    state: 'open',
+    creator: AUTHOR,
+    per_page: '100',
+  });
   const issues = await request(github, 'GET', `/issues?${query}`);
   return issues.find(
-    (issue) => issue.user?.login === AUTHOR && issue.body?.startsWith(ISSUE_MARKER)
+    (issue) =>
+      issue.user?.login === AUTHOR && issue.body?.startsWith(ISSUE_MARKER)
   );
 }
 
@@ -73,7 +78,11 @@ async function main(args, env) {
     return EXIT_INPUT;
   }
   const [path] = args;
-  const { GITHUB_API_URL: apiUrl, GITHUB_REPOSITORY: repository, GITHUB_TOKEN: token } = env;
+  const {
+    GITHUB_API_URL: apiUrl,
+    GITHUB_REPOSITORY: repository,
+    GITHUB_TOKEN: token,
+  } = env;
   if (!apiUrl || !repository || !token) {
     console.error(
       'dependency-audit: GITHUB_API_URL, GITHUB_REPOSITORY and GITHUB_TOKEN must be set'
@@ -86,7 +95,9 @@ async function main(args, env) {
     advisories = parseReport(readFileSync(path, 'utf8'));
   } catch (error) {
     const reason =
-      error instanceof ReportError ? error.message : `cannot be read (${error.code ?? error})`;
+      error instanceof ReportError
+        ? error.message
+        : `cannot be read (${error.code ?? error})`;
     console.error(`::error::dependency-audit: ${path} ${reason}`);
     process.stdout.write(renderUnread(reason));
     return EXIT_INPUT;
@@ -96,15 +107,29 @@ async function main(args, env) {
   const github = { apiUrl, repository, token };
   try {
     const issue = await openIssue(github);
-    const { create, comment, update } = issueWrites(advisories, issue?.body ?? null);
+    const { create, comment, update } = issueWrites(
+      advisories,
+      issue?.body ?? null
+    );
     if (create) await request(github, 'POST', '/issues', create);
     // The comment goes first: if it fails, the issue does not list the advisory
     // yet, and the next run sends it again.
-    if (comment) await request(github, 'POST', `/issues/${issue.number}/comments`, comment);
-    if (update) await request(github, 'PATCH', `/issues/${issue.number}`, update);
+    if (comment)
+      await request(
+        github,
+        'POST',
+        `/issues/${issue.number}/comments`,
+        comment
+      );
+    if (update)
+      await request(github, 'PATCH', `/issues/${issue.number}`, update);
   } catch (error) {
-    const cause = error.cause ? ` (${error.cause.code ?? error.cause.message})` : '';
-    console.error(`::error::dependency-audit: cannot write the issue: ${error.message}${cause}`);
+    const cause = error.cause
+      ? ` (${error.cause.code ?? error.cause.message})`
+      : '';
+    console.error(
+      `::error::dependency-audit: cannot write the issue: ${error.message}${cause}`
+    );
     return EXIT_GITHUB;
   }
   return EXIT_OK;

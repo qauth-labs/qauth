@@ -12,7 +12,9 @@
 export const APPS = {
   'ceremony-app': {
     signsIn: false,
-    environment: ({ interactionApi }) => ({ INTERACTION_API_URL: interactionApi }),
+    environment: ({ interactionApi }) => ({
+      INTERACTION_API_URL: interactionApi,
+    }),
   },
   'account-console': {
     signsIn: true,
@@ -62,8 +64,15 @@ export const APPS = {
 export function signInProblems(copies, answers) {
   return copies.flatMap((copy, index) => {
     const { status, location } = answers[index];
-    if (status < 300 || status > 399 || location === null || !URL.canParse(location)) {
-      return [`${copy.url}/auth/login answered ${status}, not a redirect to its realm`];
+    if (
+      status < 300 ||
+      status > 399 ||
+      location === null ||
+      !URL.canParse(location)
+    ) {
+      return [
+        `${copy.url}/auth/login answered ${status}, not a redirect to its realm`,
+      ];
     }
     const target = new URL(location);
     const expected = {
@@ -72,11 +81,17 @@ export function signInProblems(copies, answers) {
         `${copy.issuer}/oauth/authorize`,
       ],
       client_id: [target.searchParams.get('client_id'), copy.clientId],
-      redirect_uri: [target.searchParams.get('redirect_uri'), `${copy.url}/auth/callback`],
+      redirect_uri: [
+        target.searchParams.get('redirect_uri'),
+        `${copy.url}/auth/callback`,
+      ],
     };
     return Object.entries(expected)
       .filter(([, [actual, wanted]]) => actual !== wanted)
-      .map(([name, [actual, wanted]]) => `${copy.url}: ${name} is ${actual}, not ${wanted}`);
+      .map(
+        ([name, [actual, wanted]]) =>
+          `${copy.url}: ${name} is ${actual}, not ${wanted}`
+      );
   });
 }
 
@@ -91,16 +106,21 @@ export function signInProblems(copies, answers) {
 export function ceremonyProblems(copies, answers) {
   return copies.flatMap((copy, index) => {
     const { status, body } = answers[index];
-    if (status !== 200) return [`${copy.url}: the sign-in page answered ${status}`];
+    if (status !== 200)
+      return [`${copy.url}: the sign-in page answered ${status}`];
     const problems = [];
     if (!body.includes(copy.name)) {
-      problems.push(`${copy.url}: the sign-in page does not show its realm, ${copy.name}`);
+      problems.push(
+        `${copy.url}: the sign-in page does not show its realm, ${copy.name}`
+      );
     }
     for (const other of copies) {
       if (other === copy) continue;
       for (const value of [other.name, other.origin]) {
         if (body.includes(value)) {
-          problems.push(`${copy.url}: the sign-in page names the other realm (${value})`);
+          problems.push(
+            `${copy.url}: the sign-in page names the other realm (${value})`
+          );
         }
       }
     }

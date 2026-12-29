@@ -4,7 +4,10 @@ import { deviceLabelOf, UNKNOWN_DEVICE_LABEL } from './device-label';
 
 /** User agents as the browsers send them, with the label each gets. */
 const USER_AGENTS: readonly (readonly [string, string])[] = [
-  ['Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0', 'Firefox on Linux'],
+  [
+    'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    'Firefox on Linux',
+  ],
   [
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
     'Safari on iPhone',
@@ -64,12 +67,18 @@ describe('deviceLabelOf (#1110)', () => {
   });
 
   it('never repeats the header’s own text: markup and control characters stay out', () => {
-    const label = deviceLabelOf('<script>alert(1)</script>\u0000 Firefox/1 (Windows) ‮');
+    const label = deviceLabelOf(
+      '<script>alert(1)</script>\u0000 Firefox/1 (Windows) ‮'
+    );
     expect(label).toBe('Firefox on Windows');
-    expect(deviceLabelOf('<img src=x onerror=alert(1)>')).toBe(UNKNOWN_DEVICE_LABEL);
+    expect(deviceLabelOf('<img src=x onerror=alert(1)>')).toBe(
+      UNKNOWN_DEVICE_LABEL
+    );
   });
 
   it('reads at most the length a session stores', () => {
-    expect(deviceLabelOf(`${'x'.repeat(1024)} Firefox/1`)).toBe(UNKNOWN_DEVICE_LABEL);
+    expect(deviceLabelOf(`${'x'.repeat(1024)} Firefox/1`)).toBe(
+      UNKNOWN_DEVICE_LABEL
+    );
   });
 });

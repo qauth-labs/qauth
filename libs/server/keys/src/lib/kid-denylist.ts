@@ -131,7 +131,12 @@ function entryOf(realmId: string, kid: string): string {
 function isDeniedKid(value: unknown): value is DeniedKid {
   if (typeof value !== 'object' || value === null) return false;
   const { realmId, kid } = value as Record<string, unknown>;
-  return typeof realmId === 'string' && realmId !== '' && typeof kid === 'string' && kid !== '';
+  return (
+    typeof realmId === 'string' &&
+    realmId !== '' &&
+    typeof kid === 'string' &&
+    kid !== ''
+  );
 }
 
 /**
@@ -143,12 +148,17 @@ function isDeniedKid(value: unknown): value is DeniedKid {
 export function createKidDenylist(options: KidDenylistOptions): KidDenylist {
   const { load, onError } = options;
   const now = options.now ?? Date.now;
-  const refreshIntervalMs = options.refreshIntervalMs ?? DEFAULT_KID_DENYLIST_REFRESH_INTERVAL_MS;
-  const maxStalenessMs = options.maxStalenessMs ?? KID_DENYLIST_MAX_STALENESS_MS;
-  if (typeof load !== 'function') throw new TypeError('A denylist needs its loader');
+  const refreshIntervalMs =
+    options.refreshIntervalMs ?? DEFAULT_KID_DENYLIST_REFRESH_INTERVAL_MS;
+  const maxStalenessMs =
+    options.maxStalenessMs ?? KID_DENYLIST_MAX_STALENESS_MS;
+  if (typeof load !== 'function')
+    throw new TypeError('A denylist needs its loader');
   for (const value of [refreshIntervalMs, maxStalenessMs]) {
     if (!Number.isSafeInteger(value) || value <= 0) {
-      throw new TypeError('A denylist interval is a positive whole number of ms');
+      throw new TypeError(
+        'A denylist interval is a positive whole number of ms'
+      );
     }
   }
   if (refreshIntervalMs >= maxStalenessMs) {
@@ -170,7 +180,8 @@ export function createKidDenylist(options: KidDenylistOptions): KidDenylist {
   /** Take `next` as the copy, raising the revision when the set of entries changed. */
   function replace(next: ReadonlyMap<string, number>): void {
     const changed =
-      next.size !== denied.size || [...next.keys()].some((entry) => !denied.has(entry));
+      next.size !== denied.size ||
+      [...next.keys()].some((entry) => !denied.has(entry));
     denied = next;
     if (changed) currentRevision += 1;
   }
@@ -182,7 +193,8 @@ export function createKidDenylist(options: KidDenylistOptions): KidDenylist {
       typeof complete === 'boolean' &&
       Array.isArray(entries) &&
       entries.every(isDeniedKid) &&
-      (ageMs === undefined || (typeof ageMs === 'number' && Number.isFinite(ageMs) && ageMs >= 0))
+      (ageMs === undefined ||
+        (typeof ageMs === 'number' && Number.isFinite(ageMs) && ageMs >= 0))
     );
   }
 
@@ -230,7 +242,8 @@ export function createKidDenylist(options: KidDenylistOptions): KidDenylist {
       }
       // What the copy learned once the read had begun, the read may lack.
       for (const [entry, learnedAt] of denied) {
-        if (learnedAt >= startedAt && !next.has(entry)) next.set(entry, learnedAt);
+        if (learnedAt >= startedAt && !next.has(entry))
+          next.set(entry, learnedAt);
       }
       replace(next);
     } else {

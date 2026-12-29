@@ -27,7 +27,11 @@ describe('the CI realm import example', () => {
         method: 'workload_token',
         issuer: ISSUER,
         workloadToken: () => WORKLOAD_TOKEN,
-        scopes: ['qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'],
+        scopes: [
+          'qauth:admin:read',
+          'qauth:admin:write',
+          'qauth:admin:security',
+        ],
       },
       fetch: fake.fetch,
     });
@@ -45,7 +49,12 @@ describe('the CI realm import example', () => {
       reason: 'CI applies realms/acme.json',
       approvalIntervalMs: 5,
     });
-    expect(result).toEqual({ applied: true, digest: 'sha256:2f1c0a7e', changes: 1, secrets: 0 });
+    expect(result).toEqual({
+      applied: true,
+      digest: 'sha256:2f1c0a7e',
+      changes: 1,
+      secrets: 0,
+    });
     expect(fake.applied()).toBe(1);
   });
 

@@ -99,7 +99,12 @@ export interface FakeUpstreamProviders {
    * Seal a client secret for `operation` on `provider`, as `secrets.seal` does, or `undefined`
    * when the operation takes no such secret.
    */
-  seal(realmId: string, operation: string, member: string, params: unknown): string | undefined;
+  seal(
+    realmId: string,
+    operation: string,
+    member: string,
+    params: unknown
+  ): string | undefined;
 }
 
 export interface FakeUpstreamProvidersOptions {
@@ -132,7 +137,11 @@ const BUILT_IN_ICONS = [
   'shield',
   'users',
 ];
-const METHODS = ['client_secret_basic', 'client_secret_post', 'private_key_jwt'];
+const METHODS = [
+  'client_secret_basic',
+  'client_secret_post',
+  'private_key_jwt',
+];
 const ALIAS = /^[a-z0-9][a-z0-9_]{0,57}$/;
 const ATTRIBUTE = /^[a-z][a-zA-Z0-9]{0,63}$/;
 /** The attributes no provider writes, beside the reserved claims: a role, a group, a verified flag. */
@@ -149,8 +158,10 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
   'upstreamProviders.update': 'Change an identity provider',
   'upstreamProviders.enable': 'Turn on an identity provider',
   'upstreamProviders.disable': 'Turn off an identity provider',
-  'upstreamProviders.delete': 'Remove an identity provider, and every link to it',
-  'upstreamProviders.reorder': 'Change the order of the identity providers on the sign-in page',
+  'upstreamProviders.delete':
+    'Remove an identity provider, and every link to it',
+  'upstreamProviders.reorder':
+    'Change the order of the identity providers on the sign-in page',
   'upstreamProviders.mappers.create':
     'Add an identity-provider mapper: a claim of the provider stored on its accounts',
   'upstreamProviders.mappers.update':
@@ -159,20 +170,38 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
 };
 
 /** The approval page's title of a provider operation, or `undefined`. */
-export function upstreamProvidersTitleOf(operation: string): string | undefined {
-  return Object.hasOwn(SECURITY_TITLES, operation) ? SECURITY_TITLES[operation] : undefined;
+export function upstreamProvidersTitleOf(
+  operation: string
+): string | undefined {
+  return Object.hasOwn(SECURITY_TITLES, operation)
+    ? SECURITY_TITLES[operation]
+    : undefined;
 }
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0714' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0714',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const missing = () => problem(404, 'not_found', 'Not Found');
@@ -183,17 +212,27 @@ const taken = () => problem(409, 'already_exists', 'Conflict');
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const onlyMembers = (value: Record<string, unknown>, known: readonly string[]) =>
-  Object.keys(value).every((member) => known.includes(member));
+const onlyMembers = (
+  value: Record<string, unknown>,
+  known: readonly string[]
+) => Object.keys(value).every((member) => known.includes(member));
 
 /** Whether `value` is an https address with no user name and no fragment. */
 function isAddress(value: unknown): value is string {
   if (typeof value !== 'string' || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return url.protocol === 'https:' && url.username === '' && !value.includes('#');
+  return (
+    url.protocol === 'https:' && url.username === '' && !value.includes('#')
+  );
 }
 
-const DISPLAY_MEMBERS = ['displayName', 'icon', 'order', 'hidden', 'marksVerified'];
+const DISPLAY_MEMBERS = [
+  'displayName',
+  'icon',
+  'order',
+  'hidden',
+  'marksVerified',
+];
 const OIDC_MEMBERS = [
   'issuer',
   'client_id',
@@ -238,7 +277,8 @@ function settingsOf(before: FakeOidc, patch: unknown): FakeOidc | undefined {
       }),
       ...endpoints,
     } as FakeEndpoints;
-    if (![held.authorization, held.token, held.jwks].every(isAddress)) return undefined;
+    if (![held.authorization, held.token, held.jwks].every(isAddress))
+      return undefined;
     if (held.userinfo !== null && !isAddress(held.userinfo)) return undefined;
   }
   const after = { ...before, ...plain, endpoints: held } as FakeOidc;
@@ -258,7 +298,9 @@ function settingsOf(before: FakeOidc, patch: unknown): FakeOidc | undefined {
 const trustOf = (oidc: FakeOidc | null) =>
   JSON.stringify([
     oidc?.issuer,
-    oidc?.endpoints === null ? null : [oidc?.endpoints.jwks, oidc?.endpoints.token],
+    oidc?.endpoints === null
+      ? null
+      : [oidc?.endpoints.jwks, oidc?.endpoints.token],
   ]);
 
 /** Where the client secret goes. */
@@ -272,7 +314,10 @@ const sendsSecret = (oidc: FakeOidc | null) =>
 function iconOf(change: unknown): FakeIcon | null | undefined {
   if (change === null) return null;
   if (!isObject(change) || Object.keys(change).length !== 1) return undefined;
-  if (typeof change['builtin'] === 'string' && BUILT_IN_ICONS.includes(change['builtin'])) {
+  if (
+    typeof change['builtin'] === 'string' &&
+    BUILT_IN_ICONS.includes(change['builtin'])
+  ) {
     return { kind: 'builtin', name: change['builtin'], sha256: null };
   }
   if (typeof change['image'] === 'string') {
@@ -293,28 +338,38 @@ function displayOk(body: Record<string, unknown>): boolean {
   return (
     (displayName === undefined ||
       displayName === null ||
-      (typeof displayName === 'string' && NAME.test(displayName) && displayName.length <= 64)) &&
-    (order === undefined || (typeof order === 'number' && order >= 0 && order <= 9999)) &&
+      (typeof displayName === 'string' &&
+        NAME.test(displayName) &&
+        displayName.length <= 64)) &&
+    (order === undefined ||
+      (typeof order === 'number' && order >= 0 && order <= 9999)) &&
     ['hidden', 'marksVerified', 'enabled'].every(
-      (member) => body[member] === undefined || typeof body[member] === 'boolean'
+      (member) =>
+        body[member] === undefined || typeof body[member] === 'boolean'
     ) &&
     (body['icon'] === undefined || iconOf(body['icon']) !== undefined)
   );
 }
 
-const etagOf = (held: { readonly version: number }) => `"${String(held.version)}"`;
+const etagOf = (held: { readonly version: number }) =>
+  `"${String(held.version)}"`;
 
 function versionRefusal(headers: Headers, etag: string): Response | undefined {
   const value = headers.get('if-match');
-  if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
-  if (value !== etag) return problem(412, 'precondition_failed', 'Precondition Failed');
+  if (value === null)
+    return problem(428, 'precondition_required', 'Precondition Required');
+  if (value !== etag)
+    return problem(412, 'precondition_failed', 'Precondition Failed');
   return undefined;
 }
 
 /** Whether `definition` is an upstream mapper's document as the mapper language takes it. */
-function definitionOk(definition: unknown): definition is Record<string, unknown> {
+function definitionOk(
+  definition: unknown
+): definition is Record<string, unknown> {
   if (!isObject(definition)) return false;
-  if (!onlyMembers(definition, ['claim', 'attribute', 'transform'])) return false;
+  if (!onlyMembers(definition, ['claim', 'attribute', 'transform']))
+    return false;
   const { claim, attribute, transform } = definition;
   return (
     isClaimPath(claim) &&
@@ -332,7 +387,10 @@ export function createFakeUpstreamProviders(
 ): FakeUpstreamProviders {
   const { operatorRealmId, tenantRealmId } = options;
   const provider = (
-    fields: Pick<FakeProvider, 'realmId' | 'provider' | 'displayName' | 'order'> &
+    fields: Pick<
+      FakeProvider,
+      'realmId' | 'provider' | 'displayName' | 'order'
+    > &
       Partial<FakeProvider>
   ): FakeProvider => ({
     kind: 'oidc',
@@ -414,7 +472,11 @@ export function createFakeUpstreamProviders(
       realmId: tenantRealmId,
       provider: ACME_PROVIDER,
       name: 'Department',
-      definition: { claim: ['org', 'department'], attribute: 'department', transform: 'lowercase' },
+      definition: {
+        claim: ['org', 'department'],
+        attribute: 'department',
+        transform: 'lowercase',
+      },
       version: 1,
       createdAt: SEEDED,
       updatedAt: SEEDED,
@@ -426,7 +488,9 @@ export function createFakeUpstreamProviders(
     JSON.stringify([realmId, operation, type]);
 
   const find = (realmId: string, type: string | undefined) =>
-    providers.find((entry) => entry.realmId === realmId && entry.provider === type);
+    providers.find(
+      (entry) => entry.realmId === realmId && entry.provider === type
+    );
   const inOrder = (realmId: string) =>
     providers
       .filter((entry) => entry.realmId === realmId)
@@ -438,7 +502,11 @@ export function createFakeUpstreamProviders(
       );
   const orderEtag = (realmId: string) =>
     `"${createHash('sha256')
-      .update(JSON.stringify(inOrder(realmId).map((entry) => [entry.provider, entry.order])))
+      .update(
+        JSON.stringify(
+          inOrder(realmId).map((entry) => [entry.provider, entry.order])
+        )
+      )
       .digest('hex')
       .slice(0, 32)}"`;
 
@@ -465,7 +533,10 @@ export function createFakeUpstreamProviders(
       enabled: held.enabled,
       marksVerified: held.marksVerified,
       oidc: structuredClone(held.oidc),
-      redirectUri: held.kind === 'oidc' ? `${origin}/upstream/${held.provider}/callback` : null,
+      redirectUri:
+        held.kind === 'oidc'
+          ? `${origin}/upstream/${held.provider}/callback`
+          : null,
       version: held.version,
       createdAt: held.createdAt,
       updatedAt: held.updatedAt,
@@ -489,7 +560,12 @@ export function createFakeUpstreamProviders(
   ): { readonly oidc: FakeOidc | null; readonly unlinks: boolean } | Response {
     if (
       !isObject(body) ||
-      !onlyMembers(body, [...DISPLAY_MEMBERS, 'oidc', 'clientSecret', 'unlinkCredentials']) ||
+      !onlyMembers(body, [
+        ...DISPLAY_MEMBERS,
+        'oidc',
+        'clientSecret',
+        'unlinkCredentials',
+      ]) ||
       !displayOk(body)
     ) {
       return badRequest();
@@ -508,12 +584,18 @@ export function createFakeUpstreamProviders(
     if (after === undefined) return badRequest();
     if (secret !== undefined) {
       const value = isObject(secret) ? String(secret['sealed']) : '';
-      const key = sealKey(held.realmId, 'upstreamProviders.update', held.provider);
-      if (sealed.get(value) !== key) return unprocessable('invalid_sealed_value');
+      const key = sealKey(
+        held.realmId,
+        'upstreamProviders.update',
+        held.provider
+      );
+      if (sealed.get(value) !== key)
+        return unprocessable('invalid_sealed_value');
       if (!sendsSecret(after)) return unprocessable();
     } else if (
       sendsSecret(after) &&
-      (!sendsSecret(held.oidc) || destinationOf(held.oidc) !== destinationOf(after))
+      (!sendsSecret(held.oidc) ||
+        destinationOf(held.oidc) !== destinationOf(after))
     ) {
       return unprocessable();
     }
@@ -532,21 +614,28 @@ export function createFakeUpstreamProviders(
           : {
               ...after,
               clientSecretSet:
-                sendsSecret(after) && (secret !== undefined || after.clientSecretSet),
+                sendsSecret(after) &&
+                (secret !== undefined || after.clientSecretSet),
             },
       unlinks: trustChanges,
     };
   }
 
-  function applyDisplay(held: FakeProvider, body: Record<string, unknown>): void {
+  function applyDisplay(
+    held: FakeProvider,
+    body: Record<string, unknown>
+  ): void {
     if (body['displayName'] !== undefined) {
       held.displayName =
-        body['displayName'] === null ? 'Example Campus' : (body['displayName'] as string);
+        body['displayName'] === null
+          ? 'Example Campus'
+          : (body['displayName'] as string);
     }
     if (body['icon'] !== undefined) held.icon = iconOf(body['icon']) ?? null;
     if (body['order'] !== undefined) held.order = body['order'] as number;
     if (body['hidden'] !== undefined) held.hidden = body['hidden'] as boolean;
-    if (body['marksVerified'] !== undefined) held.marksVerified = body['marksVerified'] as boolean;
+    if (body['marksVerified'] !== undefined)
+      held.marksVerified = body['marksVerified'] as boolean;
   }
 
   /** What the check of a provider finds: `.invalid` hosts do not answer, every other one does. */
@@ -588,7 +677,10 @@ export function createFakeUpstreamProviders(
     };
   }
 
-  const read = (operation: string, run: () => Response): AdministrationRoute => ({
+  const read = (
+    operation: string,
+    run: () => Response
+  ): AdministrationRoute => ({
     operation,
     security: false,
     params: {},
@@ -628,12 +720,16 @@ export function createFakeUpstreamProviders(
       updatedAt: mapper.updatedAt,
     });
     const siblings = () =>
-      mappers.filter((entry) => entry.realmId === realmId && entry.provider === type);
+      mappers.filter(
+        (entry) => entry.realmId === realmId && entry.provider === type
+      );
     const held = siblings().find((entry) => entry.id === mapperId);
     const definitionRefusal = (definition: unknown) =>
       !definitionOk(definition)
         ? badRequest()
-        : options.profileFields(realmId).includes(definition['attribute'] as string)
+        : options
+              .profileFields(realmId)
+              .includes(definition['attribute'] as string)
           ? undefined
           : unprocessable();
     if (mapperId === undefined && method === 'GET') {
@@ -658,22 +754,30 @@ export function createFakeUpstreamProviders(
           ? missing()
           : definitionRefusal(request['definition']);
       };
-      return security('upstreamProviders.mappers.create', { provider: type }, check, () => {
-        if (siblings().some((entry) => entry.name === request['name'])) return taken();
-        const now = new Date().toISOString();
-        const added: FakeUpstreamMapper = {
-          id: crypto.randomUUID(),
-          realmId,
-          provider: type,
-          name: request['name'] as string,
-          definition: structuredClone(request['definition'] as Record<string, unknown>),
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-        };
-        mappers.push(added);
-        return json(201, shown(added), { etag: etagOf(added) });
-      });
+      return security(
+        'upstreamProviders.mappers.create',
+        { provider: type },
+        check,
+        () => {
+          if (siblings().some((entry) => entry.name === request['name']))
+            return taken();
+          const now = new Date().toISOString();
+          const added: FakeUpstreamMapper = {
+            id: crypto.randomUUID(),
+            realmId,
+            provider: type,
+            name: request['name'] as string,
+            definition: structuredClone(
+              request['definition'] as Record<string, unknown>
+            ),
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+          };
+          mappers.push(added);
+          return json(201, shown(added), { etag: etagOf(added) });
+        }
+      );
     }
     if (mapperId === undefined) return undefined;
     const params = { provider: type, mapperId };
@@ -685,7 +789,8 @@ export function createFakeUpstreamProviders(
           !onlyMembers(request, ['name', 'definition']) ||
           Object.keys(request).length === 0 ||
           (request['name'] !== undefined &&
-            (typeof request['name'] !== 'string' || !NAME.test(request['name'])))
+            (typeof request['name'] !== 'string' ||
+              !NAME.test(request['name'])))
         ) {
           return badRequest();
         }
@@ -698,19 +803,27 @@ export function createFakeUpstreamProviders(
       };
       return security('upstreamProviders.mappers.update', params, check, () => {
         const mapper = held as FakeUpstreamMapper;
-        if (siblings().some((entry) => entry !== mapper && entry.name === request['name'])) {
+        if (
+          siblings().some(
+            (entry) => entry !== mapper && entry.name === request['name']
+          )
+        ) {
           return taken();
         }
-        if (request['name'] !== undefined) mapper.name = request['name'] as string;
+        if (request['name'] !== undefined)
+          mapper.name = request['name'] as string;
         if (request['definition'] !== undefined) {
-          mapper.definition = structuredClone(request['definition'] as Record<string, unknown>);
+          mapper.definition = structuredClone(
+            request['definition'] as Record<string, unknown>
+          );
         }
         touch(mapper);
         return json(200, shown(mapper), { etag: etagOf(mapper) });
       });
     }
     if (method === 'DELETE') {
-      const check = () => (held === undefined ? missing() : versionRefusal(headers, etagOf(held)));
+      const check = () =>
+        held === undefined ? missing() : versionRefusal(headers, etagOf(held));
       return security('upstreamProviders.mappers.delete', params, check, () => {
         mappers.splice(mappers.indexOf(held as FakeUpstreamMapper), 1);
         return new Response(null, { status: 204 });
@@ -753,7 +866,10 @@ export function createFakeUpstreamProviders(
                 : {
                     enabled: campus.enabled,
                     version: campus.version,
-                    configuredBy: { package: '@example/qauth-campus', type: CAMPUS_PROVIDER },
+                    configuredBy: {
+                      package: '@example/qauth-campus',
+                      type: CAMPUS_PROVIDER,
+                    },
                   }),
             }),
             plugin({
@@ -785,7 +901,13 @@ export function createFakeUpstreamProviders(
       const created = `oidc_${String(request['alias'])}`;
       const check = () => {
         if (
-          !onlyMembers(request, [...DISPLAY_MEMBERS, 'alias', 'enabled', 'oidc', 'clientSecret']) ||
+          !onlyMembers(request, [
+            ...DISPLAY_MEMBERS,
+            'alias',
+            'enabled',
+            'oidc',
+            'clientSecret',
+          ]) ||
           typeof request['alias'] !== 'string' ||
           !ALIAS.test(request['alias']) ||
           typeof request['displayName'] !== 'string' ||
@@ -795,7 +917,8 @@ export function createFakeUpstreamProviders(
           return badRequest();
         }
         const secret = request['clientSecret'];
-        if ((secret !== undefined) !== sendsSecret(settings)) return unprocessable();
+        if ((secret !== undefined) !== sendsSecret(settings))
+          return unprocessable();
         if (secret === undefined) return undefined;
         const key = sealKey(realmId, 'upstreamProviders.create', null);
         return isObject(secret) && sealed.get(String(secret['sealed'])) === key
@@ -805,7 +928,9 @@ export function createFakeUpstreamProviders(
       return security('upstreamProviders.create', {}, check, () => {
         if (find(realmId, created) !== undefined) return taken();
         const held = providers.filter((entry) => entry.realmId === realmId);
-        if (held.filter((entry) => entry.kind === 'oidc').length >= MAX_GENERIC) {
+        if (
+          held.filter((entry) => entry.kind === 'oidc').length >= MAX_GENERIC
+        ) {
           return unprocessable();
         }
         const now = new Date().toISOString();
@@ -813,7 +938,10 @@ export function createFakeUpstreamProviders(
           realmId,
           provider: created,
           displayName: request['displayName'] as string,
-          order: Math.min(9999, Math.max(-10, ...held.map((entry) => entry.order)) + 10),
+          order: Math.min(
+            9999,
+            Math.max(-10, ...held.map((entry) => entry.order)) + 10
+          ),
           enabled: request['enabled'] !== false,
           oidc: {
             ...(settings as FakeOidc),
@@ -828,13 +956,17 @@ export function createFakeUpstreamProviders(
       });
     }
     if (type === 'order' && sub === undefined && method === 'PUT') {
-      const named = isObject(body) && Array.isArray(body['providers']) ? body['providers'] : null;
+      const named =
+        isObject(body) && Array.isArray(body['providers'])
+          ? body['providers']
+          : null;
       const check = () => {
         if (named === null) return badRequest();
         const held = inOrder(realmId).map((entry) => entry.provider);
         return (
           versionRefusal(headers, orderEtag(realmId)) ??
-          (named.length === held.length && held.every((entry) => named.includes(entry))
+          (named.length === held.length &&
+          held.every((entry) => named.includes(entry))
             ? undefined
             : unprocessable())
         );
@@ -860,13 +992,16 @@ export function createFakeUpstreamProviders(
       });
     }
     if (type === undefined) return undefined;
-    if (sub === 'mappers') return mapperRoute(method, realmId, type, subId, body, headers);
+    if (sub === 'mappers')
+      return mapperRoute(method, realmId, type, subId, body, headers);
     const held = find(realmId, type);
     const params = { provider: type };
     const versioned = () =>
       held === undefined ? missing() : versionRefusal(headers, etagOf(held));
     if (sub === undefined && method === 'GET') {
-      return read('upstreamProviders.get', () => (held === undefined ? missing() : detail(held)));
+      return read('upstreamProviders.get', () =>
+        held === undefined ? missing() : detail(held)
+      );
     }
     if (sub === undefined && method === 'PATCH') {
       const check = () => {
@@ -877,7 +1012,10 @@ export function createFakeUpstreamProviders(
       };
       return security('upstreamProviders.update', params, check, () => {
         const target = held as FakeProvider;
-        const change = updated(target, body) as Exclude<ReturnType<typeof updated>, Response>;
+        const change = updated(target, body) as Exclude<
+          ReturnType<typeof updated>,
+          Response
+        >;
         target.oidc = change.oidc;
         if (change.unlinks) target.linkedCredentials = 0;
         applyDisplay(target, body as Record<string, unknown>);
@@ -907,7 +1045,9 @@ export function createFakeUpstreamProviders(
     if (sub === 'test' && method === 'POST') {
       return read('upstreamProviders.test', () => {
         if (held === undefined) return missing();
-        return held.oidc === null ? unprocessable() : json(200, tested(held.oidc));
+        return held.oidc === null
+          ? unprocessable()
+          : json(200, tested(held.oidc));
       });
     }
     return undefined;

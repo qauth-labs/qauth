@@ -6,7 +6,11 @@ sidebar:
 lastVerified: '2026-07-26'
 ---
 
-import { CURRENT_RELEASE, DELIVERY_TRACKS, FEATURE_STATUS } from '../../../lib/status';
+import {
+  CURRENT_RELEASE,
+  DELIVERY_TRACKS,
+  FEATURE_STATUS,
+} from '../../../lib/status';
 import OldestVerified from '../../../components/OldestVerified.astro';
 
 This page is rendered from `apps/docs-site/src/lib/status.ts`, the single source for QAuth's
@@ -58,7 +62,11 @@ that the feature is incomplete everywhere it applies.
       <tr key={feature.feature}>
         <td>{feature.feature}</td>
         <td>{feature.state}</td>
-        <td>{feature.flag ? `${feature.flag.name} (default ${feature.flag.default})` : '—'}</td>
+        <td>
+          {feature.flag
+            ? `${feature.flag.name} (default ${feature.flag.default})`
+            : '—'}
+        </td>
         <td>{feature.summary}</td>
       </tr>
     ))}

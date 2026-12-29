@@ -24,8 +24,9 @@ interface SecondFactorNoticeProps {
 function NotYou({ brand }: { readonly brand: MailBrand }) {
   return (
     <Paragraph brand={brand}>
-      If this was not you, someone knows your password: choose &quot;Forgot password&quot; on the
-      sign-in page to set a new one, and tell the administrator of this service.
+      If this was not you, someone knows your password: choose &quot;Forgot
+      password&quot; on the sign-in page to set a new one, and tell the
+      administrator of this service.
     </Paragraph>
   );
 }
@@ -40,21 +41,27 @@ export function TotpAddedEmail({ brand, baseUrl }: SecondFactorNoticeProps) {
       title="An authenticator app was added"
     >
       <Paragraph brand={brand}>
-        An authenticator app was just set up for the account that uses this email address. From now
-        on, signing in to the account takes a code from that app after the password.
+        An authenticator app was just set up for the account that uses this
+        email address. From now on, signing in to the account takes a code from
+        that app after the password.
       </Paragraph>
       <Paragraph brand={brand}>
-        If this was not you, someone knows your password and was able to sign in: tell the
-        administrator of this service at once, who can remove the authenticator app.
+        If this was not you, someone knows your password and was able to sign
+        in: tell the administrator of this service at once, who can remove the
+        authenticator app.
       </Paragraph>
     </EngineMailLayout>
   );
 }
 
-export const TOTP_ADDED_SUBJECT = 'An authenticator app was added to your account';
+export const TOTP_ADDED_SUBJECT =
+  'An authenticator app was added to your account';
 
 /** "Your authenticator app was turned off": 100 wrong codes in a row (ADR-017 Decision 7). */
-export function SecondFactorDisabledEmail({ brand, baseUrl }: SecondFactorNoticeProps) {
+export function SecondFactorDisabledEmail({
+  brand,
+  baseUrl,
+}: SecondFactorNoticeProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -63,24 +70,30 @@ export function SecondFactorDisabledEmail({ brand, baseUrl }: SecondFactorNotice
       title="Your authenticator app was turned off"
     >
       <Paragraph brand={brand}>
-        Wrong codes from an authenticator app were entered 100 times in a row for the account that
-        uses this email address, each after a correct first sign-in step, so the app no longer signs
-        in to it. To sign in, enter one of your recovery codes in its place: the sign-in then asks
-        you to set up the app again.
+        Wrong codes from an authenticator app were entered 100 times in a row
+        for the account that uses this email address, each after a correct first
+        sign-in step, so the app no longer signs in to it. To sign in, enter one
+        of your recovery codes in its place: the sign-in then asks you to set up
+        the app again.
       </Paragraph>
       <Paragraph brand={brand}>
-        If this was not you, someone got past the first step of signing in to your account, with
-        your password or another way you sign in: tell the administrator of this service, and if you
-        use a password, choose &quot;Forgot password&quot; on the sign-in page to set a new one.
+        If this was not you, someone got past the first step of signing in to
+        your account, with your password or another way you sign in: tell the
+        administrator of this service, and if you use a password, choose
+        &quot;Forgot password&quot; on the sign-in page to set a new one.
       </Paragraph>
     </EngineMailLayout>
   );
 }
 
-export const SECOND_FACTOR_DISABLED_SUBJECT = 'Your authenticator app was turned off';
+export const SECOND_FACTOR_DISABLED_SUBJECT =
+  'Your authenticator app was turned off';
 
 /** "A wrong code was entered after your password": at most once a day. */
-export function SecondFactorFailedEmail({ brand, baseUrl }: SecondFactorNoticeProps) {
+export function SecondFactorFailedEmail({
+  brand,
+  baseUrl,
+}: SecondFactorNoticeProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -89,13 +102,14 @@ export function SecondFactorFailedEmail({ brand, baseUrl }: SecondFactorNoticePr
       title="A wrong code was entered after your password"
     >
       <Paragraph brand={brand}>
-        Someone signing in to the account that uses this email address entered its password and then
-        a wrong code from the authenticator app. A mistyped code does this too. This notice is sent
-        at most once a day.
+        Someone signing in to the account that uses this email address entered
+        its password and then a wrong code from the authenticator app. A
+        mistyped code does this too. This notice is sent at most once a day.
       </Paragraph>
       <NotYou brand={brand} />
     </EngineMailLayout>
   );
 }
 
-export const SECOND_FACTOR_FAILED_SUBJECT = 'A wrong code was entered after your password';
+export const SECOND_FACTOR_FAILED_SUBJECT =
+  'A wrong code was entered after your password';

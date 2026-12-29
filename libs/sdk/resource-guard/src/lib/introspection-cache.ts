@@ -46,7 +46,10 @@ export type IntrospectionAnswer = Readonly<Record<string, unknown>>;
 
 /** The key a token's answer is kept under: the SHA-256 digest of the token, base64url. */
 export async function introspectionCacheKey(token: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(token)
+  );
   return base64url.encode(new Uint8Array(digest));
 }
 

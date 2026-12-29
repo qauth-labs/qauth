@@ -31,7 +31,10 @@ export async function noticeAddressOf(
   realmId: string,
   userId: string
 ): Promise<string | undefined> {
-  return (await fastify.repositories.users.ownContactAddress(realmId, userId)) ?? undefined;
+  return (
+    (await fastify.repositories.users.ownContactAddress(realmId, userId)) ??
+    undefined
+  );
 }
 
 /**

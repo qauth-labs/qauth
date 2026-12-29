@@ -61,7 +61,7 @@ nodes:
         account_deletion_page.blocked,
         deletionBlocked,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:282
+    source: apps/account-console/src/components/account-deletion.tsx:348
   backLink:
     type: action
     component: LinkButton
@@ -82,7 +82,7 @@ nodes:
         account_deletion_page.blocked,
         deletionBlocked,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:284
+    source: apps/account-console/src/components/account-deletion.tsx:353
   heading:
     type: text
     component: Heading
@@ -101,7 +101,7 @@ nodes:
         account_deletion_page.blocked,
         deletionBlocked,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:287
+    source: apps/account-console/src/components/account-deletion.tsx:356
   # In place of the form, for an account that only an admin deletes; after a refused deletion it takes the focus.
   blockedNote:
     type: status
@@ -109,7 +109,7 @@ nodes:
     tone: info
     text: { key: AccountDeletion.blocked }
     in: [account_deletion_page.blocked, deletionBlocked]
-    source: apps/account-console/src/components/account-deletion.tsx:292
+    source: apps/account-console/src/components/account-deletion.tsx:366
   intro:
     type: text
     component: Text
@@ -125,7 +125,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:288
+    source: apps/account-console/src/components/account-deletion.tsx:357
   # What the deletion was answered, above what goes; it takes the focus.
   signedOutAlert:
     type: alert
@@ -134,7 +134,7 @@ nodes:
     tone: warning
     text: { key: AccountDeletion.signedOut }
     in: [deletionSignedOut]
-    source: apps/account-console/src/components/account-action.tsx:347
+    source: apps/account-console/src/components/account-action.tsx:369
   refusedAlert:
     type: alert
     component: Alert
@@ -142,7 +142,7 @@ nodes:
     tone: danger
     text: { key: AccountDeletion.refused, params: { errorCode: errorCode } }
     in: [deletionRefused]
-    source: apps/account-console/src/components/account-deletion.tsx:115
+    source: apps/account-console/src/components/account-deletion.tsx:146
   undecidedAlert:
     type: alert
     component: Alert
@@ -150,7 +150,7 @@ nodes:
     tone: warning
     text: { key: AccountDeletion.undecided, params: { errorCode: errorCode } }
     in: [deletionUndecided]
-    source: apps/account-console/src/components/account-deletion.tsx:113
+    source: apps/account-console/src/components/account-deletion.tsx:142
   # What goes with the account.
   goesHeading:
     type: text
@@ -168,7 +168,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:61
+    source: apps/account-console/src/components/account-deletion.tsx:80
   accountLabel:
     type: text
     component: Text
@@ -184,7 +184,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:67
+    source: apps/account-console/src/components/account-deletion.tsx:86
   accountValue:
     type: text
     component: Text
@@ -200,7 +200,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:68
+    source: apps/account-console/src/components/account-deletion.tsx:87
   sessionsLabel:
     type: text
     component: Text
@@ -216,7 +216,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:72
+    source: apps/account-console/src/components/account-deletion.tsx:91
   sessionsValue:
     type: text
     component: Text
@@ -232,7 +232,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:73
+    source: apps/account-console/src/components/account-deletion.tsx:92
   consentsLabel:
     type: text
     component: Text
@@ -248,7 +248,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:77
+    source: apps/account-console/src/components/account-deletion.tsx:98
   consentsValue:
     type: text
     component: Text
@@ -264,7 +264,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:78
+    source: apps/account-console/src/components/account-deletion.tsx:99
   credentialsLabel:
     type: text
     component: Text
@@ -280,11 +280,12 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:82
+    source: apps/account-console/src/components/account-deletion.tsx:105
   credentialsValue:
     type: text
     component: Text
-    text: { key: AccountDeletion.goes.credentialsValue, params: { count: count } }
+    text:
+      { key: AccountDeletion.goes.credentialsValue, params: { count: count } }
     in:
       [
         account_deletion_page.shown,
@@ -296,7 +297,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:83
+    source: apps/account-console/src/components/account-deletion.tsx:106
   # The next four are drawn for a developer alone, who owns an app or an API key.
   clientsLabel:
     type: text
@@ -313,7 +314,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:90
+    source: apps/account-console/src/components/account-deletion.tsx:115
   clientsValue:
     type: text
     component: Text
@@ -329,7 +330,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:91
+    source: apps/account-console/src/components/account-deletion.tsx:116
   apiKeysLabel:
     type: text
     component: Text
@@ -345,7 +346,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:95
+    source: apps/account-console/src/components/account-deletion.tsx:122
   apiKeysValue:
     type: text
     component: Text
@@ -361,7 +362,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:96
+    source: apps/account-console/src/components/account-deletion.tsx:123
   staysNote:
     type: text
     component: Text
@@ -377,7 +378,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:102
+    source: apps/account-console/src/components/account-deletion.tsx:131
   mailNote:
     type: text
     component: Text
@@ -393,7 +394,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:103
+    source: apps/account-console/src/components/account-deletion.tsx:132
   # The form.
   formHeading:
     type: text
@@ -411,7 +412,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:204
+    source: apps/account-console/src/components/account-deletion.tsx:259
   wordField:
     type: field
     component: TextField
@@ -429,13 +430,13 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:218
+    source: apps/account-console/src/components/account-deletion.tsx:275
   mistypedNote:
     type: text
     component: Text
     text: { key: AccountDeletion.form.mistyped, params: { word: word } }
     in: [wordRefused]
-    source: apps/account-console/src/components/account-deletion.tsx:233
+    source: apps/account-console/src/components/account-deletion.tsx:295
   deleteOpen:
     type: action
     component: Button
@@ -456,7 +457,7 @@ nodes:
         deletionRefused,
         deletionUndecided,
       ]
-    source: apps/account-console/src/components/account-deletion.tsx:237
+    source: apps/account-console/src/components/account-deletion.tsx:299
   # The dialog.
   dialog:
     type: page
@@ -464,26 +465,26 @@ nodes:
     role: alertdialog
     name: { labelledBy: dialogTitle }
     in: [confirming, deleting]
-    source: apps/account-console/src/components/account-deletion.tsx:131
+    source: apps/account-console/src/components/account-deletion.tsx:164
   dialogTitle:
     type: text
     component: Heading
     role: heading
     text: { key: AccountDeletion.dialog.title }
     in: [confirming, deleting]
-    source: apps/account-console/src/components/account-deletion.tsx:133
+    source: apps/account-console/src/components/account-deletion.tsx:166
   dialogBody:
     type: text
     component: Text
     text: { key: AccountDeletion.dialog.body }
     in: [confirming, deleting]
-    source: apps/account-console/src/components/account-deletion.tsx:147
+    source: apps/account-console/src/components/account-deletion.tsx:190
   dialogSignIn:
     type: text
     component: Text
     text: { key: AccountDeletion.dialog.signIn }
     in: [confirming, deleting]
-    source: apps/account-console/src/components/account-deletion.tsx:148
+    source: apps/account-console/src/components/account-deletion.tsx:191
   cancelButton:
     type: action
     component: Button
@@ -494,7 +495,7 @@ nodes:
     emits: CANCEL
     in: [confirming, deleting]
     disabledIn: [deleting]
-    source: apps/account-console/src/components/account-deletion.tsx:138
+    source: apps/account-console/src/components/account-deletion.tsx:171
   confirmButton:
     type: action
     component: Button
@@ -506,7 +507,7 @@ nodes:
     emits: CONFIRM
     in: [confirming, deleting]
     disabledIn: [deleting]
-    source: apps/account-console/src/components/account-deletion.tsx:141
+    source: apps/account-console/src/components/account-deletion.tsx:179
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }

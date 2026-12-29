@@ -128,8 +128,12 @@ export async function ensureOasdiff(root) {
   const dir = mkdtempSync(join(tmpdir(), 'oasdiff-'));
   process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, asset.file), archive);
-  const untar = spawnSync('tar', ['-xzf', asset.file, BINARY], { cwd: dir, encoding: 'utf8' });
-  if (untar.status !== 0) throw new InputError(`cannot unpack ${asset.file}: ${untar.stderr}`);
+  const untar = spawnSync('tar', ['-xzf', asset.file, BINARY], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+  if (untar.status !== 0)
+    throw new InputError(`cannot unpack ${asset.file}: ${untar.stderr}`);
   const binary = join(dir, BINARY);
   chmodSync(binary, 0o755);
   if (reportedVersion(binary) !== expected) {
@@ -169,11 +173,17 @@ export function oasdiffDiffer(binary) {
         { cwd: dir, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
       );
       if (result.status !== 0) {
-        throw new InputError(`oasdiff failed (exit ${result.status}): ${result.stderr.trim()}`);
+        throw new InputError(
+          `oasdiff failed (exit ${result.status}): ${result.stderr.trim()}`
+        );
       }
-      const findings = JSON.parse(result.stdout.trim() === '' ? '[]' : result.stdout);
+      const findings = JSON.parse(
+        result.stdout.trim() === '' ? '[]' : result.stdout
+      );
       if (!Array.isArray(findings))
-        throw new InputError('oasdiff returned something other than a JSON array');
+        throw new InputError(
+          'oasdiff returned something other than a JSON array'
+        );
       return findings;
     } finally {
       rmSync(dir, { recursive: true, force: true });

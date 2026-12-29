@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -39,7 +45,11 @@ interface OxlintConfig {
   plugins?: string[];
   jsPlugins?: string[];
   rules?: Record<string, unknown>;
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
 }
 
 interface Diagnostic {
@@ -51,7 +61,10 @@ interface Diagnostic {
 /** `.oxlintrc.json`, which has comments, read the way TypeScript reads a tsconfig. */
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = compiler.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
   if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
@@ -67,7 +80,10 @@ const GUARDED = [
 ];
 
 /** Other apps, which may use the interactive entry. */
-const OTHERS = ['apps/developer-portal/src/routes/sample.tsx', 'libs/ui/src/sample.ts'];
+const OTHERS = [
+  'apps/developer-portal/src/routes/sample.tsx',
+  'libs/ui/src/sample.ts',
+];
 
 interface Sample {
   readonly kind: 'refused' | 'allowed';
@@ -172,14 +188,18 @@ beforeAll(() => {
       .filter((plugin) => plugin.startsWith('.'))
       .map((plugin) => join(WORKSPACE_ROOT, plugin)),
     categories: { correctness: 'off' },
-    overrides: (config.overrides ?? []).filter((override) => configures(override.rules)),
+    overrides: (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    ),
   };
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-ui-static-entry-guard-'));
   writeFileSync(join(sandbox, '.oxlintrc.json'), JSON.stringify(sandboxConfig));
 
   const paths: string[] = [];
   SAMPLES.forEach((sample, index) => {
-    for (const path of [...GUARDED, ...OTHERS].map((p) => samplePath(p, index))) {
+    for (const path of [...GUARDED, ...OTHERS].map((p) =>
+      samplePath(p, index)
+    )) {
       mkdirSync(dirname(join(sandbox, path)), { recursive: true });
       writeFileSync(join(sandbox, path), sample.code);
       messages.set(`${index}|${path}`, []);
@@ -203,7 +223,9 @@ beforeAll(() => {
     // `qauth(ui-static-entry)`.
     const [, plugin, rule] = /^(.+)\((.+)\)$/.exec(diagnostic.code) ?? [];
     reportedRules.add(`${plugin}/${rule}`);
-    messages.get(keyOf.get(diagnostic.filename) ?? '')?.push(diagnostic.message);
+    messages
+      .get(keyOf.get(diagnostic.filename) ?? '')
+      ?.push(diagnostic.message);
   }
 }, 180_000);
 
@@ -212,11 +234,20 @@ afterAll(() => {
 });
 
 /** `[path, what, key]` rows for `it.each`, for the samples of `kind` linted at `paths`. */
-function cases(paths: readonly string[], kind: Sample['kind']): [string, string, string][] {
+function cases(
+  paths: readonly string[],
+  kind: Sample['kind']
+): [string, string, string][] {
   return paths.flatMap((path) =>
     SAMPLES.flatMap((sample, index) =>
       sample.kind === kind
-        ? [[path, sample.what, `${index}|${samplePath(path, index)}`] as [string, string, string]]
+        ? [
+            [path, sample.what, `${index}|${samplePath(path, index)}`] as [
+              string,
+              string,
+              string,
+            ],
+          ]
         : []
     )
   );
@@ -225,7 +256,9 @@ function cases(paths: readonly string[], kind: Sample['kind']): [string, string,
 describe('the static-entry lint guard of the ceremony app', () => {
   it('is one block of the workspace configuration, and nothing else sets its rule', () => {
     const config = workspaceConfig();
-    const blocks = (config.overrides ?? []).filter((override) => configures(override.rules));
+    const blocks = (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    );
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
@@ -237,11 +270,14 @@ describe('the static-entry lint guard of the ceremony app', () => {
     expect([...reportedRules]).toEqual([GUARD_RULE]);
   });
 
-  it.each(cases(GUARDED, 'refused'))('fails lint in %s for %s', (_p, _w, key) => {
-    const found = messages.get(key);
-    expect(found).toHaveLength(1);
-    expect(found?.[0]).toContain('is not the static entry of libs/ui');
-  });
+  it.each(cases(GUARDED, 'refused'))(
+    'fails lint in %s for %s',
+    (_p, _w, key) => {
+      const found = messages.get(key);
+      expect(found).toHaveLength(1);
+      expect(found?.[0]).toContain('is not the static entry of libs/ui');
+    }
+  );
 
   it.each(cases(GUARDED, 'allowed'))('lets %s use %s', (_p, _w, key) => {
     expect(messages.get(key)).toEqual([]);

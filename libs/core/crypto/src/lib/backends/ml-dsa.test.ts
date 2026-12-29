@@ -25,7 +25,8 @@ import {
 } from './ml-dsa';
 import kat from './ml-dsa-65.kat.json';
 
-const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const sha256 = (bytes: Uint8Array) =>
+  createHash('sha256').update(bytes).digest('hex');
 const b64u = (s: string) => new Uint8Array(Buffer.from(s, 'base64url'));
 const bytes = (s: string) => new TextEncoder().encode(s);
 
@@ -34,7 +35,9 @@ describe('ML-DSA-65 backend — FIPS 204 known-answer vectors', () => {
     // Deterministic key expansion from the seed (ξ). Fingerprinted by SHA-256
     // rather than pasting 1952/4032 raw bytes; exercised through the PUBLIC
     // import path (the only sanctioned fixed-seed usage).
-    const priv = mlDsa65Backend.importKey(kat.keyGen.seedB64url, 'private', { extractable: true });
+    const priv = mlDsa65Backend.importKey(kat.keyGen.seedB64url, 'private', {
+      extractable: true,
+    });
     expect(sha256(priv.material())).toBe(kat.keyGen.secretKeySha256);
 
     // The seed round-trips (canonical private form) and re-derives the same pk.
@@ -47,7 +50,11 @@ describe('ML-DSA-65 backend — FIPS 204 known-answer vectors', () => {
   it('sigVer KAT: a known valid (pk, message, signature) triple verifies', () => {
     const pub = mlDsa65Backend.importKey(kat.sigVer.publicKeyB64url, 'public');
     expect(() =>
-      mlDsa65Backend.verify(pub, bytes(kat.sigVer.message), b64u(kat.sigVer.signatureB64url))
+      mlDsa65Backend.verify(
+        pub,
+        bytes(kat.sigVer.message),
+        b64u(kat.sigVer.signatureB64url)
+      )
     ).not.toThrow();
   });
 
@@ -55,9 +62,9 @@ describe('ML-DSA-65 backend — FIPS 204 known-answer vectors', () => {
     const pub = mlDsa65Backend.importKey(kat.sigVer.publicKeyB64url, 'public');
     const corrupted = b64u(kat.sigVer.signatureB64url);
     corrupted[0] = (corrupted[0] ?? 0) ^ 0x01;
-    expect(() => mlDsa65Backend.verify(pub, bytes(kat.sigVer.message), corrupted)).toThrow(
-      CryptoVerificationError
-    );
+    expect(() =>
+      mlDsa65Backend.verify(pub, bytes(kat.sigVer.message), corrupted)
+    ).toThrow(CryptoVerificationError);
   });
 });
 
@@ -94,9 +101,11 @@ describe('ML-DSA-65 backend — properties', () => {
   it('generates independent key pairs (fresh CSPRNG seed each call)', () => {
     const a = mlDsa65Backend.generateKeyPair();
     const b = mlDsa65Backend.generateKeyPair();
-    expect(Buffer.from(a.publicKey.material()).equals(Buffer.from(b.publicKey.material()))).toBe(
-      false
-    );
+    expect(
+      Buffer.from(a.publicKey.material()).equals(
+        Buffer.from(b.publicKey.material())
+      )
+    ).toBe(false);
   });
 
   it('rejects a message tampered by a single bit', () => {
@@ -105,7 +114,9 @@ describe('ML-DSA-65 backend — properties', () => {
     const sig = mlDsa65Backend.sign(privateKey, message);
     const tampered = bytes('authentic message');
     tampered[0] = (tampered[0] ?? 0) ^ 0x01;
-    expect(() => mlDsa65Backend.verify(publicKey, tampered, sig)).toThrow(CryptoVerificationError);
+    expect(() => mlDsa65Backend.verify(publicKey, tampered, sig)).toThrow(
+      CryptoVerificationError
+    );
   });
 
   it('rejects a signature tampered by a single bit', () => {
@@ -113,7 +124,9 @@ describe('ML-DSA-65 backend — properties', () => {
     const message = bytes('authentic message');
     const sig = mlDsa65Backend.sign(privateKey, message);
     sig[10] = (sig[10] ?? 0) ^ 0x01;
-    expect(() => mlDsa65Backend.verify(publicKey, message, sig)).toThrow(CryptoVerificationError);
+    expect(() => mlDsa65Backend.verify(publicKey, message, sig)).toThrow(
+      CryptoVerificationError
+    );
   });
 
   it('rejects a signature verified under the wrong public key (cross-key)', () => {
@@ -121,7 +134,9 @@ describe('ML-DSA-65 backend — properties', () => {
     const b = mlDsa65Backend.generateKeyPair();
     const message = bytes('for key a');
     const sig = mlDsa65Backend.sign(a.privateKey, message);
-    expect(() => mlDsa65Backend.verify(b.publicKey, message, sig)).toThrow(CryptoVerificationError);
+    expect(() => mlDsa65Backend.verify(b.publicKey, message, sig)).toThrow(
+      CryptoVerificationError
+    );
   });
 
   it('rejects a wrong-length signature (noble returns false → the !ok branch)', async () => {
@@ -147,7 +162,11 @@ describe('ML-DSA-65 backend — properties', () => {
     });
     let thrown: unknown;
     try {
-      await mlDsa65Backend.verify(badPub, bytes('m'), new Uint8Array(ML_DSA_65_LENGTHS.signature));
+      await mlDsa65Backend.verify(
+        badPub,
+        bytes('m'),
+        new Uint8Array(ML_DSA_65_LENGTHS.signature)
+      );
     } catch (error) {
       thrown = error;
     }
@@ -159,15 +178,21 @@ describe('ML-DSA-65 backend — properties', () => {
 
   it('rejects an import with a wrong-length public key or seed', () => {
     const shortPub = Buffer.from(new Uint8Array(100)).toString('base64url');
-    expect(() => mlDsa65Backend.importKey(shortPub, 'public')).toThrow(CryptoVerificationError);
+    expect(() => mlDsa65Backend.importKey(shortPub, 'public')).toThrow(
+      CryptoVerificationError
+    );
     const shortSeed = Buffer.from(new Uint8Array(16)).toString('base64url');
-    expect(() => mlDsa65Backend.importKey(shortSeed, 'private')).toThrow(CryptoVerificationError);
+    expect(() => mlDsa65Backend.importKey(shortSeed, 'private')).toThrow(
+      CryptoVerificationError
+    );
   });
 });
 
 describe('ML-DSA-65 backend — key export/import + hygiene', () => {
   it('export/import round-trip: an exported seed re-imports to a key that verifies under the original public key', () => {
-    const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
     const exportedSeed = mlDsa65Backend.exportKey(privateKey);
     const exportedPub = mlDsa65Backend.exportKey(publicKey);
 
@@ -177,16 +202,22 @@ describe('ML-DSA-65 backend — key export/import + hygiene', () => {
     // Verifies under the ORIGINAL public key and the re-imported one.
     expect(() => mlDsa65Backend.verify(publicKey, message, sig)).not.toThrow();
     const reimportedPub = mlDsa65Backend.importKey(exportedPub, 'public');
-    expect(() => mlDsa65Backend.verify(reimportedPub, message, sig)).not.toThrow();
+    expect(() =>
+      mlDsa65Backend.verify(reimportedPub, message, sig)
+    ).not.toThrow();
   });
 
   it('refuses to export a non-extractable private key', () => {
     const { privateKey } = mlDsa65Backend.generateKeyPair(); // default extractable: false
-    expect(() => mlDsa65Backend.exportKey(privateKey)).toThrow(/non-extractable/);
+    expect(() => mlDsa65Backend.exportKey(privateKey)).toThrow(
+      /non-extractable/
+    );
   });
 
   it('never leaks key material through JSON.stringify or inspect', () => {
-    const { privateKey } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
     const seedHex = Buffer.from(privateKey.seed()).toString('hex');
     const json = JSON.stringify(privateKey);
     expect(json).toContain('[redacted]');
@@ -200,10 +231,14 @@ describe('ML-DSA-65 backend — key export/import + hygiene', () => {
   });
 
   it('destroy() zero-fills material and makes the key unusable', () => {
-    const { privateKey } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
     privateKey.destroy();
     expect(() => privateKey.material()).toThrow(/destroyed/);
-    expect(() => mlDsa65Backend.sign(privateKey, bytes('m'))).toThrow(/destroyed/);
+    expect(() => mlDsa65Backend.sign(privateKey, bytes('m'))).toThrow(
+      /destroyed/
+    );
   });
 
   it('constructs MlDsaKey with the alg discriminant it is given', () => {
@@ -218,21 +253,26 @@ describe('ML-DSA-65 backend — key export/import + hygiene', () => {
 
 describe('ML-DSA-65 backend tagging (#248 F2)', () => {
   it('tags every private key it produces with the noble backend', () => {
-    const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
     expect(privateKey.backend).toBe('noble');
     // Public keys are byte-identical across backends, so they stay portable
     // (untagged) on purpose.
     expect(publicKey.backend).toBeUndefined();
-    expect(mlDsa65Backend.importKey(mlDsa65Backend.exportKey(privateKey), 'private').backend).toBe(
-      'noble'
-    );
+    expect(
+      mlDsa65Backend.importKey(mlDsa65Backend.exportKey(privateKey), 'private')
+        .backend
+    ).toBe('noble');
   });
 
   it('REFUSES a native-backend key object (the cross-backend footgun)', () => {
     // A native-backend private key stores the 32-byte SEED in material(); noble
     // signs from the 4032-byte EXPANDED secret key. Without the tag this key
     // would be fed to the primitive as the wrong byte string.
-    const { privateKey: real } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey: real } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
     const nativeShaped = new MlDsaKey({
       alg: 'ML-DSA-65',
       kind: 'private',
@@ -247,7 +287,9 @@ describe('ML-DSA-65 backend tagging (#248 F2)', () => {
   });
 
   it('REFUSES an untagged private key (fail closed on unknown provenance)', () => {
-    const { privateKey: real } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey: real } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
     const untagged = new MlDsaKey({
       alg: 'ML-DSA-65',
       kind: 'private',
@@ -255,7 +297,9 @@ describe('ML-DSA-65 backend tagging (#248 F2)', () => {
       seed: real.seed(),
     });
 
-    expect(() => mlDsa65Backend.sign(untagged, bytes('m'))).toThrow(/got 'untagged'/);
+    expect(() => mlDsa65Backend.sign(untagged, bytes('m'))).toThrow(
+      /got 'untagged'/
+    );
   });
 
   it('still refuses a public key offered for signing', () => {
@@ -266,8 +310,13 @@ describe('ML-DSA-65 backend tagging (#248 F2)', () => {
   });
 
   it('redacts material but surfaces the backend tag in JSON (diagnosability)', () => {
-    const { privateKey } = mlDsa65Backend.generateKeyPair({ extractable: true });
-    const json = JSON.parse(JSON.stringify(privateKey)) as Record<string, unknown>;
+    const { privateKey } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
+    const json = JSON.parse(JSON.stringify(privateKey)) as Record<
+      string,
+      unknown
+    >;
     expect(json['backend']).toBe('noble');
     expect(json['material']).toBe('[redacted]');
   });
@@ -275,19 +324,25 @@ describe('ML-DSA-65 backend tagging (#248 F2)', () => {
 
 describe('deriveMlDsaPublicKeyAndZeroize (#248 F10)', () => {
   it('derives the correct public key and destroys the transient private key', () => {
-    const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair({ extractable: true });
+    const { privateKey, publicKey } = mlDsa65Backend.generateKeyPair({
+      extractable: true,
+    });
 
     const derived = deriveMlDsaPublicKeyAndZeroize(privateKey);
 
     // Same public key the pair carried — derivation is exact (FIPS 204 keys
     // expand deterministically from the seed).
-    expect(Buffer.from(derived.material())).toEqual(Buffer.from(publicKey.material()));
+    expect(Buffer.from(derived.material())).toEqual(
+      Buffer.from(publicKey.material())
+    );
     expect(derived.kind).toBe('public');
 
     // The seed is gone: the key is unusable for every private operation.
     expect(() => privateKey.seed()).toThrow(/destroyed/);
     expect(() => privateKey.material()).toThrow(/destroyed/);
-    expect(() => mlDsa65Backend.sign(privateKey, bytes('m'))).toThrow(/destroyed/);
+    expect(() => mlDsa65Backend.sign(privateKey, bytes('m'))).toThrow(
+      /destroyed/
+    );
   });
 
   it('zeroizes even when derivation throws (no seed survives a failure path)', () => {
@@ -310,7 +365,10 @@ function opensslPrivateKey(alg: MlDsaAlgorithm, seed: Uint8Array) {
   const oidLastByte = alg === 'ML-DSA-65' ? '12' : '13';
   return createPrivateKey({
     key: Buffer.concat([
-      Buffer.from(`3034020100300b06096086480165030403${oidLastByte}04228020`, 'hex'),
+      Buffer.from(
+        `3034020100300b06096086480165030403${oidLastByte}04228020`,
+        'hex'
+      ),
       Buffer.from(seed),
     ]),
     format: 'der',
@@ -323,7 +381,9 @@ describe('ML-DSA-87 backend (#1198) — FIPS 204 parameter set, checked against 
   const ZERO_SEED = Buffer.alloc(32).toString('base64url');
 
   it('keyGen: the fixed seed expands to the pinned keys, and OpenSSL derives the same public key', () => {
-    const priv = mlDsa87Backend.importKey(ZERO_SEED, 'private', { extractable: true });
+    const priv = mlDsa87Backend.importKey(ZERO_SEED, 'private', {
+      extractable: true,
+    });
     expect(priv.alg).toBe('ML-DSA-87');
     expect(priv.material().length).toBe(ML_DSA_87_LENGTHS.secretKey);
     expect(sha256(priv.material())).toBe(
@@ -336,15 +396,21 @@ describe('ML-DSA-87 backend (#1198) — FIPS 204 parameter set, checked against 
       '1d4a461707fc50a7ec93a9c02454778a8b82321ca460eea345e7bbfaff38a3aa'
     );
 
-    const openssl = createPublicKey(opensslPrivateKey('ML-DSA-87', priv.seed())).export({
+    const openssl = createPublicKey(
+      opensslPrivateKey('ML-DSA-87', priv.seed())
+    ).export({
       format: 'jwk',
     });
     expect(openssl.alg).toBe('ML-DSA-87');
-    expect((openssl as { pub?: unknown }).pub).toBe(mlDsa87Backend.exportKey(pub));
+    expect((openssl as { pub?: unknown }).pub).toBe(
+      mlDsa87Backend.exportKey(pub)
+    );
   });
 
   it('signatures cross-verify with OpenSSL both ways', () => {
-    const { privateKey, publicKey } = mlDsa87Backend.generateKeyPair({ extractable: true });
+    const { privateKey, publicKey } = mlDsa87Backend.generateKeyPair({
+      extractable: true,
+    });
     const message = bytes('ML-DSA-87 interop message');
     const opensslPriv = opensslPrivateKey('ML-DSA-87', privateKey.seed());
     const opensslPub = createPublicKey(opensslPriv);
@@ -355,47 +421,65 @@ describe('ML-DSA-87 backend (#1198) — FIPS 204 parameter set, checked against 
 
     const theirs = new Uint8Array(opensslSign(null, message, opensslPriv));
     expect(theirs.length).toBe(ML_DSA_87_LENGTHS.signature);
-    expect(() => mlDsa87Backend.verify(publicKey, message, theirs)).not.toThrow();
+    expect(() =>
+      mlDsa87Backend.verify(publicKey, message, theirs)
+    ).not.toThrow();
   });
 });
 
 describe.each([
   ['ML-DSA-65', mlDsa65Backend],
   ['ML-DSA-87', mlDsa87Backend],
-] as const)('%s backend — properties shared by both parameter sets', (alg, backend) => {
-  const lengths = ML_DSA_LENGTHS[alg];
+] as const)(
+  '%s backend — properties shared by both parameter sets',
+  (alg, backend) => {
+    const lengths = ML_DSA_LENGTHS[alg];
 
-  it('generates keys of its own parameter set and lengths, and round-trips a signature', () => {
-    const { privateKey, publicKey } = backend.generateKeyPair({ extractable: true });
-    expect(backend.algorithm).toBe(alg);
-    expect(privateKey.alg).toBe(alg);
-    expect(publicKey.alg).toBe(alg);
-    expect(privateKey.seed().length).toBe(lengths.seed);
-    expect(privateKey.material().length).toBe(lengths.secretKey);
-    expect(publicKey.material().length).toBe(lengths.publicKey);
-    const sig = backend.sign(privateKey, bytes('m'));
-    expect(sig.length).toBe(lengths.signature);
-    expect(() => backend.verify(publicKey, bytes('m'), sig)).not.toThrow();
-    const reimported = backend.importKey(backend.exportKey(publicKey), 'public');
-    expect(reimported.alg).toBe(alg);
-    expect(() => backend.verify(reimported, bytes('m'), sig)).not.toThrow();
-  });
-
-  it('OpenSSL derives the same public key from the same seed', () => {
-    const { privateKey, publicKey } = backend.generateKeyPair({ extractable: true });
-    const openssl = createPublicKey(opensslPrivateKey(alg, privateKey.seed())).export({
-      format: 'jwk',
+    it('generates keys of its own parameter set and lengths, and round-trips a signature', () => {
+      const { privateKey, publicKey } = backend.generateKeyPair({
+        extractable: true,
+      });
+      expect(backend.algorithm).toBe(alg);
+      expect(privateKey.alg).toBe(alg);
+      expect(publicKey.alg).toBe(alg);
+      expect(privateKey.seed().length).toBe(lengths.seed);
+      expect(privateKey.material().length).toBe(lengths.secretKey);
+      expect(publicKey.material().length).toBe(lengths.publicKey);
+      const sig = backend.sign(privateKey, bytes('m'));
+      expect(sig.length).toBe(lengths.signature);
+      expect(() => backend.verify(publicKey, bytes('m'), sig)).not.toThrow();
+      const reimported = backend.importKey(
+        backend.exportKey(publicKey),
+        'public'
+      );
+      expect(reimported.alg).toBe(alg);
+      expect(() => backend.verify(reimported, bytes('m'), sig)).not.toThrow();
     });
-    expect(openssl.alg).toBe(alg);
-    expect((openssl as { pub?: unknown }).pub).toBe(backend.exportKey(publicKey));
-  });
 
-  it('rejects a public key of the other parameter set by its length at import', () => {
-    const other = alg === 'ML-DSA-65' ? ML_DSA_87_LENGTHS : ML_DSA_65_LENGTHS;
-    const wrong = Buffer.alloc(other.publicKey).toString('base64url');
-    expect(() => backend.importKey(wrong, 'public')).toThrow(CryptoVerificationError);
-  });
-});
+    it('OpenSSL derives the same public key from the same seed', () => {
+      const { privateKey, publicKey } = backend.generateKeyPair({
+        extractable: true,
+      });
+      const openssl = createPublicKey(
+        opensslPrivateKey(alg, privateKey.seed())
+      ).export({
+        format: 'jwk',
+      });
+      expect(openssl.alg).toBe(alg);
+      expect((openssl as { pub?: unknown }).pub).toBe(
+        backend.exportKey(publicKey)
+      );
+    });
+
+    it('rejects a public key of the other parameter set by its length at import', () => {
+      const other = alg === 'ML-DSA-65' ? ML_DSA_87_LENGTHS : ML_DSA_65_LENGTHS;
+      const wrong = Buffer.alloc(other.publicKey).toString('base64url');
+      expect(() => backend.importKey(wrong, 'public')).toThrow(
+        CryptoVerificationError
+      );
+    });
+  }
+);
 
 describe('a key of one parameter set never reaches the other set (#1198)', () => {
   // The seed is 32 bytes in both sets, so only the key's `alg` tells them apart.
@@ -420,14 +504,21 @@ describe('a key of one parameter set never reaches the other set (#1198)', () =>
     (_alg, own, other) => {
       const { privateKey, publicKey } = own.generateKeyPair();
       const sig = own.sign(privateKey, bytes('m'));
-      expect(() => other.verify(publicKey, bytes('m'), sig)).toThrow(CryptoVerificationError);
+      expect(() => other.verify(publicKey, bytes('m'), sig)).toThrow(
+        CryptoVerificationError
+      );
     }
   );
 
-  it.each(cases)('an %s key is not exported by the other backend', (_alg, own, other) => {
-    const { publicKey } = own.generateKeyPair();
-    expect(() => other.exportKey(publicKey)).toThrow(/exportKey requires an ML-DSA-\d\d key/);
-  });
+  it.each(cases)(
+    'an %s key is not exported by the other backend',
+    (_alg, own, other) => {
+      const { publicKey } = own.generateKeyPair();
+      expect(() => other.exportKey(publicKey)).toThrow(
+        /exportKey requires an ML-DSA-\d\d key/
+      );
+    }
+  );
 
   it('the same seed gives different keys under the two sets', () => {
     const seed = Buffer.alloc(32, 7).toString('base64url');

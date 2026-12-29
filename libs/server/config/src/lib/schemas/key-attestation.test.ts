@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { type KeyAttestationEnv, keyAttestationEnvSchema } from './key-attestation';
+import {
+  type KeyAttestationEnv,
+  keyAttestationEnvSchema,
+} from './key-attestation';
 
 function parse(raw?: string): KeyAttestationEnv['OID4VP_ATTESTING_ISSUERS'] {
-  return keyAttestationEnvSchema.parse(raw === undefined ? {} : { OID4VP_ATTESTING_ISSUERS: raw })
-    .OID4VP_ATTESTING_ISSUERS;
+  return keyAttestationEnvSchema.parse(
+    raw === undefined ? {} : { OID4VP_ATTESTING_ISSUERS: raw }
+  ).OID4VP_ATTESTING_ISSUERS;
 }
 
 describe('keyAttestationEnvSchema (OID4VP_ATTESTING_ISSUERS — #308/#379)', () => {
@@ -62,13 +66,22 @@ describe('keyAttestationEnvSchema (OID4VP_ATTESTING_ISSUERS — #308/#379)', () 
     ['null', 'null'],
     ['an http issuer', '{"http://issuer.example":"iso_18045_high"}'],
     ['a non-URL issuer', '{"issuer.example":"iso_18045_high"}'],
-    ['a grade this build does not understand', '{"https://issuer.example":"iso_18045_supreme"}'],
+    [
+      'a grade this build does not understand',
+      '{"https://issuer.example":"iso_18045_supreme"}',
+    ],
     [
       'the hyphen tidied out of enhanced-basic',
       '{"https://issuer.example":"iso_18045_enhanced_basic"}',
     ],
-    ['an eIDAS level where a §D.2 grade belongs', '{"https://issuer.example":"high"}'],
-    ['a nested object instead of a grade', '{"https://issuer.example":{"keyStorage":"high"}}'],
+    [
+      'an eIDAS level where a §D.2 grade belongs',
+      '{"https://issuer.example":"high"}',
+    ],
+    [
+      'a nested object instead of a grade',
+      '{"https://issuer.example":{"keyStorage":"high"}}',
+    ],
     ['a boolean instead of a grade', '{"https://issuer.example":true}'],
   ])('rejects %s outright rather than degrading silently', (_label, raw) => {
     // A typo must not land on the same behaviour as the legitimate default
@@ -82,13 +95,19 @@ describe('keyAttestationEnvSchema (OID4VP_ATTESTING_ISSUERS — #308/#379)', () 
     ['__proto__', '{"__proto__":"iso_18045_high"}'],
     ['constructor', '{"constructor":"iso_18045_high"}'],
     ['prototype', '{"prototype":"iso_18045_high"}'],
-  ])('rejects an issuer key named %s rather than dropping it silently', (_label, raw) => {
-    expect(() => parse(raw)).toThrow();
-  });
+  ])(
+    'rejects an issuer key named %s rather than dropping it silently',
+    (_label, raw) => {
+      expect(() => parse(raw)).toThrow();
+    }
+  );
 
   it('rejects more issuers than the cap allows', () => {
     const issuers = Object.fromEntries(
-      Array.from({ length: 65 }, (_, i) => [`https://issuer-${i}.example`, 'iso_18045_high'])
+      Array.from({ length: 65 }, (_, i) => [
+        `https://issuer-${i}.example`,
+        'iso_18045_high',
+      ])
     );
 
     expect(() => parse(JSON.stringify(issuers))).toThrow();

@@ -4,7 +4,18 @@ import {
   type TokenMapper,
   type TokenMapperProblem,
 } from '@qauth-labs/shared-claim-mappers';
-import { and, asc, count, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { oauthClients } from '../schema/core';
@@ -120,7 +131,10 @@ export interface TokenMappersRepository {
   pageByAttachment(
     realmId: string,
     attachment: TokenMapperAttachment,
-    page: { readonly limit: number; readonly after?: { readonly at: number; readonly id: string } },
+    page: {
+      readonly limit: number;
+      readonly after?: { readonly at: number; readonly id: string };
+    },
     tx?: DbClient
   ): Promise<TokenMapperRecord[]>;
   /**
@@ -129,7 +143,11 @@ export interface TokenMappersRepository {
    */
   listByRealm(realmId: string, tx?: DbClient): Promise<TokenMapperRecord[]>;
   /** The mapper `id` of the realm, or `undefined`. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<TokenMapperRecord | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<TokenMapperRecord | undefined>;
   /**
    * The mappers that apply to a token of the client for the scopes: the
    * client's own, then those of each granted scope of the catalog, each by
@@ -163,10 +181,16 @@ export interface TokenMappersRepository {
     tx?: DbClient
   ): Promise<TokenMapperWriteResult>;
   /** Remove the mapper `id` while it is at `expectedVersion`. Answers whether a row was removed. */
-  delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    id: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -183,7 +207,12 @@ const isMapperName = (value: unknown): value is string =>
   value.trim() === value &&
   !Array.from(value).some((character) => {
     const code = character.codePointAt(0) ?? 0;
-    return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+    return (
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029
+    );
   });
 
 const NAME_PROBLEM: TokenMapperProblem = {
@@ -202,7 +231,9 @@ const refused = (
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersRepository {
+export function createTokenMappersRepository(
+  defaultDb: DbClient
+): TokenMappersRepository {
   const ofRealm = (realmId: string, id: string) =>
     and(eq(tokenMappers.realmId, realmId), eq(tokenMappers.id, id));
 
@@ -211,13 +242,19 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
       ? eq(tokenMappers.oauthClientId, attachment.oauthClientId)
       : eq(tokenMappers.realmScopeId, attachment.realmScopeId);
 
-  async function registeredResources(realmId: string, db: DbClient): Promise<Set<string>> {
+  async function registeredResources(
+    realmId: string,
+    db: DbClient
+  ): Promise<Set<string>> {
     if (!isUuid(realmId)) return new Set();
     const rows = await db
       .select({ resource: protectedResources.resource })
       .from(protectedResources)
       .where(
-        and(eq(protectedResources.realmId, realmId), eq(protectedResources.status, 'approved'))
+        and(
+          eq(protectedResources.realmId, realmId),
+          eq(protectedResources.status, 'approved')
+        )
       );
     return new Set(rows.map((row) => row.resource));
   }
@@ -228,7 +265,8 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
     settings: TokenMapperSettings,
     db: DbClient
   ): Promise<
-    { ok: true; name: string; mapper: TokenMapper } | { ok: false; result: TokenMapperWriteResult }
+    | { ok: true; name: string; mapper: TokenMapper }
+    | { ok: false; result: TokenMapperWriteResult }
   > {
     const problems: TokenMapperProblem[] = [];
     if (!isMapperName(settings.name)) problems.push(NAME_PROBLEM);
@@ -237,7 +275,10 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
     });
     if (!check.ok) {
       problems.push(
-        ...check.problems.map((problem) => ({ ...problem, path: ['definition', ...problem.path] }))
+        ...check.problems.map((problem) => ({
+          ...problem,
+          path: ['definition', ...problem.path],
+        }))
       );
     }
     if (!check.ok || problems.length > 0)
@@ -257,7 +298,10 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
         .select({ id: oauthClients.id })
         .from(oauthClients)
         .where(
-          and(eq(oauthClients.realmId, realmId), eq(oauthClients.id, attachment.oauthClientId))
+          and(
+            eq(oauthClients.realmId, realmId),
+            eq(oauthClients.id, attachment.oauthClientId)
+          )
         )
         .limit(1);
       return row !== undefined;
@@ -266,7 +310,12 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
     const [row] = await db
       .select({ id: realmScopes.id })
       .from(realmScopes)
-      .where(and(eq(realmScopes.realmId, realmId), eq(realmScopes.id, attachment.realmScopeId)))
+      .where(
+        and(
+          eq(realmScopes.realmId, realmId),
+          eq(realmScopes.id, attachment.realmScopeId)
+        )
+      )
       .limit(1);
     return row !== undefined;
   }
@@ -301,7 +350,10 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
               ? undefined
               : or(
                   gt(tokenMappers.createdAt, after.at),
-                  and(eq(tokenMappers.createdAt, after.at), gt(tokenMappers.id, after.id))
+                  and(
+                    eq(tokenMappers.createdAt, after.at),
+                    gt(tokenMappers.id, after.id)
+                  )
                 )
           )
         )
@@ -330,7 +382,11 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
 
     async listForToken(realmId, selection, tx) {
       if (!isUuid(realmId)) return [];
-      const scopes = [...new Set(selection.scopes.filter((scope) => typeof scope === 'string'))];
+      const scopes = [
+        ...new Set(
+          selection.scopes.filter((scope) => typeof scope === 'string')
+        ),
+      ];
       const ofClient = isUuid(selection.oauthClientId)
         ? eq(tokenMappers.oauthClientId, selection.oauthClientId)
         : undefined;
@@ -341,7 +397,12 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
               (tx ?? defaultDb)
                 .select({ id: realmScopes.id })
                 .from(realmScopes)
-                .where(and(eq(realmScopes.realmId, realmId), inArray(realmScopes.scope, scopes)))
+                .where(
+                  and(
+                    eq(realmScopes.realmId, realmId),
+                    inArray(realmScopes.scope, scopes)
+                  )
+                )
             )
           : undefined;
       if (ofClient === undefined && ofScopes === undefined) return [];
@@ -363,7 +424,10 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
 
     async create(realmId, attachment, settings, tx) {
       const db = tx ?? defaultDb;
-      if (!isUuid(realmId) || !(await attachmentExists(realmId, attachment, db))) {
+      if (
+        !isUuid(realmId) ||
+        !(await attachmentExists(realmId, attachment, db))
+      ) {
         return refused('not_found');
       }
       const check = await checked(realmId, settings, db);
@@ -371,8 +435,11 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
       const [held] = await db
         .select({ count: count() })
         .from(tokenMappers)
-        .where(and(eq(tokenMappers.realmId, realmId), ofAttachment(attachment)));
-      if ((held?.count ?? 0) >= MAX_TOKEN_MAPPERS_PER_ATTACHMENT) return refused('limit_reached');
+        .where(
+          and(eq(tokenMappers.realmId, realmId), ofAttachment(attachment))
+        );
+      if ((held?.count ?? 0) >= MAX_TOKEN_MAPPERS_PER_ATTACHMENT)
+        return refused('limit_reached');
       const [row] = await db
         .insert(tokenMappers)
         .values({
@@ -384,7 +451,9 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
         })
         .onConflictDoNothing()
         .returning();
-      return row === undefined ? refused('name_taken') : { ok: true, mapper: row };
+      return row === undefined
+        ? refused('name_taken')
+        : { ok: true, mapper: row };
     },
 
     async update(realmId, id, settings, expectedVersion, tx) {
@@ -399,7 +468,9 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
           realmScopeId: tokenMappers.realmScopeId,
         })
         .from(tokenMappers)
-        .where(and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion)))
+        .where(
+          and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion))
+        )
         .limit(1);
       if (current === undefined) return refused('not_found');
       // Another mapper of the same client or scope with the name.
@@ -430,9 +501,13 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
             version: sql`${tokenMappers.version} + 1`,
             updatedAt: EPOCH_MS_NOW,
           })
-          .where(and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion)))
+          .where(
+            and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion))
+          )
           .returning();
-        return row === undefined ? refused('not_found') : { ok: true, mapper: row };
+        return row === undefined
+          ? refused('not_found')
+          : { ok: true, mapper: row };
       } catch (error) {
         // A rename that raced another to the same name since the read above:
         // the attachment's unique name index refuses the second.
@@ -442,10 +517,13 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
     },
 
     async delete(realmId, id, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return false;
       const removed = await (tx ?? defaultDb)
         .delete(tokenMappers)
-        .where(and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion)))
+        .where(
+          and(ofRealm(realmId, id), eq(tokenMappers.version, expectedVersion))
+        )
         .returning({ id: tokenMappers.id });
       return removed.length > 0;
     },

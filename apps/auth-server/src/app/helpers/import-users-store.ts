@@ -11,8 +11,17 @@ import { IMPORTED_PROFILE_SOURCE } from '@qauth-labs/shared-user-profile';
 import { base32Decode } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
-import type { CreatedAccount, ImportAccount, ImportStore } from './import-users';
-import { identityKey, isNamedProvider, issuerOf, type PlannedLink } from './import-users-realm';
+import type {
+  CreatedAccount,
+  ImportAccount,
+  ImportStore,
+} from './import-users';
+import {
+  identityKey,
+  isNamedProvider,
+  issuerOf,
+  type PlannedLink,
+} from './import-users-realm';
 import { profileFieldsOf } from './user-profile';
 
 /** The parts of the server the import writes through. */
@@ -44,7 +53,9 @@ export interface ImportEnvironment {
   readonly totpCipher: () => Promise<Pick<TotpCipher, 'seal'> | null>;
 }
 
-type Transaction = Parameters<Parameters<ImportServer['db']['transaction']>[0]>[0];
+type Transaction = Parameters<
+  Parameters<ImportServer['db']['transaction']>[0]
+>[0];
 
 /** The constraint `users.create` names when an account has the id already. */
 const USER_ID_CONSTRAINT = 'users_pkey';
@@ -85,7 +96,12 @@ export function createImportStore(
   const { repositories } = server;
 
   /** A link's credential, as an upstream sign-in writes it. */
-  const linkCredential = ({ type, subject, issuer, verified }: PlannedLink) => ({
+  const linkCredential = ({
+    type,
+    subject,
+    issuer,
+    verified,
+  }: PlannedLink) => ({
     providerType: type,
     externalSub: subject,
     credentialData: { kind: UPSTREAM_CREDENTIAL_KIND, iss: issuer, verified },
@@ -95,13 +111,23 @@ export function createImportStore(
   const writeExtras = async (
     tx: Transaction,
     userId: string,
-    { requiredActions, roles, groups, notGroups }: NonNullable<ImportAccount['extras']>
+    {
+      requiredActions,
+      roles,
+      groups,
+      notGroups,
+    }: NonNullable<ImportAccount['extras']>
   ): Promise<void> => {
     for (const action of requiredActions) {
-      await repositories.userRequiredActions.add({ realmId, userId, action, source: 'admin' }, tx);
+      await repositories.userRequiredActions.add(
+        { realmId, userId, action, source: 'admin' },
+        tx
+      );
     }
     for (const roleId of roles) {
-      if (!(await repositories.roles.assignToUser(realmId, userId, roleId, tx))) {
+      if (
+        !(await repositories.roles.assignToUser(realmId, userId, roleId, tx))
+      ) {
         throw new Error('a role of the realm was deleted while the import ran');
       }
     }
@@ -145,14 +171,20 @@ export function createImportStore(
                   providerType: PASSWORD_PROVIDER_TYPE,
                   externalSub: email,
                   credentialData: {
-                    ...buildPasswordCredentialData(passwordHash, identityProved, null, null),
+                    ...buildPasswordCredentialData(
+                      passwordHash,
+                      identityProved,
+                      null,
+                      null
+                    ),
                   },
                 },
               ]),
           ...links.map(linkCredential),
         ];
         const [primary, ...others] = credentials;
-        if (primary === undefined) throw new Error('an account to import has no way in');
+        if (primary === undefined)
+          throw new Error('an account to import has no way in');
         if (passwordHash === undefined) writing = 'identity';
         const user = await repositories.users.create(
           { realmId, id, firstName, lastName, enabled },
@@ -166,7 +198,8 @@ export function createImportStore(
             savepoint
           );
         }
-        if (totpSecret !== undefined) await bindTotp(savepoint, user.id, totpSecret);
+        if (totpSecret !== undefined)
+          await bindTotp(savepoint, user.id, totpSecret);
         await repositories.userAttributes.upsertMany(
           user.id,
           [
@@ -205,7 +238,9 @@ export function createImportStore(
     } catch (error) {
       // Its cause quotes the refused row, the hash included: never passed on.
       if (error instanceof UniqueConstraintError) {
-        return { taken: error.constraint === USER_ID_CONSTRAINT ? 'id' : writing };
+        return {
+          taken: error.constraint === USER_ID_CONSTRAINT ? 'id' : writing,
+        };
       }
       throw error;
     }
@@ -216,7 +251,11 @@ export function createImportStore(
    * sealed for this account, and no code accepted yet. It is a factor the
    * person proved at the source, so it is not marked as new (#1064).
    */
-  const bindTotp = async (tx: Transaction, userId: string, secret: string): Promise<void> => {
+  const bindTotp = async (
+    tx: Transaction,
+    userId: string,
+    secret: string
+  ): Promise<void> => {
     const cipher = await environment.totpCipher();
     if (cipher === null) throw new Error('no key to seal a TOTP secret with');
     const bytes = base32Decode(secret);
@@ -225,7 +264,12 @@ export function createImportStore(
     try {
       const sealed = await cipher.seal({ realmId, userId, secret: bytes });
       await repositories.userCredentials.upsertTotp(
-        { realmId, userId, credentialData: { secret: sealed, last_step: 0 }, at: Date.now() },
+        {
+          realmId,
+          userId,
+          credentialData: { secret: sealed, last_step: 0 },
+          at: Date.now(),
+        },
         tx
       );
     } finally {
@@ -238,7 +282,9 @@ export function createImportStore(
     tx: Transaction,
     given: readonly NonNullable<ImportAccount['extras']>[]
   ): Promise<void> => {
-    const some = given.filter(({ roles, groups }) => roles.length + groups.length > 0);
+    const some = given.filter(
+      ({ roles, groups }) => roles.length + groups.length > 0
+    );
     if (some.length === 0) return;
     const total = (count: (extras: (typeof some)[number]) => number) =>
       some.reduce((sum, extras) => sum + count(extras), 0);
@@ -290,12 +336,16 @@ export function createImportStore(
     async identityHoldersOf(identities) {
       const holders = new Map<string, string>();
       for (const type of new Set(identities.map((identity) => identity.type))) {
-        const found = await repositories.userCredentials.findHoldersByProviderSubs(
-          realmId,
-          type,
-          identities.flatMap((identity) => (identity.type === type ? [identity.subject] : []))
-        );
-        for (const [subject, sub] of found) holders.set(identityKey({ type, subject }), sub);
+        const found =
+          await repositories.userCredentials.findHoldersByProviderSubs(
+            realmId,
+            type,
+            identities.flatMap((identity) =>
+              identity.type === type ? [identity.subject] : []
+            )
+          );
+        for (const [subject, sub] of found)
+          holders.set(identityKey({ type, subject }), sub);
       }
       return holders;
     },
@@ -309,10 +359,14 @@ export function createImportStore(
       server.db.transaction(
         async (tx) => {
           const created: CreatedAccount[] = [];
-          for (const account of accounts) created.push(await createAccount(tx, account));
+          for (const account of accounts)
+            created.push(await createAccount(tx, account));
           // The events last: the first takes the realm's chain lock, which
           // every admin change of the realm waits for, until the commit.
-          for (const [index, { identityProved, sourceSubject }] of accounts.entries()) {
+          for (const [
+            index,
+            { identityProved, sourceSubject },
+          ] of accounts.entries()) {
             const account = created[index];
             if (account === undefined || !('sub' in account)) continue;
             await repositories.events.emit(tx, {
@@ -329,7 +383,9 @@ export function createImportStore(
           await recordAccess(
             tx,
             accounts.flatMap(({ extras }, index) =>
-              extras !== undefined && 'sub' in (created[index] ?? {}) ? [extras] : []
+              extras !== undefined && 'sub' in (created[index] ?? {})
+                ? [extras]
+                : []
             )
           );
           return created;

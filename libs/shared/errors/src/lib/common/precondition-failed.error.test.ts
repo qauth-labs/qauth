@@ -14,9 +14,13 @@ describe('PreconditionFailedError', () => {
   });
 
   it('keeps the context on details, out of the fixed message', () => {
-    const err = new PreconditionFailedError({ operation: 'realms.policies.update' });
+    const err = new PreconditionFailedError({
+      operation: 'realms.policies.update',
+    });
 
-    expect(err.message).toBe('The resource has changed since the version the request names');
+    expect(err.message).toBe(
+      'The resource has changed since the version the request names'
+    );
     expect(err.details).toEqual({ operation: 'realms.policies.update' });
   });
 

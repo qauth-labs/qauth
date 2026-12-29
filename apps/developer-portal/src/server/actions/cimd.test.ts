@@ -35,13 +35,22 @@ describe('the CIMD validator server function (#604)', () => {
   it('validates with the portal session token as a Bearer credential, never cached', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('dev-token');
     const answer = { verdict: 'accepted' as const, findings: [] };
-    vi.mocked(authServerClient.validateCimd).mockResolvedValue({ ok: true, data: answer });
+    vi.mocked(authServerClient.validateCimd).mockResolvedValue({
+      ok: true,
+      data: answer,
+    });
 
     const result = await validateCimdHandler({ data: { url: URL_ } });
 
     expect(result).toEqual({ ok: true, data: answer });
-    expect(authServerClient.validateCimd).toHaveBeenCalledWith('dev-token', URL_);
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(authServerClient.validateCimd).toHaveBeenCalledWith(
+      'dev-token',
+      URL_
+    );
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
   });
 
   it.each(['same-origin', 'none', undefined])(
@@ -73,7 +82,10 @@ describe('the CIMD validator server function (#604)', () => {
 
       const result = await validateCimdHandler({ data: { url: URL_ } });
 
-      expect(result).toMatchObject({ ok: false, error: { code: 'OPENED_FROM_ANOTHER_SITE' } });
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: 'OPENED_FROM_ANOTHER_SITE' },
+      });
       expect(authServerClient.validateCimd).not.toHaveBeenCalled();
     }
   );
@@ -83,7 +95,10 @@ describe('the CIMD validator server function (#604)', () => {
 
     const result = await validateCimdHandler({ data: { url: URL_ } });
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'UNAUTHENTICATED' },
+    });
     expect(authServerClient.validateCimd).not.toHaveBeenCalled();
   });
 

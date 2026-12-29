@@ -44,9 +44,13 @@ describe('migration 0058 (back-channel logout client metadata)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0057', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0057_client_post_logout_redirect_uris');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0057_client_post_logout_redirect_uris'
+    );
   });
 
   it('adds three columns an earlier release can insert past, ties the source to the URI, and writes no row', () => {

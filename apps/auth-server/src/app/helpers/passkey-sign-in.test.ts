@@ -21,9 +21,13 @@ import {
 import { roundOvertaken } from './sign-in-round-start';
 import { emitUserEvent } from './user-events';
 
-vi.mock('./sign-in-round-start', () => ({ roundOvertaken: vi.fn(async () => false) }));
+vi.mock('./sign-in-round-start', () => ({
+  roundOvertaken: vi.fn(async () => false),
+}));
 
-vi.mock('./user-events', () => ({ emitUserEvent: vi.fn(async () => 'event-id') }));
+vi.mock('./user-events', () => ({
+  emitUserEvent: vi.fn(async () => 'event-id'),
+}));
 
 /** The request the engine's round runs for. */
 const REQUEST = { id: 'request-1' } as unknown as FastifyRequest;
@@ -81,7 +85,11 @@ function assertionResponse(id = CREDENTIAL_ID): string {
     id,
     rawId: id,
     type: 'public-key',
-    response: { clientDataJSON: 'Y2Q', authenticatorData: 'YWQ', signature: 'c2ln' },
+    response: {
+      clientDataJSON: 'Y2Q',
+      authenticatorData: 'YWQ',
+      signature: 'c2ln',
+    },
     clientExtensionResults: {},
   });
 }
@@ -107,7 +115,10 @@ describe('the server passkey ceremonies (#651)', () => {
     startRegistration: ReturnType<typeof vi.fn>;
     finishRegistration: ReturnType<typeof vi.fn>;
   };
-  let challenges: { begin: ReturnType<typeof vi.fn>; take: ReturnType<typeof vi.fn> };
+  let challenges: {
+    begin: ReturnType<typeof vi.fn>;
+    take: ReturnType<typeof vi.fn>;
+  };
   let credentials: {
     findByRealmProviderSub: ReturnType<typeof vi.fn>;
     findAllByUserIdAndType: ReturnType<typeof vi.fn>;
@@ -189,7 +200,10 @@ describe('the server passkey ceremonies (#651)', () => {
       ),
       finishRegistration: vi.fn(async () => ENROLMENT),
     };
-    challenges = { begin: vi.fn(async () => undefined), take: vi.fn(async () => undefined) };
+    challenges = {
+      begin: vi.fn(async () => undefined),
+      take: vi.fn(async () => undefined),
+    };
     credentials = {
       findByRealmProviderSub: vi.fn(async () => passkeyRow()),
       findAllByUserIdAndType: vi.fn(async () => []),
@@ -203,7 +217,9 @@ describe('the server passkey ceremonies (#651)', () => {
         },
       ]),
       updateCredentialData: vi.fn(async () => passkeyRow()),
-      create: vi.fn(async () => passkeyRow({ externalSub: ENROLMENT.externalSub })),
+      create: vi.fn(async () =>
+        passkeyRow({ externalSub: ENROLMENT.externalSub })
+      ),
       setDisabledAt: vi.fn(async () => passkeyRow()),
     };
     users = {
@@ -229,10 +245,14 @@ describe('the server passkey ceremonies (#651)', () => {
           userCredentials: credentials,
           users,
         },
-        db: { transaction: async (work: (tx: string) => Promise<unknown>) => work('tx') },
+        db: {
+          transaction: async (work: (tx: string) => Promise<unknown>) =>
+            work('tx'),
+        },
         policyStore: {
           ofRealm: (row: typeof REALM) => {
-            if (row !== REALM) throw new Error('read another row than the realm’s');
+            if (row !== REALM)
+              throw new Error('read another row than the realm’s');
             return {
               policies: {
                 mail: { fromName },
@@ -299,7 +319,10 @@ describe('the server passkey ceremonies (#651)', () => {
       expect(provider.verify).toHaveBeenCalledWith(
         expect.objectContaining({
           transactionId: TRANSACTION,
-          credential: { externalSub: CREDENTIAL_ID, credentialData: storedRecord() },
+          credential: {
+            externalSub: CREDENTIAL_ID,
+            credentialData: storedRecord(),
+          },
         })
       );
       expect(credentials.updateCredentialData).toHaveBeenCalledWith(
@@ -310,7 +333,9 @@ describe('the server passkey ceremonies (#651)', () => {
 
     it('reports the UV flag of the signed authenticator data as it is', async () => {
       const verified = await (
-        provider.verify as unknown as () => Promise<{ rawClaims: Record<string, unknown> }>
+        provider.verify as unknown as () => Promise<{
+          rawClaims: Record<string, unknown>;
+        }>
       )();
       provider.verify.mockResolvedValueOnce({
         ...verified,
@@ -340,29 +365,41 @@ describe('the server passkey ceremonies (#651)', () => {
       ],
       [
         'names a disabled passkey',
-        () => credentials.findByRealmProviderSub.mockResolvedValue(passkeyRow({ disabledAt: 5 })),
+        () =>
+          credentials.findByRealmProviderSub.mockResolvedValue(
+            passkeyRow({ disabledAt: 5 })
+          ),
         assertionResponse(),
       ],
       ['is not JSON', () => undefined, 'not json'],
-      ['names no credential', () => undefined, JSON.stringify({ type: 'public-key' })],
-    ])('refuses an answer that %s, and spends the ceremony', async (_, arrange, response) => {
-      arrange();
+      [
+        'names no credential',
+        () => undefined,
+        JSON.stringify({ type: 'public-key' }),
+      ],
+    ])(
+      'refuses an answer that %s, and spends the ceremony',
+      async (_, arrange, response) => {
+        arrange();
 
-      const outcome = await build().verifyAssertion({
-        realmId: REALM_ID,
-        clientId: CLIENT_ID,
-        key: KEY,
-        response,
-      });
+        const outcome = await build().verifyAssertion({
+          realmId: REALM_ID,
+          clientId: CLIENT_ID,
+          key: KEY,
+          response,
+        });
 
-      expect(outcome).toEqual({ kind: 'refused' });
-      expect(challenges.take).toHaveBeenCalledWith(TRANSACTION);
-      expect(provider.verify).not.toHaveBeenCalled();
-      expect(credentials.updateCredentialData).not.toHaveBeenCalled();
-    });
+        expect(outcome).toEqual({ kind: 'refused' });
+        expect(challenges.take).toHaveBeenCalledWith(TRANSACTION);
+        expect(provider.verify).not.toHaveBeenCalled();
+        expect(credentials.updateCredentialData).not.toHaveBeenCalled();
+      }
+    );
 
     it('refuses what the provider refuses, and logs only the reason', async () => {
-      provider.verify.mockRejectedValueOnce(new WebAuthnRejection('signature-invalid'));
+      provider.verify.mockRejectedValueOnce(
+        new WebAuthnRejection('signature-invalid')
+      );
 
       const outcome = await build().verifyAssertion({
         realmId: REALM_ID,
@@ -380,7 +417,9 @@ describe('the server passkey ceremonies (#651)', () => {
     });
 
     it('lets any other provider error through, as a store fault', async () => {
-      provider.verify.mockRejectedValueOnce(new Error('malformed credential_data'));
+      provider.verify.mockRejectedValueOnce(
+        new Error('malformed credential_data')
+      );
 
       await expect(
         build().verifyAssertion({
@@ -397,7 +436,11 @@ describe('the server passkey ceremonies (#651)', () => {
     it('starts for the account’s user handle, excluding its passkeys, in the grammar’s shape', async () => {
       credentials.findAllByUserIdAndType.mockResolvedValue([
         passkeyRow(),
-        passkeyRow({ id: 'row-2', realmId: 'another-realm', externalSub: 'b3RoZXI' }),
+        passkeyRow({
+          id: 'row-2',
+          realmId: 'another-realm',
+          externalSub: 'b3RoZXI',
+        }),
       ]);
 
       const started = await build().startRegistration({
@@ -426,12 +469,17 @@ describe('the server passkey ceremonies (#651)', () => {
           { type: 'public-key', alg: -257 },
         ],
         timeout: 300_000,
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required',
+        },
         attestation: 'none',
       });
       expect(started.personal).toEqual({
         user: { id: HANDLE, name: ADDRESS, displayName: ADDRESS },
-        excludeCredentials: [{ type: 'public-key', id: CREDENTIAL_ID, transports: ['internal'] }],
+        excludeCredentials: [
+          { type: 'public-key', id: CREDENTIAL_ID, transports: ['internal'] },
+        ],
       });
     });
 
@@ -447,7 +495,10 @@ describe('the server passkey ceremonies (#651)', () => {
           identifier: ADDRESS,
         });
         const rp = (started.options as { rp: { name: string } }).rp;
-        expect(new RegExp(DISPLAY_TEXT_PATTERN, 'u').test(rp.name), rp.name).toBe(true);
+        expect(
+          new RegExp(DISPLAY_TEXT_PATTERN, 'u').test(rp.name),
+          rp.name
+        ).toBe(true);
         expect(rp.name.length).toBeLessThanOrEqual(64);
         return rp.name;
       };
@@ -468,7 +519,9 @@ describe('the server passkey ceremonies (#651)', () => {
         identifier: ADDRESS,
       });
 
-      const [input] = provider.startRegistration.mock.calls[0] as [{ user: { handle: string } }];
+      const [input] = provider.startRegistration.mock.calls[0] as [
+        { user: { handle: string } },
+      ];
       expect(input.user.handle).toMatch(/^[A-Za-z0-9_-]{43}$/);
     });
 
@@ -481,14 +534,21 @@ describe('the server passkey ceremonies (#651)', () => {
 
       expect(credentials.findAllByUserIdAndType).not.toHaveBeenCalled();
       const [input] = provider.startRegistration.mock.calls[0] as [
-        { user: { handle: string; name: string; displayName: string }; excludeCredentials: [] },
+        {
+          user: { handle: string; name: string; displayName: string };
+          excludeCredentials: [];
+        },
       ];
       expect(input.user.handle).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(input.user.name).toBe(accountNameOf(input.user.handle));
       expect(input.user.displayName).toBe(input.user.name);
       expect(input.excludeCredentials).toEqual([]);
       expect(started.personal).toEqual({
-        user: { id: input.user.handle, name: input.user.name, displayName: input.user.name },
+        user: {
+          id: input.user.handle,
+          name: input.user.name,
+          displayName: input.user.name,
+        },
         excludeCredentials: [],
       });
     });
@@ -517,7 +577,10 @@ describe('the server passkey ceremonies (#651)', () => {
         response: JSON.stringify({ id: ENROLMENT.externalSub }),
       });
 
-      expect(outcome).toEqual({ kind: 'verified', registration: JSON.stringify(ENROLMENT) });
+      expect(outcome).toEqual({
+        kind: 'verified',
+        registration: JSON.stringify(ENROLMENT),
+      });
       expect(provider.finishRegistration).toHaveBeenCalledWith({
         transactionId: TRANSACTION,
         response: { id: ENROLMENT.externalSub },
@@ -543,7 +606,9 @@ describe('the server passkey ceremonies (#651)', () => {
     });
 
     it('refuses what the provider refuses, a registration without UV among them', async () => {
-      provider.finishRegistration.mockRejectedValueOnce(new WebAuthnRejection('user-not-verified'));
+      provider.finishRegistration.mockRejectedValueOnce(
+        new WebAuthnRejection('user-not-verified')
+      );
 
       const outcome = await build().verifyRegistration({
         realmId: REALM_ID,
@@ -596,7 +661,11 @@ describe('the server passkey ceremonies (#651)', () => {
       vi.mocked(roundOvertaken).mockResolvedValueOnce(true);
       expect(await bind()).toEqual({ kind: 'refused', reason: 'reset_since' });
       expect(roundOvertaken).toHaveBeenCalledWith(REQUEST, REALM_ID, USER_ID);
-      expect(credentials.lockUser).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
+      expect(credentials.lockUser).toHaveBeenCalledWith(
+        REALM_ID,
+        USER_ID,
+        'tx'
+      );
       expect(credentials.lockUser.mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(roundOvertaken).mock.invocationCallOrder.at(-1) ?? 0
       );
@@ -619,12 +688,19 @@ describe('the server passkey ceremonies (#651)', () => {
           credentialData: { password_hash: 'h', email_verified: true },
         },
       ]);
-      expect(await bind()).toEqual({ kind: 'refused', reason: 'account_unclaimed' });
+      expect(await bind()).toEqual({
+        kind: 'refused',
+        reason: 'account_unclaimed',
+      });
       expect(credentials.create).not.toHaveBeenCalled();
       expect(mailer.sendUncounted).not.toHaveBeenCalled();
 
       // An operator's verification claims it (#1052).
-      users.findById.mockResolvedValue({ id: USER_ID, enabled: true, operatorVerifiedAt: 1 });
+      users.findById.mockResolvedValue({
+        id: USER_ID,
+        enabled: true,
+        operatorVerifiedAt: 1,
+      });
       expect(await bind()).toEqual({ kind: 'bound', credentialId: 'row-1' });
     });
 
@@ -645,7 +721,9 @@ describe('the server passkey ceremonies (#651)', () => {
       // A binding that is not new writes no window.
       credentials.create.mockClear();
       await bind();
-      expect(credentials.create.mock.calls[0]?.[0]).not.toHaveProperty('newUntil');
+      expect(credentials.create.mock.calls[0]?.[0]).not.toHaveProperty(
+        'newUntil'
+      );
     });
 
     it('binds a new passkey as not new in a realm with no window (#1143)', async () => {
@@ -659,7 +737,9 @@ describe('the server passkey ceremonies (#651)', () => {
       });
       expect(bound).toEqual({ kind: 'bound', credentialId: 'row-1' });
       // No `new_until`: the passkey counts at once.
-      expect(credentials.create.mock.calls[0]?.[0]).not.toHaveProperty('newUntil');
+      expect(credentials.create.mock.calls[0]?.[0]).not.toHaveProperty(
+        'newUntil'
+      );
     });
 
     it('disables nothing else for a passkey added beside the others', async () => {
@@ -673,8 +753,16 @@ describe('the server passkey ceremonies (#651)', () => {
       credentials.findAllByUserIdAndType.mockResolvedValue([
         passkeyRow(),
         passkeyRow({ id: 'row-new', externalSub: ENROLMENT.externalSub }),
-        passkeyRow({ id: 'row-disabled', externalSub: 'ZGlzYWJsZWQ', disabledAt: 5 }),
-        passkeyRow({ id: 'row-other-realm', realmId: 'another-realm', externalSub: 'b3RoZXI' }),
+        passkeyRow({
+          id: 'row-disabled',
+          externalSub: 'ZGlzYWJsZWQ',
+          disabledAt: 5,
+        }),
+        passkeyRow({
+          id: 'row-other-realm',
+          realmId: 'another-realm',
+          externalSub: 'b3RoZXI',
+        }),
       ]);
 
       const bound = await build().bind({
@@ -686,7 +774,11 @@ describe('the server passkey ceremonies (#651)', () => {
       });
 
       expect(bound).toEqual({ kind: 'bound', credentialId: 'row-1' });
-      expect(credentials.findAllByUserIdAndType).toHaveBeenCalledWith(USER_ID, 'webauthn', 'tx');
+      expect(credentials.findAllByUserIdAndType).toHaveBeenCalledWith(
+        USER_ID,
+        'webauthn',
+        'tx'
+      );
       expect(credentials.setDisabledAt).toHaveBeenCalledTimes(1);
       expect(credentials.setDisabledAt).toHaveBeenCalledWith(
         REALM_ID,
@@ -703,15 +795,23 @@ describe('the server passkey ceremonies (#651)', () => {
     it('refuses a disabled account, and writes nothing', async () => {
       users.findById.mockResolvedValue({ id: USER_ID, enabled: false });
 
-      expect(await bind()).toEqual({ kind: 'refused', reason: 'account_disabled' });
+      expect(await bind()).toEqual({
+        kind: 'refused',
+        reason: 'account_disabled',
+      });
       expect(credentials.create).not.toHaveBeenCalled();
       expect(mailer.sendUncounted).not.toHaveBeenCalled();
     });
 
     it('refuses a credential id the realm already holds', async () => {
-      credentials.create.mockRejectedValueOnce(new UniqueConstraintError('UserCredential'));
+      credentials.create.mockRejectedValueOnce(
+        new UniqueConstraintError('UserCredential')
+      );
 
-      expect(await bind()).toEqual({ kind: 'refused', reason: 'credential_exists' });
+      expect(await bind()).toEqual({
+        kind: 'refused',
+        reason: 'credential_exists',
+      });
       expect(mailer.sendUncounted).not.toHaveBeenCalled();
     });
 
@@ -734,7 +834,8 @@ describe('the server passkey ceremonies (#651)', () => {
   });
 
   describe('the offer after a password sign-in (#1083)', () => {
-    const offers = () => build().offerAfterSignIn?.({ realmId: REALM_ID, clientId: CLIENT_ID });
+    const offers = () =>
+      build().offerAfterSignIn?.({ realmId: REALM_ID, clientId: CLIENT_ID });
 
     it('is the realm’s passkeys.offerAfterSignIn, read from its row', async () => {
       expect(await offers()).toBe(true);
@@ -765,10 +866,18 @@ describe('the server passkey accounts (#655)', () => {
     writes = [];
     users = {
       // The account and its primary credential in one call (#846).
-      create: vi.fn(async (input: unknown, primary: { providerType: string }, tx: string) => {
-        writes.push(`user ${JSON.stringify(input)} with ${primary.providerType} ${tx}`);
-        return { id: 'new-user' };
-      }),
+      create: vi.fn(
+        async (
+          input: unknown,
+          primary: { providerType: string },
+          tx: string
+        ) => {
+          writes.push(
+            `user ${JSON.stringify(input)} with ${primary.providerType} ${tx}`
+          );
+          return { id: 'new-user' };
+        }
+      ),
     };
     credentials = {
       create: vi.fn(async (input: { providerType: string }, tx: string) => {
@@ -793,9 +902,15 @@ describe('the server passkey accounts (#655)', () => {
           users,
           userCredentials: credentials,
         },
-        db: { transaction: async (work: (tx: string) => Promise<unknown>) => work('tx') },
+        db: {
+          transaction: async (work: (tx: string) => Promise<unknown>) =>
+            work('tx'),
+        },
       } as unknown as FastifyInstance,
-      { registered: registered as unknown as ServerPasskeyAccountOptions['registered'] }
+      {
+        registered:
+          registered as unknown as ServerPasskeyAccountOptions['registered'],
+      }
     )({ realmId: REALM_ID, clientId: CLIENT_ID, registration });
 
   it('writes the user, the passkey as its primary identity and the event in one transaction, with no address', async () => {
@@ -823,7 +938,9 @@ describe('the server passkey accounts (#655)', () => {
   });
 
   it('answers conflict for a credential id the realm holds by then', async () => {
-    users.create.mockRejectedValueOnce(new UniqueConstraintError('UserCredential'));
+    users.create.mockRejectedValueOnce(
+      new UniqueConstraintError('UserCredential')
+    );
 
     expect(await create()).toEqual({ kind: 'conflict' });
     expect(registered).not.toHaveBeenCalled();
@@ -844,7 +961,9 @@ describe('the server passkey accounts (#655)', () => {
   });
 
   it('throws for a held registration that is not one', async () => {
-    await expect(create(JSON.stringify({ externalSub: 'x' }))).rejects.toThrow('not well formed');
+    await expect(create(JSON.stringify({ externalSub: 'x' }))).rejects.toThrow(
+      'not well formed'
+    );
     expect(users.create).not.toHaveBeenCalled();
   });
 });

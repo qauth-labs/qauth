@@ -975,17 +975,32 @@
           "id": "profile-address",
           "path": "/profile/address",
           "states": [
-            { "name": "passkey-only", "path": "/profile/address?state=passkey-only" },
-            { "name": "no-contact", "path": "/profile/address?state=no-contact" },
+            {
+              "name": "passkey-only",
+              "path": "/profile/address?state=passkey-only"
+            },
+            {
+              "name": "no-contact",
+              "path": "/profile/address?state=no-contact"
+            },
             { "name": "blocked", "path": "/profile/address?state=blocked" },
             { "name": "code", "path": "/profile/address?state=code" },
-            { "name": "wrong-code", "path": "/profile/address?state=wrong-code" },
+            {
+              "name": "wrong-code",
+              "path": "/profile/address?state=wrong-code"
+            },
             { "name": "lapsed", "path": "/profile/address?state=lapsed" },
             { "name": "taken", "path": "/profile/address?state=taken" },
             { "name": "throttled", "path": "/profile/address?state=throttled" },
-            { "name": "same-address", "path": "/profile/address?state=same-address" },
+            {
+              "name": "same-address",
+              "path": "/profile/address?state=same-address"
+            },
             { "name": "changed", "path": "/profile/address?state=changed" },
-            { "name": "contact-added", "path": "/profile/address?state=contact-added" },
+            {
+              "name": "contact-added",
+              "path": "/profile/address?state=contact-added"
+            },
             { "name": "loading", "path": "/profile/address?state=loading" },
             { "name": "error", "path": "/profile/address?state=error" }
           ]
@@ -997,7 +1012,10 @@
             { "name": "with-passkey", "path": "/security?state=with-passkey" },
             { "name": "with-totp", "path": "/security?state=with-totp" },
             { "name": "passkey-only", "path": "/security?state=passkey-only" },
-            { "name": "password-refused", "path": "/security?state=password-refused" },
+            {
+              "name": "password-refused",
+              "path": "/security?state=password-refused"
+            },
             { "name": "loading", "path": "/security?state=loading" },
             { "name": "error", "path": "/security?state=error" }
           ]
@@ -1006,13 +1024,34 @@
           "id": "security-delete-account",
           "path": "/security/delete-account",
           "states": [
-            { "name": "developer", "path": "/security/delete-account?state=developer" },
-            { "name": "mistyped", "path": "/security/delete-account?state=mistyped" },
-            { "name": "confirming", "path": "/security/delete-account?state=confirming" },
-            { "name": "refused", "path": "/security/delete-account?state=refused" },
-            { "name": "undecided", "path": "/security/delete-account?state=undecided" },
-            { "name": "blocked", "path": "/security/delete-account?state=blocked" },
-            { "name": "loading", "path": "/security/delete-account?state=loading" },
+            {
+              "name": "developer",
+              "path": "/security/delete-account?state=developer"
+            },
+            {
+              "name": "mistyped",
+              "path": "/security/delete-account?state=mistyped"
+            },
+            {
+              "name": "confirming",
+              "path": "/security/delete-account?state=confirming"
+            },
+            {
+              "name": "refused",
+              "path": "/security/delete-account?state=refused"
+            },
+            {
+              "name": "undecided",
+              "path": "/security/delete-account?state=undecided"
+            },
+            {
+              "name": "blocked",
+              "path": "/security/delete-account?state=blocked"
+            },
+            {
+              "name": "loading",
+              "path": "/security/delete-account?state=loading"
+            },
             { "name": "error", "path": "/security/delete-account?state=error" }
           ]
         },
@@ -1020,11 +1059,23 @@
           "id": "security-passkeys",
           "path": "/security/passkeys",
           "states": [
-            { "name": "with-passkeys", "path": "/security/passkeys?state=with-passkeys" },
-            { "name": "passkey-only", "path": "/security/passkeys?state=passkey-only" },
-            { "name": "unavailable", "path": "/security/passkeys?state=unavailable" },
+            {
+              "name": "with-passkeys",
+              "path": "/security/passkeys?state=with-passkeys"
+            },
+            {
+              "name": "passkey-only",
+              "path": "/security/passkeys?state=passkey-only"
+            },
+            {
+              "name": "unavailable",
+              "path": "/security/passkeys?state=unavailable"
+            },
             { "name": "added", "path": "/security/passkeys?state=added" },
-            { "name": "none-added", "path": "/security/passkeys?state=none-added" },
+            {
+              "name": "none-added",
+              "path": "/security/passkeys?state=none-added"
+            },
             { "name": "renamed", "path": "/security/passkeys?state=renamed" },
             { "name": "removed", "path": "/security/passkeys?state=removed" },
             { "name": "loading", "path": "/security/passkeys?state=loading" },
@@ -1036,27 +1087,60 @@
           "path": "/security/authenticator-app",
           "states": [
             { "name": "on", "path": "/security/authenticator-app?state=on" },
-            { "name": "setting-up", "path": "/security/authenticator-app?state=setting-up" },
-            { "name": "wrong-code", "path": "/security/authenticator-app?state=wrong-code" },
-            { "name": "added", "path": "/security/authenticator-app?state=added" },
-            { "name": "removed", "path": "/security/authenticator-app?state=removed" },
+            {
+              "name": "setting-up",
+              "path": "/security/authenticator-app?state=setting-up"
+            },
+            {
+              "name": "wrong-code",
+              "path": "/security/authenticator-app?state=wrong-code"
+            },
+            {
+              "name": "added",
+              "path": "/security/authenticator-app?state=added"
+            },
+            {
+              "name": "removed",
+              "path": "/security/authenticator-app?state=removed"
+            },
             {
               "name": "remove-refused",
               "path": "/security/authenticator-app?state=remove-refused"
             },
-            { "name": "loading", "path": "/security/authenticator-app?state=loading" },
-            { "name": "error", "path": "/security/authenticator-app?state=error" }
+            {
+              "name": "loading",
+              "path": "/security/authenticator-app?state=loading"
+            },
+            {
+              "name": "error",
+              "path": "/security/authenticator-app?state=error"
+            }
           ]
         },
         {
           "id": "security-recovery-codes",
           "path": "/security/recovery-codes",
           "states": [
-            { "name": "with-codes", "path": "/security/recovery-codes?state=with-codes" },
-            { "name": "few-left", "path": "/security/recovery-codes?state=few-left" },
-            { "name": "used-up", "path": "/security/recovery-codes?state=used-up" },
-            { "name": "regenerated", "path": "/security/recovery-codes?state=regenerated" },
-            { "name": "loading", "path": "/security/recovery-codes?state=loading" },
+            {
+              "name": "with-codes",
+              "path": "/security/recovery-codes?state=with-codes"
+            },
+            {
+              "name": "few-left",
+              "path": "/security/recovery-codes?state=few-left"
+            },
+            {
+              "name": "used-up",
+              "path": "/security/recovery-codes?state=used-up"
+            },
+            {
+              "name": "regenerated",
+              "path": "/security/recovery-codes?state=regenerated"
+            },
+            {
+              "name": "loading",
+              "path": "/security/recovery-codes?state=loading"
+            },
             { "name": "error", "path": "/security/recovery-codes?state=error" }
           ]
         },
@@ -1064,17 +1148,38 @@
           "id": "security-linked-sign-ins",
           "path": "/security/linked-sign-ins",
           "states": [
-            { "name": "linked", "path": "/security/linked-sign-ins?state=linked" },
-            { "name": "no-wallets", "path": "/security/linked-sign-ins?state=no-wallets" },
-            { "name": "only-way-in", "path": "/security/linked-sign-ins?state=only-way-in" },
-            { "name": "added", "path": "/security/linked-sign-ins?state=added" },
-            { "name": "none-linked", "path": "/security/linked-sign-ins?state=none-linked" },
-            { "name": "removed", "path": "/security/linked-sign-ins?state=removed" },
+            {
+              "name": "linked",
+              "path": "/security/linked-sign-ins?state=linked"
+            },
+            {
+              "name": "no-wallets",
+              "path": "/security/linked-sign-ins?state=no-wallets"
+            },
+            {
+              "name": "only-way-in",
+              "path": "/security/linked-sign-ins?state=only-way-in"
+            },
+            {
+              "name": "added",
+              "path": "/security/linked-sign-ins?state=added"
+            },
+            {
+              "name": "none-linked",
+              "path": "/security/linked-sign-ins?state=none-linked"
+            },
+            {
+              "name": "removed",
+              "path": "/security/linked-sign-ins?state=removed"
+            },
             {
               "name": "last-credential",
               "path": "/security/linked-sign-ins?state=last-credential"
             },
-            { "name": "loading", "path": "/security/linked-sign-ins?state=loading" },
+            {
+              "name": "loading",
+              "path": "/security/linked-sign-ins?state=loading"
+            },
             { "name": "error", "path": "/security/linked-sign-ins?state=error" }
           ]
         },
@@ -1084,7 +1189,10 @@
           "states": [
             { "name": "only-this", "path": "/sessions?state=only-this" },
             { "name": "ended", "path": "/sessions?state=ended" },
-            { "name": "already-ended", "path": "/sessions?state=already-ended" },
+            {
+              "name": "already-ended",
+              "path": "/sessions?state=already-ended"
+            },
             { "name": "loading", "path": "/sessions?state=loading" },
             { "name": "error", "path": "/sessions?state=error" }
           ]
@@ -1099,7 +1207,10 @@
             { "name": "empty-kind", "path": "/security-log?state=empty-kind" },
             { "name": "few", "path": "/security-log?state=few" },
             { "name": "reported", "path": "/security-log?state=reported" },
-            { "name": "already-reported", "path": "/security-log?state=already-reported" },
+            {
+              "name": "already-reported",
+              "path": "/security-log?state=already-reported"
+            },
             { "name": "entry-gone", "path": "/security-log?state=entry-gone" },
             { "name": "loading", "path": "/security-log?state=loading" },
             { "name": "error", "path": "/security-log?state=error" }
@@ -1113,7 +1224,10 @@
             { "name": "one", "path": "/connected-apps?state=one" },
             { "name": "later", "path": "/connected-apps?state=later" },
             { "name": "removed", "path": "/connected-apps?state=removed" },
-            { "name": "already-removed", "path": "/connected-apps?state=already-removed" },
+            {
+              "name": "already-removed",
+              "path": "/connected-apps?state=already-removed"
+            },
             { "name": "loading", "path": "/connected-apps?state=loading" },
             { "name": "error", "path": "/connected-apps?state=error" }
           ]
@@ -1142,7 +1256,10 @@
           "id": "overview",
           "path": "/",
           "states": [
-            { "name": "other-realm", "path": "/?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6" }
+            {
+              "name": "other-realm",
+              "path": "/?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+            }
           ]
         },
         {
@@ -1155,19 +1272,40 @@
           "path": "/users",
           "states": [
             { "name": "filtered", "path": "/users?enabled=false" },
-            { "name": "empty", "path": "/users?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "empty",
+              "path": "/users?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         {
           "id": "user",
           "path": "/users/e1000000-0000-4000-8000-000000000001",
           "states": [
-            { "name": "invited", "path": "/users/e1000000-0000-4000-8000-000000000003" },
-            { "name": "disabled", "path": "/users/e1000000-0000-4000-8000-000000000002" },
-            { "name": "passkey", "path": "/users/e1000000-0000-4000-8000-000000000004" },
-            { "name": "own", "path": "/users/5a2b3c4d-1e2f-4a3b-8c4d-5e6f7a8b9c0d" },
-            { "name": "service-account", "path": "/users/c3000000-0000-4000-8000-0000000000a1" },
-            { "name": "not-found", "path": "/users/e1000000-0000-4000-8000-0000000000ff" },
+            {
+              "name": "invited",
+              "path": "/users/e1000000-0000-4000-8000-000000000003"
+            },
+            {
+              "name": "disabled",
+              "path": "/users/e1000000-0000-4000-8000-000000000002"
+            },
+            {
+              "name": "passkey",
+              "path": "/users/e1000000-0000-4000-8000-000000000004"
+            },
+            {
+              "name": "own",
+              "path": "/users/5a2b3c4d-1e2f-4a3b-8c4d-5e6f7a8b9c0d"
+            },
+            {
+              "name": "service-account",
+              "path": "/users/c3000000-0000-4000-8000-0000000000a1"
+            },
+            {
+              "name": "not-found",
+              "path": "/users/e1000000-0000-4000-8000-0000000000ff"
+            },
             {
               "name": "every-credential",
               "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
@@ -1214,7 +1352,10 @@
           "id": "user-sessions",
           "path": "/users/e1000000-0000-4000-8000-000000000001?tab=sessions",
           "states": [
-            { "name": "none", "path": "/users/e1000000-0000-4000-8000-000000000002?tab=sessions" },
+            {
+              "name": "none",
+              "path": "/users/e1000000-0000-4000-8000-000000000002?tab=sessions"
+            },
             {
               "name": "other-realm",
               "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=sessions"
@@ -1225,7 +1366,10 @@
           "id": "user-consents",
           "path": "/users/e1000000-0000-4000-8000-000000000001?tab=consents",
           "states": [
-            { "name": "none", "path": "/users/e1000000-0000-4000-8000-000000000002?tab=consents" },
+            {
+              "name": "none",
+              "path": "/users/e1000000-0000-4000-8000-000000000002?tab=consents"
+            },
             {
               "name": "other-realm",
               "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=consents"
@@ -1246,7 +1390,10 @@
           "id": "user-roles",
           "path": "/users/e1000000-0000-4000-8000-000000000001?tab=roles",
           "states": [
-            { "name": "none", "path": "/users/e1000000-0000-4000-8000-000000000002?tab=roles" },
+            {
+              "name": "none",
+              "path": "/users/e1000000-0000-4000-8000-000000000002?tab=roles"
+            },
             {
               "name": "other-realm",
               "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=roles"
@@ -1257,7 +1404,10 @@
           "id": "user-groups",
           "path": "/users/e1000000-0000-4000-8000-000000000001?tab=groups",
           "states": [
-            { "name": "none", "path": "/users/e1000000-0000-4000-8000-000000000002?tab=groups" },
+            {
+              "name": "none",
+              "path": "/users/e1000000-0000-4000-8000-000000000002?tab=groups"
+            },
             {
               "name": "other-realm",
               "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=groups"
@@ -1269,31 +1419,52 @@
           "path": "/roles",
           "states": [
             { "name": "client", "path": "/roles?client_id=docs-app" },
-            { "name": "empty", "path": "/roles?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "empty",
+              "path": "/roles?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         {
           "id": "role",
           "path": "/roles/f1000000-0000-4000-8000-000000000001",
           "states": [
-            { "name": "through-group", "path": "/roles/f1000000-0000-4000-8000-000000000002" },
-            { "name": "client-role", "path": "/roles/f1000000-0000-4000-8000-000000000003" },
-            { "name": "not-found", "path": "/roles/f1000000-0000-4000-8000-000000000011" }
+            {
+              "name": "through-group",
+              "path": "/roles/f1000000-0000-4000-8000-000000000002"
+            },
+            {
+              "name": "client-role",
+              "path": "/roles/f1000000-0000-4000-8000-000000000003"
+            },
+            {
+              "name": "not-found",
+              "path": "/roles/f1000000-0000-4000-8000-000000000011"
+            }
           ]
         },
         {
           "id": "groups",
           "path": "/groups",
           "states": [
-            { "name": "empty", "path": "/groups?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "empty",
+              "path": "/groups?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         {
           "id": "group",
           "path": "/groups/f2000000-0000-4000-8000-000000000001",
           "states": [
-            { "name": "default-group", "path": "/groups/f2000000-0000-4000-8000-000000000002" },
-            { "name": "picker", "path": "/groups/f2000000-0000-4000-8000-000000000001?q=a" },
+            {
+              "name": "default-group",
+              "path": "/groups/f2000000-0000-4000-8000-000000000002"
+            },
+            {
+              "name": "picker",
+              "path": "/groups/f2000000-0000-4000-8000-000000000001?q=a"
+            },
             {
               "name": "job-running",
               "path": "/groups/f2000000-0000-4000-8000-000000000001?job=f3000000-0000-4000-8000-000000000001"
@@ -1302,7 +1473,10 @@
               "name": "job-completed",
               "path": "/groups/f2000000-0000-4000-8000-000000000001?job=f3000000-0000-4000-8000-000000000002"
             },
-            { "name": "not-found", "path": "/groups/f2000000-0000-4000-8000-0000000000ff" }
+            {
+              "name": "not-found",
+              "path": "/groups/f2000000-0000-4000-8000-0000000000ff"
+            }
           ]
         },
         {
@@ -1310,7 +1484,10 @@
           "path": "/clients",
           "states": [
             { "name": "filtered", "path": "/clients?kind=agent" },
-            { "name": "empty", "path": "/clients?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "empty",
+              "path": "/clients?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         {
@@ -1337,7 +1514,10 @@
               "name": "sessions",
               "path": "/clients/c1000000-0000-4000-8000-000000000001?tab=sessions"
             },
-            { "name": "roles", "path": "/clients/c1000000-0000-4000-8000-000000000001?tab=roles" },
+            {
+              "name": "roles",
+              "path": "/clients/c1000000-0000-4000-8000-000000000001?tab=roles"
+            },
             {
               "name": "mappers",
               "path": "/clients/c1000000-0000-4000-8000-000000000001?tab=mappers"
@@ -1346,7 +1526,10 @@
               "name": "danger",
               "path": "/clients/c1000000-0000-4000-8000-000000000001?tab=danger"
             },
-            { "name": "developer", "path": "/clients/c1000000-0000-4000-8000-000000000002" },
+            {
+              "name": "developer",
+              "path": "/clients/c1000000-0000-4000-8000-000000000002"
+            },
             {
               "name": "developer-credentials",
               "path": "/clients/c1000000-0000-4000-8000-000000000002?tab=credentials"
@@ -1355,12 +1538,18 @@
               "name": "developer-danger",
               "path": "/clients/c1000000-0000-4000-8000-000000000002?tab=danger"
             },
-            { "name": "cimd", "path": "/clients/c1000000-0000-4000-8000-000000000004" },
+            {
+              "name": "cimd",
+              "path": "/clients/c1000000-0000-4000-8000-000000000004"
+            },
             {
               "name": "cimd-access",
               "path": "/clients/c1000000-0000-4000-8000-000000000004?tab=access"
             },
-            { "name": "agent", "path": "/clients/c1000000-0000-4000-8000-000000000005" },
+            {
+              "name": "agent",
+              "path": "/clients/c1000000-0000-4000-8000-000000000005"
+            },
             {
               "name": "agent-access",
               "path": "/clients/c1000000-0000-4000-8000-000000000005?tab=access"
@@ -1369,12 +1558,18 @@
               "name": "agent-credentials",
               "path": "/clients/c1000000-0000-4000-8000-000000000005?tab=credentials"
             },
-            { "name": "machine", "path": "/clients/c1000000-0000-4000-8000-000000000006" },
+            {
+              "name": "machine",
+              "path": "/clients/c1000000-0000-4000-8000-000000000006"
+            },
             {
               "name": "machine-roles",
               "path": "/clients/c1000000-0000-4000-8000-000000000006?tab=roles"
             },
-            { "name": "not-found", "path": "/clients/c1000000-0000-4000-8000-0000000000ff" }
+            {
+              "name": "not-found",
+              "path": "/clients/c1000000-0000-4000-8000-0000000000ff"
+            }
           ]
         },
         { "id": "scopes", "path": "/scopes" },
@@ -1382,14 +1577,26 @@
           "id": "scope",
           "path": "/scopes/f4000000-0000-4000-8000-000000000011",
           "states": [
-            { "name": "any-client", "path": "/scopes/f4000000-0000-4000-8000-000000000012" },
+            {
+              "name": "any-client",
+              "path": "/scopes/f4000000-0000-4000-8000-000000000012"
+            },
             {
               "name": "mappers",
               "path": "/scopes/f4000000-0000-4000-8000-000000000011?tab=mappers"
             },
-            { "name": "system-openid", "path": "/scopes/f4000000-0000-4000-8000-000000000001" },
-            { "name": "system-profile", "path": "/scopes/f4000000-0000-4000-8000-000000000002" },
-            { "name": "system-email", "path": "/scopes/f4000000-0000-4000-8000-000000000003" },
+            {
+              "name": "system-openid",
+              "path": "/scopes/f4000000-0000-4000-8000-000000000001"
+            },
+            {
+              "name": "system-profile",
+              "path": "/scopes/f4000000-0000-4000-8000-000000000002"
+            },
+            {
+              "name": "system-email",
+              "path": "/scopes/f4000000-0000-4000-8000-000000000003"
+            },
             {
               "name": "system-offline-access",
               "path": "/scopes/f4000000-0000-4000-8000-000000000004"
@@ -1402,14 +1609,22 @@
               "name": "system-agent-admin",
               "path": "/scopes/f4000000-0000-4000-8000-000000000006"
             },
-            { "name": "system-agent-exec", "path": "/scopes/f4000000-0000-4000-8000-000000000007" },
-            { "name": "not-found", "path": "/scopes/f4000000-0000-4000-8000-000000000111" }
+            {
+              "name": "system-agent-exec",
+              "path": "/scopes/f4000000-0000-4000-8000-000000000007"
+            },
+            {
+              "name": "not-found",
+              "path": "/scopes/f4000000-0000-4000-8000-000000000111"
+            }
           ]
         },
         {
           "id": "resource-servers",
           "path": "/resource-servers",
-          "states": [{ "name": "filtered", "path": "/resource-servers?status=rejected" }]
+          "states": [
+            { "name": "filtered", "path": "/resource-servers?status=rejected" }
+          ]
         },
         {
           "id": "resource-server",
@@ -1448,14 +1663,23 @@
           "id": "identity-provider",
           "path": "/identity-providers/oidc_workforce",
           "states": [
-            { "name": "mappers", "path": "/identity-providers/oidc_workforce?tab=mappers" },
-            { "name": "manual-endpoints", "path": "/identity-providers/oidc_partners" },
+            {
+              "name": "mappers",
+              "path": "/identity-providers/oidc_workforce?tab=mappers"
+            },
+            {
+              "name": "manual-endpoints",
+              "path": "/identity-providers/oidc_partners"
+            },
             {
               "name": "manual-endpoints-mappers",
               "path": "/identity-providers/oidc_partners?tab=mappers"
             },
             { "name": "plugin", "path": "/identity-providers/campus" },
-            { "name": "plugin-mappers", "path": "/identity-providers/campus?tab=mappers" },
+            {
+              "name": "plugin-mappers",
+              "path": "/identity-providers/campus?tab=mappers"
+            },
             {
               "name": "acme",
               "path": "/identity-providers/oidc_staff?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
@@ -1476,8 +1700,14 @@
               "name": "event",
               "path": "/user-events?client=notes-app&event=e7000000-0000-4000-8000-000000000005"
             },
-            { "name": "invalid-filter", "path": "/user-events?ip=not-an-address" },
-            { "name": "empty", "path": "/user-events?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "invalid-filter",
+              "path": "/user-events?ip=not-an-address"
+            },
+            {
+              "name": "empty",
+              "path": "/user-events?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         {
@@ -1493,14 +1723,20 @@
               "path": "/admin-events?event=e7000000-0000-4000-8000-000000000006"
             },
             { "name": "filtered", "path": "/admin-events?target=docs-app" },
-            { "name": "empty", "path": "/admin-events?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "empty",
+              "path": "/admin-events?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         {
           "id": "webhooks",
           "path": "/webhooks",
           "states": [
-            { "name": "empty", "path": "/webhooks?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+            {
+              "name": "empty",
+              "path": "/webhooks?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            }
           ]
         },
         { "id": "new-webhook", "path": "/webhooks/new" },
@@ -1508,8 +1744,14 @@
           "id": "webhook",
           "path": "/webhooks/f8000000-0000-4000-8000-000000000001",
           "states": [
-            { "name": "picked-events", "path": "/webhooks/f8000000-0000-4000-8000-000000000002" },
-            { "name": "turned-off", "path": "/webhooks/f8000000-0000-4000-8000-000000000003" },
+            {
+              "name": "picked-events",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000002"
+            },
+            {
+              "name": "turned-off",
+              "path": "/webhooks/f8000000-0000-4000-8000-000000000003"
+            },
             {
               "name": "deliveries",
               "path": "/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries"
@@ -1530,7 +1772,10 @@
               "name": "test-answer",
               "path": "/webhooks/f8000000-0000-4000-8000-000000000003?tab=deliveries&test=f8200000-0000-4000-8000-000000000006"
             },
-            { "name": "not-found", "path": "/webhooks/f8000000-0000-4000-8000-00000000000f" }
+            {
+              "name": "not-found",
+              "path": "/webhooks/f8000000-0000-4000-8000-00000000000f"
+            }
           ]
         },
         { "id": "admins", "path": "/admins" },
@@ -1540,7 +1785,10 @@
           "id": "realm-file",
           "path": "/realm-file",
           "states": [
-            { "name": "paired", "path": "/realm-file?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6" }
+            {
+              "name": "paired",
+              "path": "/realm-file?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
+            }
           ]
         },
         {
@@ -1555,7 +1803,10 @@
               "name": "promotion-from-link",
               "path": "/realm-file/import?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&source=sandbox&select=%2Fpolicies%2Fposture%2FmaxEnvironmentLaxity&prune=true"
             },
-            { "name": "no-sandbox", "path": "/realm-file/import?source=sandbox" }
+            {
+              "name": "no-sandbox",
+              "path": "/realm-file/import?source=sandbox"
+            }
           ]
         },
         { "id": "settings-login", "path": "/settings/login" },
@@ -1578,9 +1829,18 @@
         { "id": "settings-password", "path": "/settings/password" },
         { "id": "settings-brute-force", "path": "/settings/brute-force" },
         { "id": "settings-environment", "path": "/settings/environment" },
-        { "id": "settings-self-registration", "path": "/settings/self-registration" },
-        { "id": "settings-resource-servers", "path": "/settings/resource-servers" },
-        { "id": "settings-security-headers", "path": "/settings/security-headers" },
+        {
+          "id": "settings-self-registration",
+          "path": "/settings/self-registration"
+        },
+        {
+          "id": "settings-resource-servers",
+          "path": "/settings/resource-servers"
+        },
+        {
+          "id": "settings-security-headers",
+          "path": "/settings/security-headers"
+        },
         {
           "id": "realms",
           "path": "/realms",
@@ -1595,12 +1855,30 @@
           "id": "realm",
           "path": "/realms/7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6",
           "states": [
-            { "name": "operator", "path": "/realms/0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01" },
-            { "name": "sandbox", "path": "/realms/8e2f3a4b-5c6d-4e7f-8a91-b2c3d4e5f607" },
-            { "name": "no-endpoint-host", "path": "/realms/3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" },
-            { "name": "other-sandbox", "path": "/realms/4f5a6b7c-8d9e-4fa0-8b1c-2d3e4f5a6b7c" },
-            { "name": "disabled", "path": "/realms/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8e" },
-            { "name": "not-found", "path": "/realms/00000000-0000-4000-8000-000000000000" }
+            {
+              "name": "operator",
+              "path": "/realms/0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01"
+            },
+            {
+              "name": "sandbox",
+              "path": "/realms/8e2f3a4b-5c6d-4e7f-8a91-b2c3d4e5f607"
+            },
+            {
+              "name": "no-endpoint-host",
+              "path": "/realms/3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            },
+            {
+              "name": "other-sandbox",
+              "path": "/realms/4f5a6b7c-8d9e-4fa0-8b1c-2d3e4f5a6b7c"
+            },
+            {
+              "name": "disabled",
+              "path": "/realms/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8e"
+            },
+            {
+              "name": "not-found",
+              "path": "/realms/00000000-0000-4000-8000-000000000000"
+            }
           ]
         },
         {
@@ -1618,8 +1896,14 @@
           "path": "/search",
           "states": [
             { "name": "results", "path": "/search?q=grace" },
-            { "name": "session", "path": "/search?q=a7000000-0000-4000-8000-000000000001" },
-            { "name": "revoked-token", "path": "/search?q=b7000000-0000-4000-8000-000000000001" },
+            {
+              "name": "session",
+              "path": "/search?q=a7000000-0000-4000-8000-000000000001"
+            },
+            {
+              "name": "revoked-token",
+              "path": "/search?q=b7000000-0000-4000-8000-000000000001"
+            },
             { "name": "none", "path": "/search?q=nobody" },
             { "name": "token", "path": "/search?q=eyJhbGciOiJFUzM4NCJ9.e30." }
           ]
@@ -1632,11 +1916,20 @@
           "states": [
             { "name": "partner", "path": "/keys/mldsa87-2026-10-k7Qm2ZrT9vYc" },
             { "name": "retired", "path": "/keys/eddsa-2026-03-pL4xW8sNb1Ga" },
-            { "name": "compromised", "path": "/keys/es384-2026-06-rE1tY3uIo7Pa" },
-            { "name": "next-waits", "path": "/keys/es384-2026-09-hD3fV6jKq0Ue" },
+            {
+              "name": "compromised",
+              "path": "/keys/es384-2026-06-rE1tY3uIo7Pa"
+            },
+            {
+              "name": "next-waits",
+              "path": "/keys/es384-2026-09-hD3fV6jKq0Ue"
+            },
             { "name": "next", "path": "/keys/es384-2026-12-tB5nX7wMz2Ri" },
             { "name": "cookie", "path": "/keys/hs256-2026-10-aS9dF1gHj3Lo" },
-            { "name": "unscheduled", "path": "/keys/hs256-2026-11-qW2eR4tYu6Pi" },
+            {
+              "name": "unscheduled",
+              "path": "/keys/hs256-2026-11-qW2eR4tYu6Pi"
+            },
             { "name": "not-found", "path": "/keys/no-such-key" }
           ]
         },
@@ -1645,7 +1938,10 @@
           "path": "/sessions",
           "states": [
             { "name": "ended", "path": "/sessions?state=ended" },
-            { "name": "empty", "path": "/sessions?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" },
+            {
+              "name": "empty",
+              "path": "/sessions?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b"
+            },
             {
               "name": "signing-out",
               "path": "/sessions?revocation=f3000000-0000-4000-8000-000000000001"
@@ -1727,7 +2023,10 @@
           "path": "/search",
           "states": [
             { "name": "clients", "path": "/search?q=app" },
-            { "name": "session", "path": "/search?q=0190c1b0-0000-7000-8000-000000000001" },
+            {
+              "name": "session",
+              "path": "/search?q=0190c1b0-0000-7000-8000-000000000001"
+            },
             { "name": "revoked-token", "path": "/search?q=revoked-jti-1" },
             { "name": "none", "path": "/search?q=nothing-here" },
             { "name": "token", "path": "/search?token=true" }

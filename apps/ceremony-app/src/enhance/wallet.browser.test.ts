@@ -12,7 +12,8 @@ import SOURCE from './wallet.js?raw';
 
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
-const INVOCATION_URI = 'openid4vp://?client_id=realm.test&request_uri=https%3A%2F%2Frealm.test%2Fr';
+const INVOCATION_URI =
+  'openid4vp://?client_id=realm.test&request_uri=https%3A%2F%2Frealm.test%2Fr';
 
 /** The wait's form, as `presentation-screen.tsx` draws it. */
 const WAIT_FORM = `
@@ -39,7 +40,9 @@ let held: ReturnType<typeof holdNavigations>;
 /** The forms the script sent, and the times it read the page again. */
 const submitted = () => held.filter(({ formData }) => formData !== null).length;
 const reloads = () =>
-  held.filter(({ type, url }) => type === 'reload' && url === `/ui/interaction/${ID}`).length;
+  held.filter(
+    ({ type, url }) => type === 'reload' && url === `/ui/interaction/${ID}`
+  ).length;
 /** A real turn of the event loop, the clock being faked: a form sent is a navigation by then. */
 let tick: () => Promise<unknown>;
 const $ = (selector: string) => document.querySelector(selector) as HTMLElement;
@@ -75,7 +78,9 @@ beforeEach(() => {
     const status = typeof answer === 'number' ? answer : 200;
     const body = typeof answer === 'number' ? { code: 'refused' } : answer;
     // Read at once: a body streamed in real time would outlast the faked clock's steps.
-    return Object.assign(Response.json(body, { status }), { json: async () => body });
+    return Object.assign(Response.json(body, { status }), {
+      json: async () => body,
+    });
   });
 });
 
@@ -92,7 +97,10 @@ describe('the wait for a wallet (#620)', () => {
     expect(asked).toEqual([]);
     await pass(3);
     await pass(3);
-    expect(asked).toEqual([`GET ${walletStatusPath(ID)}`, `GET ${walletStatusPath(ID)}`]);
+    expect(asked).toEqual([
+      `GET ${walletStatusPath(ID)}`,
+      `GET ${walletStatusPath(ID)}`,
+    ]);
     expect(submitted()).toBe(0);
     expect(reloads()).toBe(0);
   });
@@ -158,14 +166,16 @@ describe('the link that opens a wallet on this device (#620)', () => {
     expect(asked).toHaveLength(1);
   });
 
-  it.each(['javascript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'vbscript:x'])(
-    'never takes %j for an address',
-    async (uri) => {
-      await run(HERE_PAGE, { invocation_uri: uri });
-      expect($('[data-wallet-link]').hasAttribute('href')).toBe(false);
-      expect($('[data-wallet-link]').hidden).toBe(true);
-    }
-  );
+  it.each([
+    'javascript:alert(1)',
+    'java\nscript:alert(1)',
+    'data:text/html,x',
+    'vbscript:x',
+  ])('never takes %j for an address', async (uri) => {
+    await run(HERE_PAGE, { invocation_uri: uri });
+    expect($('[data-wallet-link]').hasAttribute('href')).toBe(false);
+    expect($('[data-wallet-link]').hidden).toBe(true);
+  });
 });
 
 describe('a sign-in the wallet completed in another tab (#620)', () => {
@@ -204,9 +214,10 @@ describe('a browser that did not start the interaction (#620)', () => {
     expect(asked).toEqual([]);
     expect(submitted()).toBe(0);
     expect(reloads()).toBe(0);
-    expect(document.querySelector('[data-wallet-check]')?.hasAttribute('hidden') ?? false).toBe(
-      false
-    );
+    expect(
+      document.querySelector('[data-wallet-check]')?.hasAttribute('hidden') ??
+        false
+    ).toBe(false);
   });
 
   it('does nothing on a page with no wallet form', async () => {

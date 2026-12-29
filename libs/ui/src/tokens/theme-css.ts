@@ -4,7 +4,12 @@
  * (`styles/tailwind-theme.css`). Both files are this module's output, checked in, and compared
  * with it by a test, so they cannot drift from `tokens.json`.
  */
-import { COLOR_TOKENS, type ColorMode, oklchCss, STATIC_TOKENS } from './read-tokens';
+import {
+  COLOR_TOKENS,
+  type ColorMode,
+  oklchCss,
+  STATIC_TOKENS,
+} from './read-tokens';
 
 const HEADER = (what: string) =>
   `/* ${what} Generated from libs/ui/src/tokens/tokens.json: do not edit by hand. Change the tokens, then run \`pnpm nx test ui -u\`. */\n`;
@@ -30,7 +35,9 @@ function colorLines(mode: ColorMode, overrides: ThemeOverrides): string[] {
   const replaced = overrides.colors?.[mode] ?? {};
   return [
     `color-scheme: ${mode};`,
-    ...COLOR_TOKENS.map((t) => `${t.cssVar}: ${replaced[t.cssVar] ?? oklchCss(t[mode])};`),
+    ...COLOR_TOKENS.map(
+      (t) => `${t.cssVar}: ${replaced[t.cssVar] ?? oklchCss(t[mode])};`
+    ),
   ];
 }
 
@@ -64,7 +71,9 @@ export function themeCss(overrides: ThemeOverrides = {}): string {
     );
     parts.push(block("[data-theme='dark']", colorLines('dark', overrides)));
   }
-  const durations = STATIC_TOKENS.filter((t) => t.cssVar.startsWith('--duration-'));
+  const durations = STATIC_TOKENS.filter((t) =>
+    t.cssVar.startsWith('--duration-')
+  );
   parts.push(
     `@media (prefers-reduced-motion: reduce) {\n${block(
       ':root',
@@ -81,7 +90,9 @@ export function themeCss(overrides: ThemeOverrides = {}): string {
  * values `theme.css` (or a brand stylesheet) sets on `:root`.
  */
 export function tailwindThemeCss(): string {
-  const colors = COLOR_TOKENS.map((t) => `--color-${t.cssVar.slice(2)}: var(${t.cssVar});`);
+  const colors = COLOR_TOKENS.map(
+    (t) => `--color-${t.cssVar.slice(2)}: var(${t.cssVar});`
+  );
   const statics = STATIC_TOKENS.filter((t) => t.tailwindVar).map(
     (t) => `${t.tailwindVar}: ${t.css};`
   );

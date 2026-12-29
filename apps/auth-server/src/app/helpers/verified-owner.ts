@@ -7,7 +7,10 @@ import { ForbiddenError } from '@qauth-labs/shared-errors';
 import { isOperatorVerified } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 
-import { upstreamProviderCatalog, type UpstreamProviderServer } from './upstream-providers';
+import {
+  upstreamProviderCatalog,
+  type UpstreamProviderServer,
+} from './upstream-providers';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -58,17 +61,25 @@ export async function checkVerifiedOwner(
   fastify: VerifiedOwnerServer,
   account: OwnerAccount
 ): Promise<VerifiedOwnerDecision> {
-  const primary = await fastify.repositories.userCredentials.findPrimaryByUserId(
+  const primary =
+    await fastify.repositories.userCredentials.findPrimaryByUserId(
+      account.realmId,
+      account.userId
+    );
+  // An operator's verification counts with no primary identity left too.
+  const user = await fastify.repositories.users.findById(
     account.realmId,
     account.userId
   );
-  // An operator's verification counts with no primary identity left too.
-  const user = await fastify.repositories.users.findById(account.realmId, account.userId);
   const operatorVerified = user !== undefined && isOperatorVerified(user);
-  if (primary === undefined) return decideVerifiedOwner(undefined, undefined, { operatorVerified });
+  if (primary === undefined)
+    return decideVerifiedOwner(undefined, undefined, { operatorVerified });
   const provider =
     primaryIdentityKindOf(primary) === 'upstream'
-      ? await upstreamProviderCatalog(fastify).describe(account.realmId, primary.providerType)
+      ? await upstreamProviderCatalog(fastify).describe(
+          account.realmId,
+          primary.providerType
+        )
       : undefined;
   return decideVerifiedOwner(primary, provider, { operatorVerified });
 }

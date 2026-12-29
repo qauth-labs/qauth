@@ -23,7 +23,10 @@ import {
   subjectGrant,
 } from './authorization-subject';
 import { withRefusalReason } from './ceremony-error-page';
-import { findExceedingAgentScopesForClient, unlistedReservedAudiences } from './client-auth';
+import {
+  findExceedingAgentScopesForClient,
+  unlistedReservedAudiences,
+} from './client-auth';
 import {
   isAgentClient,
   resolveClient,
@@ -39,8 +42,14 @@ import {
   canSkipConsent,
   forcesLoginPrompt,
 } from './consent';
-import { MALFORMED_DPOP_JKT_DESCRIPTION, readAuthorizationDpopJkt } from './dpop';
-import { type EnvironmentPolicy, resolveEnvironmentPolicy } from './environment-policy';
+import {
+  MALFORMED_DPOP_JKT_DESCRIPTION,
+  readAuthorizationDpopJkt,
+} from './dpop';
+import {
+  type EnvironmentPolicy,
+  resolveEnvironmentPolicy,
+} from './environment-policy';
 import {
   buildRedirectUrl,
   isAllowedRedirectUriScheme,
@@ -63,7 +72,11 @@ import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
 import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 import { stepUpWindowMs } from './sign-in-policy';
-import { evaluateStepUp, parsePromptMode, stepUpErrorForPromptNone } from './step-up';
+import {
+  evaluateStepUp,
+  parsePromptMode,
+  stepUpErrorForPromptNone,
+} from './step-up';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /**
@@ -102,7 +115,8 @@ const REASON_CODE = /^[a-z][a-z0-9_]{0,63}$/;
  * operator's log) for a CIMD document it refused.
  */
 function unresolvedClientReason(reason: string | undefined): string {
-  if (reason === undefined || reason === 'invalid_client') return 'unknown_client';
+  if (reason === undefined || reason === 'invalid_client')
+    return 'unknown_client';
   return REASON_CODE.test(reason) ? reason : 'cimd_client_refused';
 }
 
@@ -178,7 +192,11 @@ export async function checkAuthorizationClient(
   // idempotently materialised as a row) → unknown. A resolved CIMD
   // client is a real persisted row, so the existing auth-code /
   // refresh-token foreign keys work unchanged. See client-resolution.ts.
-  const { client, reason, failure } = await resolveClient(fastify, realm, parameters.client_id);
+  const { client, reason, failure } = await resolveClient(
+    fastify,
+    realm,
+    parameters.client_id
+  );
 
   if (!client) {
     // No client resolved: the `client_id` the request named is not one,
@@ -190,7 +208,10 @@ export async function checkAuthorizationClient(
     await emitUserEvent(
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: unresolvedClientErrorCode(failure), reason: unresolvedClientReason(reason) },
+      {
+        error: unresolvedClientErrorCode(failure),
+        reason: unresolvedClientReason(reason),
+      },
       { realmId: realm.id, actor: 'client' }
     );
     throw unresolvedClientRefusal(failure);
@@ -232,13 +253,22 @@ export async function checkAuthorizationClient(
   // redirecting (the redirect target is the very thing under suspicion),
   // matching the unregistered-URI handling.
   const policy = resolveEnvironmentPolicy(client, realm);
-  if (!isRedirectUriAllowedForPolicy(redirectUri, policy, env.REDIRECT_URI_CUSTOM_SCHEMES)) {
+  if (
+    !isRedirectUriAllowedForPolicy(
+      redirectUri,
+      policy,
+      env.REDIRECT_URI_CUSTOM_SCHEMES
+    )
+  ) {
     await emitUserEvent(
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
       {
         error: 'invalid_request',
-        reason: !isAllowedRedirectUriScheme(redirectUri, env.REDIRECT_URI_CUSTOM_SCHEMES)
+        reason: !isAllowedRedirectUriScheme(
+          redirectUri,
+          env.REDIRECT_URI_CUSTOM_SCHEMES
+        )
           ? 'redirect_uri_scheme_not_allowed'
           : isHttpLocalhostRedirect(redirectUri)
             ? 'http_localhost_redirect_requires_development'
@@ -297,11 +327,8 @@ export async function checkAuthorizationRequest(
   request: FastifyRequest,
   query: AuthorizeQuery
 ): Promise<CheckedAuthorizationRequest> {
-  const { realm, iss, client, policy, clientEvent } = await checkAuthorizationClient(
-    fastify,
-    request,
-    query
-  );
+  const { realm, iss, client, policy, clientEvent } =
+    await checkAuthorizationClient(fastify, request, query);
 
   // RFC 9449 §10 (#480): `dpop_jkt` binds the code to a DPoP key, whose
   // proof the token request must then carry. Read only while DPoP is on. A
@@ -337,14 +364,24 @@ export async function checkAuthorizationRequest(
   // are read only when they can decide.
   const resources = query.resource ?? [];
   if (resources.length > 0 && needsRegisteredResources(resources)) {
-    const registered = await registeredResourcesOf(fastify, realm.id, { resources, scopes: [] });
+    const registered = await registeredResourcesOf(fastify, realm.id, {
+      resources,
+      scopes: [],
+    });
     // #605: a registered resource the realm has not approved is the audience
     // of no token, so no one signs in or consents for one.
     const refusal =
       withheldResources(resources, registered).length > 0
-        ? { reason: RESOURCE_NOT_APPROVED_REASON, description: RESOURCE_NOT_APPROVED_DESCRIPTION }
-        : unlistedAlgorithmResources(client.audience, resources, registered).length > 0
-          ? { reason: RESOURCE_NOT_LISTED_REASON, description: RESOURCE_NOT_LISTED_DESCRIPTION }
+        ? {
+            reason: RESOURCE_NOT_APPROVED_REASON,
+            description: RESOURCE_NOT_APPROVED_DESCRIPTION,
+          }
+        : unlistedAlgorithmResources(client.audience, resources, registered)
+              .length > 0
+          ? {
+              reason: RESOURCE_NOT_LISTED_REASON,
+              description: RESOURCE_NOT_LISTED_DESCRIPTION,
+            }
           : accessTokenAlgorithmOf(resources, registered).kind === 'conflict'
             ? {
                 reason: AUDIENCE_ALGORITHM_CONFLICT_REASON,
@@ -406,7 +443,10 @@ export async function refusalForClient(
   // having the offending scope silently dropped, so an over-asking agent
   // gets a clear error. `grantRequestedScopes` then applies the ordinary
   // allowlist, and the protected-resource rule, to whatever survives.
-  const exceedingAgentScopes = findExceedingAgentScopesForClient(query.scope, client);
+  const exceedingAgentScopes = findExceedingAgentScopesForClient(
+    query.scope,
+    client
+  );
   if (exceedingAgentScopes.length > 0) {
     await emitUserEvent(
       request,
@@ -416,7 +456,8 @@ export async function refusalForClient(
     );
     return {
       error: 'invalid_scope',
-      error_description: 'requested scope exceeds the agent scope mode for this client',
+      error_description:
+        'requested scope exceeds the agent scope mode for this client',
       state: query.state ?? undefined,
       iss,
     };
@@ -436,7 +477,8 @@ export async function refusalForClient(
     );
     return {
       error: 'invalid_target',
-      error_description: 'a QAuth API audience is issued only to a client that lists it',
+      error_description:
+        'a QAuth API audience is issued only to a client that lists it',
       state: query.state ?? undefined,
       iss,
     };
@@ -520,7 +562,8 @@ export async function decideAuthorization(
         kind: 'error',
         params: {
           error: 'login_required',
-          error_description: 'authentication is required but prompt=none was requested',
+          error_description:
+            'authentication is required but prompt=none was requested',
           state: state ?? undefined,
           iss,
         },
@@ -542,7 +585,12 @@ export async function decideAuthorization(
   };
 
   // Checked again: at the finish of an interaction the client may have changed.
-  const clientRefusal = await refusalForClient(request, target, query, userEvent);
+  const clientRefusal = await refusalForClient(
+    request,
+    target,
+    query,
+    userEvent
+  );
   if (clientRefusal !== null) return { kind: 'error', params: clientRefusal };
 
   // RFC 8707: the requested resource set becomes the token's `aud`, so it is
@@ -569,8 +617,16 @@ export async function decideAuthorization(
     resources,
     scopes: scopesOfParameter(query.scope),
   });
-  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
-  const scopes = grantRequestedScopes(query.scope, ceiling, resources, registered);
+  const ceiling = withCatalogCeiling(
+    client,
+    await scopeCatalogOf(fastify, realm.id)
+  );
+  const scopes = grantRequestedScopes(
+    query.scope,
+    ceiling,
+    resources,
+    registered
+  );
 
   const existingConsent = await fastify.repositories.oauthConsents.findActive(
     realm.id,
@@ -586,8 +642,16 @@ export async function decideAuthorization(
   // A scope the client gets through a registered resource alone (#1087) is
   // one no operator vouched for this client having: only the user's own
   // consent covers it, never the administrative one.
-  const userConsentOnly = scopesOnlyAResourceGrants(scopes, ceiling, registered);
-  const administrativeConsent = administrativeConsentFor(client, scopes, userConsentOnly);
+  const userConsentOnly = scopesOnlyAResourceGrants(
+    scopes,
+    ceiling,
+    registered
+  );
+  const administrativeConsent = administrativeConsentFor(
+    client,
+    scopes,
+    userConsentOnly
+  );
 
   // Show the consent screen unless a previous grant already covers the
   // requested scopes. An agent client always sees it (ADR-015 Decision
@@ -669,7 +733,14 @@ export async function decideAuthorization(
       forcedLogin || unmet !== null
         ? 'login_required'
         : (stepUpErrorForPromptNone(stepUp) ??
-          (canSkipConsent(existingConsent, client, scopes, resources, redirectUri, userConsentOnly)
+          (canSkipConsent(
+            existingConsent,
+            client,
+            scopes,
+            resources,
+            redirectUri,
+            userConsentOnly
+          )
             ? null
             : 'consent_required'));
     if (oidcError) {
@@ -690,7 +761,8 @@ export async function decideAuthorization(
         kind: 'error',
         params: {
           error: oidcError,
-          error_description: 'user interaction is required but prompt=none was requested',
+          error_description:
+            'user interaction is required but prompt=none was requested',
           state: state ?? undefined,
           iss,
         },
@@ -732,7 +804,14 @@ export async function decideAuthorization(
   if (
     prompt !== 'none' &&
     (stepUp.requiresConsent ||
-      !canSkipConsent(existingConsent, client, scopes, resources, redirectUri, userConsentOnly))
+      !canSkipConsent(
+        existingConsent,
+        client,
+        scopes,
+        resources,
+        redirectUri,
+        userConsentOnly
+      ))
   ) {
     if (stepUp.elevated.length > 0) {
       await emitUserEvent(
@@ -770,13 +849,23 @@ export async function decideAuthorization(
   // READ COMMITTED (`MINT_TRANSACTION`), so a re-read that waited sees the
   // revocation that made it wait.
   const outcome = await fastify.db.transaction(async (tx) => {
-    const lockedConsent = await fastify.repositories.oauthConsents.findActiveForShare(
-      realm.id,
-      userId,
-      client.id,
-      tx
-    );
-    if (!canSkipConsent(lockedConsent, client, scopes, resources, redirectUri, userConsentOnly)) {
+    const lockedConsent =
+      await fastify.repositories.oauthConsents.findActiveForShare(
+        realm.id,
+        userId,
+        client.id,
+        tx
+      );
+    if (
+      !canSkipConsent(
+        lockedConsent,
+        client,
+        scopes,
+        resources,
+        redirectUri,
+        userConsentOnly
+      )
+    ) {
       return 'consent_withdrawn' as const;
     }
     const minted = await mintAuthorizationCode(
@@ -815,7 +904,8 @@ export async function decideAuthorization(
         // `canSkipConsent` tries before any stored consent. /oauth/token then
         // starts a refresh family for the code under the administrative
         // consent's own rule, not the stored consent's.
-        consentBasis: administrativeConsent !== null ? 'administrative' : 'user',
+        consentBasis:
+          administrativeConsent !== null ? 'administrative' : 'user',
       },
       tx
     );
@@ -862,7 +952,8 @@ export async function decideAuthorization(
         kind: 'error',
         params: {
           error: 'login_required',
-          error_description: 'authentication is required but prompt=none was requested',
+          error_description:
+            'authentication is required but prompt=none was requested',
           state: state ?? undefined,
           iss,
         },
@@ -879,7 +970,10 @@ export async function decideAuthorization(
     await emitUserEvent(
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'consent_required', reason: 'consent_withdrawn_during_authorization' },
+      {
+        error: 'consent_required',
+        reason: 'consent_withdrawn_during_authorization',
+      },
       userEvent
     );
     if (prompt === 'none') {
@@ -887,7 +981,8 @@ export async function decideAuthorization(
         kind: 'error',
         params: {
           error: 'consent_required',
-          error_description: 'user interaction is required but prompt=none was requested',
+          error_description:
+            'user interaction is required but prompt=none was requested',
           state: state ?? undefined,
           iss,
         },
@@ -898,7 +993,11 @@ export async function decideAuthorization(
 
   return {
     kind: 'code',
-    location: buildRedirectUrl(redirectUri, { code: outcome.code, state: state ?? undefined, iss }),
+    location: buildRedirectUrl(redirectUri, {
+      code: outcome.code,
+      state: state ?? undefined,
+      iss,
+    }),
   };
 }
 

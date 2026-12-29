@@ -17,7 +17,9 @@ describe('generateOid4vpResponseCode', () => {
 
     expect(OID4VP_RESPONSE_CODE_BYTES).toBe(32);
     expect(OID4VP_RESPONSE_CODE_BYTES * 8).toBeGreaterThanOrEqual(128);
-    expect(Buffer.from(code, 'base64url')).toHaveLength(OID4VP_RESPONSE_CODE_BYTES);
+    expect(Buffer.from(code, 'base64url')).toHaveLength(
+      OID4VP_RESPONSE_CODE_BYTES
+    );
   });
 
   it('is 43 base64url characters — the exact shape the return route accepts', () => {
@@ -52,7 +54,9 @@ describe('hashOid4vpResponseCode', () => {
     const code = generateOid4vpResponseCode();
 
     expect(hashOid4vpResponseCode(code)).toBe(hashOid4vpResponseCode(code));
-    expect(hashOid4vpResponseCode(code)).not.toBe(hashOid4vpResponseCode(`${code} `));
+    expect(hashOid4vpResponseCode(code)).not.toBe(
+      hashOid4vpResponseCode(`${code} `)
+    );
   });
 
   it('never persists the code itself', () => {
@@ -67,15 +71,16 @@ describe('OID4VP_RESPONSE_CODE_PATTERN', () => {
 
   it('pins the length constant and the pattern to the same 43 characters', () => {
     expect(MAX_OID4VP_RESPONSE_CODE_LENGTH).toBe(43);
-    expect(Buffer.alloc(OID4VP_RESPONSE_CODE_BYTES).toString('base64url')).toHaveLength(
-      MAX_OID4VP_RESPONSE_CODE_LENGTH
-    );
+    expect(
+      Buffer.alloc(OID4VP_RESPONSE_CODE_BYTES).toString('base64url')
+    ).toHaveLength(MAX_OID4VP_RESPONSE_CODE_LENGTH);
     expect(OID4VP_RESPONSE_CODE_PATTERN.source).toBe('^[A-Za-z0-9_-]{43}$');
     expect(OID4VP_RESPONSE_CODE_PATTERN.flags).toBe('');
   });
 
   it('accepts every character of the base64url alphabet', () => {
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const alphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
     expect(alphabet).toHaveLength(64);
     expect(isOid4vpResponseCode(alphabet.slice(0, 43))).toBe(true);
@@ -102,12 +107,17 @@ describe('OID4VP_RESPONSE_CODE_PATTERN', () => {
 });
 
 describe('isOid4vpResponseCode', () => {
-  it.each([undefined, null, 42, true, {}, [generateOid4vpResponseCode()], Symbol('code')])(
-    'refuses the non-string %s',
-    (value) => {
-      expect(isOid4vpResponseCode(value)).toBe(false);
-    }
-  );
+  it.each([
+    undefined,
+    null,
+    42,
+    true,
+    {},
+    [generateOid4vpResponseCode()],
+    Symbol('code'),
+  ])('refuses the non-string %s', (value) => {
+    expect(isOid4vpResponseCode(value)).toBe(false);
+  });
 
   it('narrows unknown to string on the accepting branch', () => {
     const value: unknown = generateOid4vpResponseCode();

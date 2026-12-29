@@ -57,7 +57,9 @@ describe('token mappers (#703, real containers)', () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -88,12 +90,16 @@ describe('token mappers (#703, real containers)', () => {
     const userId = await registerPasswordAccount(app, EMAIL);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
-    const scope = await app.repositories.realmScopes.create(realm.id, 'orders', {
-      text: { en: 'See your orders' },
-      sensitive: false,
-      anyClient: true,
-      clientIds: [],
-    });
+    const scope = await app.repositories.realmScopes.create(
+      realm.id,
+      'orders',
+      {
+        text: { en: 'See your orders' },
+        sensitive: false,
+        anyClient: true,
+        clientIds: [],
+      }
+    );
     if (scope === undefined) throw new Error('scope not created');
     const client = await app.repositories.oauthClients.create({
       realmId: realm.id,
@@ -107,7 +113,12 @@ describe('token mappers (#703, real containers)', () => {
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      SCOPES
+    );
     const admin = await app.repositories.roles.create(realm.id, {
       name: 'admin',
       description: null,
@@ -118,7 +129,8 @@ describe('token mappers (#703, real containers)', () => {
       description: null,
       oauthClientId: null,
     });
-    if (admin === undefined || viewer === undefined) throw new Error('roles not created');
+    if (admin === undefined || viewer === undefined)
+      throw new Error('roles not created');
     await app.repositories.roles.assignToUser(realm.id, userId, admin.id);
 
     const roles = await app.repositories.tokenMappers.create(
@@ -188,7 +200,11 @@ describe('token mappers (#703, real containers)', () => {
   async function codeFlow(
     app: FastifyInstance,
     scopes: readonly string[]
-  ): Promise<{ access_token: string; id_token: string; refresh_token?: string }> {
+  ): Promise<{
+    access_token: string;
+    id_token: string;
+    refresh_token?: string;
+  }> {
     const jar = await signInWithPassword(app, EMAIL);
     const pkce = pkcePair();
     const authorize = await app.inject({
@@ -205,8 +221,11 @@ describe('token mappers (#703, real containers)', () => {
       headers: { cookie: jar.header() as string },
     });
     expect(authorize.statusCode, authorize.body).toBe(302);
-    const code = new URL(authorize.headers['location'] as string).searchParams.get('code');
-    if (code === null) throw new Error(`no code in ${authorize.headers['location']}`);
+    const code = new URL(
+      authorize.headers['location'] as string
+    ).searchParams.get('code');
+    if (code === null)
+      throw new Error(`no code in ${authorize.headers['location']}`);
     const tokens = await tokenRequest(app, {
       grant_type: 'authorization_code',
       code,
@@ -241,7 +260,11 @@ describe('token mappers (#703, real containers)', () => {
       order_tier: 'gold',
       channel: 'web',
     });
-    expect(id).toMatchObject({ sub: seeded.userId, roles: ['admin'], order_tier: 'gold' });
+    expect(id).toMatchObject({
+      sub: seeded.userId,
+      roles: ['admin'],
+      order_tier: 'gold',
+    });
     // A mapper that names the access token alone stays out of the others.
     expect(id).not.toHaveProperty('channel');
     expect(await userinfo(app, tokens.access_token)).toEqual({
@@ -259,7 +282,9 @@ describe('token mappers (#703, real containers)', () => {
     expect(access['roles']).toEqual(['admin']);
     expect(access).not.toHaveProperty('order_tier');
     expect(decodeJwtClaims(tokens.id_token)).not.toHaveProperty('order_tier');
-    expect(await userinfo(app, tokens.access_token)).not.toHaveProperty('order_tier');
+    expect(await userinfo(app, tokens.access_token)).not.toHaveProperty(
+      'order_tier'
+    );
   });
 
   it('puts a changed role in the next token, and in userinfo at once', async () => {
@@ -269,17 +294,29 @@ describe('token mappers (#703, real containers)', () => {
     expect(decodeJwtClaims(tokens.access_token)['roles']).toEqual(['admin']);
     if (tokens.refresh_token === undefined) throw new Error('no refresh token');
 
-    await app.repositories.roles.removeFromUser(seeded.realmId, seeded.userId, seeded.adminRoleId);
-    await app.repositories.roles.assignToUser(seeded.realmId, seeded.userId, seeded.viewerRoleId);
+    await app.repositories.roles.removeFromUser(
+      seeded.realmId,
+      seeded.userId,
+      seeded.adminRoleId
+    );
+    await app.repositories.roles.assignToUser(
+      seeded.realmId,
+      seeded.userId,
+      seeded.viewerRoleId
+    );
 
-    expect((await userinfo(app, tokens.access_token))['roles']).toEqual(['viewer']);
+    expect((await userinfo(app, tokens.access_token))['roles']).toEqual([
+      'viewer',
+    ]);
     const refreshed = await tokenRequest(app, {
       grant_type: 'refresh_token',
       refresh_token: tokens.refresh_token,
       client_id: CLIENT_ID,
     });
     expect(refreshed.statusCode, refreshed.body).toBe(200);
-    expect(decodeJwtClaims(refreshed.json().access_token)['roles']).toEqual(['viewer']);
+    expect(decodeJwtClaims(refreshed.json().access_token)['roles']).toEqual([
+      'viewer',
+    ]);
   });
 
   it('adds a registered resource to the access token’s audience, never a claim the server sets', async () => {
@@ -294,7 +331,10 @@ describe('token mappers (#703, real containers)', () => {
     const audience = await app.repositories.tokenMappers.create(
       seeded.realmId,
       { oauthClientId: seeded.clientRowId },
-      { name: 'Orders API', definition: { type: 'audience', resource: RESOURCE } }
+      {
+        name: 'Orders API',
+        definition: { type: 'audience', resource: RESOURCE },
+      }
     );
     expect(audience.ok).toBe(true);
     // A mapper that writes a reserved claim is refused when it is saved.
@@ -303,7 +343,12 @@ describe('token mappers (#703, real containers)', () => {
       { oauthClientId: seeded.clientRowId },
       {
         name: 'Forged subject',
-        definition: { type: 'constant', claim: ['sub'], tokens: ['access_token'], value: 'x' },
+        definition: {
+          type: 'constant',
+          claim: ['sub'],
+          tokens: ['access_token'],
+          value: 'x',
+        },
       }
     );
     expect(forged).toMatchObject({ ok: false, reason: 'invalid' });
@@ -315,6 +360,8 @@ describe('token mappers (#703, real containers)', () => {
     // The ID token's audience stays the client.
     expect(decodeJwtClaims(tokens.id_token)['aud']).toBe(CLIENT_ID);
     // The token is still the client's own, so userinfo still serves it.
-    expect((await userinfo(app, tokens.access_token))['sub']).toBe(seeded.userId);
+    expect((await userinfo(app, tokens.access_token))['sub']).toBe(
+      seeded.userId
+    );
   });
 });

@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -39,7 +45,11 @@ interface OxlintConfig {
   plugins?: string[];
   jsPlugins?: string[];
   rules?: Record<string, unknown>;
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
 }
 
 interface Diagnostic {
@@ -52,7 +62,10 @@ interface Diagnostic {
 /** `.oxlintrc.json`, which has comments, read the way TypeScript reads a tsconfig. */
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = compiler.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
   if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
@@ -77,7 +90,10 @@ const WIRING = [
 ];
 
 const FORBIDDEN: [string, string][] = [
-  ['the KEK provider', "import { loadKekProvider } from '@qauth-labs/server-keys/custody';\n"],
+  [
+    'the KEK provider',
+    "import { loadKekProvider } from '@qauth-labs/server-keys/custody';\n",
+  ],
   [
     'the envelope API',
     "import { openKeyMaterial, sealKeyMaterial } from '@qauth-labs/server-keys/custody';\n",
@@ -86,12 +102,18 @@ const FORBIDDEN: [string, string][] = [
     'a type of the KEK provider',
     "import type { KekProvider } from '@qauth-labs/server-keys/custody';\n",
   ],
-  ['a re-export', "export { createInProcessSigner } from '@qauth-labs/server-keys/custody';\n"],
+  [
+    'a re-export',
+    "export { createInProcessSigner } from '@qauth-labs/server-keys/custody';\n",
+  ],
   [
     'a deep import past the entry point',
     "import { openKeyMaterial } from '@qauth-labs/server-keys/src/lib/envelope';\n",
   ],
-  ['a dynamic import', "export const custody = import('@qauth-labs/server-keys/custody');\n"],
+  [
+    'a dynamic import',
+    "export const custody = import('@qauth-labs/server-keys/custody');\n",
+  ],
   [
     'a dynamic import of a template literal',
     'export const custody = import(`@qauth-labs/server-keys/custody`);\n',
@@ -126,10 +148,16 @@ function samplePath(path: string, index: number): string {
 }
 
 for (const path of [...OUTSIDE, ...WIRING]) {
-  FORBIDDEN.forEach(([, code], index) => SAMPLES.set(samplePath(path, index), code));
+  FORBIDDEN.forEach(([, code], index) =>
+    SAMPLES.set(samplePath(path, index), code)
+  );
 }
-for (const path of OUTSIDE) SAMPLES.set(samplePath(path, FORBIDDEN.length), SIGNER_IMPORT);
-SAMPLES.set(COMMONJS_SAMPLE, "module.exports = require('@qauth-labs/server-keys/custody');\n");
+for (const path of OUTSIDE)
+  SAMPLES.set(samplePath(path, FORBIDDEN.length), SIGNER_IMPORT);
+SAMPLES.set(
+  COMMONJS_SAMPLE,
+  "module.exports = require('@qauth-labs/server-keys/custody');\n"
+);
 
 let sandbox: string;
 const messagesByPath = new Map<string, string[]>();
@@ -137,7 +165,9 @@ const reportedRules = new Set<string>();
 
 beforeAll(() => {
   const config = workspaceConfig();
-  const [guard] = (config.overrides ?? []).filter((override) => configures(override.rules));
+  const [guard] = (config.overrides ?? []).filter((override) =>
+    configures(override.rules)
+  );
   assert.isDefined(guard);
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-custody-guard-'));
 
@@ -171,7 +201,8 @@ beforeAll(() => {
   for (const path of SAMPLES.keys()) messagesByPath.set(path, []);
   for (const diagnostic of report.diagnostics) {
     // `eslint(no-restricted-imports)`, `qauth(no-restricted-syntax)`.
-    const [, plugin = '', rule = ''] = /^(.+)\((.+)\)$/.exec(diagnostic.code) ?? [];
+    const [, plugin = '', rule = ''] =
+      /^(.+)\((.+)\)$/.exec(diagnostic.code) ?? [];
     reportedRules.add(plugin === 'eslint' ? rule : `${plugin}/${rule}`);
     // Oxlint's `no-restricted-imports` prints the configured message as help.
     messagesByPath
@@ -187,7 +218,9 @@ afterAll(() => {
 describe('key custody import guard', () => {
   it('is one block of the workspace configuration, and nothing else sets its rules', () => {
     const config = workspaceConfig();
-    const blocks = (config.overrides ?? []).filter((override) => configures(override.rules));
+    const blocks = (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    );
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks).toHaveLength(1);
@@ -212,7 +245,9 @@ describe('key custody import guard', () => {
     const messages = messagesByPath.get(sample);
 
     expect(messages).toHaveLength(1);
-    expect(messages?.[0]).toContain("Only the signer's wiring imports the KEK provider");
+    expect(messages?.[0]).toContain(
+      "Only the signer's wiring imports the KEK provider"
+    );
   });
 
   it('fails lint for a require() in a CommonJS file', () => {

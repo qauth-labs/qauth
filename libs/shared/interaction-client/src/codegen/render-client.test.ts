@@ -27,7 +27,11 @@ describe('the generated Interaction API client', () => {
     const generated = execFileSync(
       process.execPath,
       [OXFMT, `--stdin-filepath=${join(REPO_ROOT, CLIENT_PATH)}`],
-      { cwd: REPO_ROOT, input: renderClient(document, DOCUMENT_PATH), encoding: 'utf8' }
+      {
+        cwd: REPO_ROOT,
+        input: renderClient(document, DOCUMENT_PATH),
+        encoding: 'utf8',
+      }
     );
     expect(
       read(CLIENT_PATH),
@@ -42,7 +46,9 @@ describe('the generated Interaction API client', () => {
     };
     const client = read(CLIENT_PATH);
     for (const name of Object.keys(document.components.schemas)) {
-      expect(client, name).toMatch(new RegExp(`export (?:interface|type) ${name}\\b`));
+      expect(client, name).toMatch(
+        new RegExp(`export (?:interface|type) ${name}\\b`)
+      );
     }
     for (const item of Object.values(document.paths)) {
       for (const operation of Object.values(item)) {
@@ -55,21 +61,31 @@ describe('the generated Interaction API client', () => {
 describe('the generator', () => {
   it('names a method after its operationId', () => {
     expect(methodName('interactions.get')).toBe('interactionsGet');
-    expect(methodName('interactions.personal.get')).toBe('interactionsPersonalGet');
+    expect(methodName('interactions.personal.get')).toBe(
+      'interactionsPersonalGet'
+    );
   });
 
   it('types the constructs the contract uses', () => {
     expect(typeOf({ $ref: '#/components/schemas/Step' }, 'x')).toBe('Step');
     expect(typeOf({ const: 'pow' }, 'x')).toBe("'pow'");
     expect(typeOf({ type: 'integer', enum: [6, 8] }, 'x')).toBe('6 | 8');
-    expect(typeOf({ type: 'string', 'x-extensible-enum': ['a', 'b'] }, 'x')).toBe(
-      "'a' | 'b' | (string & {})"
+    expect(
+      typeOf({ type: 'string', 'x-extensible-enum': ['a', 'b'] }, 'x')
+    ).toBe("'a' | 'b' | (string & {})");
+    expect(typeOf({ type: 'array', items: { type: 'string' } }, 'x')).toBe(
+      'string[]'
     );
-    expect(typeOf({ type: 'array', items: { type: 'string' } }, 'x')).toBe('string[]');
-    expect(typeOf({ type: 'object', properties: {} }, 'x')).toBe('Record<string, never>');
+    expect(typeOf({ type: 'object', properties: {} }, 'x')).toBe(
+      'Record<string, never>'
+    );
     expect(
       typeOf(
-        { type: 'object', properties: { a: { type: 'boolean' } }, required: ['a'] },
+        {
+          type: 'object',
+          properties: { a: { type: 'boolean' } },
+          required: ['a'],
+        },
         'x'
       ).replace(/\s+/g, ' ')
     ).toBe('{ a: boolean; }');
@@ -79,7 +95,12 @@ describe('the generator', () => {
         {
           type: 'object',
           properties: { kind: { type: 'string' } },
-          allOf: [{ if: { properties: { kind: { const: 'a' } } }, then: { required: ['kind'] } }],
+          allOf: [
+            {
+              if: { properties: { kind: { const: 'a' } } },
+              then: { required: ['kind'] },
+            },
+          ],
         },
         'x'
       ).replace(/\s+/g, ' ')
@@ -90,14 +111,22 @@ describe('the generator', () => {
     expect(() => typeOf({ type: 'string', maxLenght: 3 }, 'x')).toThrow(
       /does not know the keyword/
     );
-    expect(() => typeOf({ allOf: [] }, 'x')).toThrow(/only read as the rules of an object/);
+    expect(() => typeOf({ allOf: [] }, 'x')).toThrow(
+      /only read as the rules of an object/
+    );
     expect(() =>
       typeOf(
-        { type: 'object', properties: {}, allOf: [{ properties: { a: { type: 'string' } } }] },
+        {
+          type: 'object',
+          properties: {},
+          allOf: [{ properties: { a: { type: 'string' } } }],
+        },
         'x'
       )
     ).toThrow(/a rule may hold only if\/then\/else/);
-    expect(() => typeOf({ $ref: 'other.json#/x' }, 'x')).toThrow(/unsupported reference/);
+    expect(() => typeOf({ $ref: 'other.json#/x' }, 'x')).toThrow(
+      /unsupported reference/
+    );
     expect(() => typeOf({}, 'x')).toThrow(/cannot type/);
   });
 });

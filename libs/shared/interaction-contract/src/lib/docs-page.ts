@@ -8,7 +8,12 @@ import {
 } from './identifiers';
 import type { OpenApiDocument } from './openapi';
 import { INTERACTION_PROBLEM_CODES } from './problems';
-import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
+import {
+  API_RULES,
+  DOCUMENT_PATH_RULE,
+  RESERVED_PREFIX_RULE,
+  VERSIONING_RULES,
+} from './rules';
 import { MESSAGE_TAGS } from './schema-kit';
 import type { StepDefinition } from './step-definition';
 import { stepSchemaFile } from './step-schema';
@@ -25,12 +30,14 @@ import { STEPS } from './steps';
 export const INTERACTION_PAGE_LAST_VERIFIED = '2026-12-25';
 
 /** The shared test vectors of the built-in proof of work, by their path in the repository. */
-export const PROOF_OF_WORK_VECTORS_PATH = 'test-vectors/interaction/proof-of-work.json';
+export const PROOF_OF_WORK_VECTORS_PATH =
+  'test-vectors/interaction/proof-of-work.json';
 
 /** Where the docs site serves the contract's files. */
 export const CONTRACT_SITE_PATH = `/interaction/${INTERACTION_API_VERSION}/`;
 
-const bullets = (lines: readonly string[]) => lines.map((line) => `- ${line}`).join('\n');
+const bullets = (lines: readonly string[]) =>
+  lines.map((line) => `- ${line}`).join('\n');
 
 const code = (value: string) => `\`${value}\``;
 
@@ -48,8 +55,12 @@ function operationRows(document: OpenApiDocument): string[] {
   for (const [path, item] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(item)) {
       const statuses = Object.keys(operation.responses);
-      const success = statuses.filter((status) => status.startsWith('2') || status.startsWith('3'));
-      const errors = statuses.filter((status) => status.startsWith('4') || status.startsWith('5'));
+      const success = statuses.filter(
+        (status) => status.startsWith('2') || status.startsWith('3')
+      );
+      const errors = statuses.filter(
+        (status) => status.startsWith('4') || status.startsWith('5')
+      );
       rows.push(
         `| ${operation.summary} | ${code(`${method.toUpperCase()} ${path}`)} | ${
           operation['x-qauth-flow-cookie'] === 'required' ? 'Yes' : 'No'
@@ -93,7 +104,8 @@ function stepSection(step: StepDefinition): string {
 
 function problemRows(): string[] {
   return Object.entries(INTERACTION_PROBLEM_CODES).map(
-    ([name, entry]) => `| ${code(name)} | ${entry.status} | ${entry.description} |`
+    ([name, entry]) =>
+      `| ${code(name)} | ${entry.status} | ${entry.description} |`
   );
 }
 

@@ -7,7 +7,15 @@ import { pathToFileURL } from 'node:url';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -76,7 +84,8 @@ async function freePort(): Promise<number> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === 'string') throw new Error('no port');
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
   return address.port;
 }
 
@@ -170,7 +179,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     return signTestAccessToken(
       app(),
       { id: await realmId() },
-      { sub: userId, clientId: 'account-console', aud: ACCOUNT_AUDIENCE, scope: ACCOUNT_SCOPES }
+      {
+        sub: userId,
+        clientId: 'account-console',
+        aud: ACCOUNT_AUDIENCE,
+        scope: ACCOUNT_SCOPES,
+      }
     );
   }
 
@@ -184,7 +198,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       method,
       url,
       headers: { authorization: `Bearer ${token}`, ...options.headers },
-      ...(options.payload === undefined ? {} : { payload: options.payload as object }),
+      ...(options.payload === undefined
+        ? {}
+        : { payload: options.payload as object }),
     });
   }
 
@@ -233,9 +249,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
   /** Let static API keys be minted for one client: development, in a development realm. */
   async function allowApiKeys(clientRowId: string): Promise<void> {
-    await app().dbPool.query(`UPDATE oauth_clients SET environment = 'development' WHERE id = $1`, [
-      clientRowId,
-    ]);
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET environment = 'development' WHERE id = $1`,
+      [clientRowId]
+    );
     await app().dbPool.query(
       `UPDATE realms SET max_environment_laxity = 'development' WHERE name = $1`,
       [E2E_REALM_NAME]
@@ -244,7 +261,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
   }
 
   /** An active consent of `userId` to a client, as the consent screen stores it. */
-  async function consentTo(userId: string, clientRowId: string): Promise<string> {
+  async function consentTo(
+    userId: string,
+    clientRowId: string
+  ): Promise<string> {
     const consent = await app().repositories.oauthConsents.upsertGrant(
       await realmId(),
       userId,
@@ -260,8 +280,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
       // The developer family's guard admits it, and so does the deprecated
       // path's, which creates the system client when no operator has.
-      expect((await call('GET', `${DEVELOPER}/clients`, dev.token)).statusCode).toBe(200);
-      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(200);
+      expect(
+        (await call('GET', `${DEVELOPER}/clients`, dev.token)).statusCode
+      ).toBe(200);
+      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(
+        200
+      );
       const { rows } = await app().dbPool.query<{ audience: string[] | null }>(
         `SELECT audience FROM oauth_clients WHERE client_id = 'system'`
       );
@@ -271,12 +295,15 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     it("gives every realm's system client without it the developer audience when a node boots", async () => {
       // The first management call creates the default realm's system client.
       const dev = await developer();
-      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(200);
-      // A second realm's system client, as a release before #524 created it.
-      const { realm: beta } = await app().repositories.realms.createWithPrimaryHost(
-        { name: 'beta', issuer: 'https://beta.example.com', enabled: true },
-        'beta.example.com'
+      expect((await call('GET', '/api/clients', dev.token)).statusCode).toBe(
+        200
       );
+      // A second realm's system client, as a release before #524 created it.
+      const { realm: beta } =
+        await app().repositories.realms.createWithPrimaryHost(
+          { name: 'beta', issuer: 'https://beta.example.com', enabled: true },
+          'beta.example.com'
+        );
       await app().repositories.oauthClients.create({
         realmId: beta.id,
         clientId: 'system',
@@ -294,9 +321,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
       const second = await bootAuthServer(environment);
       try {
-        const { rows } = await second.app.dbPool.query<{ audience: string[] | null }>(
-          `SELECT audience FROM oauth_clients WHERE client_id = 'system'`
-        );
+        const { rows } = await second.app.dbPool.query<{
+          audience: string[] | null;
+        }>(`SELECT audience FROM oauth_clients WHERE client_id = 'system'`);
         expect(rows).toEqual([
           { audience: [DEVELOPER_AUDIENCE] },
           { audience: [DEVELOPER_AUDIENCE] },
@@ -343,9 +370,16 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
       expect(response.statusCode).toBe(302);
       expect(
-        (await readInteractionStep(app(), interactionIdOf(response, 'the authorize request'))).step
+        (
+          await readInteractionStep(
+            app(),
+            interactionIdOf(response, 'the authorize request')
+          )
+        ).step
       ).toBe(stepUrn('identifier'));
-      const { rows } = await app().dbPool.query('SELECT 1 FROM authorization_codes');
+      const { rows } = await app().dbPool.query(
+        'SELECT 1 FROM authorization_codes'
+      );
       expect(rows).toEqual([]);
     });
   });
@@ -362,8 +396,13 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
       expect(response.statusCode).toBe(200);
       expect(response.headers['deprecation']).toBeUndefined();
-      expect(response.json()).toEqual({ items: old.map(asNew), nextCursor: null });
-      expect(response.json().items[0]).toMatchObject({ client_id: created['clientId'] });
+      expect(response.json()).toEqual({
+        items: old.map(asNew),
+        nextCursor: null,
+      });
+      expect(response.json().items[0]).toMatchObject({
+        client_id: created['clientId'],
+      });
       expect(response.json().items[0].createdAt).toMatch(ISO_TIME);
     });
 
@@ -383,15 +422,26 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const body = response.json<Record<string, unknown>>();
       expect(body['client_secret']).toMatch(/^[0-9a-f]{64}$/);
       expect(response.headers['etag']).toMatch(/^"[A-Za-z0-9_-]+"$/);
-      expect(response.headers['location']).toBe(`${DEVELOPER}/clients/${String(body['id'])}`);
-      const old = await call('GET', `/api/clients/${String(body['id'])}`, dev.token);
-      expect({ ...asNew(old.json()), client_secret: body['client_secret'] }).toEqual(body);
+      expect(response.headers['location']).toBe(
+        `${DEVELOPER}/clients/${String(body['id'])}`
+      );
+      const old = await call(
+        'GET',
+        `/api/clients/${String(body['id'])}`,
+        dev.token
+      );
+      expect({
+        ...asNew(old.json()),
+        client_secret: body['client_secret'],
+      }).toEqual(body);
     });
 
     it('GET /developer/v1-rc.1/clients/{clientId} serves one client with its ETag', async () => {
       const dev = await developer();
       const created = await oldClient(dev.token);
-      const old = (await call('GET', `/api/clients/${String(created['id'])}`, dev.token)).json();
+      const old = (
+        await call('GET', `/api/clients/${String(created['id'])}`, dev.token)
+      ).json();
 
       const response = await call(
         'GET',
@@ -416,7 +466,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           'content-type': 'application/merge-patch+json',
           'if-match': read.headers['etag'] as string,
         },
-        payload: { client_name: 'Renamed', description: 'Now described', enabled: false },
+        payload: {
+          client_name: 'Renamed',
+          description: 'Now described',
+          enabled: false,
+        },
       });
 
       expect(response.statusCode, response.body).toBe(200);
@@ -426,7 +480,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         enabled: false,
       });
       expect(response.headers['etag']).not.toBe(read.headers['etag']);
-      const old = await call('GET', `/api/clients/${String(created['id'])}`, dev.token);
+      const old = await call(
+        'GET',
+        `/api/clients/${String(created['id'])}`,
+        dev.token
+      );
       expect(old.json()).toMatchObject({
         name: 'Renamed',
         description: 'Now described',
@@ -456,7 +514,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
       expect(response.statusCode).toBe(204);
       expect(
-        (await call('GET', `/api/clients/${String(created['id'])}`, dev.token)).statusCode
+        (await call('GET', `/api/clients/${String(created['id'])}`, dev.token))
+          .statusCode
       ).toBe(404);
     });
 
@@ -489,26 +548,39 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const created = await oldClient(dev.token);
       await allowApiKeys(created['id'] as string);
       const base = `${DEVELOPER}/clients/${String(created['id'])}/api-keys`;
-      const old = await call('POST', `/api/clients/${String(created['id'])}/api-keys`, dev.token, {
-        payload: { name: 'old key' },
-      });
+      const old = await call(
+        'POST',
+        `/api/clients/${String(created['id'])}/api-keys`,
+        dev.token,
+        {
+          payload: { name: 'old key' },
+        }
+      );
       expect(old.statusCode, old.body).toBe(201);
 
-      const minted = await call('POST', base, dev.token, { payload: { name: 'new key' } });
+      const minted = await call('POST', base, dev.token, {
+        payload: { name: 'new key' },
+      });
       expect(minted.statusCode, minted.body).toBe(201);
-      expect(minted.json()).toMatchObject({ name: 'new key', clientId: created['id'] });
+      expect(minted.json()).toMatchObject({
+        name: 'new key',
+        clientId: created['id'],
+      });
       expect(minted.json().key).toMatch(/^qauth_/);
       expect(minted.json().createdAt).toMatch(ISO_TIME);
 
       const listed = await call('GET', base, dev.token);
       expect(listed.statusCode).toBe(200);
-      expect(listed.json().items.map((key: { name: string }) => key.name)).toEqual([
-        'new key',
-        'old key',
-      ]);
+      expect(
+        listed.json().items.map((key: { name: string }) => key.name)
+      ).toEqual(['new key', 'old key']);
       expect(listed.json().nextCursor).toBeNull();
 
-      const revoked = await call('DELETE', `${base}/${String(old.json().id)}`, dev.token);
+      const revoked = await call(
+        'DELETE',
+        `${base}/${String(old.json().id)}`,
+        dev.token
+      );
       expect(revoked.statusCode).toBe(200);
       expect(revoked.json().revokedAt).toMatch(ISO_TIME);
       const oldList = await call(
@@ -517,7 +589,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         dev.token
       );
       expect(
-        oldList.json().apiKeys.find((key: { id: string }) => key.id === old.json().id).revokedAt
+        oldList
+          .json()
+          .apiKeys.find((key: { id: string }) => key.id === old.json().id)
+          .revokedAt
       ).toEqual(expect.any(Number));
     });
 
@@ -540,21 +615,34 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
             grantedAt: expect.stringMatching(ISO_TIME),
             // The client is named by the display rules (#915, #691): a
             // developer's own client is unverified, its name only declared.
-            client: { kind: 'unverified', declaredName: 'Old App', newClient: false },
+            client: {
+              kind: 'unverified',
+              declaredName: 'Old App',
+              newClient: false,
+            },
           },
         ],
         nextCursor: null,
       });
 
-      const revoked = await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token);
+      const revoked = await call(
+        'DELETE',
+        `${ACCOUNT}/consents/${consentId}`,
+        token
+      );
       expect(revoked.statusCode).toBe(204);
-      expect((await call('GET', `${ACCOUNT}/consents`, token)).json().items).toEqual([]);
+      expect(
+        (await call('GET', `${ACCOUNT}/consents`, token)).json().items
+      ).toEqual([]);
     });
   });
 
   describe("the account's connected apps (#691)", () => {
     /** A refresh token the client was issued for the user, as the token endpoint stores it. */
-    async function refreshTokenOf(userId: string, clientRowId: string): Promise<string> {
+    async function refreshTokenOf(
+      userId: string,
+      clientRowId: string
+    ): Promise<string> {
       const token = await app().repositories.refreshTokens.create({
         tokenHash: randomBytes(32).toString('hex'),
         userId,
@@ -577,16 +665,27 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         id: string;
         revoked: boolean;
         revoked_reason: string | null;
-      }>('SELECT id, revoked, revoked_reason FROM refresh_tokens WHERE id = ANY($1)', [ids]);
-      return new Map(rows.map((row) => [row.id, [row.revoked, row.revoked_reason]]));
+      }>(
+        'SELECT id, revoked, revoked_reason FROM refresh_tokens WHERE id = ANY($1)',
+        [ids]
+      );
+      return new Map(
+        rows.map((row) => [row.id, [row.revoked, row.revoked_reason]])
+      );
     }
 
     it("lists only the caller's active consents, each with who the app is", async () => {
       const alice = await developer();
       const bob = await developer();
-      const own = String((await oldClient(alice.token, { name: 'Self-named App' }))['id']);
-      const withdrawn = String((await oldClient(alice.token, { name: 'Withdrawn App' }))['id']);
-      const foreign = String((await oldClient(alice.token, { name: 'Bob App' }))['id']);
+      const own = String(
+        (await oldClient(alice.token, { name: 'Self-named App' }))['id']
+      );
+      const withdrawn = String(
+        (await oldClient(alice.token, { name: 'Withdrawn App' }))['id']
+      );
+      const foreign = String(
+        (await oldClient(alice.token, { name: 'Bob App' }))['id']
+      );
       // A client an operator vouches for, with a verified domain.
       const vouched = await app().repositories.oauthClients.create({
         realmId: await realmId(),
@@ -601,17 +700,33 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const withdrawnConsent = await consentTo(alice.userId, withdrawn);
       const vouchedConsent = await consentTo(alice.userId, vouched.id);
       const bobConsent = await consentTo(bob.userId, foreign);
-      await app().repositories.oauthConsents.revoke(await realmId(), withdrawnConsent);
+      await app().repositories.oauthConsents.revoke(
+        await realmId(),
+        withdrawnConsent
+      );
 
-      const listed = await call('GET', `${ACCOUNT}/consents`, await accountToken(alice.userId));
+      const listed = await call(
+        'GET',
+        `${ACCOUNT}/consents`,
+        await accountToken(alice.userId)
+      );
 
       expect(listed.statusCode, listed.body).toBe(200);
-      const items = listed.json<{ items: Array<{ id: string; client: unknown }> }>().items;
+      const items = listed.json<{
+        items: Array<{ id: string; client: unknown }>;
+      }>().items;
       expect(new Map(items.map((item) => [item.id, item.client]))).toEqual(
         new Map<string, unknown>([
           // The server verified nothing about it: it is shown as unverified,
           // whatever it calls itself.
-          [ownConsent, { kind: 'unverified', declaredName: 'Self-named App', newClient: false }],
+          [
+            ownConsent,
+            {
+              kind: 'unverified',
+              declaredName: 'Self-named App',
+              newClient: false,
+            },
+          ],
           [
             vouchedConsent,
             {
@@ -636,7 +751,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const bob = await developer();
       const created = await oldClient(alice.token);
       const clientRowId = String(created['id']);
-      const otherClient = String((await oldClient(alice.token, { name: 'Other App' }))['id']);
+      const otherClient = String(
+        (await oldClient(alice.token, { name: 'Other App' }))['id']
+      );
       const consentId = await consentTo(alice.userId, clientRowId);
       const kept = await consentTo(alice.userId, otherClient);
       const [first, second, ofOtherApp, ofBob] = [
@@ -647,7 +764,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       ];
       const token = await accountToken(alice.userId);
 
-      const revoked = await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token);
+      const revoked = await call(
+        'DELETE',
+        `${ACCOUNT}/consents/${consentId}`,
+        token
+      );
 
       expect(revoked.statusCode, revoked.body).toBe(204);
       expect(
@@ -677,9 +798,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         },
       ]);
       // Gone for good: the same id is now one that does not exist.
-      expect((await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token)).statusCode).toBe(
-        404
-      );
+      expect(
+        (await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token))
+          .statusCode
+      ).toBe(404);
     });
 
     it("answers another user's consent as one that does not exist, and leaves it", async () => {
@@ -691,14 +813,23 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const unknown = randomUUID();
       const token = await accountToken(bob.userId);
 
-      const theirs = await call('DELETE', `${ACCOUNT}/consents/${consentId}`, token);
-      const nobodys = await call('DELETE', `${ACCOUNT}/consents/${unknown}`, token);
+      const theirs = await call(
+        'DELETE',
+        `${ACCOUNT}/consents/${consentId}`,
+        token
+      );
+      const nobodys = await call(
+        'DELETE',
+        `${ACCOUNT}/consents/${unknown}`,
+        token
+      );
 
       expect(theirs.statusCode, theirs.body).toBe(404);
       expect(nobodys.statusCode, nobodys.body).toBe(404);
       /** The answer with the asked id masked, and without the trace of the request. */
       const seen = (answer: LightMyRequestResponse, id: string) => {
-        const { trace_id: _trace, ...body } = answer.json<Record<string, unknown>>();
+        const { trace_id: _trace, ...body } =
+          answer.json<Record<string, unknown>>();
         return JSON.stringify(body).replaceAll(id, '<id>');
       };
       expect(seen(theirs, consentId)).toBe(seen(nobodys, unknown));
@@ -711,7 +842,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           )
         )?.id
       ).toBe(consentId);
-      expect(await revocationsOf([refreshToken])).toEqual(new Map([[refreshToken, [false, null]]]));
+      expect(await revocationsOf([refreshToken])).toEqual(
+        new Map([[refreshToken, [false, null]]])
+      );
       const { rows } = await app().dbPool.query(
         `SELECT id FROM events WHERE type = 'urn:qauth:event:consent.revoked:v1-rc.0'`
       );
@@ -720,30 +853,52 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
     it('replaced the old consent routes, which are gone', async () => {
       const dev = await developer();
-      const consentId = await consentTo(dev.userId, (await oldClient(dev.token))['id'] as string);
+      const consentId = await consentTo(
+        dev.userId,
+        (await oldClient(dev.token))['id'] as string
+      );
       const jar = await signInWithPassword(app(), dev.email);
       const cookie = { cookie: jar.header() as string };
 
       const answers = [
         await call('GET', '/api/consents', dev.token),
         await call('DELETE', `/api/consents/${consentId}`, dev.token),
-        await app().inject({ method: 'DELETE', url: `/consents/${consentId}`, headers: cookie }),
+        await app().inject({
+          method: 'DELETE',
+          url: `/consents/${consentId}`,
+          headers: cookie,
+        }),
         // The list a browser session read, signed in and signed out (#1497).
-        await app().inject({ method: 'GET', url: '/consents', headers: cookie }),
+        await app().inject({
+          method: 'GET',
+          url: '/consents',
+          headers: cookie,
+        }),
         await app().inject({ method: 'GET', url: '/consents' }),
         // The developer API's own two, at its version and at the one before
         // (#1512): the portal's token, which has both developer scopes.
         await call('GET', `${DEVELOPER}/consents`, dev.token),
         await call('DELETE', `${DEVELOPER}/consents/${consentId}`, dev.token),
         await call('GET', '/developer/v1-rc.0/consents', dev.token),
-        await call('DELETE', `/developer/v1-rc.0/consents/${consentId}`, dev.token),
+        await call(
+          'DELETE',
+          `/developer/v1-rc.0/consents/${consentId}`,
+          dev.token
+        ),
       ];
 
-      for (const answer of answers) expect(answer.statusCode, answer.body).toBe(404);
-      const still = await call('GET', `${ACCOUNT}/consents`, await accountToken(dev.userId));
-      expect(still.json<{ items: Array<{ id: string }> }>().items.map((item) => item.id)).toEqual([
-        consentId,
-      ]);
+      for (const answer of answers)
+        expect(answer.statusCode, answer.body).toBe(404);
+      const still = await call(
+        'GET',
+        `${ACCOUNT}/consents`,
+        await accountToken(dev.userId)
+      );
+      expect(
+        still
+          .json<{ items: Array<{ id: string }> }>()
+          .items.map((item) => item.id)
+      ).toEqual([consentId]);
     });
   });
 
@@ -752,18 +907,29 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const created = await oldClient(dev.token);
       await allowApiKeys(created['id'] as string);
-      await call('POST', `/api/clients/${String(created['id'])}/api-keys`, dev.token, {
-        payload: { name: 'k' },
-      });
+      await call(
+        'POST',
+        `/api/clients/${String(created['id'])}/api-keys`,
+        dev.token,
+        {
+          payload: { name: 'k' },
+        }
+      );
 
-      expect(Object.keys(created).sort()).toEqual([...OLD_CLIENT_MEMBERS, 'clientSecret'].sort());
+      expect(Object.keys(created).sort()).toEqual(
+        [...OLD_CLIENT_MEMBERS, 'clientSecret'].sort()
+      );
       const list = (await call('GET', '/api/clients', dev.token)).json();
       expect(Object.keys(list)).toEqual(['clients']);
       expect(Object.keys(list.clients[0])).toEqual(OLD_CLIENT_MEMBERS);
       expect(list.clients[0].createdAt).toEqual(expect.any(Number));
 
       const keys = (
-        await call('GET', `/api/clients/${String(created['id'])}/api-keys`, dev.token)
+        await call(
+          'GET',
+          `/api/clients/${String(created['id'])}/api-keys`,
+          dev.token
+        )
       ).json();
       expect(Object.keys(keys)).toEqual(['apiKeys']);
       expect(Object.keys(keys.apiKeys[0])).toEqual([
@@ -785,7 +951,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const answers = [
         await call('GET', '/api/clients', dev.token),
         await call('GET', `/api/clients/${String(created['id'])}`, dev.token),
-        await call('GET', `/api/clients/${String(created['id'])}/api-keys`, dev.token),
+        await call(
+          'GET',
+          `/api/clients/${String(created['id'])}/api-keys`,
+          dev.token
+        ),
         await call('GET', '/api/clients', 'not-a-token'),
       ];
 
@@ -804,10 +974,17 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const document = JSON.parse(
         readFileSync(join(REPO_ROOT, 'stable-surface', 'openapi.json'), 'utf8')
       ) as { paths: Record<string, Record<string, { deprecated?: boolean }>> };
-      const operations = Object.entries(document.paths).flatMap(([path, item]) =>
-        Object.entries(item).map(([method, operation]) => ({ path, method, operation }))
+      const operations = Object.entries(document.paths).flatMap(
+        ([path, item]) =>
+          Object.entries(item).map(([method, operation]) => ({
+            path,
+            method,
+            operation,
+          }))
       );
-      const old = operations.filter(({ path }) => /^\/api\/clients(\/|$)/.test(path));
+      const old = operations.filter(({ path }) =>
+        /^\/api\/clients(\/|$)/.test(path)
+      );
       const replacements = operations.filter(({ path }) =>
         [DEVELOPER, ACCOUNT].some((prefix) => path.startsWith(`${prefix}/`))
       );
@@ -858,7 +1035,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         }
       );
 
-      const revoked = await call('DELETE', `${ACCOUNT}/consents/${consentId}`, delegated);
+      const revoked = await call(
+        'DELETE',
+        `${ACCOUNT}/consents/${consentId}`,
+        delegated
+      );
 
       expect(revoked.statusCode, revoked.body).toBe(204);
       const { rows } = await app().dbPool.query(
@@ -883,13 +1064,18 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           act: { sub: 'agent-client' },
         }
       );
-      expect((await call('GET', `${DEVELOPER}/clients`, developerToken)).statusCode).toBe(401);
+      expect(
+        (await call('GET', `${DEVELOPER}/clients`, developerToken)).statusCode
+      ).toBe(401);
     });
   });
 
   describe('the family scopes (#933)', () => {
     /** A developer-audience token of `userId`, as an operator's client gets it. */
-    async function developerToken(userId: string, scope?: string): Promise<string> {
+    async function developerToken(
+      userId: string,
+      scope?: string
+    ): Promise<string> {
       return signTestAccessToken(
         app(),
         { id: await realmId() },
@@ -908,22 +1094,42 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const clientId = String(created['id']);
       await allowApiKeys(clientId);
       const keys = `${DEVELOPER}/clients/${clientId}/api-keys`;
-      const key = await call('POST', keys, dev.token, { payload: { name: 'a key' } });
+      const key = await call('POST', keys, dev.token, {
+        payload: { name: 'a key' },
+      });
       expect(key.statusCode, key.body).toBe(201);
-      const etag = (await call('GET', `${DEVELOPER}/clients/${clientId}`, dev.token)).headers[
-        'etag'
-      ] as string;
-      const readOnly = await developerToken(dev.userId, `openid ${DEVELOPER_READ}`);
+      const etag = (
+        await call('GET', `${DEVELOPER}/clients/${clientId}`, dev.token)
+      ).headers['etag'] as string;
+      const readOnly = await developerToken(
+        dev.userId,
+        `openid ${DEVELOPER_READ}`
+      );
 
       const writes = [
-        call('POST', `${DEVELOPER}/clients`, readOnly, { payload: { client_name: 'New' } }),
+        call('POST', `${DEVELOPER}/clients`, readOnly, {
+          payload: { client_name: 'New' },
+        }),
         call('PATCH', `${DEVELOPER}/clients/${clientId}`, readOnly, {
-          headers: { 'content-type': 'application/merge-patch+json', 'if-match': etag },
+          headers: {
+            'content-type': 'application/merge-patch+json',
+            'if-match': etag,
+          },
           payload: { client_name: 'Renamed' },
         }),
-        call('POST', `${DEVELOPER}/clients/${clientId}/regenerate-secret`, readOnly),
-        call('POST', `${DEVELOPER}/clients/${clientId}/secrets`, readOnly, { payload: {} }),
-        call('DELETE', `${DEVELOPER}/clients/${clientId}/secrets/${randomUUID()}`, readOnly),
+        call(
+          'POST',
+          `${DEVELOPER}/clients/${clientId}/regenerate-secret`,
+          readOnly
+        ),
+        call('POST', `${DEVELOPER}/clients/${clientId}/secrets`, readOnly, {
+          payload: {},
+        }),
+        call(
+          'DELETE',
+          `${DEVELOPER}/clients/${clientId}/secrets/${randomUUID()}`,
+          readOnly
+        ),
         call('POST', keys, readOnly, { payload: { name: 'another key' } }),
         call('DELETE', `${keys}/${String(key.json().id)}`, readOnly),
         call('DELETE', `${DEVELOPER}/clients/${clientId}`, readOnly),
@@ -949,9 +1155,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       }
       expect(one?.json()).toMatchObject({ client_name: created['name'] });
       expect(one?.headers['etag']).toBe(etag);
-      expect(keyList?.json().items.map((item: { revokedAt: unknown }) => item.revokedAt)).toEqual([
-        null,
-      ]);
+      expect(
+        keyList
+          ?.json()
+          .items.map((item: { revokedAt: unknown }) => item.revokedAt)
+      ).toEqual([null]);
       expect(secrets?.json().items).toHaveLength(1);
     });
 
@@ -991,7 +1199,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
   describe('the family scopes on the deprecated routes (#933)', () => {
     /** A portal (system-client) token of `userId`, with `scope` or none at all. */
-    async function portalToken(userId: string, scope?: string): Promise<string> {
+    async function portalToken(
+      userId: string,
+      scope?: string
+    ): Promise<string> {
       return signTestAccessToken(
         app(),
         { id: await realmId() },
@@ -1009,9 +1220,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const created = await oldClient(dev.token);
       const readOnly = await portalToken(dev.userId, DEVELOPER_READ);
 
-      expect((await call('GET', '/api/clients', readOnly)).statusCode).toBe(200);
+      expect((await call('GET', '/api/clients', readOnly)).statusCode).toBe(
+        200
+      );
       expect(
-        (await call('GET', `/api/clients/${String(created['id'])}`, readOnly)).statusCode
+        (await call('GET', `/api/clients/${String(created['id'])}`, readOnly))
+          .statusCode
       ).toBe(200);
       const writes = [
         await call('POST', '/api/clients', readOnly, {
@@ -1022,7 +1236,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
             tokenEndpointAuthMethod: 'client_secret_post',
           },
         }),
-        await call('POST', `/api/clients/${String(created['id'])}/regenerate-secret`, readOnly),
+        await call(
+          'POST',
+          `/api/clients/${String(created['id'])}/regenerate-secret`,
+          readOnly
+        ),
         await call('DELETE', `/api/clients/${String(created['id'])}`, readOnly),
       ];
       for (const response of writes) {
@@ -1033,7 +1251,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       }
       // Nothing changed: the client is still there.
       expect(
-        (await call('GET', `/api/clients/${String(created['id'])}`, dev.token)).statusCode
+        (await call('GET', `/api/clients/${String(created['id'])}`, dev.token))
+          .statusCode
       ).toBe(200);
 
       // The write scope alone does not read.
@@ -1049,19 +1268,25 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const register = (token: string) =>
         call('POST', '/oauth/register', token, {
-          payload: { client_name: 'Attributed', redirect_uris: ['https://dcr.example.com/cb'] },
+          payload: {
+            client_name: 'Attributed',
+            redirect_uris: ['https://dcr.example.com/cb'],
+          },
         });
 
-      const refused = await register(await portalToken(dev.userId, DEVELOPER_READ));
+      const refused = await register(
+        await portalToken(dev.userId, DEVELOPER_READ)
+      );
       expect(refused.statusCode, refused.body).toBe(403);
       expect(refused.json()).toMatchObject({ error: 'access_denied' });
 
       const attributed = await register(dev.token);
       expect(attributed.statusCode, attributed.body).toBe(201);
-      const { rows } = await app().dbPool.query<{ developer_id: string | null }>(
-        `SELECT developer_id FROM oauth_clients WHERE client_id = $1`,
-        [attributed.json<{ client_id: string }>().client_id]
-      );
+      const { rows } = await app().dbPool.query<{
+        developer_id: string | null;
+      }>(`SELECT developer_id FROM oauth_clients WHERE client_id = $1`, [
+        attributed.json<{ client_id: string }>().client_id,
+      ]);
       expect(rows).toEqual([{ developer_id: dev.userId }]);
     });
 
@@ -1070,8 +1295,14 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const before = await portalToken(dev.userId);
       const created = await oldClient(before);
-      expect((await call('GET', `${DEVELOPER}/clients`, before)).statusCode).toBe(200);
-      const deleted = await call('DELETE', `/api/clients/${String(created['id'])}`, before);
+      expect(
+        (await call('GET', `${DEVELOPER}/clients`, before)).statusCode
+      ).toBe(200);
+      const deleted = await call(
+        'DELETE',
+        `/api/clients/${String(created['id'])}`,
+        before
+      );
       expect(deleted.statusCode, deleted.body).toBe(204);
     });
   });
@@ -1089,9 +1320,13 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       for (const response of crossed) {
         expect(response.statusCode).toBe(401);
         expect(response.json()).toMatchObject({ code: 'invalid_access_token' });
-        expect(response.headers['www-authenticate']).toContain('error="invalid_token"');
+        expect(response.headers['www-authenticate']).toContain(
+          'error="invalid_token"'
+        );
       }
-      expect((await call('GET', `${ACCOUNT}/consents`, account)).statusCode).toBe(200);
+      expect(
+        (await call('GET', `${ACCOUNT}/consents`, account)).statusCode
+      ).toBe(200);
     });
 
     it('refuse a request with no token before reading its body or query', async () => {
@@ -1108,9 +1343,14 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     it('answer { items, nextCursor } and honour limit, page after page', async () => {
       const dev = await developer();
       const ids: string[] = [];
-      for (let i = 0; i < 3; i++) ids.push((await oldClient(dev.token))['id'] as string);
+      for (let i = 0; i < 3; i++)
+        ids.push((await oldClient(dev.token))['id'] as string);
 
-      const first = await call('GET', `${DEVELOPER}/clients?limit=2`, dev.token);
+      const first = await call(
+        'GET',
+        `${DEVELOPER}/clients?limit=2`,
+        dev.token
+      );
       expect(first.statusCode).toBe(200);
       expect(Object.keys(first.json())).toEqual(['items', 'nextCursor']);
       expect(first.json().items).toHaveLength(2);
@@ -1134,7 +1374,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const created = await oldClient(dev.token);
       await consentTo(dev.userId, created['id'] as string);
-      await consentTo(dev.userId, (await oldClient(dev.token, { name: 'Second' }))['id'] as string);
+      await consentTo(
+        dev.userId,
+        (await oldClient(dev.token, { name: 'Second' }))['id'] as string
+      );
       const consents = await call(
         'GET',
         `${ACCOUNT}/consents?limit=1`,
@@ -1143,7 +1386,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const foreignCursor = consents.json().nextCursor as string;
       expect(foreignCursor).toEqual(expect.any(String));
 
-      const tooMany = await call('GET', `${DEVELOPER}/clients?limit=201`, dev.token);
+      const tooMany = await call(
+        'GET',
+        `${DEVELOPER}/clients?limit=201`,
+        dev.token
+      );
       expect(tooMany.statusCode).toBe(400);
       expect(tooMany.json()).toMatchObject({ code: 'validation_error' });
       for (const cursor of [foreignCursor, 'not-a-cursor']) {
@@ -1196,16 +1443,23 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const created = await oldClient(dev.token);
       const url = `${DEVELOPER}/clients/${String(created['id'])}`;
-      const etag = (await call('GET', url, dev.token)).headers['etag'] as string;
+      const etag = (await call('GET', url, dev.token)).headers[
+        'etag'
+      ] as string;
       const patch = (description: string) =>
         call('PATCH', url, dev.token, {
-          headers: { 'content-type': 'application/merge-patch+json', 'if-match': etag },
+          headers: {
+            'content-type': 'application/merge-patch+json',
+            'if-match': etag,
+          },
           payload: { description },
         });
 
       const answers = await Promise.all([patch('first'), patch('second')]);
 
-      expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 412]);
+      expect(answers.map((answer) => answer.statusCode).sort()).toEqual([
+        200, 412,
+      ]);
       const winner = answers.find((answer) => answer.statusCode === 200);
       expect((await call('GET', url, dev.token)).json().description).toBe(
         winner?.json().description
@@ -1216,7 +1470,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const dev = await developer();
       const created = await oldClient(dev.token);
       const url = `${DEVELOPER}/clients/${String(created['id'])}`;
-      const etag = (await call('GET', url, dev.token)).headers['etag'] as string;
+      const etag = (await call('GET', url, dev.token)).headers[
+        'etag'
+      ] as string;
 
       const json = await call('PATCH', url, dev.token, {
         headers: { 'content-type': 'application/json', 'if-match': etag },
@@ -1225,7 +1481,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       expect(json.statusCode).toBe(415);
 
       const unnamed = await call('PATCH', url, dev.token, {
-        headers: { 'content-type': 'application/merge-patch+json', 'if-match': etag },
+        headers: {
+          'content-type': 'application/merge-patch+json',
+          'if-match': etag,
+        },
         payload: { client_name: null },
       });
       expect(unnamed.statusCode).toBe(422);
@@ -1235,7 +1494,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       });
 
       const unknown = await call('PATCH', url, dev.token, {
-        headers: { 'content-type': 'application/merge-patch+json', 'if-match': etag },
+        headers: {
+          'content-type': 'application/merge-patch+json',
+          'if-match': etag,
+        },
         payload: { client_id: 'mine-now' },
       });
       expect(unknown.statusCode).toBe(400);
@@ -1252,9 +1514,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const patch = {
         headers: {
           'content-type': 'application/merge-patch+json',
-          'if-match': (await call('GET', `${DEVELOPER}/clients/${id}`, alice.token)).headers[
-            'etag'
-          ] as string,
+          'if-match': (
+            await call('GET', `${DEVELOPER}/clients/${id}`, alice.token)
+          ).headers['etag'] as string,
         },
         payload: { client_name: 'Taken' },
       };
@@ -1263,9 +1525,15 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         await call('GET', `${DEVELOPER}/clients/${id}`, bob.token),
         await call('PATCH', `${DEVELOPER}/clients/${id}`, bob.token, patch),
         await call('DELETE', `${DEVELOPER}/clients/${id}`, bob.token),
-        await call('POST', `${DEVELOPER}/clients/${id}/regenerate-secret`, bob.token),
+        await call(
+          'POST',
+          `${DEVELOPER}/clients/${id}/regenerate-secret`,
+          bob.token
+        ),
         await call('GET', `${DEVELOPER}/clients/${id}/secrets`, bob.token),
-        await call('POST', `${DEVELOPER}/clients/${id}/secrets`, bob.token, { payload: {} }),
+        await call('POST', `${DEVELOPER}/clients/${id}/secrets`, bob.token, {
+          payload: {},
+        }),
         await call('GET', `${DEVELOPER}/clients/${id}/api-keys`, bob.token),
         await call('GET', `/api/clients/${id}`, bob.token),
         await call('DELETE', `/api/clients/${id}`, bob.token),
@@ -1274,13 +1542,20 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         expect(answer.statusCode, answer.body).toBe(404);
         expect(answer.json()).toMatchObject({ code: 'not_found' });
       }
-      expect((await call('GET', `${DEVELOPER}/clients`, bob.token)).json().items).toEqual([]);
+      expect(
+        (await call('GET', `${DEVELOPER}/clients`, bob.token)).json().items
+      ).toEqual([]);
 
       // Alice's key named under Bob's own client is no key of his.
       await allowApiKeys(id);
-      const key = await call('POST', `${DEVELOPER}/clients/${id}/api-keys`, alice.token, {
-        payload: { name: 'alice' },
-      });
+      const key = await call(
+        'POST',
+        `${DEVELOPER}/clients/${id}/api-keys`,
+        alice.token,
+        {
+          payload: { name: 'alice' },
+        }
+      );
       expect(key.statusCode).toBe(201);
       const bobClient = (await oldClient(bob.token))['id'] as string;
       const stolenKey = await call(
@@ -1299,9 +1574,15 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       );
       expect(refused.statusCode).toBe(404);
       expect(refused.json()).toMatchObject({ code: 'not_found' });
-      const kept = await call('GET', `${ACCOUNT}/consents`, await accountToken(alice.userId));
+      const kept = await call(
+        'GET',
+        `${ACCOUNT}/consents`,
+        await accountToken(alice.userId)
+      );
       expect(kept.json().items).toHaveLength(1);
-      expect((await call('GET', `${DEVELOPER}/clients/${id}`, alice.token)).json()).toMatchObject({
+      expect(
+        (await call('GET', `${DEVELOPER}/clients/${id}`, alice.token)).json()
+      ).toMatchObject({
         client_name: 'Old App',
       });
     });
@@ -1359,7 +1640,9 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         'server',
         'auth-server-client.ts'
       );
-      const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+      const module = (await import(
+        /* @vite-ignore */ pathToFileURL(path).href
+      )) as {
         authServerClient: PortalClient;
       };
       return module.authServerClient;
@@ -1373,7 +1656,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       const { token } = await developer();
       const requested: string[] = [];
       const realFetch = globalThis.fetch;
-      globalThis.fetch = (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      globalThis.fetch = (
+        input: Parameters<typeof fetch>[0],
+        init?: RequestInit
+      ) => {
         requested.push(`${init?.method ?? 'GET'} ${String(input)}`);
         return realFetch(input, init);
       };
@@ -1386,7 +1672,11 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           scopes: ['openid'],
           grantTypes: ['authorization_code', 'refresh_token'],
           tokenEndpointAuthMethod: 'client_secret_post',
-        })) as PortalResult<{ id: string; clientId: string; clientSecret?: string }>;
+        })) as PortalResult<{
+          id: string;
+          clientId: string;
+          clientSecret?: string;
+        }>;
         expect(created.ok, JSON.stringify(created.error)).toBe(true);
         const id = created.data?.id as string;
         expect(created.data?.clientSecret).toMatch(/^[0-9a-f]{64}$/);
@@ -1395,10 +1685,16 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           clients: Array<{ id: string; name: string; createdAt: number }>;
         }>;
         expect(listed.data?.clients).toEqual([
-          expect.objectContaining({ id, name: 'Portal App', createdAt: expect.any(Number) }),
+          expect.objectContaining({
+            id,
+            name: 'Portal App',
+            createdAt: expect.any(Number),
+          }),
         ]);
 
-        const read = (await portal['getClient'](token, id)) as PortalResult<{ etag: string }>;
+        const read = (await portal['getClient'](token, id)) as PortalResult<{
+          etag: string;
+        }>;
         expect(read.data?.etag).toMatch(/^"/);
         const updated = (await portal['updateClient'](
           token,
@@ -1407,23 +1703,43 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           read.data?.etag
         )) as PortalResult<{ name: string }>;
         expect(updated.data?.name).toBe('Portal App 2');
-        const stale = await portal['updateClient'](token, id, { name: 'Lost' }, read.data?.etag);
+        const stale = await portal['updateClient'](
+          token,
+          id,
+          { name: 'Lost' },
+          read.data?.etag
+        );
         expect(stale.error).toMatchObject({ code: 'CONFLICT', status: 412 });
 
-        const added = (await portal['addClientSecret'](token, id, {})) as PortalResult<{
+        const added = (await portal['addClientSecret'](
+          token,
+          id,
+          {}
+        )) as PortalResult<{
           clientSecret: string;
         }>;
         expect(added.data?.clientSecret).toMatch(/^[0-9a-f]{64}$/);
-        const secrets = (await portal['listClientSecrets'](token, id)) as PortalResult<{
+        const secrets = (await portal['listClientSecrets'](
+          token,
+          id
+        )) as PortalResult<{
           secrets: Array<{ id: string }>;
         }>;
         expect(secrets.data?.secrets).toHaveLength(2);
         expect(
-          (await portal['retireClientSecret'](token, id, secrets.data?.secrets[1]?.id)).ok
+          (
+            await portal['retireClientSecret'](
+              token,
+              id,
+              secrets.data?.secrets[1]?.id
+            )
+          ).ok
         ).toBe(true);
 
         await allowApiKeys(id);
-        const key = (await portal['createApiKey'](token, id, { name: 'ci' })) as PortalResult<{
+        const key = (await portal['createApiKey'](token, id, {
+          name: 'ci',
+        })) as PortalResult<{
           id: string;
           key: string;
         }>;
@@ -1432,20 +1748,28 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           apiKeys: unknown[];
         }>;
         expect(keys.data?.apiKeys).toHaveLength(1);
-        const revokedKey = (await portal['revokeApiKey'](token, id, key.data?.id)) as PortalResult<{
+        const revokedKey = (await portal['revokeApiKey'](
+          token,
+          id,
+          key.data?.id
+        )) as PortalResult<{
           revokedAt: number | null;
         }>;
         expect(revokedKey.data?.revokedAt).toEqual(expect.any(Number));
 
         expect((await portal['deleteClient'](token, id)).ok).toBe(true);
-        expect((await portal['getClient'](token, id)).error).toMatchObject({ code: 'NOT_FOUND' });
+        expect((await portal['getClient'](token, id)).error).toMatchObject({
+          code: 'NOT_FOUND',
+        });
       } finally {
         globalThis.fetch = realFetch;
       }
 
       expect(requested.length).toBeGreaterThan(10);
       expect(requested.filter((line) => line.includes('/api/'))).toEqual([]);
-      expect(requested.some((line) => line.includes(`${origin}${DEVELOPER}/clients`))).toBe(true);
+      expect(
+        requested.some((line) => line.includes(`${origin}${DEVELOPER}/clients`))
+      ).toBe(true);
     });
   });
 });

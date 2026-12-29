@@ -41,9 +41,13 @@ describe('migration 0049 (realm_secrets)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0048', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0048_oauth_client_first_party_profile');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0048_oauth_client_first_party_profile'
+    );
   });
 
   it('only adds: the table, with ciphertext-only CHECKs, and its realm foreign key', () => {
@@ -52,7 +56,9 @@ describe('migration 0049 (realm_secrets)', () => {
     expect(create).toMatch(/^CREATE TABLE "realm_secrets" \(/);
     expect(create).toContain('"ciphertext" text,');
     expect(create).toContain('"key_id" varchar(255),');
-    expect(create).toContain('CONSTRAINT "realm_secrets_pk" PRIMARY KEY("realm_id","name")');
+    expect(create).toContain(
+      'CONSTRAINT "realm_secrets_pk" PRIMARY KEY("realm_id","name")'
+    );
     expect(create).toContain(
       `CONSTRAINT "realm_secrets_ciphertext_form" CHECK ("realm_secrets"."ciphertext" IS NULL OR ("realm_secrets"."ciphertext" ~ '^v1\\.[A-Za-z0-9_-]{1,255}\\.[A-Za-z0-9_-]{16}\\.[A-Za-z0-9_-]{22,}$' AND split_part("realm_secrets"."ciphertext", '.', 2) = "realm_secrets"."key_id"))`
     );

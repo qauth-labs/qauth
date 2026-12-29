@@ -41,10 +41,20 @@ const simpleSubjectSchemas = [
   }),
   z.strictObject({ format: z.literal('opaque'), id: member }),
   z.strictObject({ format: z.literal('phone_number'), phone_number: member }),
-  z.strictObject({ format: z.literal('did'), url: z.string().min(1).max(URI_MAX) }),
-  z.strictObject({ format: z.literal('uri'), uri: z.string().min(1).max(URI_MAX) }),
+  z.strictObject({
+    format: z.literal('did'),
+    url: z.string().min(1).max(URI_MAX),
+  }),
+  z.strictObject({
+    format: z.literal('uri'),
+    uri: z.string().min(1).max(URI_MAX),
+  }),
   // SSF 1.0 §3.4 and §3.5.
-  z.strictObject({ format: z.literal('jwt_id'), iss: z.string().min(1).max(URI_MAX), jti: member }),
+  z.strictObject({
+    format: z.literal('jwt_id'),
+    iss: z.string().min(1).max(URI_MAX),
+    jti: member,
+  }),
   z.strictObject({
     format: z.literal('saml_assertion_id'),
     issuer: z.string().min(1).max(URI_MAX),
@@ -53,7 +63,9 @@ const simpleSubjectSchemas = [
 ] as const;
 
 /** A subject identifier of one format (not `aliases` or `complex`). */
-export const simpleSubjectSchema = z.discriminatedUnion('format', [...simpleSubjectSchemas]);
+export const simpleSubjectSchema = z.discriminatedUnion('format', [
+  ...simpleSubjectSchemas,
+]);
 
 /** The members of a complex subject (SSF 1.0 §3.2). */
 export const COMPLEX_SUBJECT_MEMBERS = [
@@ -81,7 +93,10 @@ export const subjectIdentifierSchema = z.union([
     .strictObject({
       format: z.literal('complex'),
       ...Object.fromEntries(
-        COMPLEX_SUBJECT_MEMBERS.map((name) => [name, simpleSubjectSchema.optional()])
+        COMPLEX_SUBJECT_MEMBERS.map((name) => [
+          name,
+          simpleSubjectSchema.optional(),
+        ])
       ),
     })
     .refine(
@@ -97,7 +112,8 @@ type SimpleSubjectIdentifier = z.infer<typeof simpleSubjectSchema>;
 /** The longest canonical form a subject may have: `ssf_stream_subjects.subject_key`. */
 export const SUBJECT_KEY_MAX = 2048;
 
-const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * A user id as the event store holds it: a UUID in lower case. Postgres
@@ -118,8 +134,13 @@ function canonicalUserId(sub: string): string {
  *
  * @param issuer - The realm's issuer, the `iss` of its users' `iss_sub`.
  */
-export function canonicalSubject(subject: SubjectIdentifier, issuer: string): SubjectIdentifier {
-  const simple = <Subject extends SimpleSubjectIdentifier>(one: Subject): Subject =>
+export function canonicalSubject(
+  subject: SubjectIdentifier,
+  issuer: string
+): SubjectIdentifier {
+  const simple = <Subject extends SimpleSubjectIdentifier>(
+    one: Subject
+  ): Subject =>
     one.format === 'iss_sub' && one.iss === issuer
       ? { ...one, sub: canonicalUserId(one.sub) }
       : one;
@@ -180,7 +201,10 @@ function isAbsoluteUri(value: string): boolean {
  *
  * @param issuer - The realm's issuer, the `iss` of its users' `iss_sub`.
  */
-export function ssfSubjectOf(subject: EventSubject, issuer: string): SubjectIdentifier | undefined {
+export function ssfSubjectOf(
+  subject: EventSubject,
+  issuer: string
+): SubjectIdentifier | undefined {
   switch (subject.type) {
     case 'user':
       return { format: 'iss_sub', iss: issuer, sub: subject.id };
@@ -228,11 +252,16 @@ export function ssfSessionSubjectOf(
  * @param issuer - The realm's issuer: an `iss_sub` of another issuer is not
  *   one of this realm's users.
  */
-export function eventSubjectOf(subject: SubjectIdentifier, issuer: string): EventSubject | null {
+export function eventSubjectOf(
+  subject: SubjectIdentifier,
+  issuer: string
+): EventSubject | null {
   const placed = ((): EventSubject | null => {
     switch (subject.format) {
       case 'iss_sub':
-        return subject.iss === issuer ? { type: 'user', id: canonicalUserId(subject.sub) } : null;
+        return subject.iss === issuer
+          ? { type: 'user', id: canonicalUserId(subject.sub) }
+          : null;
       case 'uri':
         return { type: 'client', id: subject.uri };
       case 'opaque':
@@ -242,5 +271,7 @@ export function eventSubjectOf(subject: SubjectIdentifier, issuer: string): Even
     }
   })();
   // An event's subject id is at most 255 characters: a longer one names none.
-  return placed !== null && placed.id.length <= EVENT_SUBJECT_ID_MAX ? placed : null;
+  return placed !== null && placed.id.length <= EVENT_SUBJECT_ID_MAX
+    ? placed
+    : null;
 }

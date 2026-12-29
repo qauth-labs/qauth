@@ -19,7 +19,10 @@ import {
   mergeClassifications,
   mergePatchLeafPaths,
 } from '../../helpers/admin-classification';
-import type { Classification, ClassifyInput } from '../../helpers/admin-operations';
+import type {
+  Classification,
+  ClassifyInput,
+} from '../../helpers/admin-operations';
 import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { ENVIRONMENTS } from '../../helpers/environment-policy';
 import { AGENT_MODES } from '../../helpers/scope-modes';
@@ -57,7 +60,11 @@ import {
  */
 
 /** The class of a client field. */
-export type ClientFieldClass = 'read-only' | 'write' | 'security' | 'security-when';
+export type ClientFieldClass =
+  | 'read-only'
+  | 'write'
+  | 'security'
+  | 'security-when';
 
 /** One member of the client representation and what a change of it needs. */
 export interface ClientField {
@@ -82,7 +89,10 @@ function setOf(value: unknown): Set<string> | undefined {
  * loosen, both loosen (a direction that is not known counts as loosening).
  * `null` stands for every value: a list in its place tightens.
  */
-export function listDirection(before: unknown, after: unknown): ChangeDirection {
+export function listDirection(
+  before: unknown,
+  after: unknown
+): ChangeDirection {
   if (before === null && after === null) return 'neutral';
   if (after === null) return 'loosening';
   if (before === null) return 'tightening';
@@ -95,7 +105,10 @@ export function listDirection(before: unknown, after: unknown): ChangeDirection 
 }
 
 /** Which way a requirement moves: `true` is the stricter. */
-function requirementDirection(before: unknown, after: unknown): ChangeDirection {
+function requirementDirection(
+  before: unknown,
+  after: unknown
+): ChangeDirection {
   if (before === after) return 'neutral';
   return after === true ? 'tightening' : 'loosening';
 }
@@ -119,7 +132,8 @@ function lifetimeDirection(before: unknown, after: unknown): ChangeDirection {
  */
 function budgetDirection(before: unknown, after: unknown): ChangeDirection {
   if (before === after) return 'neutral';
-  if (typeof before !== 'number' || typeof after !== 'number') return 'loosening';
+  if (typeof before !== 'number' || typeof after !== 'number')
+    return 'loosening';
   return after > before ? 'loosening' : 'tightening';
 }
 
@@ -127,7 +141,10 @@ function budgetDirection(before: unknown, after: unknown): ChangeDirection {
 const environmentRank = (value: unknown): number =>
   ENVIRONMENTS.indexOf(value as (typeof ENVIRONMENTS)[number]);
 
-function environmentDirection(before: unknown, after: unknown): ChangeDirection {
+function environmentDirection(
+  before: unknown,
+  after: unknown
+): ChangeDirection {
   const was = environmentRank(before);
   const now = environmentRank(after);
   if (now === was) return 'neutral';
@@ -137,7 +154,9 @@ function environmentDirection(before: unknown, after: unknown): ChangeDirection 
 
 /** How much an agent may do: no mode (deny) the least. */
 const agentModeRank = (value: unknown): number =>
-  value === null ? -1 : AGENT_MODES.indexOf(value as (typeof AGENT_MODES)[number]);
+  value === null
+    ? -1
+    : AGENT_MODES.indexOf(value as (typeof AGENT_MODES)[number]);
 
 function agentModeDirection(before: unknown, after: unknown): ChangeDirection {
   const was = agentModeRank(before);
@@ -151,8 +170,15 @@ const loosens =
   (before: unknown, after: unknown): boolean =>
     direction(before, after) === 'loosening';
 
-const READ_ONLY = (rule: string): ClientField => ({ class: 'read-only', effects: [], rule });
-const WRITE_FIELD = (rule: string, direction?: ClientField['direction']): ClientField => ({
+const READ_ONLY = (rule: string): ClientField => ({
+  class: 'read-only',
+  effects: [],
+  rule,
+});
+const WRITE_FIELD = (
+  rule: string,
+  direction?: ClientField['direction']
+): ClientField => ({
   class: 'write',
   effects: [],
   rule,
@@ -172,8 +198,16 @@ const SECURITY_WHEN = (
   effects: readonly SecurityEffect[],
   rule: string,
   direction: NonNullable<ClientField['direction']>,
-  securityWhen: (before: unknown, after: unknown) => boolean = loosens(direction)
-): ClientField => ({ class: 'security-when', effects, rule, direction, securityWhen });
+  securityWhen: (before: unknown, after: unknown) => boolean = loosens(
+    direction
+  )
+): ClientField => ({
+  class: 'security-when',
+  effects,
+  rule,
+  direction,
+  securityWhen,
+});
 
 /**
  * Every member of the client representation, with its class. The order is
@@ -181,14 +215,24 @@ const SECURITY_WHEN = (
  */
 export const CLIENT_FIELDS = Object.freeze({
   id: READ_ONLY('The id the server gave the client.'),
-  client_id: READ_ONLY('The OAuth client_id, which tokens and grants name: never changed.'),
+  client_id: READ_ONLY(
+    'The OAuth client_id, which tokens and grants name: never changed.'
+  ),
   name: WRITE_FIELD('The name the client is shown under: display data.'),
   description: WRITE_FIELD('A description for admins: display data.'),
-  developerId: READ_ONLY('Who owns the client: the developer API keeps it (ADR-012).'),
-  provisionedByOperator: READ_ONLY('Set when an operator or an admin registers the client.'),
+  developerId: READ_ONLY(
+    'Who owns the client: the developer API keeps it (ADR-012).'
+  ),
+  provisionedByOperator: READ_ONLY(
+    'Set when an operator or an admin registers the client.'
+  ),
   dynamicallyRegistered: READ_ONLY('Set by RFC 7591 registration.'),
-  metadataDocument: READ_ONLY('A CIMD client’s document, which no admin changes.'),
-  enabled: READ_ONLY('The owner’s switch; clients.enable turns it on for a client with no owner.'),
+  metadataDocument: READ_ONLY(
+    'A CIMD client’s document, which no admin changes.'
+  ),
+  enabled: READ_ONLY(
+    'The owner’s switch; clients.enable turns it on for a client with no owner.'
+  ),
   suspended: READ_ONLY('Switched by clients.disable and clients.enable.'),
   suspendedAt: READ_ONLY('Set with the suspension.'),
   redirectUris: SECURITY_FIELD(
@@ -204,9 +248,12 @@ export const CLIENT_FIELDS = Object.freeze({
   backchannelLogoutUri: SECURITY_WHEN(
     ['token-content'],
     'Where logout tokens naming the user and the session go (#624): setting or changing it is a security change, removing it a write.',
-    (before, after) => (before === after ? 'neutral' : after === null ? 'tightening' : 'loosening')
+    (before, after) =>
+      before === after ? 'neutral' : after === null ? 'tightening' : 'loosening'
   ),
-  backchannelLogoutUriSource: READ_ONLY('Set with the back-channel logout URI: admin.'),
+  backchannelLogoutUriSource: READ_ONLY(
+    'Set with the back-channel logout URI: admin.'
+  ),
   backchannelLogoutSessionRequired: WRITE_FIELD(
     'Whether the client needs sid in a logout token; QAuth sends one in every token.'
   ),
@@ -325,11 +372,12 @@ export const CLIENT_FIELDS = Object.freeze({
 export type ClientFieldName = keyof AdminClient;
 
 /** The members an update and a create take: every field that is not read-only. */
-export const PATCHABLE_CLIENT_FIELDS: readonly ClientFieldName[] = Object.freeze(
-  (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter(
-    (name) => CLIENT_FIELDS[name].class !== 'read-only'
-  )
-);
+export const PATCHABLE_CLIENT_FIELDS: readonly ClientFieldName[] =
+  Object.freeze(
+    (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter(
+      (name) => CLIENT_FIELDS[name].class !== 'read-only'
+    )
+  );
 
 /** A patchable member. */
 export type PatchableClientField = Exclude<
@@ -354,33 +402,34 @@ export type PatchableClientField = Exclude<
  * left out. A member with no default (`name`, `tokenEndpointAuthMethod`,
  * `grantTypes`) takes no `null`: a patch that sends one is refused (422).
  */
-export const CLIENT_FIELD_DEFAULTS: Readonly<Partial<Record<PatchableClientField, unknown>>> =
-  Object.freeze({
-    description: null,
-    redirectUris: [],
-    postLogoutRedirectUris: [],
-    backchannelLogoutUri: null,
-    backchannelLogoutSessionRequired: false,
-    scopes: [],
-    clientCredentialsScopes: null,
-    responseTypes: ['code'],
-    jwks: null,
-    jwksUri: null,
-    requirePkce: true,
-    dpopBoundAccessTokens: false,
-    environment: 'production',
-    isAgent: false,
-    maxAgentMode: null,
-    verifiedDomain: null,
-    firstPartyProfile: null,
-    firstPartyPolicy: null,
-    firstPartyReason: null,
-    accessTokenLifespanSeconds: null,
-    refreshTokenLifespanSeconds: null,
-    introspectionRateLimit: null,
-    idTokenSignedResponseAlg: null,
-    signInPolicy: null,
-  });
+export const CLIENT_FIELD_DEFAULTS: Readonly<
+  Partial<Record<PatchableClientField, unknown>>
+> = Object.freeze({
+  description: null,
+  redirectUris: [],
+  postLogoutRedirectUris: [],
+  backchannelLogoutUri: null,
+  backchannelLogoutSessionRequired: false,
+  scopes: [],
+  clientCredentialsScopes: null,
+  responseTypes: ['code'],
+  jwks: null,
+  jwksUri: null,
+  requirePkce: true,
+  dpopBoundAccessTokens: false,
+  environment: 'production',
+  isAgent: false,
+  maxAgentMode: null,
+  verifiedDomain: null,
+  firstPartyProfile: null,
+  firstPartyPolicy: null,
+  firstPartyReason: null,
+  accessTokenLifespanSeconds: null,
+  refreshTokenLifespanSeconds: null,
+  introspectionRateLimit: null,
+  idTokenSignedResponseAlg: null,
+  signInPolicy: null,
+});
 
 /** One member a request got wrong: a JSON Pointer and a message. */
 export interface ClientFieldProblem {
@@ -392,12 +441,15 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&
   value !== null &&
   !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  (Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null);
 
 /** RFC 7396 §2: `patch` applied to `target`. Copies; changes neither. */
 export function mergePatch(target: unknown, patch: unknown): unknown {
   if (!isPlainObject(patch)) return structuredClone(patch);
-  const result: Record<string, unknown> = isPlainObject(target) ? structuredClone(target) : {};
+  const result: Record<string, unknown> = isPlainObject(target)
+    ? structuredClone(target)
+    : {};
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) delete result[key];
     else result[key] = mergePatch(result[key], value);
@@ -439,7 +491,10 @@ export interface AppliedClientPatch {
  *   unless the patch names it, and `null` gives such a client that default.
  * - The back-channel logout URI says who set it: `admin`.
  */
-export function applyClientPatch(state: AdminClient, body: unknown): AppliedClientPatch {
+export function applyClientPatch(
+  state: AdminClient,
+  body: unknown
+): AppliedClientPatch {
   const patch = isPlainObject(body) ? body : {};
   const named = new Set(Object.keys(patch));
   const client = structuredClone(state) as Record<string, unknown>;
@@ -449,9 +504,14 @@ export function applyClientPatch(state: AdminClient, body: unknown): AppliedClie
     const value = patch[name];
     if (value === null) {
       if (Object.hasOwn(CLIENT_FIELD_DEFAULTS, name)) {
-        client[name] = structuredClone(CLIENT_FIELD_DEFAULTS[name as PatchableClientField]);
+        client[name] = structuredClone(
+          CLIENT_FIELD_DEFAULTS[name as PatchableClientField]
+        );
       } else {
-        problems.push({ pointer: `/${name}`, message: `${name} is required and has no default` });
+        problems.push({
+          pointer: `/${name}`,
+          message: `${name} is required and has no default`,
+        });
       }
       continue;
     }
@@ -471,9 +531,14 @@ export function applyClientPatch(state: AdminClient, body: unknown): AppliedClie
       client[list] = [...new Set(client[list] as unknown[])];
     }
   }
-  if (named.has('verifiedDomain') && typeof client['verifiedDomain'] === 'string') {
+  if (
+    named.has('verifiedDomain') &&
+    typeof client['verifiedDomain'] === 'string'
+  ) {
     try {
-      client['verifiedDomain'] = normaliseVerifiedDomain(client['verifiedDomain']);
+      client['verifiedDomain'] = normaliseVerifiedDomain(
+        client['verifiedDomain']
+      );
     } catch {
       // Kept as sent: the check refuses it, naming the field.
     }
@@ -489,20 +554,27 @@ export function applyClientPatch(state: AdminClient, body: unknown): AppliedClie
   // check refuses one that the profile does not take. A patch that names no
   // member of first-party trust leaves all three as stored.
   const profile = client['firstPartyProfile'];
-  const namesTrust = ['firstPartyProfile', 'firstPartyPolicy', 'firstPartyReason'].some((name) =>
-    named.has(name)
-  );
+  const namesTrust = [
+    'firstPartyProfile',
+    'firstPartyPolicy',
+    'firstPartyReason',
+  ].some((name) => named.has(name));
   if (namesTrust && profile === null) {
     if (!named.has('firstPartyPolicy')) client['firstPartyPolicy'] = null;
     if (!named.has('firstPartyReason')) client['firstPartyReason'] = null;
-  } else if (namesTrust && profile === 'web_redirect' && !named.has('firstPartyPolicy')) {
+  } else if (
+    namesTrust &&
+    profile === 'web_redirect' &&
+    !named.has('firstPartyPolicy')
+  ) {
     client['firstPartyPolicy'] = null;
   } else if (namesTrust && profile === 'native_backend') {
     const policy = firstPartyPolicySchema.safeParse(
       storedFirstPartyPolicy(client['firstPartyPolicy'] ?? {})
     );
     // A policy that does not parse is kept as sent: the check refuses it.
-    if (policy.success) client['firstPartyPolicy'] = shownFirstPartyPolicy(policy.data);
+    if (policy.success)
+      client['firstPartyPolicy'] = shownFirstPartyPolicy(policy.data);
   }
 
   if (
@@ -515,16 +587,21 @@ export function applyClientPatch(state: AdminClient, body: unknown): AppliedClie
   }
 
   if (client['backchannelLogoutUri'] !== state.backchannelLogoutUri) {
-    client['backchannelLogoutUriSource'] = client['backchannelLogoutUri'] === null ? null : 'admin';
+    client['backchannelLogoutUriSource'] =
+      client['backchannelLogoutUri'] === null ? null : 'admin';
   }
   return { client: client as AdminClient, named, problems };
 }
 
 /** The fields whose value differs between `before` and `after`, in table order. */
-export function changedClientFields(before: AdminClient, after: AdminClient): ClientFieldName[] {
+export function changedClientFields(
+  before: AdminClient,
+  after: AdminClient
+): ClientFieldName[] {
   return (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter(
     (name) =>
-      CLIENT_FIELDS[name].class !== 'read-only' && !isDeepStrictEqual(before[name], after[name])
+      CLIENT_FIELDS[name].class !== 'read-only' &&
+      !isDeepStrictEqual(before[name], after[name])
   );
 }
 
@@ -552,10 +629,15 @@ export function declinesDpopDefault(
  * order: those it changes, and `dpopBoundAccessTokens` where it declines the
  * profile's default ({@link declinesDpopDefault}).
  */
-export function reviewedClientFields(before: AdminClient, after: AdminClient): ClientFieldName[] {
+export function reviewedClientFields(
+  before: AdminClient,
+  after: AdminClient
+): ClientFieldName[] {
   const changed = new Set(changedClientFields(before, after));
   if (declinesDpopDefault(before, after)) changed.add('dpopBoundAccessTokens');
-  return (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter((name) => changed.has(name));
+  return (Object.keys(CLIENT_FIELDS) as ClientFieldName[]).filter((name) =>
+    changed.has(name)
+  );
 }
 
 /** What a request that changes nothing, or a change that is a write, needs. */
@@ -623,7 +705,10 @@ export function holdsAdminScope(client: Pick<AdminClient, 'scopes'>): boolean {
  * `clientCredentialsScopes` list, so every scope of `scopes` is issued to
  * it without a user and without consent (#891).
  */
-function widensClientCredentials(state: AdminClient, client: AdminClient): boolean {
+function widensClientCredentials(
+  state: AdminClient,
+  client: AdminClient
+): boolean {
   return (
     (client.grantTypes as readonly string[]).includes('client_credentials') &&
     client.clientCredentialsScopes === null &&
@@ -637,7 +722,10 @@ function widensClientCredentials(state: AdminClient, client: AdminClient): boole
  * (`administrativeConsentFor`). A client that names a profile counts, whether
  * or not the profile resolves now.
  */
-function widensFirstPartyConsent(state: AdminClient, client: AdminClient): boolean {
+function widensFirstPartyConsent(
+  state: AdminClient,
+  client: AdminClient
+): boolean {
   return (
     client.firstPartyProfile !== null &&
     client.scopes.some((scope) => !state.scopes.includes(scope))
@@ -651,8 +739,12 @@ function widensFirstPartyConsent(state: AdminClient, client: AdminClient): boole
 export const ADMIN_CLIENT_PERMISSION = 'admins.security';
 
 /** `classification` as a security change, with `effect` among its effects. */
-function asSecurity(classification: Classification, effect: SecurityEffect): Classification {
-  const effects = classification.class === 'security' ? [...classification.effects] : [];
+function asSecurity(
+  classification: Classification,
+  effect: SecurityEffect
+): Classification {
+  const effects =
+    classification.class === 'security' ? [...classification.effects] : [];
   return {
     class: 'security',
     effects: effects.includes(effect) ? effects : [...effects, effect],
@@ -679,13 +771,16 @@ export function classificationOfClientChange(
 ): Classification {
   const before = state[name];
   const after = client[name];
-  const declined = name === 'dpopBoundAccessTokens' && declinesDpopDefault(state, client);
+  const declined =
+    name === 'dpopBoundAccessTokens' && declinesDpopDefault(state, client);
   let classification = classificationOfClientField(name, before, after);
-  if (declined) classification = asSecurity(classification, 'posture-loosening');
+  if (declined)
+    classification = asSecurity(classification, 'posture-loosening');
   if (isDeepStrictEqual(before, after) && !declined) return classification;
   if (
     name === 'scopes' &&
-    (widensClientCredentials(state, client) || widensFirstPartyConsent(state, client))
+    (widensClientCredentials(state, client) ||
+      widensFirstPartyConsent(state, client))
   ) {
     classification = asSecurity(classification, 'token-content');
   }
@@ -742,7 +837,10 @@ function memberOf(pointer: string): string {
  * client ({@link classificationOfClientChange}), and the update always needs
  * `clients.read` too: it answers the client.
  */
-export function classifyClientPatch(request: ClassifyInput, state: AdminClient): Classification {
+export function classifyClientPatch(
+  request: ClassifyInput,
+  state: AdminClient
+): Classification {
   const { client } = applyClientPatch(state, request.body);
   const fields: Record<string, FieldRule<AdminClient>> = {};
   for (const name of PATCHABLE_CLIENT_FIELDS) {
@@ -754,9 +852,10 @@ export function classifyClientPatch(request: ClassifyInput, state: AdminClient):
   ]);
   return mergeClassifications([
     READ,
-    classifyByField<AdminClient>({ changedFields: () => members, fields, unchanged: WRITE })(
-      request,
-      state
-    ),
+    classifyByField<AdminClient>({
+      changedFields: () => members,
+      fields,
+      unchanged: WRITE,
+    })(request, state),
   ]);
 }

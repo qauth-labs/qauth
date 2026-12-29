@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import { connect, type ConnectionOptions } from 'node:tls';
 
 import type { InternalTlsFiles } from '../app/internal/tls-files';
-import { createTestCertificate, type TestCertificate, toPkcs8Pem } from './x509-der';
+import {
+  createTestCertificate,
+  type TestCertificate,
+  toPkcs8Pem,
+} from './x509-der';
 
 /**
  * TEST SUPPORT — the internal listener's PKI (#496): a CA, and certificates
@@ -37,7 +41,9 @@ export interface InternalPki {
 }
 
 /** A fresh CA named `name`. */
-export function createInternalPki(name = 'QAuth internal test CA'): InternalPki {
+export function createInternalPki(
+  name = 'QAuth internal test CA'
+): InternalPki {
   const ca = createTestCertificate({
     subject: name,
     ca: true,
@@ -48,14 +54,28 @@ export function createInternalPki(name = 'QAuth internal test CA'): InternalPki 
     caPem: ca.pem,
     issue(options) {
       const certificate = createTestCertificate({
-        subject: options.subject ?? options.dnsNames?.[0] ?? options.uris?.[0] ?? 'peer',
+        subject:
+          options.subject ??
+          options.dnsNames?.[0] ??
+          options.uris?.[0] ??
+          'peer',
         issuer: ca,
-        ...(options.dnsNames === undefined ? {} : { dnsNames: options.dnsNames }),
+        ...(options.dnsNames === undefined
+          ? {}
+          : { dnsNames: options.dnsNames }),
         ...(options.uris === undefined ? {} : { uris: options.uris }),
-        ...(options.notBefore === undefined ? {} : { notBefore: options.notBefore }),
-        ...(options.notAfter === undefined ? {} : { notAfter: options.notAfter }),
+        ...(options.notBefore === undefined
+          ? {}
+          : { notBefore: options.notBefore }),
+        ...(options.notAfter === undefined
+          ? {}
+          : { notAfter: options.notAfter }),
       });
-      return { cert: certificate.pem, key: toPkcs8Pem(certificate.privateKey), certificate };
+      return {
+        cert: certificate.pem,
+        key: toPkcs8Pem(certificate.privateKey),
+        certificate,
+      };
     },
   };
 }
@@ -74,7 +94,10 @@ export interface TlsFileDirectory {
 }
 
 /** Write `credentials` and `caPem` to a new temporary directory. */
-export function writeTlsFiles(credentials: IssuedCredentials, caPem: string): TlsFileDirectory {
+export function writeTlsFiles(
+  credentials: IssuedCredentials,
+  caPem: string
+): TlsFileDirectory {
   const directory = mkdtempSync(join(tmpdir(), 'qauth-internal-tls-'));
   const files: InternalTlsFiles = {
     certPath: join(directory, 'internal.crt'),
@@ -115,7 +138,10 @@ export function tlsExchange(
   target: ListenerAddress,
   options: ConnectionOptions,
   path = '/internal/probe'
-): Promise<{ readonly error?: NodeJS.ErrnoException; readonly received: string }> {
+): Promise<{
+  readonly error?: NodeJS.ErrnoException;
+  readonly received: string;
+}> {
   return new Promise((resolve) => {
     let received = '';
     let error: NodeJS.ErrnoException | undefined;
@@ -126,7 +152,9 @@ export function tlsExchange(
       ...options,
     });
     socket.on('secureConnect', () => {
-      socket.write(`GET ${path} HTTP/1.1\r\nHost: internal\r\nConnection: close\r\n\r\n`);
+      socket.write(
+        `GET ${path} HTTP/1.1\r\nHost: internal\r\nConnection: close\r\n\r\n`
+      );
     });
     socket.on('data', (chunk: Buffer) => {
       received += chunk.toString('latin1');
@@ -134,7 +162,9 @@ export function tlsExchange(
     socket.on('error', (cause: NodeJS.ErrnoException) => {
       error = cause;
     });
-    socket.on('close', () => resolve({ ...(error === undefined ? {} : { error }), received }));
+    socket.on('close', () =>
+      resolve({ ...(error === undefined ? {} : { error }), received })
+    );
   });
 }
 
@@ -175,7 +205,8 @@ export async function eventually(
 ): Promise<void> {
   const started = Date.now();
   while (!(await check())) {
-    if (Date.now() - started > timeoutMs) throw new Error('eventually: timed out');
+    if (Date.now() - started > timeoutMs)
+      throw new Error('eventually: timed out');
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }

@@ -54,7 +54,10 @@ export async function retireKey(
   deps: KeyRetirementDependencies,
   input: RetireNowInput<DbClient>
 ): Promise<KeyRetirementRecord> {
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   try {
     return await createKeyRotation({
       store: createRepositoryKeyStore(deps.db),
@@ -91,13 +94,20 @@ export async function compromisedKeyOf(
   kid: string
 ): Promise<CompromisedKey | undefined> {
   const key = await createRealmKeysRepository(db).findByKid(realmId, kid, db);
-  if (key === undefined || key.status !== 'compromised' || !isRetirableKeyPurpose(key.purpose)) {
+  if (
+    key === undefined ||
+    key.status !== 'compromised' ||
+    !isRetirableKeyPurpose(key.purpose)
+  ) {
     return undefined;
   }
   const signedSince = keySignedSince(key);
   return {
     purpose: key.purpose,
     algorithm: key.algorithm,
-    signedSince: key.compromisedAt !== null && signedSince > key.compromisedAt ? null : signedSince,
+    signedSince:
+      key.compromisedAt !== null && signedSince > key.compromisedAt
+        ? null
+        : signedSince,
   };
 }

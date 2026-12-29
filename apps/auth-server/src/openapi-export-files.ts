@@ -30,9 +30,15 @@ import type { FlagSurface } from './openapi-export-surface';
  *   listener's among them.
  */
 export const EXPORT_LOCATIONS: Readonly<
-  Record<FlagSurface, { readonly combined: string; readonly familyDirectory: string }>
+  Record<
+    FlagSurface,
+    { readonly combined: string; readonly familyDirectory: string }
+  >
 > = Object.freeze({
-  default: { combined: 'stable-surface/openapi.json', familyDirectory: 'docs/api-baseline' },
+  default: {
+    combined: 'stable-surface/openapi.json',
+    familyDirectory: 'docs/api-baseline',
+  },
   maximal: {
     combined: 'apps/docs-site/public/openapi.json',
     familyDirectory: 'apps/docs-site/public',
@@ -61,9 +67,14 @@ export interface ExportSources {
  * the whole document first, then each family's (`DOCUMENT_FAMILIES`). A pure
  * function of its sources, so the same boot writes the same bytes.
  */
-export function exportFiles(surface: FlagSurface, sources: ExportSources): Map<string, string> {
+export function exportFiles(
+  surface: FlagSurface,
+  sources: ExportSources
+): Map<string, string> {
   const { combined, familyDirectory } = EXPORT_LOCATIONS[surface];
-  const files = new Map<string, string>([[combined, serializeDocument(sources.combined)]]);
+  const files = new Map<string, string>([
+    [combined, serializeDocument(sources.combined)],
+  ]);
   for (const family of DOCUMENT_FAMILIES) {
     const source =
       family === 'admin'
@@ -82,7 +93,10 @@ export function exportFiles(surface: FlagSurface, sources: ExportSources): Map<s
  * disk, and answer the paths written. A second run of the same export writes
  * nothing.
  */
-export function writeExportFiles(root: string, files: ReadonlyMap<string, string>): string[] {
+export function writeExportFiles(
+  root: string,
+  files: ReadonlyMap<string, string>
+): string[] {
   const written: string[] = [];
   for (const [path, content] of files) {
     const target = join(root, path);

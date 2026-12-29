@@ -23,7 +23,9 @@ import {
  */
 
 /** The `Set-Cookie` header one call writes, as a browser would receive it. */
-async function setCookieOf(write: (reply: FastifyReply) => void): Promise<string> {
+async function setCookieOf(
+  write: (reply: FastifyReply) => void
+): Promise<string> {
   const app = Fastify();
   app.get('/', async (_request, reply) => {
     write(reply);
@@ -32,7 +34,8 @@ async function setCookieOf(write: (reply: FastifyReply) => void): Promise<string
   const response = await app.inject({ method: 'GET', url: '/' });
   await app.close();
   const header = response.headers['set-cookie'];
-  if (typeof header !== 'string') throw new Error('expected one Set-Cookie header');
+  if (typeof header !== 'string')
+    throw new Error('expected one Set-Cookie header');
   return header;
 }
 
@@ -110,7 +113,9 @@ describe('the flow cookie (#592)', () => {
   });
 
   it('keeps one secret per ceremony of the browser, newest last, at most the cap', () => {
-    const secrets = Array.from({ length: FLOW_COOKIE_MAX_BINDINGS + 2 }, () => mintFlowSecret());
+    const secrets = Array.from({ length: FLOW_COOKIE_MAX_BINDINGS + 2 }, () =>
+      mintFlowSecret()
+    );
     let held: string[] = [];
     for (const secret of secrets) held = nextFlowSecrets(held, { add: secret });
     expect(held).toEqual(secrets.slice(-FLOW_COOKIE_MAX_BINDINGS));

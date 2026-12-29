@@ -32,7 +32,10 @@
  */
 import type { AdminRoleCatalog } from '@qauth-labs/fastify-plugin-db';
 
-import { PERMISSION_REGISTRY, type PermissionRegistry } from './admin-permissions';
+import {
+  PERMISSION_REGISTRY,
+  type PermissionRegistry,
+} from './admin-permissions';
 import { allowedPermissionClasses, type PermissionClass } from './admin-scopes';
 
 /**
@@ -55,7 +58,9 @@ export type BuiltInRoleName = (typeof BUILT_IN_ROLE_NAMES)[number];
  * side deletes it on its realm at once. Every other security operation runs
  * only with an approval, whoever calls it.
  */
-export const UNATTENDED_OPERATION_IDS = Object.freeze(['users.delete'] as const);
+export const UNATTENDED_OPERATION_IDS = Object.freeze([
+  'users.delete',
+] as const);
 
 /** A built-in role: the grantable permissions of its classes, or the ones it lists. */
 export interface BuiltInRole {
@@ -85,11 +90,17 @@ type BuiltInRoleDefinition = {
   | { readonly permissions: readonly string[] }
 );
 
-const BUILT_IN_ROLE_DEFINITIONS: Readonly<Record<BuiltInRoleName, BuiltInRoleDefinition>> = {
-  viewer: { classes: ['read'], description: 'Reads everything an admin can read.' },
+const BUILT_IN_ROLE_DEFINITIONS: Readonly<
+  Record<BuiltInRoleName, BuiltInRoleDefinition>
+> = {
+  viewer: {
+    classes: ['read'],
+    description: 'Reads everything an admin can read.',
+  },
   editor: {
     classes: ['read', 'write'],
-    description: 'Reads, and makes every change that is not a security operation.',
+    description:
+      'Reads, and makes every change that is not a security operation.',
   },
   'security-admin': {
     classes: ['read', 'write', 'security'],
@@ -111,7 +122,10 @@ export function builtInRolesOf(
   for (const name of BUILT_IN_ROLE_NAMES) {
     const definition = BUILT_IN_ROLE_DEFINITIONS[name];
     const classes = 'classes' in definition ? definition.classes : [];
-    const holds = (permission: { readonly id: string; readonly class: PermissionClass }) =>
+    const holds = (permission: {
+      readonly id: string;
+      readonly class: PermissionClass;
+    }) =>
       'classes' in definition
         ? definition.classes.includes(permission.class)
         : definition.permissions.includes(permission.id);
@@ -120,9 +134,13 @@ export function builtInRolesOf(
       description: definition.description,
       classes: Object.freeze([...classes]),
       permissionIds: Object.freeze(
-        registry.active.filter((permission) => holds(permission)).map((permission) => permission.id)
+        registry.active
+          .filter((permission) => holds(permission))
+          .map((permission) => permission.id)
       ),
-      unattendedOperations: Object.freeze([...(definition.unattendedOperations ?? [])]),
+      unattendedOperations: Object.freeze([
+        ...(definition.unattendedOperations ?? []),
+      ]),
     });
   }
   return Object.freeze(roles);
@@ -242,14 +260,17 @@ export function effectivePermissions(
   registry: PermissionRegistry = PERMISSION_REGISTRY
 ): ReadonlySet<string> {
   if (typeof rolePermissions === 'string') {
-    throw new TypeError('effectivePermissions: rolePermissions is a list of permission ids');
+    throw new TypeError(
+      'effectivePermissions: rolePermissions is a list of permission ids'
+    );
   }
   const allowed = allowedPermissionClasses(tokenScopes);
   const effective = new Set<string>();
   for (const id of rolePermissions) {
     if (!registry.isGrantable(id)) continue;
     const permission = registry.get(id);
-    if (permission !== undefined && allowed.has(permission.class)) effective.add(id);
+    if (permission !== undefined && allowed.has(permission.class))
+      effective.add(id);
   }
   return effective;
 }
@@ -263,5 +284,6 @@ export function effectivePermissions(
 export const ADMIN_ROLE_CATALOG: AdminRoleCatalog = Object.freeze({
   builtInRoleNames: BUILT_IN_ROLE_NAMES,
   isBuiltInRoleName,
-  validatePermissionIds: (permissionIds: readonly string[]) => validateCustomRole(permissionIds),
+  validatePermissionIds: (permissionIds: readonly string[]) =>
+    validateCustomRole(permissionIds),
 });

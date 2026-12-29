@@ -1,4 +1,7 @@
-import { SERVICE_ROLE_NAMES, type ServiceRole } from '@qauth-labs/server-config';
+import {
+  SERVICE_ROLE_NAMES,
+  type ServiceRole,
+} from '@qauth-labs/server-config';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createReadinessRegistry } from '../helpers/readiness';
@@ -50,7 +53,8 @@ describe('registerRoleReadinessChecks', () => {
   });
 
   it('runs each check against its dependency', async () => {
-    const { built, dbQuery, ping, checkKeyCustody, deliveryLagSeconds } = source();
+    const { built, dbQuery, ping, checkKeyCustody, deliveryLagSeconds } =
+      source();
     registerRoleReadinessChecks(built, SERVICE_ROLE_NAMES);
 
     await expect(built.readiness.run()).resolves.toEqual({
@@ -75,7 +79,10 @@ describe('registerRoleReadinessChecks', () => {
 
     await expect(built.readiness.run()).resolves.toEqual({
       ready: false,
-      checks: { database: { status: 'ok' }, redis: { status: 'fail', reason: 'error' } },
+      checks: {
+        database: { status: 'ok' },
+        redis: { status: 'fail', reason: 'error' },
+      },
     });
   });
 
@@ -116,10 +123,19 @@ describe('registerRoleReadinessChecks', () => {
 
   it('refuses a signer without the custody check, and a delivery process without the outbox', () => {
     expect(() =>
-      registerRoleReadinessChecks(source({ checkKeyCustody: undefined }).built, ['signer'])
-    ).toThrow('The kek readiness check needs the signer plugin registered first');
+      registerRoleReadinessChecks(
+        source({ checkKeyCustody: undefined }).built,
+        ['signer']
+      )
+    ).toThrow(
+      'The kek readiness check needs the signer plugin registered first'
+    );
     expect(() =>
-      registerRoleReadinessChecks(source({ repositories: {} }).built, ['delivery'])
-    ).toThrow('The outbox readiness check needs the eventDeliveries repository');
+      registerRoleReadinessChecks(source({ repositories: {} }).built, [
+        'delivery',
+      ])
+    ).toThrow(
+      'The outbox readiness check needs the eventDeliveries repository'
+    );
   });
 });

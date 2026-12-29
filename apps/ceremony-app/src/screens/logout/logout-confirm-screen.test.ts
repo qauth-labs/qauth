@@ -60,7 +60,9 @@ describe('the sign-out page (#708)', () => {
       .map((button) => /value="([a-z_]+)"/.exec(button)?.[1]);
     expect(decisions).toEqual(['logout', 'logout_all', 'stay']);
     expect(html).toContain('>Sign out</button>');
-    expect(html).toContain('>Sign out of all accounts on this browser</button>');
+    expect(html).toContain(
+      '>Sign out of all accounts on this browser</button>'
+    );
     expect(html).toContain('>Stay signed in</button>');
   });
 
@@ -74,13 +76,17 @@ describe('the sign-out page (#708)', () => {
   it('leaves the account to the script, which reads it from the personal data', async () => {
     const html = await page(read());
     expect(html).toMatch(/<p[^>]*data-personal-line=""[^>]*hidden=""/);
-    expect(html).toContain('<strong class="wrap-anywhere" data-personal="identifier"></strong>');
+    expect(html).toContain(
+      '<strong class="wrap-anywhere" data-personal="identifier"></strong>'
+    );
     expect(html).not.toContain('@');
   });
 
   it('loads the sign-out script, and no other of its own', async () => {
     const html = await page(read());
-    expect(html).toContain('<script src="/ui/assets/sign-out-S1gN0uTh.js" defer=""></script>');
+    expect(html).toContain(
+      '<script src="/ui/assets/sign-out-S1gN0uTh.js" defer=""></script>'
+    );
     expect(html).not.toContain('sign-in-S1gN1nHa');
     expect(html).not.toContain('copy-C0pYsCr1');
   });
@@ -89,7 +95,10 @@ describe('the sign-out page (#708)', () => {
     const html = await page(
       read({
         kind: 'admin_registered',
-        verifiedDomain: { host: 'xn--nts-noa.example', registrableDomain: 'xn--nts-noa.example' },
+        verifiedDomain: {
+          host: 'xn--nts-noa.example',
+          registrableDomain: 'xn--nts-noa.example',
+        },
         declaredName: 'Notes',
         newClient: false,
       })
@@ -103,7 +112,11 @@ describe('the sign-out page (#708)', () => {
 
   it('says only that an app asked, for an app nothing about which is verified', async () => {
     const html = await page(
-      read({ kind: 'unverified', declaredName: 'Totally Your Bank', newClient: true })
+      read({
+        kind: 'unverified',
+        declaredName: 'Totally Your Bank',
+        newClient: true,
+      })
     );
     expect(html).toContain('An app asked to sign you out.');
     expect(html).not.toContain('Totally Your Bank');

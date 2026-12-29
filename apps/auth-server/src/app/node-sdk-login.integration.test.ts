@@ -48,7 +48,8 @@ const ISSUER = 'https://auth.example.com';
 const REDIRECT_URI = 'https://app.example.com/callback';
 const SCOPES = ['openid', 'email'];
 const SECRET_CLIENT_ID = 'node-sdk-secret-client';
-const SECRET_CLIENT_SECRET = 'node-sdk-secret-client-secret-of-sufficient-length';
+const SECRET_CLIENT_SECRET =
+  'node-sdk-secret-client-secret-of-sufficient-length';
 const KEY_CLIENT_ID = 'node-sdk-key-client';
 const EMAIL = 'node-sdk@example.test';
 
@@ -61,7 +62,10 @@ interface NodeSdkModule {
         options?: Record<string, unknown>
       ): Promise<{ readonly url: string; readonly cookie: string }>;
       callback(request: Request): Promise<{
-        readonly tokens: { readonly accessToken: string; readonly idToken?: string };
+        readonly tokens: {
+          readonly accessToken: string;
+          readonly idToken?: string;
+        };
         readonly claims?: Record<string, unknown>;
         readonly sid?: string;
         readonly returnTo: string;
@@ -72,7 +76,9 @@ interface NodeSdkModule {
 
 /** The SDK's root entry (`exports["."]` of its package.json). */
 async function loadNodeSdk(): Promise<NodeSdkModule> {
-  const entry = pathToFileURL(resolve(__dirname, '../../../../libs/sdk/node/src/index.ts')).href;
+  const entry = pathToFileURL(
+    resolve(__dirname, '../../../../libs/sdk/node/src/index.ts')
+  ).href;
   return (await import(/* @vite-ignore */ entry)) as NodeSdkModule;
 }
 
@@ -88,7 +94,9 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
     sdk = await loadNodeSdk();
     key = await clientAssertionKey('node-sdk-key-1');
     userId = await registerPasswordAccount(booted.app, EMAIL);
@@ -121,7 +129,8 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
       enabled: true,
       requirePkce: true,
       clientId: SECRET_CLIENT_ID,
-      clientSecretHash: await server.passwordHasher.hashPassword(SECRET_CLIENT_SECRET),
+      clientSecretHash:
+        await server.passwordHasher.hashPassword(SECRET_CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_basic',
       name: 'Node SDK secret client',
     });
@@ -139,7 +148,12 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
       name: 'Node SDK key client',
     });
     for (const client of [secretClient, keyClient]) {
-      await server.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+      await server.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        SCOPES
+      );
     }
   }
 
@@ -150,7 +164,10 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
    */
   function fetchThrough(server: FastifyInstance) {
     const requests = new Map<string, number>();
-    const fetch = async (input: string | URL, init: RequestInit = {}): Promise<Response> => {
+    const fetch = async (
+      input: string | URL,
+      init: RequestInit = {}
+    ): Promise<Response> => {
       const url = new URL(String(input));
       if (url.origin !== ISSUER) throw new Error(`the SDK fetched ${url.href}`);
       requests.set(url.pathname, (requests.get(url.pathname) ?? 0) + 1);
@@ -176,7 +193,10 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
   }
 
   /** `/oauth/authorize` in the browser whose cookies `jar` holds: the redirect it answers with. */
-  async function authorizeInBrowser(authorizationUrl: string, jar: CookieJar): Promise<string> {
+  async function authorizeInBrowser(
+    authorizationUrl: string,
+    jar: CookieJar
+  ): Promise<string> {
     const url = new URL(authorizationUrl);
     expect(url.origin).toBe(ISSUER);
     const response = await app().inject({
@@ -192,7 +212,9 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
 
   /** The browser's request to the app's callback, with the login cookie `setCookie` set. */
   function callbackRequest(location: string, setCookie: string): Request {
-    return new Request(location, { headers: { cookie: setCookie.split(';')[0] as string } });
+    return new Request(location, {
+      headers: { cookie: setCookie.split(';')[0] as string },
+    });
   }
 
   it('signs in with a confidential client that authenticates with a secret', async () => {
@@ -202,7 +224,10 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
       clientId: SECRET_CLIENT_ID,
       redirectUri: REDIRECT_URI,
       scopes: SCOPES,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: SECRET_CLIENT_SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: SECRET_CLIENT_SECRET,
+      },
       fetch,
     });
     const jar = await signInWithPassword(app(), EMAIL);
@@ -214,11 +239,19 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
     // The server names itself on the redirect (RFC 9207), and the SDK checks it.
     expect(new URL(location).searchParams.get('iss')).toBe(ISSUER);
 
-    const result = await client.login.callback(callbackRequest(location, started.cookie));
+    const result = await client.login.callback(
+      callbackRequest(location, started.cookie)
+    );
     expect(result.returnTo).toBe('/notes');
     expect(result.tokens.accessToken.length).toBeGreaterThan(0);
-    expect(result.claims).toMatchObject({ iss: ISSUER, sub: userId, aud: SECRET_CLIENT_ID });
-    expect(result.claims?.['nonce']).toBe(new URL(started.url).searchParams.get('nonce'));
+    expect(result.claims).toMatchObject({
+      iss: ISSUER,
+      sub: userId,
+      aud: SECRET_CLIENT_ID,
+    });
+    expect(result.claims?.['nonce']).toBe(
+      new URL(started.url).searchParams.get('nonce')
+    );
     expect(typeof result.sid).toBe('string');
     expect(requests.get('/oauth/token')).toBe(1);
     expect(requests.get('/.well-known/openid-configuration')).toBe(1);
@@ -249,13 +282,22 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
 
     // Two sign-ins: each assertion has a fresh jti, which the server burns.
     for (const returnTo of ['/first', '/second']) {
-      const started = await client.login.start(new Request('https://app.example.com/login'), {
-        returnTo,
-      });
+      const started = await client.login.start(
+        new Request('https://app.example.com/login'),
+        {
+          returnTo,
+        }
+      );
       const location = await authorizeInBrowser(started.url, jar);
-      const result = await client.login.callback(callbackRequest(location, started.cookie));
+      const result = await client.login.callback(
+        callbackRequest(location, started.cookie)
+      );
       expect(result.returnTo).toBe(returnTo);
-      expect(result.claims).toMatchObject({ iss: ISSUER, sub: userId, aud: KEY_CLIENT_ID });
+      expect(result.claims).toMatchObject({
+        iss: ISSUER,
+        sub: userId,
+        aud: KEY_CLIENT_ID,
+      });
       expect(typeof result.sid).toBe('string');
     }
     expect(requests.get('/oauth/token')).toBe(2);
@@ -268,11 +310,16 @@ describe('@qauth-labs/node redirect login (#598, real containers)', () => {
       clientId: SECRET_CLIENT_ID,
       redirectUri: REDIRECT_URI,
       scopes: SCOPES,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: SECRET_CLIENT_SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: SECRET_CLIENT_SECRET,
+      },
       fetch,
     });
     const jar = await signInWithPassword(app(), EMAIL);
-    const started = await client.login.start(new Request('https://app.example.com/login'));
+    const started = await client.login.start(
+      new Request('https://app.example.com/login')
+    );
     const location = new URL(await authorizeInBrowser(started.url, jar));
     location.searchParams.set('iss', 'https://attacker.example.com');
     await expect(

@@ -53,11 +53,17 @@ export interface FakeScopesOptions {
 }
 
 /** The system scopes, in the catalog's order, with the English text every realm starts with. */
-const SYSTEM_SCOPES: readonly { readonly scope: string; readonly text: string }[] = [
+const SYSTEM_SCOPES: readonly {
+  readonly scope: string;
+  readonly text: string;
+}[] = [
   { scope: 'openid', text: 'Verify your identity' },
   { scope: 'profile', text: 'View your basic profile information' },
   { scope: 'email', text: 'View your email address' },
-  { scope: 'offline_access', text: 'Keep you signed in when you are not using the app' },
+  {
+    scope: 'offline_access',
+    text: 'Keep you signed in when you are not using the app',
+  },
   { scope: 'agent:readonly', text: 'Read your data, without changing it' },
   { scope: 'agent:admin', text: 'Change your settings and data' },
   { scope: 'agent:exec', text: 'Take actions on your behalf' },
@@ -100,24 +106,41 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
 
 /** The approval page's title of a scope catalog operation, or `undefined`. */
 export function scopesTitleOf(operation: string): string | undefined {
-  return Object.hasOwn(SECURITY_TITLES, operation) ? SECURITY_TITLES[operation] : undefined;
+  return Object.hasOwn(SECURITY_TITLES, operation)
+    ? SECURITY_TITLES[operation]
+    : undefined;
 }
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0005' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0005',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const missing = () => problem(404, 'not_found', 'Not Found');
 const badRequest = () => problem(400, 'invalid_request', 'Bad Request');
-const unprocessable = () => problem(422, 'unprocessable_content', 'Unprocessable Content');
+const unprocessable = () =>
+  problem(422, 'unprocessable_content', 'Unprocessable Content');
 
 /** Whether `scope` is one of QAuth's own, in any case. */
 function ownScope(scope: string): boolean {
@@ -131,7 +154,8 @@ function ownScope(scope: string): boolean {
 
 /** A consent text by locale, as the admin API takes one: English among them. */
 function textOk(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const entries = Object.entries(value as Record<string, unknown>);
   return (
     Object.hasOwn(value, 'en') &&
@@ -156,17 +180,23 @@ function clientsOk(value: unknown): boolean {
     value.length <= MAX_CLIENTS &&
     new Set(value).size === value.length &&
     value.every(
-      (entry) => typeof entry === 'string' && entry.length >= 1 && entry.length <= MAX_CLIENT_ID
+      (entry) =>
+        typeof entry === 'string' &&
+        entry.length >= 1 &&
+        entry.length <= MAX_CLIENT_ID
     )
   );
 }
 
 /** Whether two values of `text` or `clients` hold the same. */
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** The sorted copy of a text, so two texts compare by what they hold. */
 const sortedText = (text: Readonly<Record<string, string>>) =>
-  Object.fromEntries(Object.entries(text).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  Object.fromEntries(
+    Object.entries(text).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  );
 
 /** The scope catalogs and the clients, seeded with fixed dates. */
 export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
@@ -252,9 +282,13 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
   }
 
   /** What `If-Match` names of a scope: a refusal, or `undefined` when it is its ETag. */
-  function versionRefusal(headers: Headers, held: FakeScope): Response | undefined {
+  function versionRefusal(
+    headers: Headers,
+    held: FakeScope
+  ): Response | undefined {
     const value = headers.get('if-match');
-    if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
+    if (value === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
     if (value !== scopeEtag(held))
       return problem(412, 'precondition_failed', 'Precondition Failed');
     return undefined;
@@ -262,7 +296,8 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
 
   /** Whether `body` is a merge patch the admin API takes: its members, each of its type. */
   function patchShapeOk(body: unknown): boolean {
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
+    if (typeof body !== 'object' || body === null || Array.isArray(body))
+      return false;
     const patch = body as Record<string, unknown>;
     const known = new Set(['scope', 'text', 'sensitive', 'clients']);
     return (
@@ -270,11 +305,15 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
       (patch['scope'] === undefined ||
         patch['scope'] === null ||
         typeof patch['scope'] === 'string') &&
-      (patch['text'] === undefined || patch['text'] === null || textOk(patch['text'])) &&
+      (patch['text'] === undefined ||
+        patch['text'] === null ||
+        textOk(patch['text'])) &&
       (patch['sensitive'] === undefined ||
         patch['sensitive'] === null ||
         typeof patch['sensitive'] === 'boolean') &&
-      (patch['clients'] === undefined || patch['clients'] === null || clientsOk(patch['clients']))
+      (patch['clients'] === undefined ||
+        patch['clients'] === null ||
+        clientsOk(patch['clients']))
     );
   }
 
@@ -289,13 +328,21 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
         readonly clients: 'any_client' | string[];
       }
     | Response {
-    if (body['text'] === null || body['clients'] === null) return unprocessable();
-    if (body['scope'] !== undefined && body['scope'] !== held.scope) return unprocessable();
-    const text = (body['text'] as Record<string, string> | undefined) ?? held.text;
-    const sensitive = body['sensitive'] === undefined ? held.sensitive : body['sensitive'] === true;
-    const clients = (body['clients'] as FakeScope['clients'] | undefined) ?? held.clients;
+    if (body['text'] === null || body['clients'] === null)
+      return unprocessable();
+    if (body['scope'] !== undefined && body['scope'] !== held.scope)
+      return unprocessable();
+    const text =
+      (body['text'] as Record<string, string> | undefined) ?? held.text;
+    const sensitive =
+      body['sensitive'] === undefined
+        ? held.sensitive
+        : body['sensitive'] === true;
+    const clients =
+      (body['clients'] as FakeScope['clients'] | undefined) ?? held.clients;
     // A system scope keeps its meaning: never sensitive, open to any client.
-    if (held.system && (sensitive || clients !== 'any_client')) return unprocessable();
+    if (held.system && (sensitive || clients !== 'any_client'))
+      return unprocessable();
     return {
       text: { ...text },
       sensitive,
@@ -311,7 +358,10 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
     headers: Headers
   ): AdministrationRoute | undefined {
     const [resource, id, sub] = rest;
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -358,7 +408,8 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
           !SCOPE_VALUE.test(scope) ||
           ownScope(scope) ||
           !textOk(request['text']) ||
-          (request['sensitive'] !== undefined && typeof request['sensitive'] !== 'boolean') ||
+          (request['sensitive'] !== undefined &&
+            typeof request['sensitive'] !== 'boolean') ||
           !clientsOk(request['clients'])
           ? badRequest()
           : undefined;
@@ -366,7 +417,11 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
       return security('scopes.create', {}, check, () => {
         const value = request['scope'] as string;
         // Only its handler reads the value taken: a creation has no state to classify.
-        if (scopes.some((entry) => entry.realmId === realmId && entry.scope === value)) {
+        if (
+          scopes.some(
+            (entry) => entry.realmId === realmId && entry.scope === value
+          )
+        ) {
           return problem(409, 'already_exists', 'Conflict');
         }
         const now = new Date().toISOString();
@@ -388,10 +443,14 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
       });
     }
     if (id === undefined) return undefined;
-    const held = scopes.find((entry) => entry.id === id && entry.realmId === realmId);
+    const held = scopes.find(
+      (entry) => entry.id === id && entry.realmId === realmId
+    );
     if (sub === undefined && method === 'GET') {
       return read('scopes.get', () =>
-        held === undefined ? missing() : json(200, scopeView(held), { etag: scopeEtag(held) })
+        held === undefined
+          ? missing()
+          : json(200, scopeView(held), { etag: scopeEtag(held) })
       );
     }
     if (sub === 'preview' && method === 'POST') {
@@ -400,7 +459,12 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
         if (!patchShapeOk(body)) return badRequest();
         const after = patched(held, body as Record<string, unknown>);
         if (after instanceof Response) return after;
-        const change = (path: string, before: unknown, value: unknown, direction: string) => ({
+        const change = (
+          path: string,
+          before: unknown,
+          value: unknown,
+          direction: string
+        ) => ({
           path,
           before,
           after: value,
@@ -414,7 +478,9 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
         });
         const changes: Record<string, unknown>[] = [];
         if (!same(sortedText(held.text), sortedText(after.text))) {
-          changes.push(change('text', { ...held.text }, after.text, 'loosening'));
+          changes.push(
+            change('text', { ...held.text }, after.text, 'loosening')
+          );
         }
         if (held.sensitive !== after.sensitive) {
           changes.push(
@@ -430,9 +496,15 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
           const before = held.clients;
           const opens =
             after.clients === 'any_client' ||
-            (before !== 'any_client' && after.clients.some((entry) => !before.includes(entry)));
+            (before !== 'any_client' &&
+              after.clients.some((entry) => !before.includes(entry)));
           changes.push(
-            change('clients', before, after.clients, opens ? 'loosening' : 'tightening')
+            change(
+              'clients',
+              before,
+              after.clients,
+              opens ? 'loosening' : 'tightening'
+            )
           );
         }
         return json(200, {
@@ -474,7 +546,8 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
       });
     }
     if (sub === undefined && method === 'DELETE') {
-      const check = () => (held === undefined ? missing() : versionRefusal(headers, held));
+      const check = () =>
+        held === undefined ? missing() : versionRefusal(headers, held);
       return security('scopes.delete', { scopeId: id }, check, () => {
         const scope = held as FakeScope;
         // Every catalog holds QAuth's own scopes: only its handler refuses one.
@@ -490,7 +563,9 @@ export function createFakeScopes(options: FakeScopesOptions): FakeScopes {
     route,
     has(realmId, scope) {
       seedSystemScopes(realmId);
-      return scopes.some((entry) => entry.realmId === realmId && entry.scope === scope);
+      return scopes.some(
+        (entry) => entry.realmId === realmId && entry.scope === scope
+      );
     },
   };
 }

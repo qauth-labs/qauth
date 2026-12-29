@@ -1,5 +1,13 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, check, index, integer, pgTable, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  index,
+  integer,
+  pgTable,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { realms } from './core';
 import { EPOCH_MS_NOW } from './sql-helpers';
@@ -21,18 +29,26 @@ import {
  * There is no `failed`: a sign-out that stopped half way would leave a stolen
  * session signed in, so a batch that failed is tried again until none is left.
  */
-export const REALM_SESSION_REVOCATION_STATES = ['running', 'completed'] as const;
+export const REALM_SESSION_REVOCATION_STATES = [
+  'running',
+  'completed',
+] as const;
 
-export type RealmSessionRevocationState = (typeof REALM_SESSION_REVOCATION_STATES)[number];
+export type RealmSessionRevocationState =
+  (typeof REALM_SESSION_REVOCATION_STATES)[number];
 
 /**
  * Why a whole realm is signed out, as each session it ends keeps it
  * (`sessions.revoked_reason`): an admin asked for it, or a token-signing key
  * was retired in an emergency (#551).
  */
-export const REALM_SESSION_REVOCATION_REASONS = ['admin', 'key_retired'] as const;
+export const REALM_SESSION_REVOCATION_REASONS = [
+  'admin',
+  'key_retired',
+] as const;
 
-export type RealmSessionRevocationReason = (typeof REALM_SESSION_REVOCATION_REASONS)[number];
+export type RealmSessionRevocationReason =
+  (typeof REALM_SESSION_REVOCATION_REASONS)[number];
 
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((value) => `'${value}'`).join(', '));
@@ -62,7 +78,9 @@ export const realmSessionRevocations = pgTable(
     realmId: uuid('realm_id')
       .notNull()
       .references(() => realms.id, { onDelete: 'cascade' }),
-    reason: varchar('reason', { length: 16 }).$type<RealmSessionRevocationReason>().notNull(),
+    reason: varchar('reason', { length: 16 })
+      .$type<RealmSessionRevocationReason>()
+      .notNull(),
     /** The `kid` whose retirement started it; NULL for one an admin asked for. */
     retiredKid: varchar('retired_kid', { length: 255 }),
     /**
@@ -90,9 +108,13 @@ export const realmSessionRevocations = pgTable(
     families: integer('families').notNull().default(0),
     /** The last session a batch read, by id; NULL before a pass's first batch. */
     cursor: uuid('cursor'),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When a batch last moved it, or the sweep job took it over, in epoch ms. */
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When it completed, in epoch ms. */
     finishedAt: bigint('finished_at', { mode: 'number' }),
   },
@@ -131,6 +153,12 @@ export const realmSessionRevocations = pgTable(
   ]
 );
 
-export const realmSessionRevocationsRelations = relations(realmSessionRevocations, ({ one }) => ({
-  realm: one(realms, { fields: [realmSessionRevocations.realmId], references: [realms.id] }),
-}));
+export const realmSessionRevocationsRelations = relations(
+  realmSessionRevocations,
+  ({ one }) => ({
+    realm: one(realms, {
+      fields: [realmSessionRevocations.realmId],
+      references: [realms.id],
+    }),
+  })
+);

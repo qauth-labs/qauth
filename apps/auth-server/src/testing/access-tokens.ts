@@ -8,7 +8,9 @@ import type { FastifyInstance } from 'fastify';
  */
 
 type TokenRealm = Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[0];
-type TokenClaims = Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1];
+type TokenClaims = Parameters<
+  FastifyInstance['jwtUtils']['signAccessToken']
+>[1];
 
 /** Make the client `clientId` of the realm, unless it has one of that name. */
 export async function ensureTokenClient(
@@ -18,7 +20,8 @@ export async function ensureTokenClient(
 ): Promise<void> {
   if (clientId === undefined || clientId === '') return;
   const { oauthClients } = app.repositories;
-  if ((await oauthClients.findByClientId(realmId, clientId)) !== undefined) return;
+  if ((await oauthClients.findByClientId(realmId, clientId)) !== undefined)
+    return;
   try {
     await oauthClients.create({
       realmId,
@@ -32,7 +35,8 @@ export async function ensureTokenClient(
     });
   } catch (error) {
     // Another token of the same client was signed at the same time.
-    if ((await oauthClients.findByClientId(realmId, clientId)) === undefined) throw error;
+    if ((await oauthClients.findByClientId(realmId, clientId)) === undefined)
+      throw error;
   }
 }
 

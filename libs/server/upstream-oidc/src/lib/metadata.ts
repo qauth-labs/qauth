@@ -85,17 +85,25 @@ export async function resolveProviderMetadata(
 }
 
 /** The metadata of a provider whose endpoints the config sets by hand. */
-function configuredProviderMetadata(config: UpstreamOidcMetadataConfig): UpstreamProviderMetadata {
+function configuredProviderMetadata(
+  config: UpstreamOidcMetadataConfig
+): UpstreamProviderMetadata {
   // The schema has checked every URL; `endpoints` is set on this path.
-  const endpoints = config.endpoints as NonNullable<UpstreamOidcMetadataConfig['endpoints']>;
+  const endpoints = config.endpoints as NonNullable<
+    UpstreamOidcMetadataConfig['endpoints']
+  >;
   return Object.freeze({
     issuer: config.issuer,
     authorizationEndpoint: endpoints.authorization,
     tokenEndpoint: endpoints.token,
     jwksUri: endpoints.jwks,
-    ...(endpoints.userinfo === undefined ? {} : { userinfoEndpoint: endpoints.userinfo }),
+    ...(endpoints.userinfo === undefined
+      ? {}
+      : { userinfoEndpoint: endpoints.userinfo }),
     issParameterSupported: endpoints.issParameterSupported,
-    idTokenSigningAlgorithms: Object.freeze([...config.idTokenSigningAlgorithms]),
+    idTokenSigningAlgorithms: Object.freeze([
+      ...config.idTokenSigningAlgorithms,
+    ]),
     endpointSource: 'admin',
   });
 }
@@ -123,7 +131,9 @@ export async function fetchDiscoveryDocument(
     caps: UPSTREAM_OIDC_CALL_CAPS.discovery,
   });
   if (response.status !== 200) {
-    throw invalidResponse(`${purpose}: the provider answered ${response.status}`);
+    throw invalidResponse(
+      `${purpose}: the provider answered ${response.status}`
+    );
   }
   return jsonObjectBody(response, purpose);
 }
@@ -165,7 +175,9 @@ export function parseDiscoveryDocument(
     Object.hasOwn(document, name) ? document[name] : undefined;
 
   if (!documentNamesIssuer(document, config)) {
-    throw invalidResponse(`${purpose}: the document's issuer is not the configured issuer`);
+    throw invalidResponse(
+      `${purpose}: the document's issuer is not the configured issuer`
+    );
   }
   for (const name of DISCOVERED_URL_MEMBERS) {
     const value = member(name);
@@ -178,18 +190,27 @@ export function parseDiscoveryDocument(
   const listed = (name: string): readonly string[] | undefined => {
     const value = member(name);
     if (value === undefined) return undefined;
-    if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
-      throw invalidResponse(`${purpose}: the document's ${name} is not a list of strings`);
+    if (
+      !Array.isArray(value) ||
+      !value.every((item) => typeof item === 'string')
+    ) {
+      throw invalidResponse(
+        `${purpose}: the document's ${name} is not a list of strings`
+      );
     }
     return value as string[];
   };
   const responseTypes = listed('response_types_supported');
   if (responseTypes !== undefined && !responseTypes.includes('code')) {
-    throw invalidResponse(`${purpose}: the provider does not support response_type=code`);
+    throw invalidResponse(
+      `${purpose}: the provider does not support response_type=code`
+    );
   }
   const challengeMethods = listed('code_challenge_methods_supported');
   if (challengeMethods !== undefined && !challengeMethods.includes('S256')) {
-    throw invalidResponse(`${purpose}: the provider does not support PKCE with S256`);
+    throw invalidResponse(
+      `${purpose}: the provider does not support PKCE with S256`
+    );
   }
   const authMethods = listed('token_endpoint_auth_methods_supported');
   // A signed client secret reaches the provider as a client_secret_post one.
@@ -198,11 +219,15 @@ export function parseDiscoveryDocument(
       ? 'client_secret_post'
       : config.clientAuthentication.method;
   if (authMethods !== undefined && !authMethods.includes(authMethod)) {
-    throw invalidResponse(`${purpose}: the provider does not support ${authMethod}`);
+    throw invalidResponse(
+      `${purpose}: the provider does not support ${authMethod}`
+    );
   }
   const authentication = config.clientAuthentication;
   if (authentication.method === 'private_key_jwt') {
-    const assertionAlgorithms = listed('token_endpoint_auth_signing_alg_values_supported');
+    const assertionAlgorithms = listed(
+      'token_endpoint_auth_signing_alg_values_supported'
+    );
     if (
       assertionAlgorithms !== undefined &&
       !assertionAlgorithms.includes(authentication.signingAlgorithm)
@@ -213,8 +238,13 @@ export function parseDiscoveryDocument(
     }
   }
   const responseModes = listed('response_modes_supported');
-  if (responseModes !== undefined && !responseModes.includes(config.responseMode)) {
-    throw invalidResponse(`${purpose}: the provider does not support ${config.responseMode}`);
+  if (
+    responseModes !== undefined &&
+    !responseModes.includes(config.responseMode)
+  ) {
+    throw invalidResponse(
+      `${purpose}: the provider does not support ${config.responseMode}`
+    );
   }
   const signingAlgorithms = listed('id_token_signing_alg_values_supported');
   const issParameter = member('authorization_response_iss_parameter_supported');
@@ -224,7 +254,9 @@ export function parseDiscoveryDocument(
     );
   }
   const userinfo = member('userinfo_endpoint') as string | undefined;
-  const pqcSignatureEndpoint = member('pqc_signature_endpoint') as string | undefined;
+  const pqcSignatureEndpoint = member('pqc_signature_endpoint') as
+    | string
+    | undefined;
   return Object.freeze({
     issuer: config.issuer,
     authorizationEndpoint: member('authorization_endpoint') as string,
@@ -252,7 +284,9 @@ export function documentNamesIssuer(
   document: Record<string, unknown>,
   config: Pick<UpstreamOidcMetadataConfig, 'issuer' | 'tenantIssuer'>
 ): boolean {
-  const issuer = Object.hasOwn(document, 'issuer') ? document['issuer'] : undefined;
+  const issuer = Object.hasOwn(document, 'issuer')
+    ? document['issuer']
+    : undefined;
   return issuer === (config.tenantIssuer?.template ?? config.issuer);
 }
 
@@ -267,7 +301,9 @@ function checkedForConfig(
     );
   }
   if (config.fetchUserinfo && metadata.userinfoEndpoint === undefined) {
-    throw invalidResponse('the config reads userinfo, and the provider names no userinfo endpoint');
+    throw invalidResponse(
+      'the config reads userinfo, and the provider names no userinfo endpoint'
+    );
   }
   return metadata;
 }

@@ -7,7 +7,10 @@ import { LoginError, type LoginErrorCode } from './errors.js';
  */
 
 /** The `fetch` the SDK calls: the platform's, or one a host passes in. */
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (
+  input: string,
+  init?: RequestInit
+) => Promise<Response>;
 
 /** The largest response body read, in bytes. */
 export const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -107,12 +110,19 @@ export function boundedFetch(limits: HttpLimits): FetchLike {
       signal: AbortSignal.timeout(limits.timeoutMs),
     });
     const text = await boundedText(response);
-    return new Response(text, { status: response.status, headers: response.headers });
+    return new Response(text, {
+      status: response.status,
+      headers: response.headers,
+    });
   };
 }
 
 /** The hosts on which plain `http` is allowed: this machine's loopback names. */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
 
 /** Whether `url` is plain `http` on a loopback host, the only `http` the client accepts. */
 export function isPlainLoopback(url: URL): boolean {

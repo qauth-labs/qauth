@@ -75,7 +75,9 @@ export type ProtectedResourceAccessTokenAlg =
 function isProtectedResourceAccessTokenAlg(
   value: unknown
 ): value is ProtectedResourceAccessTokenAlg {
-  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALG_VALUES.some((candidate) => candidate === value);
+  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALG_VALUES.some(
+    (candidate) => candidate === value
+  );
 }
 
 /** What a write sets: everything but the resource indicator, which never changes. */
@@ -162,7 +164,11 @@ export interface ProtectedResourcesRepository {
     filter?: ProtectedResourceFilter
   ): Promise<ProtectedResource[]>;
   /** The protected resource `id` of the realm, or `undefined`. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<ProtectedResource | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<ProtectedResource | undefined>;
   /**
    * The protected resource `id` of the realm, locked `FOR NO KEY UPDATE` in
    * `tx` until it commits, or `undefined`.
@@ -190,7 +196,11 @@ export interface ProtectedResourcesRepository {
     tx?: DbClient
   ): Promise<ProtectedResource[]>;
   /** How many protected resources `ownerUserId` registered in the realm (#605). */
-  countByOwner(realmId: string, ownerUserId: string, tx?: DbClient): Promise<number>;
+  countByOwner(
+    realmId: string,
+    ownerUserId: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * The protected resource `id` of the realm when `ownerUserId` registered
    * it (#605), or `undefined`: one of another developer, or an operator's,
@@ -230,10 +240,16 @@ export interface ProtectedResourcesRepository {
    * Remove the protected resource `id` while it is at `expectedVersion`.
    * Answers whether a row was removed.
    */
-  delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    id: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -247,7 +263,9 @@ const SCOPE_NAMES = sql`jsonb_path_query_array(${protectedResources.scopes}, '$[
 
 /** `values`, each once, without those Postgres holds in no text (a NUL), which match nothing. */
 const textsOf = (values: readonly string[]): string[] =>
-  [...new Set(values)].filter((value) => typeof value === 'string' && !value.includes('\0'));
+  [...new Set(values)].filter(
+    (value) => typeof value === 'string' && !value.includes('\0')
+  );
 
 /** The stored columns of `settings`: plain copies, so the caller's objects are never stored by reference. */
 function columnsOf(settings: ProtectedResourceSettings) {
@@ -260,7 +278,9 @@ function columnsOf(settings: ProtectedResourceSettings) {
     anyClient: settings.anyClient === true,
     clientIds: settings.anyClient === true ? [] : [...settings.clientIds],
     // Anything but a value the column takes is the realm's own algorithm.
-    accessTokenSigningAlg: isProtectedResourceAccessTokenAlg(settings.accessTokenSigningAlg)
+    accessTokenSigningAlg: isProtectedResourceAccessTokenAlg(
+      settings.accessTokenSigningAlg
+    )
       ? settings.accessTokenSigningAlg
       : null,
     // Left out, kept (an update) or the column's default (a registration).
@@ -296,7 +316,9 @@ export function createProtectedResourcesRepository(
       const resources = textsOf(lookup.resources);
       const scopes = textsOf(lookup.scopes);
       const wanted = [
-        ...(resources.length === 0 ? [] : [inArray(protectedResources.resource, resources)]),
+        ...(resources.length === 0
+          ? []
+          : [inArray(protectedResources.resource, resources)]),
         ...(scopes.length === 0
           ? []
           : [
@@ -316,7 +338,8 @@ export function createProtectedResourcesRepository(
 
     async scopesDefinedByOthers(realmId, ownerUserId, scopes, tx) {
       const wanted = textsOf(scopes);
-      if (!isUuid(realmId) || !isUuid(ownerUserId) || wanted.length === 0) return [];
+      if (!isUuid(realmId) || !isUuid(ownerUserId) || wanted.length === 0)
+        return [];
       const { rows } = await (tx ?? defaultDb).execute<{ scope: string }>(sql`
         SELECT DISTINCT defined.scope
         FROM ${protectedResources}
@@ -335,7 +358,10 @@ export function createProtectedResourcesRepository(
         .select({ count: sql<number>`count(*)::int` })
         .from(protectedResources)
         .where(
-          and(eq(protectedResources.realmId, realmId), eq(protectedResources.status, 'pending'))
+          and(
+            eq(protectedResources.realmId, realmId),
+            eq(protectedResources.status, 'pending')
+          )
         );
       return row?.count ?? 0;
     },
@@ -349,7 +375,9 @@ export function createProtectedResourcesRepository(
         .where(
           and(
             eq(protectedResources.realmId, realmId),
-            filter?.status === undefined ? undefined : eq(protectedResources.status, filter.status),
+            filter?.status === undefined
+              ? undefined
+              : eq(protectedResources.status, filter.status),
             after === undefined
               ? undefined
               : or(
@@ -361,7 +389,10 @@ export function createProtectedResourcesRepository(
                 )
           )
         )
-        .orderBy(desc(protectedResources.createdAt), desc(protectedResources.id))
+        .orderBy(
+          desc(protectedResources.createdAt),
+          desc(protectedResources.id)
+        )
         .limit(page.limit);
     },
 
@@ -392,7 +423,10 @@ export function createProtectedResourcesRepository(
         .select()
         .from(protectedResources)
         .where(
-          and(eq(protectedResources.realmId, realmId), eq(protectedResources.resource, resource))
+          and(
+            eq(protectedResources.realmId, realmId),
+            eq(protectedResources.resource, resource)
+          )
         )
         .limit(1);
       return row;
@@ -420,7 +454,10 @@ export function createProtectedResourcesRepository(
                 )
           )
         )
-        .orderBy(desc(protectedResources.createdAt), desc(protectedResources.id))
+        .orderBy(
+          desc(protectedResources.createdAt),
+          desc(protectedResources.id)
+        )
         .limit(page.limit);
     },
 
@@ -439,19 +476,29 @@ export function createProtectedResourcesRepository(
     },
 
     async findOwned(realmId, ownerUserId, id, tx, options) {
-      if (!isUuid(realmId) || !isUuid(ownerUserId) || !isUuid(id)) return undefined;
+      if (!isUuid(realmId) || !isUuid(ownerUserId) || !isUuid(id))
+        return undefined;
       const query = (tx ?? defaultDb)
         .select()
         .from(protectedResources)
-        .where(and(ofRealm(realmId, id), eq(protectedResources.ownerUserId, ownerUserId)))
+        .where(
+          and(
+            ofRealm(realmId, id),
+            eq(protectedResources.ownerUserId, ownerUserId)
+          )
+        )
         .limit(1);
-      const [row] = await (options?.forUpdate === true ? query.for('no key update') : query);
+      const [row] = await (options?.forUpdate === true
+        ? query.for('no key update')
+        : query);
       return row;
     },
 
     async create(realmId, resource, settings, tx) {
       if (!isUuid(realmId)) return undefined;
-      const ownerUserId = isUuid(settings.ownerUserId) ? settings.ownerUserId : null;
+      const ownerUserId = isUuid(settings.ownerUserId)
+        ? settings.ownerUserId
+        : null;
       const [row] = await (tx ?? defaultDb)
         .insert(protectedResources)
         .values({
@@ -461,13 +508,16 @@ export function createProtectedResourcesRepository(
           ...columnsOf(settings),
           ownerUserId,
         })
-        .onConflictDoNothing({ target: [protectedResources.realmId, protectedResources.resource] })
+        .onConflictDoNothing({
+          target: [protectedResources.realmId, protectedResources.resource],
+        })
         .returning();
       return row;
     },
 
     async update(realmId, id, settings, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return undefined;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return undefined;
       const [row] = await (tx ?? defaultDb)
         .update(protectedResources)
         .set({
@@ -475,16 +525,27 @@ export function createProtectedResourcesRepository(
           version: sql`${protectedResources.version} + 1`,
           updatedAt: EPOCH_MS_NOW,
         })
-        .where(and(ofRealm(realmId, id), eq(protectedResources.version, expectedVersion)))
+        .where(
+          and(
+            ofRealm(realmId, id),
+            eq(protectedResources.version, expectedVersion)
+          )
+        )
         .returning();
       return row;
     },
 
     async delete(realmId, id, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return false;
       const removed = await (tx ?? defaultDb)
         .delete(protectedResources)
-        .where(and(ofRealm(realmId, id), eq(protectedResources.version, expectedVersion)))
+        .where(
+          and(
+            ofRealm(realmId, id),
+            eq(protectedResources.version, expectedVersion)
+          )
+        )
         .returning({ id: protectedResources.id });
       return removed.length > 0;
     },

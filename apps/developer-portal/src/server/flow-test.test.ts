@@ -67,7 +67,10 @@ function client(overrides: Partial<FlowTestClient> = {}): FlowTestClient {
 }
 
 /** A developer API that answers `realm` and the one `row`. */
-function api(realm: FlowTestRealm, row: FlowTestClient): FlowTestDeveloperApi & { reads: number } {
+function api(
+  realm: FlowTestRealm,
+  row: FlowTestClient
+): FlowTestDeveloperApi & { reads: number } {
   const answers = {
     reads: 0,
     async realm() {
@@ -109,7 +112,9 @@ const TOKENS = {
   scope: 'openid profile',
 };
 
-function setup(options: { metadata?: AuthorizationServerMetadata } = {}): Setup {
+function setup(
+  options: { metadata?: AuthorizationServerMetadata } = {}
+): Setup {
   const runs = createFlowTestRuns();
   const sent: Sent[] = [];
   const logged: string[] = [];
@@ -133,7 +138,8 @@ function setup(options: { metadata?: AuthorizationServerMetadata } = {}): Setup 
         });
         return state.answer();
       },
-      log: (level, message, fields) => logged.push(JSON.stringify({ level, message, fields })),
+      log: (level, message, fields) =>
+        logged.push(JSON.stringify({ level, message, fields })),
     }),
   };
   return state;
@@ -143,7 +149,10 @@ function setup(options: { metadata?: AuthorizationServerMetadata } = {}): Setup 
 function post(init: { origin?: string; cookie?: string } = {}): Request {
   return new Request(`${PORTAL}/_serverFn/flow-test`, {
     method: 'POST',
-    headers: { origin: init.origin ?? PORTAL, cookie: init.cookie ?? 'session=1' },
+    headers: {
+      origin: init.origin ?? PORTAL,
+      cookie: init.cookie ?? 'session=1',
+    },
   });
 }
 
@@ -154,9 +163,18 @@ function back(query: Record<string, string>, cookie = 'session=1'): Request {
   });
 }
 
-async function started(s: Setup, row = client(), realm = LIVE, scopes = ['openid']) {
-  const answer = await s.console.start(post(), api(realm, row), { clientId: row.id, scopes });
-  if (answer.kind !== 'started') throw new Error(`not started: ${JSON.stringify(answer)}`);
+async function started(
+  s: Setup,
+  row = client(),
+  realm = LIVE,
+  scopes = ['openid']
+) {
+  const answer = await s.console.start(post(), api(realm, row), {
+    clientId: row.id,
+    scopes,
+  });
+  if (answer.kind !== 'started')
+    throw new Error(`not started: ${JSON.stringify(answer)}`);
   const run = s.runs.get(SESSION);
   if (run === undefined) throw new Error('no run kept');
   return { view: answer.run, run };
@@ -164,23 +182,33 @@ async function started(s: Setup, row = client(), realm = LIVE, scopes = ['openid
 
 describe('admitClient', () => {
   it('refuses a production client in a live realm, whatever else it has', () => {
-    expect(admitClient(client({ environment: 'production' }), LIVE, CALLBACK)).toEqual({
+    expect(
+      admitClient(client({ environment: 'production' }), LIVE, CALLBACK)
+    ).toEqual({
       stage: 'console',
       error: 'environment_refused',
     });
     // The environment comes first: a fix of anything else does not lift it.
     expect(
-      admitClient(client({ environment: 'production', redirectUris: [] }), LIVE, CALLBACK)?.error
+      admitClient(
+        client({ environment: 'production', redirectUris: [] }),
+        LIVE,
+        CALLBACK
+      )?.error
     ).toBe('environment_refused');
   });
 
   it('runs a production client in the sandbox realm', () => {
-    expect(admitClient(client({ environment: 'production' }), SANDBOX, CALLBACK)).toBeUndefined();
+    expect(
+      admitClient(client({ environment: 'production' }), SANDBOX, CALLBACK)
+    ).toBeUndefined();
   });
 
   it('runs development and staging clients in a live realm', () => {
     expect(admitClient(client(), LIVE, CALLBACK)).toBeUndefined();
-    expect(admitClient(client({ environment: 'staging' }), LIVE, CALLBACK)).toBeUndefined();
+    expect(
+      admitClient(client({ environment: 'staging' }), LIVE, CALLBACK)
+    ).toBeUndefined();
   });
 
   it.each([
@@ -188,16 +216,22 @@ describe('admitClient', () => {
     ['client_disabled', { suspended: true }],
     ['grant_missing', { grantTypes: ['client_credentials'] }],
     ['grant_missing', { responseTypes: [] }],
-    ['client_authentication_unsupported', { tokenEndpointAuthMethod: 'private_key_jwt' }],
-    ['redirect_uri_missing', { redirectUris: ['https://app.example.com/callback'] }],
+    [
+      'client_authentication_unsupported',
+      { tokenEndpointAuthMethod: 'private_key_jwt' },
+    ],
+    [
+      'redirect_uri_missing',
+      { redirectUris: ['https://app.example.com/callback'] },
+    ],
   ] as const)('refuses %s', (error, overrides) => {
     expect(admitClient(client(overrides), LIVE, CALLBACK)?.error).toBe(error);
   });
 
   it('refuses a scope the client does not have', () => {
-    expect(admitClient(client(), LIVE, CALLBACK, ['openid', 'admin'])?.error).toBe(
-      'scope_not_registered'
-    );
+    expect(
+      admitClient(client(), LIVE, CALLBACK, ['openid', 'admin'])?.error
+    ).toBe('scope_not_registered');
   });
 });
 
@@ -232,7 +266,9 @@ describe('start', () => {
 
   it('asks for no scope when none is picked', async () => {
     const { view } = await started(s, client(), LIVE, []);
-    expect(new URL(view.authorizationUrl).searchParams.has('scope')).toBe(false);
+    expect(new URL(view.authorizationUrl).searchParams.has('scope')).toBe(
+      false
+    );
   });
 
   it('refuses a production client in a live realm and keeps no run', async () => {
@@ -249,7 +285,11 @@ describe('start', () => {
   });
 
   it('runs the same client in the sandbox realm', async () => {
-    const { view } = await started(s, client({ environment: 'production' }), SANDBOX);
+    const { view } = await started(
+      s,
+      client({ environment: 'production' }),
+      SANDBOX
+    );
     expect(view.client.environment).toBe('production');
   });
 
@@ -285,7 +325,10 @@ describe('start', () => {
       })
     ).toEqual({ kind: 'forbidden' });
     expect(
-      await s.console.start(post({ cookie: 'none' }), reader, { clientId: CLIENT_ROW, scopes: [] })
+      await s.console.start(post({ cookie: 'none' }), reader, {
+        clientId: CLIENT_ROW,
+        scopes: [],
+      })
     ).toEqual({ kind: 'unauthenticated' });
     expect(reader.reads).toBe(0);
   });
@@ -313,7 +356,9 @@ describe('callback', () => {
 
   it('stops the run on a wrong state, and never keeps its code', async () => {
     const { run } = await started(s);
-    await s.console.callback(back({ code: 'code-1', state: 'forged', iss: ISSUER }));
+    await s.console.callback(
+      back({ code: 'code-1', state: 'forged', iss: ISSUER })
+    );
     expect(run.step).toBe('failed');
     expect(run.failure).toEqual({ stage: 'callback', error: 'state_mismatch' });
     expect(run.code).toBeUndefined();
@@ -323,7 +368,11 @@ describe('callback', () => {
   it('stops the run on a wrong iss', async () => {
     const { run } = await started(s);
     await s.console.callback(
-      back({ code: 'code-1', state: run.state, iss: 'https://other.example.com' })
+      back({
+        code: 'code-1',
+        state: run.state,
+        iss: 'https://other.example.com',
+      })
     );
     expect(run.failure).toEqual({ stage: 'callback', error: 'iss_mismatch' });
     expect(run.code).toBeUndefined();
@@ -336,11 +385,19 @@ describe('callback', () => {
   });
 
   it('takes an answer with no iss from a realm that does not send it', async () => {
-    s = setup({ metadata: { ...METADATA, authorization_response_iss_parameter_supported: false } });
+    s = setup({
+      metadata: {
+        ...METADATA,
+        authorization_response_iss_parameter_supported: false,
+      },
+    });
     const { run } = await started(s);
     await s.console.callback(back({ code: 'code-1', state: run.state }));
     expect(run.step).toBe('code_received');
-    expect((await s.console.view(post()))?.checks).toEqual({ state: 'matched', iss: 'not-sent' });
+    expect((await s.console.view(post()))?.checks).toEqual({
+      state: 'matched',
+      iss: 'not-sent',
+    });
   });
 
   it("shows the realm's error, with its description cut", async () => {
@@ -360,7 +417,9 @@ describe('callback', () => {
 
   it("checks state before reading an error answer's error", async () => {
     const { run } = await started(s);
-    await s.console.callback(back({ error: 'access_denied', state: 'forged', iss: ISSUER }));
+    await s.console.callback(
+      back({ error: 'access_denied', state: 'forged', iss: ISSUER })
+    );
     expect(run.failure).toEqual({ stage: 'callback', error: 'state_mismatch' });
   });
 
@@ -371,15 +430,21 @@ describe('callback', () => {
   });
 
   it('sends a browser with no run waiting to the page, saying so', async () => {
-    const answer = await s.console.callback(back({ code: 'code-1', state: 'x' }));
+    const answer = await s.console.callback(
+      back({ code: 'code-1', state: 'x' })
+    );
     expect(answer.headers.get('location')).toBe('/flow-test?returned=no_run');
     expect(answer.headers.get('cache-control')).toBe('no-store');
   });
 
   it('takes no second answer for one run', async () => {
     const { run } = await started(s);
-    await s.console.callback(back({ code: 'code-1', state: run.state, iss: ISSUER }));
-    const again = await s.console.callback(back({ code: 'code-2', state: run.state, iss: ISSUER }));
+    await s.console.callback(
+      back({ code: 'code-1', state: run.state, iss: ISSUER })
+    );
+    const again = await s.console.callback(
+      back({ code: 'code-2', state: run.state, iss: ISSUER })
+    );
     expect(again.headers.get('location')).toBe('/flow-test?returned=no_run');
     expect(run.code).toBe('code-1');
   });
@@ -394,13 +459,19 @@ describe('exchange', () => {
   async function answered(row = client(), realm = LIVE) {
     const { run } = await started(s, row, realm);
     const verifier = run.codeVerifier;
-    await s.console.callback(back({ code: 'code-1', state: run.state, iss: ISSUER }));
+    await s.console.callback(
+      back({ code: 'code-1', state: run.state, iss: ISSUER })
+    );
     return { run, verifier };
   }
 
   it('sends the code and verifier once, for a public client, and hands the page the tokens', async () => {
     const { run, verifier } = await answered();
-    const answer = await s.console.exchange(post(), api(LIVE, client()), undefined);
+    const answer = await s.console.exchange(
+      post(),
+      api(LIVE, client()),
+      undefined
+    );
     expect(answer.kind).toBe('exchanged');
     if (answer.kind !== 'exchanged') return;
     expect(answer.response).toEqual(TOKENS);
@@ -420,19 +491,32 @@ describe('exchange', () => {
     expect(JSON.stringify(run)).not.toContain(TOKENS.access_token);
     expect(JSON.stringify(run)).not.toContain(verifier);
 
-    const again = await s.console.exchange(post(), api(LIVE, client()), undefined);
+    const again = await s.console.exchange(
+      post(),
+      api(LIVE, client()),
+      undefined
+    );
     expect(again.kind).toBe('no-code');
     expect(s.sent).toHaveLength(1);
   });
 
   it('sends a pasted secret form-encoded in Basic, once, for client_secret_basic', async () => {
-    const row = client({ tokenEndpointAuthMethod: 'client_secret_basic', clientId: 'dev app' });
+    const row = client({
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      clientId: 'dev app',
+    });
     await answered(row);
-    const answer = await s.console.exchange(post(), api(LIVE, row), 'p@ss w:rd+');
+    const answer = await s.console.exchange(
+      post(),
+      api(LIVE, row),
+      'p@ss w:rd+'
+    );
     expect(answer.kind).toBe('exchanged');
     const header = s.sent[0]?.headers['authorization'] ?? '';
     expect(header.startsWith('Basic ')).toBe(true);
-    expect(Buffer.from(header.slice(6), 'base64').toString()).toBe('dev+app:p%40ss+w%3Ard%2B');
+    expect(Buffer.from(header.slice(6), 'base64').toString()).toBe(
+      'dev+app:p%40ss+w%3Ard%2B'
+    );
     expect(s.sent[0]?.body.has('client_secret')).toBe(false);
     expect(s.sent[0]?.body.has('client_id')).toBe(false);
   });
@@ -463,7 +547,10 @@ describe('exchange', () => {
       undefined
     );
     expect(answer.kind).toBe('failed');
-    expect(run.failure).toEqual({ stage: 'console', error: 'environment_refused' });
+    expect(run.failure).toEqual({
+      stage: 'console',
+      error: 'environment_refused',
+    });
     expect(s.sent).toHaveLength(0);
     expect(run.code).toBeUndefined();
   });
@@ -475,7 +562,11 @@ describe('exchange', () => {
         { error: 'invalid_grant', error_description: 'The code was used.' },
         { status: 400 }
       );
-    const answer = await s.console.exchange(post(), api(LIVE, client()), undefined);
+    const answer = await s.console.exchange(
+      post(),
+      api(LIVE, client()),
+      undefined
+    );
     expect(answer.kind).toBe('failed');
     expect(run.failure).toEqual({
       stage: 'token',
@@ -494,7 +585,11 @@ describe('exchange', () => {
   it('refuses a POST from another origin without touching the run', async () => {
     const { run } = await answered();
     expect(
-      await s.console.exchange(post({ origin: 'https://evil.example' }), api(LIVE, client()), 'x')
+      await s.console.exchange(
+        post({ origin: 'https://evil.example' }),
+        api(LIVE, client()),
+        'x'
+      )
     ).toEqual({ kind: 'forbidden' });
     expect(run.code).toBe('code-1');
   });
@@ -505,7 +600,9 @@ describe('exchange', () => {
     await s.console.exchange(post(), api(LIVE, row), 'the-secret');
     // And a run that stops, which logs.
     const { run: second } = await started(s, row);
-    await s.console.callback(back({ code: 'code-2', state: 'forged', iss: ISSUER }));
+    await s.console.callback(
+      back({ code: 'code-2', state: 'forged', iss: ISSUER })
+    );
     const log = s.logged.join('\n');
     expect(s.logged.length).toBeGreaterThan(0);
     for (const value of [
@@ -576,7 +673,10 @@ describe('developerApiOver', () => {
     const seen: { url: string; authorization: string | null }[] = [];
     const reader = developerApiOver(
       async (url, init) => {
-        seen.push({ url, authorization: new Headers(init?.headers).get('authorization') });
+        seen.push({
+          url,
+          authorization: new Headers(init?.headers).get('authorization'),
+        });
         return Response.json(url.endsWith('/realm') ? realmWire : clientWire);
       },
       'http://auth:3000',
@@ -592,7 +692,10 @@ describe('developerApiOver', () => {
       }),
     });
     expect(seen).toEqual([
-      { url: 'http://auth:3000/developer/v1-rc.1/realm', authorization: 'Bearer token-1' },
+      {
+        url: 'http://auth:3000/developer/v1-rc.1/realm',
+        authorization: 'Bearer token-1',
+      },
       {
         url: `http://auth:3000/developer/v1-rc.1/clients/${CLIENT_ROW}`,
         authorization: 'Bearer token-1',
@@ -605,7 +708,11 @@ describe('developerApiOver', () => {
     [404, 'not_found'],
     [500, 'unavailable'],
   ] as const)('names a %i answer %s', async (status, reason) => {
-    const reader = developerApiOver(async () => new Response('{}', { status }), 'http://a', 't');
+    const reader = developerApiOver(
+      async () => new Response('{}', { status }),
+      'http://a',
+      't'
+    );
     expect(await reader.realm()).toEqual({ ok: false, reason });
   });
 

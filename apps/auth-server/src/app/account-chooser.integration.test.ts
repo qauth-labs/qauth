@@ -22,7 +22,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { leavePageTarget } from '../testing/leave-page';
-import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionCookieParts,
+} from '../testing/session-cookie-value';
 
 /**
  * THE ACCOUNT CHOOSER (#657, ADR-019 Decision 3, ADR-020 §3), end to end
@@ -79,7 +82,9 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -124,10 +129,12 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     accounts += 1;
     const email = `account-chooser-${accounts}-${Date.now()}@example.test`;
     const userId = await registerPasswordAccount(server(), email);
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, [
-      'openid',
-      'email',
-    ]);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      ['openid', 'email']
+    );
     return { email, userId };
   }
 
@@ -137,9 +144,13 @@ describe('prompt=select_account shows the account chooser (#657, real containers
   }
 
   /** What the browser's session cookie lists: its sessions and the active one. */
-  function cookieOf(jar: CookieJar): { sessionIds: readonly string[]; sid: string } {
+  function cookieOf(jar: CookieJar): {
+    sessionIds: readonly string[];
+    sid: string;
+  } {
     const value = jar.get(SESSION_COOKIE);
-    if (value === undefined) throw new Error('the browser holds no session cookie');
+    if (value === undefined)
+      throw new Error('the browser holds no session cookie');
     return sessionCookieParts(value);
   }
 
@@ -157,7 +168,8 @@ describe('prompt=select_account shows the account chooser (#657, real containers
         state: STATE,
         prompt: 'select_account',
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -167,7 +179,9 @@ describe('prompt=select_account shows the account chooser (#657, real containers
   function interactionIdOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    const path = location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), location).toBe(true);
     const id = path.slice(CEREMONY_PAGE_PREFIX.length);
     expect(id).toMatch(OPAQUE);
@@ -175,17 +189,26 @@ describe('prompt=select_account shows the account chooser (#657, real containers
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
-  async function read(id: string): Promise<{ step: string; csrf: string; alternatives: string[] }> {
+  async function read(
+    id: string
+  ): Promise<{ step: string; csrf: string; alternatives: string[] }> {
     const response = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${id}`,
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json() as { step: string; csrf: string; alternatives: string[] };
+    return response.json() as {
+      step: string;
+      csrf: string;
+      alternatives: string[];
+    };
   }
 
   /** The personal-data read, from a page of the realm origin, with `cookie`. */
-  async function personal(id: string, cookie: string | undefined): Promise<LightMyRequestResponse> {
+  async function personal(
+    id: string,
+    cookie: string | undefined
+  ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${id}/personal`,
@@ -222,14 +245,18 @@ describe('prompt=select_account shows the account chooser (#657, real containers
   }
 
   async function count(sql: string, params: unknown[] = []): Promise<number> {
-    const { rows } = await server().dbPool.query<{ count: string }>(sql, params);
+    const { rows } = await server().dbPool.query<{ count: string }>(
+      sql,
+      params
+    );
     return Number(rows[0]?.count ?? 0);
   }
 
   function codes(): Promise<number> {
-    return count('SELECT count(*) AS count FROM authorization_codes WHERE oauth_client_id = $1', [
-      clientRowId,
-    ]);
+    return count(
+      'SELECT count(*) AS count FROM authorization_codes WHERE oauth_client_id = $1',
+      [clientRowId]
+    );
   }
 
   it('shows the chooser for a browser signed in to one account, and issues no code', async () => {
@@ -244,7 +271,11 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     // "Use another account".
     expect(step.alternatives).toEqual([IDENTIFIER]);
     expect(await listOf(jar, id)).toEqual([
-      { account: expect.stringMatching(OPAQUE), identifier: alice.email, current: true },
+      {
+        account: expect.stringMatching(OPAQUE),
+        identifier: alice.email,
+        current: true,
+      },
     ]);
     expect(await codes()).toBe(0);
   });
@@ -259,7 +290,9 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     const id = interactionIdOf(await chooser(jar));
 
     const list = await listOf(jar, id);
-    expect(list.map(({ identifier, current }) => ({ identifier, current }))).toEqual([
+    expect(
+      list.map(({ identifier, current }) => ({ identifier, current }))
+    ).toEqual([
       { identifier: bob.email, current: true },
       { identifier: alice.email, current: false },
     ]);
@@ -277,14 +310,19 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     // With the flow cookie: display data and opaque references only.
     const allowed = await personal(id, jar.header());
     expect(allowed.statusCode, allowed.body).toBe(200);
-    for (const sid of cookieOf(jar).sessionIds) expect(allowed.body).not.toContain(sid);
+    for (const sid of cookieOf(jar).sessionIds)
+      expect(allowed.body).not.toContain(sid);
     for (const name of [SESSION_COOKIE, FLOW_COOKIE]) {
       const value = jar.get(name);
       if (value === undefined) throw new Error(`the browser holds no ${name}`);
       expect(allowed.body).not.toContain(value);
     }
     for (const entry of await listOf(jar, id)) {
-      expect(Object.keys(entry).sort()).toEqual(['account', 'current', 'identifier']);
+      expect(Object.keys(entry).sort()).toEqual([
+        'account',
+        'current',
+        'identifier',
+      ]);
     }
 
     // Without it: no cookie, or the session cookie alone.
@@ -296,7 +334,10 @@ describe('prompt=select_account shows the account chooser (#657, real containers
       expect(refused.body).not.toContain(bob.email);
     }
     // The step read, which the id alone opens, names no account.
-    const step = await server().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const step = await server().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(step.body).not.toContain(alice.email);
     expect(step.body).not.toContain(bob.email);
   });
@@ -308,13 +349,19 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     await signIn(jar, alice.email);
     await signIn(jar, bob.email);
     const [bobSid, aliceSid] = cookieOf(jar).sessionIds;
-    const signInsBefore = await count('SELECT count(*) AS count FROM events WHERE type = $1', [
-      SIGNED_IN,
-    ]);
-    const sessionsBefore = await count('SELECT count(*) AS count FROM sessions');
+    const signInsBefore = await count(
+      'SELECT count(*) AS count FROM events WHERE type = $1',
+      [SIGNED_IN]
+    );
+    const sessionsBefore = await count(
+      'SELECT count(*) AS count FROM sessions'
+    );
     const id = interactionIdOf(await chooser(jar));
-    const chosen = (await listOf(jar, id)).find((entry) => entry.identifier === alice.email);
-    if (chosen === undefined) throw new Error('the chooser does not list the account');
+    const chosen = (await listOf(jar, id)).find(
+      (entry) => entry.identifier === alice.email
+    );
+    if (chosen === undefined)
+      throw new Error('the chooser does not list the account');
 
     const finished = await answer(jar, id, {
       type: SELECT_ACCOUNT,
@@ -329,16 +376,22 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     const code = callback.searchParams.get('code');
     expect(code).toMatch(/.+/);
     // The code is for the account chosen, under its session, as signed in before.
-    const { rows } = await server().dbPool.query<{ user_id: string; session_id: string }>(
-      'SELECT user_id, session_id FROM authorization_codes WHERE code = $1',
-      [code]
-    );
+    const { rows } = await server().dbPool.query<{
+      user_id: string;
+      session_id: string;
+    }>('SELECT user_id, session_id FROM authorization_codes WHERE code = $1', [
+      code,
+    ]);
     expect(rows).toEqual([{ user_id: alice.userId, session_id: aliceSid }]);
     // Nobody signed in: no sign-in event, no new session.
-    expect(await count('SELECT count(*) AS count FROM events WHERE type = $1', [SIGNED_IN])).toBe(
-      signInsBefore
+    expect(
+      await count('SELECT count(*) AS count FROM events WHERE type = $1', [
+        SIGNED_IN,
+      ])
+    ).toBe(signInsBefore);
+    expect(await count('SELECT count(*) AS count FROM sessions')).toBe(
+      sessionsBefore
     );
-    expect(await count('SELECT count(*) AS count FROM sessions')).toBe(sessionsBefore);
     // The browser acts as the account chosen, and keeps the other.
     expect(cookieOf(jar)).toMatchObject({
       sid: aliceSid,
@@ -374,8 +427,11 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     await signIn(jar, bob.email);
     const [bobSid, aliceSid] = cookieOf(jar).sessionIds;
     const id = interactionIdOf(await chooser(jar));
-    const listed = (await listOf(jar, id)).find((entry) => entry.identifier === bob.email);
-    if (listed === undefined) throw new Error('the chooser does not list the account');
+    const listed = (await listOf(jar, id)).find(
+      (entry) => entry.identifier === bob.email
+    );
+    if (listed === undefined)
+      throw new Error('the chooser does not list the account');
 
     const signedOut = await answer(jar, id, {
       type: SELECT_ACCOUNT,
@@ -387,20 +443,23 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     // The same page again, with the account left, which the browser acts as.
     expect(interactionIdOf(signedOut)).toBe(id);
     const left = await listOf(jar, id);
-    expect(left.map(({ identifier, current }) => ({ identifier, current }))).toEqual([
-      { identifier: alice.email, current: true },
-    ]);
-    expect(cookieOf(jar)).toMatchObject({ sid: aliceSid, sessionIds: [aliceSid] });
+    expect(
+      left.map(({ identifier, current }) => ({ identifier, current }))
+    ).toEqual([{ identifier: alice.email, current: true }]);
+    expect(cookieOf(jar)).toMatchObject({
+      sid: aliceSid,
+      sessionIds: [aliceSid],
+    });
     const { rows } = await server().dbPool.query<{ id: string }>(
       'SELECT id FROM sessions WHERE id = ANY($1) AND revoked_at IS NULL',
       [[aliceSid, bobSid]]
     );
     expect(rows).toEqual([{ id: aliceSid }]);
     expect(
-      await count('SELECT count(*) AS count FROM events WHERE type = $1 AND subject_id = $2', [
-        SIGNED_OUT,
-        bob.userId,
-      ])
+      await count(
+        'SELECT count(*) AS count FROM events WHERE type = $1 AND subject_id = $2',
+        [SIGNED_OUT, bob.userId]
+      )
     ).toBe(1);
     expect(await codes()).toBe(0);
 
@@ -410,7 +469,9 @@ describe('prompt=select_account shows the account chooser (#657, real containers
       csrf: (await read(id)).csrf,
       account: String(left[0]?.account),
     });
-    expect(new URL(leavePageTarget(chosen)).searchParams.get('code')).toMatch(/.+/);
+    expect(new URL(leavePageTarget(chosen)).searchParams.get('code')).toMatch(
+      /.+/
+    );
   });
 
   it('goes on to the sign-in after signing out of the last account (#658)', async () => {
@@ -442,7 +503,10 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     const before = cookieOf(jar).sessionIds;
     const id = interactionIdOf(await chooser(jar));
 
-    const switched = await answer(jar, id, { type: IDENTIFIER, csrf: (await read(id)).csrf });
+    const switched = await answer(jar, id, {
+      type: IDENTIFIER,
+      csrf: (await read(id)).csrf,
+    });
 
     expect(switched.statusCode, switched.body).toBe(303);
     const next = interactionIdOf(switched);

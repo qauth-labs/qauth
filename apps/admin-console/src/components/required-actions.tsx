@@ -49,7 +49,9 @@ export const ASKED_ACTIONS: readonly AskedAction[] = [
 ];
 
 /** An action's name. Each key is written out, so the catalog check reads it. */
-export function useActionName(): (action: AdminSchemas.AdminRequiredActionName) => string {
+export function useActionName(): (
+  action: AdminSchemas.AdminRequiredActionName
+) => string {
   const { t } = useTranslator();
   return (action) => {
     switch (action) {
@@ -66,7 +68,9 @@ export function useActionName(): (action: AdminSchemas.AdminRequiredActionName) 
 }
 
 /** What an action asks of the person at the next sign-in. */
-export function useActionHelp(): (action: AdminSchemas.AdminRequiredActionName) => string {
+export function useActionHelp(): (
+  action: AdminSchemas.AdminRequiredActionName
+) => string {
   const { t } = useTranslator();
   return (action) => {
     switch (action) {
@@ -101,7 +105,9 @@ export function useAskedBy(
       return t('admin.users.required-actions.asked.report', { time: time(at) });
     }
     if (requestedBy === null) {
-      return t('admin.users.required-actions.asked.unrecorded', { time: time(at) });
+      return t('admin.users.required-actions.asked.unrecorded', {
+        time: time(at),
+      });
     }
     if (requestedBy.type === 'client') {
       return t('admin.users.required-actions.asked.client', {
@@ -126,8 +132,12 @@ function ActionMeanings() {
     <dl className="flex flex-col gap-2">
       {ASKED_ACTIONS.map((action) => (
         <div key={action} className="flex flex-col gap-0.5">
-          <dt className="text-foreground text-sm font-medium">{actionName(action)}</dt>
-          <dd className="text-muted-foreground text-sm">{actionHelp(action)}</dd>
+          <dt className="text-foreground text-sm font-medium">
+            {actionName(action)}
+          </dt>
+          <dd className="text-muted-foreground text-sm">
+            {actionHelp(action)}
+          </dd>
         </div>
       ))}
     </dl>
@@ -203,9 +213,12 @@ export function RequiredActionsTab({
       heading: t('admin.users.required-actions.add-review'),
       done: 'required-action-added',
       note: actionHelp(action),
-      change: describedChange('users.requiredActions.add', { path, body: { action } }, security, [
-        field,
-      ]),
+      change: describedChange(
+        'users.requiredActions.add',
+        { path, body: { action } },
+        security,
+        [field]
+      ),
     });
   };
 
@@ -247,19 +260,30 @@ export function RequiredActionsTab({
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="user-required-actions-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="user-required-actions-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="user-required-actions-heading">
           {t('admin.users.required-actions.heading')}
         </Heading>
         <Text>{t('admin.users.required-actions.body')}</Text>
         {list.kind !== 'shown' ? (
-          <ListFailureNotice failure={list} refused={t('admin.users.required-actions.refused')} />
+          <ListFailureNotice
+            failure={list}
+            refused={t('admin.users.required-actions.refused')}
+          />
         ) : list.items.length === 0 ? (
           <Text>
-            {list.firstPage ? t('admin.users.required-actions.none') : t('admin.users.empty.page')}
+            {list.firstPage
+              ? t('admin.users.required-actions.none')
+              : t('admin.users.empty.page')}
           </Text>
         ) : (
-          <ul className="flex flex-col gap-3" aria-labelledby="user-required-actions-heading">
+          <ul
+            className="flex flex-col gap-3"
+            aria-labelledby="user-required-actions-heading"
+          >
             {list.items.map((item) => (
               <li
                 key={item.action}
@@ -311,7 +335,10 @@ export function RequiredActionsTab({
         ) : null}
       </section>
       {changeable ? (
-        <section aria-labelledby="user-required-action-add-heading" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="user-required-action-add-heading"
+          className="flex flex-col gap-3"
+        >
           <Heading level={2} id="user-required-action-add-heading">
             {t('admin.users.required-actions.add.heading')}
           </Heading>
@@ -322,7 +349,10 @@ export function RequiredActionsTab({
           ) : (
             <PickForm
               label={t('admin.users.required-actions.add.label')}
-              options={choices.map((action) => ({ value: action, label: actionName(action) }))}
+              options={choices.map((action) => ({
+                value: action,
+                label: actionName(action),
+              }))}
               locked={busy}
               onReview={(value) => reviewAdd(value as AskedAction)}
             />
@@ -417,7 +447,10 @@ export function GroupRequiredActions({
   };
 
   return (
-    <section aria-labelledby="group-required-actions-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="group-required-actions-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="group-required-actions-heading">
         {t('admin.groups.required-actions.heading')}
       </Heading>
@@ -425,7 +458,10 @@ export function GroupRequiredActions({
       <ActionMeanings />
       <PickForm
         label={t('admin.groups.required-actions.label')}
-        options={ASKED_ACTIONS.map((action) => ({ value: action, label: actionName(action) }))}
+        options={ASKED_ACTIONS.map((action) => ({
+          value: action,
+          label: actionName(action),
+        }))}
         locked={busy}
         onReview={(value) => confirm(value as AskedAction)}
       />
@@ -451,7 +487,9 @@ export function GroupRequiredActions({
 }
 
 /** A job's state in words. Each key is written out, so the catalog check reads it. */
-function useJobState(): (state: AdminSchemas.AdminRequiredActionJob['state']) => {
+function useJobState(): (
+  state: AdminSchemas.AdminRequiredActionJob['state']
+) => {
   readonly name: string;
   readonly explanation: string;
 } {
@@ -514,7 +552,10 @@ export function RequiredActionJob({
       {job.kind === 'not-found' ? (
         <Text>{t('admin.groups.job.not-found')}</Text>
       ) : job.kind !== 'shown' ? (
-        <ListFailureNotice failure={job} refused={t('admin.groups.job.refused')} />
+        <ListFailureNotice
+          failure={job}
+          refused={t('admin.groups.job.refused')}
+        />
       ) : shown === null || state === null ? null : (
         <>
           <Text>{state.explanation}</Text>
@@ -534,14 +575,26 @@ export function RequiredActionJob({
                 label: t('admin.groups.job.action'),
                 value: actionName(shown.action),
               },
-              { key: 'state', label: t('admin.groups.job.state'), value: state.name },
-              { key: 'total', label: t('admin.groups.job.total'), value: String(shown.total) },
+              {
+                key: 'state',
+                label: t('admin.groups.job.state'),
+                value: state.name,
+              },
+              {
+                key: 'total',
+                label: t('admin.groups.job.total'),
+                value: String(shown.total),
+              },
               {
                 key: 'processed',
                 label: t('admin.groups.job.processed'),
                 value: String(shown.processed),
               },
-              { key: 'added', label: t('admin.groups.job.added'), value: String(shown.added) },
+              {
+                key: 'added',
+                label: t('admin.groups.job.added'),
+                value: String(shown.added),
+              },
               {
                 key: 'already-pending',
                 label: t('admin.groups.job.already-pending'),
@@ -557,7 +610,11 @@ export function RequiredActionJob({
                 label: t('admin.groups.job.asked'),
                 value: askedBy('admin', shown.requestedBy, shown.createdAt),
               },
-              { key: 'moved', label: t('admin.groups.job.moved'), value: time(shown.updatedAt) },
+              {
+                key: 'moved',
+                label: t('admin.groups.job.moved'),
+                value: time(shown.updatedAt),
+              },
               {
                 key: 'finished',
                 label: t('admin.groups.job.finished'),
@@ -566,13 +623,21 @@ export function RequiredActionJob({
                     ? t('admin.groups.job.not-finished')
                     : time(shown.finishedAt),
               },
-              { key: 'id', label: t('admin.groups.job.id'), value: shown.id, mono: true },
+              {
+                key: 'id',
+                label: t('admin.groups.job.id'),
+                value: shown.id,
+                mono: true,
+              },
             ]}
           />
         </>
       )}
       <p>
-        <a href={againHref} className="text-primary-text underline underline-offset-4">
+        <a
+          href={againHref}
+          className="text-primary-text underline underline-offset-4"
+        >
           {t('admin.groups.job.read-again')}
         </a>
       </p>

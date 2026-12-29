@@ -15,7 +15,11 @@ export const IDENTIFIER_MAX_BYTES = 254;
  */
 export function readIdentifier(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  if (value.length === 0 || Buffer.byteLength(value, 'utf8') > IDENTIFIER_MAX_BYTES) return null;
+  if (
+    value.length === 0 ||
+    Buffer.byteLength(value, 'utf8') > IDENTIFIER_MAX_BYTES
+  )
+    return null;
   if (!emailSchema.safeParse(value).success) return null;
   return normalizeEmail(value);
 }

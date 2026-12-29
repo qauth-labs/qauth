@@ -66,7 +66,12 @@ export async function followRedirects(
     // A redirect that dropped the body drops its content type with it.
     if (body === undefined) headers.delete('content-type');
 
-    const response = await fetch(url, { method, headers, body, redirect: 'manual' });
+    const response = await fetch(url, {
+      method,
+      headers,
+      body,
+      redirect: 'manual',
+    });
     jar.storeFrom(url, response);
 
     const locationHeader = response.headers.get('location');
@@ -75,11 +80,18 @@ export async function followRedirects(
       return { response, hops };
     }
     if (!locationHeader) {
-      throw new Error(`${method} ${url.href} answered ${response.status} with no Location header`);
+      throw new Error(
+        `${method} ${url.href} answered ${response.status} with no Location header`
+      );
     }
 
     const next = new URL(locationHeader, url);
-    hops.push({ method, url: url.href, status: response.status, location: next.href });
+    hops.push({
+      method,
+      url: url.href,
+      status: response.status,
+      location: next.href,
+    });
     // Redirect responses are not read; release the connection.
     await response.body?.cancel();
 
@@ -89,7 +101,8 @@ export async function followRedirects(
 
     if (
       response.status === 303 ||
-      ((response.status === 301 || response.status === 302) && method === 'POST')
+      ((response.status === 301 || response.status === 302) &&
+        method === 'POST')
     ) {
       method = 'GET';
       body = undefined;

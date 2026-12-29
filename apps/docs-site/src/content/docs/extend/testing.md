@@ -70,8 +70,8 @@ components only, on the component gallery's pages.
 
 **`apps/auth-server`'s route tests do not boot the app.** Read one before you trust one — take
 `apps/auth-server/src/app/routes/oauth/revoke.test.ts`. It mocks the environment module wholesale
-(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:38`) and builds a hand-written stand-in for
-the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:73`) whose
+(`apps/auth-server/src/app/routes/oauth/revoke.test.ts:50`) and builds a hand-written stand-in for
+the Fastify instance (`apps/auth-server/src/app/routes/oauth/revoke.test.ts:87`) whose
 `withTypeProvider().post()` simply captures the handler function so the test can call it directly.
 Repositories, the password hasher, and the JWT utilities are all `vi.fn()` stubs.
 
@@ -199,7 +199,7 @@ failure anywhere else.
 
 Locally, an integration suite skips when Docker is not running. On CI it does not: inside
 `requireDockerOrSkip` there is a CI branch that throws instead of skipping
-(`libs/shared/testing/src/lib/pg-testcontainer.ts:361`), with a message explaining that skipping
+(`libs/shared/testing/src/lib/pg-testcontainer.ts:407`), with a message explaining that skipping
 "turns the run into a green no-op". The `integration` job in `ci.yml` runs on
 a GitHub-hosted runner, which ships a Docker daemon, so the throw is unreachable in practice — it
 exists so that a runner _without_ one fails loudly instead of reporting success.
@@ -261,7 +261,7 @@ re-run with `--skip-nx-cache` before concluding anything.
 ### The docs-site target's extra `inputs`
 
 `apps/docs-site/project.json:32` overrides the inferred `inputs` array, and the description at
-`apps/docs-site/project.json:46` explains every entry. The short version: several of this
+`apps/docs-site/project.json:49` explains every entry. The short version: several of this
 project's guards read files **outside** `apps/docs-site` at runtime — `README.md`, `docs/*.md`,
 the auth-server route tree, and (coarsely) every `.ts` file under `apps/` and `libs/`. Nx hashes
 only what a target declares, so without those declarations, editing the thing a guard checks left
@@ -283,8 +283,8 @@ assertions that this site has not drifted from the tree.
 
 | Guard               | Entry point                                              | Fails when                                                                      |
 | ------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Link resolution     | `apps/docs-site/src/invariants/link-resolution.ts:177`   | A link points at a route, heading anchor, or repository file that is not there  |
-| `path:line` anchors | `apps/docs-site/src/invariants/anchor-validity.ts:81`    | A quoted `path:line` names a missing file, or a symbol quoted beside it is gone |
+| Link resolution     | `apps/docs-site/src/invariants/link-resolution.ts:185`   | A link points at a route, heading anchor, or repository file that is not there  |
+| `path:line` anchors | `apps/docs-site/src/invariants/anchor-validity.ts:85`    | A quoted `path:line` names a missing file, or a symbol quoted beside it is gone |
 | Endpoint coverage   | `apps/docs-site/src/invariants/endpoint-coverage.ts:127` | The route tree, `openapi.json`, and the API reference page disagree on paths    |
 | Status claims       | `apps/docs-site/src/invariants/status-claims.ts:21`      | Prose calls a feature unbuilt while its evidence path exists on disk            |
 
@@ -315,7 +315,7 @@ These are the limits **by construction**, not gaps waiting to be filled:
   behaves — a client library's defaults, a browser's cookie policy, what a specification requires —
   has nothing in the repo to check it against and is outside their reach entirely. Those claims are
   carried by `lastVerified` and human review, nothing else.
-- **Line numbers in anchors are not checked.** `apps/docs-site/src/invariants/anchor-validity.ts:77`
+- **Line numbers in anchors are not checked.** `apps/docs-site/src/invariants/anchor-validity.ts:81`
   says so directly: they "drift on every unrelated edit above them, and a guard that fails on
   innocent edits gets disabled". A wrong line number survives a green run silently — so when you
   write one, open the file and count. This has already produced a round of corrections on another

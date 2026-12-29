@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { none, PROVEN, sampleItem } from './fixtures';
 import type { ExperimentalItem } from './item';
 import { EXPERIMENTAL_ITEMS } from './items';
-import { missingEvidence, registryShapeProblems, validateExperimentalRegistry } from './validate';
+import {
+  missingEvidence,
+  registryShapeProblems,
+  validateExperimentalRegistry,
+} from './validate';
 
 describe('validateExperimentalRegistry', () => {
   it('passes the registry', () => {
@@ -18,7 +22,10 @@ describe('validateExperimentalRegistry', () => {
   // built item with no switch key each fail the registry.
   it('fails on a duplicate id', () => {
     expect(
-      validateExperimentalRegistry([sampleItem(), sampleItem({ docsPage: '/integrate/other/' })])
+      validateExperimentalRegistry([
+        sampleItem(),
+        sampleItem({ docsPage: '/integrate/other/' }),
+      ])
     ).toEqual(['sample-feature: registered twice']);
   });
 
@@ -34,13 +41,19 @@ describe('validateExperimentalRegistry', () => {
 
   it('fails on an ADR link that is not a decision record path', () => {
     expect(
-      validateExperimentalRegistry([sampleItem({ adr: 'https://docs.qauth.dev/adr/018' })])
-    ).toEqual(['sample-feature: the ADR link must be a docs/adr/NNN-<name>.md path']);
+      validateExperimentalRegistry([
+        sampleItem({ adr: 'https://docs.qauth.dev/adr/018' }),
+      ])
+    ).toEqual([
+      'sample-feature: the ADR link must be a docs/adr/NNN-<name>.md path',
+    ]);
   });
 
   it('fails on a built item with no switch key', () => {
     expect(
-      validateExperimentalRegistry([sampleItem({ switchKey: null, switchValue: null })])
+      validateExperimentalRegistry([
+        sampleItem({ switchKey: null, switchValue: null }),
+      ])
     ).toEqual(['sample-feature: a built item needs a switch key']);
   });
 
@@ -54,10 +67,18 @@ describe('validateExperimentalRegistry', () => {
 
   it.each([
     ['an id with capitals', { id: 'Sample' }, 'the id must be lower-case'],
-    ['an id with a space', { id: 'sample feature' }, 'the id must be lower-case'],
+    [
+      'an id with a space',
+      { id: 'sample feature' },
+      'the id must be lower-case',
+    ],
     ['no title', { title: '' }, 'the title is missing'],
     ['no description', { description: ' ' }, 'the description is missing'],
-    ['a lower-case server switch', { switchKey: 'sample_enabled' }, 'a configuration key'],
+    [
+      'a lower-case server switch',
+      { switchKey: 'sample_enabled' },
+      'a configuration key',
+    ],
     ['a server switch with no value', { switchValue: null }, 'needs the value'],
     [
       'an SDK switch that is not an import path',
@@ -66,10 +87,18 @@ describe('validateExperimentalRegistry', () => {
     ],
     [
       'an SDK switch with a value',
-      { surface: 'sdk', switchKey: '@qauth-labs/node/sample', switchValue: 'true' },
+      {
+        surface: 'sdk',
+        switchKey: '@qauth-labs/node/sample',
+        switchValue: 'true',
+      },
       'has no value',
     ],
-    ['a required setting with no value', { requires: ['OTHER_ENABLED'] }, 'KEY=value'],
+    [
+      'a required setting with no value',
+      { requires: ['OTHER_ENABLED'] },
+      'KEY=value',
+    ],
     [
       'an unknown surface on an item with no switch',
       { built: false, surface: 'cli', switchKey: null, switchValue: null },
@@ -85,7 +114,11 @@ describe('validateExperimentalRegistry', () => {
       { spec: { name: 'x', url: 'https://example.com', status: 'proposed' } },
       'the spec status must be one of draft, rfc, final',
     ],
-    ['a stable item that is not built', { built: false, stable: true, ...PROVEN }, 'not built'],
+    [
+      'a stable item that is not built',
+      { built: false, stable: true, ...PROVEN },
+      'not built',
+    ],
   ] as const)('fails on %s', (_label, overrides, message) => {
     const problems = validateExperimentalRegistry([
       sampleItem(overrides as Partial<ExperimentalItem>),
@@ -96,7 +129,10 @@ describe('validateExperimentalRegistry', () => {
 
   it('fails on evidence of no known form', () => {
     const item = sampleItem({
-      conditions: { ...sampleItem().conditions, 'external-beta': { evidence: ['a beta ran'] } },
+      conditions: {
+        ...sampleItem().conditions,
+        'external-beta': { evidence: ['a beta ran'] },
+      },
     });
     expect(validateExperimentalRegistry([item])).toEqual([
       'sample-feature: condition external-beta: "a beta ran" is not an RFC number, an issue, an https link or a repository path',
@@ -119,14 +155,22 @@ describe('validateExperimentalRegistry', () => {
   it('ties condition spec-final to the spec status', () => {
     expect(
       validateExperimentalRegistry([
-        sampleItem({ conditions: { ...PROVEN.conditions, 'external-beta': none } }),
+        sampleItem({
+          conditions: { ...PROVEN.conditions, 'external-beta': none },
+        }),
       ])
-    ).toEqual(['sample-feature: condition spec-final has evidence, but the spec is a draft']);
+    ).toEqual([
+      'sample-feature: condition spec-final has evidence, but the spec is a draft',
+    ]);
     expect(
       validateExperimentalRegistry([
-        sampleItem({ spec: { name: 'x', url: 'https://example.com', status: 'rfc' } }),
+        sampleItem({
+          spec: { name: 'x', url: 'https://example.com', status: 'rfc' },
+        }),
       ])
-    ).toEqual(['sample-feature: the spec is rfc, so condition spec-final needs evidence']);
+    ).toEqual([
+      'sample-feature: the spec is rfc, so condition spec-final needs evidence',
+    ]);
   });
 
   it('fails on a stable item with a condition that has no evidence', () => {
@@ -141,7 +185,9 @@ describe('validateExperimentalRegistry', () => {
   });
 
   it('passes a stable item with evidence for all four conditions', () => {
-    expect(validateExperimentalRegistry([sampleItem({ stable: true, ...PROVEN })])).toEqual([]);
+    expect(
+      validateExperimentalRegistry([sampleItem({ stable: true, ...PROVEN })])
+    ).toEqual([]);
   });
 });
 
@@ -173,26 +219,37 @@ describe('the discovery members of an item', () => {
   it('accepts members named as RFC 8414 names them', () => {
     expect(
       validateExperimentalRegistry([
-        sampleItem({ discoveryMembers: ['sample_endpoint', 'sample_values_supported'] }),
+        sampleItem({
+          discoveryMembers: ['sample_endpoint', 'sample_values_supported'],
+        }),
       ])
     ).toEqual([]);
   });
 
-  it.each(['Sample_endpoint', 'sample-endpoint', 'sample endpoint', '', '_sample'])(
-    'fails on the member name "%s"',
-    (member) => {
-      expect(validateExperimentalRegistry([sampleItem({ discoveryMembers: [member] })])).toEqual([
-        `sample-feature: the discovery member "${member}" must be lower-case words joined by "_"`,
-      ]);
-    }
-  );
+  it.each([
+    'Sample_endpoint',
+    'sample-endpoint',
+    'sample endpoint',
+    '',
+    '_sample',
+  ])('fails on the member name "%s"', (member) => {
+    expect(
+      validateExperimentalRegistry([sampleItem({ discoveryMembers: [member] })])
+    ).toEqual([
+      `sample-feature: the discovery member "${member}" must be lower-case words joined by "_"`,
+    ]);
+  });
 
   it('fails on a member an item lists twice', () => {
     expect(
       validateExperimentalRegistry([
-        sampleItem({ discoveryMembers: ['sample_endpoint', 'sample_endpoint'] }),
+        sampleItem({
+          discoveryMembers: ['sample_endpoint', 'sample_endpoint'],
+        }),
       ])
-    ).toEqual(['sample-feature: lists the discovery member sample_endpoint twice']);
+    ).toEqual([
+      'sample-feature: lists the discovery member sample_endpoint twice',
+    ]);
   });
 
   it('fails on a member two items list', () => {
@@ -220,21 +277,27 @@ describe('the discovery members of an item', () => {
           discoveryMembers: ['sample_endpoint'],
         }),
       ])
-    ).toEqual(["sample-feature: an SDK item adds nothing to the server's discovery documents"]);
+    ).toEqual([
+      "sample-feature: an SDK item adds nothing to the server's discovery documents",
+    ]);
   });
 });
 
 describe('the docs page of an item', () => {
   it('fails on a built item with no docs page', () => {
-    expect(validateExperimentalRegistry([sampleItem({ docsPage: null })])).toEqual([
+    expect(
+      validateExperimentalRegistry([sampleItem({ docsPage: null })])
+    ).toEqual([
       'sample-feature: a built item needs the docs page that documents it',
     ]);
   });
 
   it('accepts an item that is not built and has no docs page yet', () => {
-    expect(validateExperimentalRegistry([sampleItem({ built: false, docsPage: null })])).toEqual(
-      []
-    );
+    expect(
+      validateExperimentalRegistry([
+        sampleItem({ built: false, docsPage: null }),
+      ])
+    ).toEqual([]);
   });
 
   it.each([
@@ -252,7 +315,10 @@ describe('the docs page of an item', () => {
 
   it('fails on a page two items name', () => {
     expect(
-      validateExperimentalRegistry([sampleItem(), sampleItem({ id: 'other-feature' })])
+      validateExperimentalRegistry([
+        sampleItem(),
+        sampleItem({ id: 'other-feature' }),
+      ])
     ).toEqual([
       'other-feature: the docs page /integrate/sample-feature/ documents sample-feature already',
     ]);
@@ -291,7 +357,9 @@ describe('registryShapeProblems', () => {
   // In JSON, "false" is a string, and a string is truthy.
   it('fails on stable written as a string', () => {
     const item = { ...sampleItem(), stable: 'false' };
-    expect(registryShapeProblems([item])).toEqual(['sample-feature: stable must be true or false']);
+    expect(registryShapeProblems([item])).toEqual([
+      'sample-feature: stable must be true or false',
+    ]);
   });
 
   it('fails on a condition with no evidence array', () => {
@@ -305,9 +373,9 @@ describe('registryShapeProblems', () => {
   });
 
   it('runs first in validateExperimentalRegistry, so a malformed item never reaches the rules', () => {
-    expect(validateExperimentalRegistry([{ id: 'x' } as unknown as ExperimentalItem])).toEqual(
-      registryShapeProblems([{ id: 'x' }])
-    );
+    expect(
+      validateExperimentalRegistry([{ id: 'x' } as unknown as ExperimentalItem])
+    ).toEqual(registryShapeProblems([{ id: 'x' }]));
   });
 });
 
@@ -321,7 +389,10 @@ describe('missingEvidence', () => {
     ]);
     expect(
       missingEvidence(
-        sampleItem({ ...PROVEN, conditions: { ...PROVEN.conditions, 'external-beta': none } })
+        sampleItem({
+          ...PROVEN,
+          conditions: { ...PROVEN.conditions, 'external-beta': none },
+        })
       )
     ).toEqual(['external-beta']);
     expect(missingEvidence(sampleItem(PROVEN))).toEqual([]);

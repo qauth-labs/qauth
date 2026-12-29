@@ -1,14 +1,23 @@
 import cors from '@fastify/cors';
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyServerOptions,
+} from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 // The error handler reads the validated env; only NODE_ENV matters to it.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
-import type { RealmHostLookup, RealmHostMatch } from '../helpers/realm-host-cache';
+import type {
+  RealmHostLookup,
+  RealmHostMatch,
+} from '../helpers/realm-host-cache';
 import type { RouteSurface } from '../helpers/route-surface';
 import errorHandler from './error-handler';
-import { realmResolverPlugin, type RealmResolverPluginOptions } from './realm-resolver';
+import {
+  realmResolverPlugin,
+  type RealmResolverPluginOptions,
+} from './realm-resolver';
 
 /**
  * The realm resolver (#486) in a bare Fastify instance: the plugin, the app's
@@ -25,13 +34,20 @@ interface RealmSpec {
 /** An in-memory `realm_hosts`, keyed by the stored (normalised) host. */
 function hostTable() {
   const rows = new Map<string, RealmHostMatch>();
-  const add = (host: string, kind: 'primary' | 'endpoint', realm: RealmSpec) => {
+  const add = (
+    host: string,
+    kind: 'primary' | 'endpoint',
+    realm: RealmSpec
+  ) => {
     rows.set(host, {
       realm: {
         id: `id-${realm.name}`,
         name: realm.name,
         enabled: realm.enabled ?? true,
-        issuer: realm.issuer === undefined ? `https://${realm.name}.example.com` : realm.issuer,
+        issuer:
+          realm.issuer === undefined
+            ? `https://${realm.name}.example.com`
+            : realm.issuer,
       },
       host: { host, realmId: `id-${realm.name}`, kind, createdAt: 0 },
     } as RealmHostMatch);
@@ -53,7 +69,10 @@ function standardTable() {
 }
 
 /** Answers with what the resolver put on the request, and sets a cookie to prove it ran. */
-async function echo(request: { realm: RealmHostMatch['realm'] | null; realmHost: unknown }) {
+async function echo(request: {
+  realm: RealmHostMatch['realm'] | null;
+  realmHost: unknown;
+}) {
   return { realm: request.realm?.name ?? null, realmHost: request.realmHost };
 }
 
@@ -68,7 +87,10 @@ async function build(
   const surfaces: RouteSurface[] = ['browser', 'api', 'meta', 'none'];
   for (const surface of surfaces) {
     app.get(`/${surface}`, { config: { surface } }, async (request, reply) => {
-      reply.header('set-cookie', '__Host-qauth_session=reached; Path=/; Secure; HttpOnly');
+      reply.header(
+        'set-cookie',
+        '__Host-qauth_session=reached; Path=/; Secure; HttpOnly'
+      );
       return echo(request);
     });
   }
@@ -78,31 +100,46 @@ async function build(
 
 describe('realm resolver plugin (#486)', () => {
   describe('matching the request host', () => {
-    it.each(['auth.example.com', 'AUTH.Example.com', 'auth.example.com:8443', 'auth.example.com.'])(
-      'resolves %s to realm A',
-      async (host) => {
-        const table = standardTable();
-        const app = await build(table.lookup);
+    it.each([
+      'auth.example.com',
+      'AUTH.Example.com',
+      'auth.example.com:8443',
+      'auth.example.com.',
+    ])('resolves %s to realm A', async (host) => {
+      const table = standardTable();
+      const app = await build(table.lookup);
 
-        const response = await app.inject({ method: 'GET', url: '/api', headers: { host } });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api',
+        headers: { host },
+      });
 
-        expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual({
-          realm: 'a',
-          realmHost: { host: 'auth.example.com', kind: 'primary' },
-        });
-        expect(table.lookup).toHaveBeenCalledWith('auth.example.com');
-        await app.close();
-      }
-    );
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({
+        realm: 'a',
+        realmHost: { host: 'auth.example.com', kind: 'primary' },
+      });
+      expect(table.lookup).toHaveBeenCalledWith('auth.example.com');
+      await app.close();
+    });
 
-    it.each(['xn--bcher-kva.example', 'bücher.example', 'BÜCHER.example:443', 'Bücher.example.'])(
+    it.each([
+      'xn--bcher-kva.example',
+      'bücher.example',
+      'BÜCHER.example:443',
+      'Bücher.example.',
+    ])(
       'resolves %s, a spelling of the punycode host, to the same realm',
       async (host) => {
         const table = standardTable();
         const app = await build(table.lookup);
 
-        const response = await app.inject({ method: 'GET', url: '/api', headers: { host } });
+        const response = await app.inject({
+          method: 'GET',
+          url: '/api',
+          headers: { host },
+        });
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toMatchObject({ realm: 'idn' });
@@ -137,13 +174,22 @@ describe('realm resolver plugin (#486)', () => {
       const app = await build(standardTable().lookup);
 
       for (const surface of ['browser', 'api', 'meta']) {
-        const response = await app.inject({ method: 'GET', url: `/${surface}`, headers: { host } });
+        const response = await app.inject({
+          method: 'GET',
+          url: `/${surface}`,
+          headers: { host },
+        });
 
         expect(response.statusCode).toBe(421);
         expect(response.headers['set-cookie']).toBeUndefined();
-        expect(response.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+        expect(response.headers['content-type']).toMatch(
+          /^application\/problem\+json(?:;|$)/
+        );
         const body = response.json() as Record<string, unknown>;
-        expect(body).toMatchObject({ status: 421, code: 'misdirected_request' });
+        expect(body).toMatchObject({
+          status: 421,
+          code: 'misdirected_request',
+        });
         // The problem document's own members and nothing else: no realm data.
         expect(Object.keys(body).sort()).toEqual([
           'code',
@@ -159,20 +205,26 @@ describe('realm resolver plugin (#486)', () => {
     });
 
     // An empty Host cannot be injected: light-my-request replaces it with its own.
-    it.each(['*.example.com', 'auth.example.com:99999', 'auth..example.com', 'a/b'])(
-      'refuses the malformed host %j without a lookup',
-      async (host) => {
-        const table = standardTable();
-        const app = await build(table.lookup);
+    it.each([
+      '*.example.com',
+      'auth.example.com:99999',
+      'auth..example.com',
+      'a/b',
+    ])('refuses the malformed host %j without a lookup', async (host) => {
+      const table = standardTable();
+      const app = await build(table.lookup);
 
-        const response = await app.inject({ method: 'GET', url: '/api', headers: { host } });
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api',
+        headers: { host },
+      });
 
-        expect(response.statusCode).toBe(421);
-        expect(response.json()).toMatchObject({ code: 'misdirected_request' });
-        expect(table.lookup).not.toHaveBeenCalled();
-        await app.close();
-      }
-    );
+      expect(response.statusCode).toBe(421);
+      expect(response.json()).toMatchObject({ code: 'misdirected_request' });
+      expect(table.lookup).not.toHaveBeenCalled();
+      await app.close();
+    });
 
     it('answers 500 when the lookup fails, and caches nothing', async () => {
       const table = standardTable();
@@ -219,29 +271,36 @@ describe('realm resolver plugin (#486)', () => {
       await app.close();
     });
 
-    it.each(['api', 'meta'])('serves %s routes on an endpoint host', async (surface) => {
-      const app = await build(standardTable().lookup);
+    it.each(['api', 'meta'])(
+      'serves %s routes on an endpoint host',
+      async (surface) => {
+        const app = await build(standardTable().lookup);
 
-      const response = await app.inject({
-        method: 'GET',
-        url: `/${surface}`,
-        headers: { host: 'auth-server:3000' },
-      });
+        const response = await app.inject({
+          method: 'GET',
+          url: `/${surface}`,
+          headers: { host: 'auth-server:3000' },
+        });
 
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({
-        realm: 'a',
-        realmHost: { host: 'auth-server', kind: 'endpoint' },
-      });
-      await app.close();
-    });
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({
+          realm: 'a',
+          realmHost: { host: 'auth-server', kind: 'endpoint' },
+        });
+        await app.close();
+      }
+    );
 
     it('serves none routes on any host, without a lookup or a realm', async () => {
       const table = standardTable();
       const app = await build(table.lookup);
 
       for (const host of ['unknown.example', '*.bad', 'auth.example.com']) {
-        const response = await app.inject({ method: 'GET', url: '/none', headers: { host } });
+        const response = await app.inject({
+          method: 'GET',
+          url: '/none',
+          headers: { host },
+        });
 
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual({ realm: null, realmHost: null });
@@ -267,7 +326,9 @@ describe('realm resolver plugin (#486)', () => {
 
     it('refuses to boot when a route has no surface class', async () => {
       const app = Fastify({ logger: false });
-      await app.register(realmResolverPlugin, { lookup: standardTable().lookup });
+      await app.register(realmResolverPlugin, {
+        lookup: standardTable().lookup,
+      });
       // Inside a plugin, as the autoloaded routes are.
       app.register(async (routes) => {
         routes.get('/new-page', async () => 'unclassified');
@@ -280,17 +341,27 @@ describe('realm resolver plugin (#486)', () => {
 
     it('refuses to boot when a route names a surface that is not a class', async () => {
       const app = Fastify({ logger: false });
-      await app.register(realmResolverPlugin, { lookup: standardTable().lookup });
+      await app.register(realmResolverPlugin, {
+        lookup: standardTable().lookup,
+      });
       app.register(async (routes) => {
-        routes.get('/x', { config: { surface: 'public' as RouteSurface } }, async () => 'x');
+        routes.get(
+          '/x',
+          { config: { surface: 'public' as RouteSurface } },
+          async () => 'x'
+        );
       });
 
-      await expect(app.ready()).rejects.toThrow(/^Route GET \/x has an unknown config\.surface/);
+      await expect(app.ready()).rejects.toThrow(
+        /^Route GET \/x has an unknown config\.surface/
+      );
     });
 
     it("classes @fastify/cors's OPTIONS * preflight route as api", async () => {
       const app = Fastify({ logger: false });
-      await app.register(realmResolverPlugin, { lookup: standardTable().lookup });
+      await app.register(realmResolverPlugin, {
+        lookup: standardTable().lookup,
+      });
       await app.register(errorHandler);
       await app.register(cors, { origin: 'https://app.example.com' });
       await app.ready();
@@ -316,7 +387,9 @@ describe('realm resolver plugin (#486)', () => {
       const app = Fastify({ logger: false });
       app.register(realmResolverPlugin);
 
-      await expect(app.ready()).rejects.toThrow(/register the database plugin first/);
+      await expect(app.ready()).rejects.toThrow(
+        /register the database plugin first/
+      );
     });
   });
 
@@ -326,7 +399,11 @@ describe('realm resolver plugin (#486)', () => {
       const table = standardTable();
       const app = await build(table.lookup, { now: () => at });
       const onNewHost = () =>
-        app.inject({ method: 'GET', url: '/api', headers: { host: 'portal-backend' } });
+        app.inject({
+          method: 'GET',
+          url: '/api',
+          headers: { host: 'portal-backend' },
+        });
 
       expect((await onNewHost()).statusCode).toBe(421);
       table.add('portal-backend', 'endpoint', { name: 'a' });
@@ -344,7 +421,11 @@ describe('realm resolver plugin (#486)', () => {
       const table = standardTable();
       const app = await build(table.lookup);
       const onNewHost = () =>
-        app.inject({ method: 'GET', url: '/api', headers: { host: 'portal-backend' } });
+        app.inject({
+          method: 'GET',
+          url: '/api',
+          headers: { host: 'portal-backend' },
+        });
 
       expect((await onNewHost()).statusCode).toBe(421);
       table.add('portal-backend', 'endpoint', { name: 'a' });
@@ -357,9 +438,16 @@ describe('realm resolver plugin (#486)', () => {
     it('refuses a realm disabled after it was cached once the cache time passes', async () => {
       let at = 1_000_000;
       const table = standardTable();
-      const app = await build(table.lookup, { now: () => at, cacheTtlMs: 10_000 });
+      const app = await build(table.lookup, {
+        now: () => at,
+        cacheTtlMs: 10_000,
+      });
       const onB = () =>
-        app.inject({ method: 'GET', url: '/api', headers: { host: 'b.example.com' } });
+        app.inject({
+          method: 'GET',
+          url: '/api',
+          headers: { host: 'b.example.com' },
+        });
 
       expect((await onB()).statusCode).toBe(200);
       table.add('b.example.com', 'primary', { name: 'b', enabled: false });
@@ -378,7 +466,10 @@ describe('realm resolver plugin (#486)', () => {
         method: 'GET',
         url: '/api',
         remoteAddress,
-        headers: { host: 'internal-lb.local', 'x-forwarded-host': 'b.example.com' },
+        headers: {
+          host: 'internal-lb.local',
+          'x-forwarded-host': 'b.example.com',
+        },
       });
 
     it('is ignored when no proxy is trusted', async () => {
@@ -389,14 +480,22 @@ describe('realm resolver plugin (#486)', () => {
     });
 
     it('is ignored from a peer that is not a TRUST_PROXY hop', async () => {
-      const app = await build(standardTable().lookup, {}, { trustProxy: ['10.0.4.12'] });
+      const app = await build(
+        standardTable().lookup,
+        {},
+        { trustProxy: ['10.0.4.12'] }
+      );
 
       expect((await forwarded(app, '192.0.2.7')).statusCode).toBe(421);
       await app.close();
     });
 
     it('is used from a TRUST_PROXY hop', async () => {
-      const app = await build(standardTable().lookup, {}, { trustProxy: ['10.0.4.12'] });
+      const app = await build(
+        standardTable().lookup,
+        {},
+        { trustProxy: ['10.0.4.12'] }
+      );
 
       const response = await forwarded(app, '10.0.4.12');
 

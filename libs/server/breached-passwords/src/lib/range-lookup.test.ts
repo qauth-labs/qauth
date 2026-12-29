@@ -1,4 +1,8 @@
-import { EgressError, type EgressRequest, type EgressResponse } from '@qauth-labs/server-egress';
+import {
+  EgressError,
+  type EgressRequest,
+  type EgressResponse,
+} from '@qauth-labs/server-egress';
 import { describe, expect, it, vi } from 'vitest';
 
 import { passwordSha1 } from './digest';
@@ -19,7 +23,13 @@ const PREFIX = '48D3F';
 const SUFFIX = '85C7E1D0A358AE2D1609A37CB612303E3CB';
 
 function response(body: string, status = 200): EgressResponse {
-  return { status, headers: {}, body: Buffer.from(body, 'latin1'), url: URL_BASE, redirects: 0 };
+  return {
+    status,
+    headers: {},
+    body: Buffer.from(body, 'latin1'),
+    url: URL_BASE,
+    redirects: 0,
+  };
 }
 
 /** A padded range as Have I Been Pwned answers it, holding `entries` and two padding lines. */
@@ -32,16 +42,23 @@ function rangeBody(entries: readonly string[]): string {
   ].join('\r\n');
 }
 
-function fakeEgress(answer: EgressResponse | Error = response(rangeBody([`${SUFFIX}:9659365`]))) {
+function fakeEgress(
+  answer: EgressResponse | Error = response(rangeBody([`${SUFFIX}:9659365`]))
+) {
   // The call is read back from `request.mock.calls`.
-  const request = vi.fn<(call: EgressRequest) => Promise<EgressResponse>>(async () => {
-    if (answer instanceof Error) throw answer;
-    return answer;
-  });
+  const request = vi.fn<(call: EgressRequest) => Promise<EgressResponse>>(
+    async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    }
+  );
   return { request };
 }
 
-function egressError(outcome: 'blocked' | 'failed', reason: EgressError['reason']): EgressError {
+function egressError(
+  outcome: 'blocked' | 'failed',
+  reason: EgressError['reason']
+): EgressError {
   return new EgressError({
     reason,
     outcome,
@@ -51,7 +68,9 @@ function egressError(outcome: 'blocked' | 'failed', reason: EgressError['reason'
   });
 }
 
-async function lookupError(promise: Promise<unknown>): Promise<BreachLookupError> {
+async function lookupError(
+  promise: Promise<unknown>
+): Promise<BreachLookupError> {
   const error = await promise.then(
     () => undefined,
     (caught: unknown) => caught
@@ -66,7 +85,9 @@ describe('the range lookup sends a five-character prefix only (#635 acceptance)'
     const egress = fakeEgress();
     const lookup = createBreachRangeLookup({ egress, url: URL_BASE });
 
-    expect(await lookup.lookup(passwordSha1(PASSWORD), { realm: 'acme' })).toBe('listed');
+    expect(await lookup.lookup(passwordSha1(PASSWORD), { realm: 'acme' })).toBe(
+      'listed'
+    );
 
     expect(egress.request).toHaveBeenCalledTimes(1);
     const call = egress.request.mock.calls[0]?.[0] as EgressRequest;
@@ -119,7 +140,10 @@ describe('the range lookup sends a five-character prefix only (#635 acceptance)'
 
   it('appends the prefix to the path of a bare origin, never to its host', async () => {
     const egress = fakeEgress();
-    const lookup = createBreachRangeLookup({ egress, url: 'https://pwned.internal.example:8443' });
+    const lookup = createBreachRangeLookup({
+      egress,
+      url: 'https://pwned.internal.example:8443',
+    });
 
     await lookup.lookup(DIGEST);
 
@@ -132,7 +156,12 @@ describe('the range lookup sends a five-character prefix only (#635 acceptance)'
     const egress = fakeEgress();
     const lookup = createBreachRangeLookup({ egress, url: URL_BASE });
 
-    for (const value of [PASSWORD, DIGEST.slice(0, 39), `${DIGEST}0`, `${DIGEST.slice(0, 39)}G`]) {
+    for (const value of [
+      PASSWORD,
+      DIGEST.slice(0, 39),
+      `${DIGEST}0`,
+      `${DIGEST.slice(0, 39)}G`,
+    ]) {
       await expect(lookup.lookup(value)).rejects.toThrow(TypeError);
     }
     expect(egress.request).not.toHaveBeenCalled();
@@ -146,7 +175,9 @@ describe('createBreachRangeLookup: the URL', () => {
       'https://pwned.internal.example/v3/range/',
       'https://10.0.0.5:8443',
     ]) {
-      expect(() => createBreachRangeLookup({ egress: fakeEgress(), url })).not.toThrow();
+      expect(() =>
+        createBreachRangeLookup({ egress: fakeEgress(), url })
+      ).not.toThrow();
     }
   });
 
@@ -161,15 +192,22 @@ describe('createBreachRangeLookup: the URL', () => {
       'https://api.pwnedpasswords.com/range/#',
       'https://api.pwnedpasswords.com/range',
     ]) {
-      expect(() => createBreachRangeLookup({ egress: fakeEgress(), url }), url).toThrow(TypeError);
+      expect(
+        () => createBreachRangeLookup({ egress: fakeEgress(), url }),
+        url
+      ).toThrow(TypeError);
     }
   });
 });
 
 describe('the range answer', () => {
   it('lists a suffix with a count above 0, in either case, with CRLF or LF', () => {
-    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX}:3`])), SUFFIX)).toBe(true);
-    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX.toLowerCase()}:3`])), SUFFIX)).toBe(true);
+    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX}:3`])), SUFFIX)).toBe(
+      true
+    );
+    expect(
+      rangeLists(Buffer.from(rangeBody([`${SUFFIX.toLowerCase()}:3`])), SUFFIX)
+    ).toBe(true);
     expect(rangeLists(Buffer.from(`${SUFFIX}:1\n`), SUFFIX)).toBe(true);
     expect(rangeLists(Buffer.from(`${SUFFIX}:1\r\n`), SUFFIX)).toBe(true);
     expect(rangeLists(Buffer.from(`${SUFFIX}:1`), SUFFIX)).toBe(true);
@@ -177,10 +215,16 @@ describe('the range answer', () => {
 
   it('does not list a suffix that is absent, or present as padding with a count of 0', () => {
     expect(rangeLists(Buffer.from(rangeBody([])), SUFFIX)).toBe(false);
-    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX}:0`])), SUFFIX)).toBe(false);
-    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX}:000`])), SUFFIX)).toBe(false);
+    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX}:0`])), SUFFIX)).toBe(
+      false
+    );
+    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX}:000`])), SUFFIX)).toBe(
+      false
+    );
     // A line for another suffix sharing all but the last character.
-    expect(rangeLists(Buffer.from(rangeBody([`${SUFFIX.slice(0, 34)}0:5`])), SUFFIX)).toBe(false);
+    expect(
+      rangeLists(Buffer.from(rangeBody([`${SUFFIX.slice(0, 34)}0:5`])), SUFFIX)
+    ).toBe(false);
   });
 
   it('refuses a body that is not a range, whatever else it holds', () => {
@@ -199,14 +243,18 @@ describe('the range answer', () => {
       ` ${SUFFIX}:1`,
       `${SUFFIX.slice(0, 34)}é:1`,
     ]) {
-      expect(() => rangeLists(Buffer.from(body, 'utf8'), SUFFIX), JSON.stringify(body)).toThrow(
-        expect.objectContaining({ reason: 'bad_response' })
-      );
+      expect(
+        () => rangeLists(Buffer.from(body, 'utf8'), SUFFIX),
+        JSON.stringify(body)
+      ).toThrow(expect.objectContaining({ reason: 'bad_response' }));
     }
   });
 
   it('answers through the lookup: listed, not listed, bad response', async () => {
-    const listed = createBreachRangeLookup({ egress: fakeEgress(), url: URL_BASE });
+    const listed = createBreachRangeLookup({
+      egress: fakeEgress(),
+      url: URL_BASE,
+    });
     expect(await listed.lookup(DIGEST)).toBe('listed');
 
     const absent = createBreachRangeLookup({
@@ -219,7 +267,9 @@ describe('the range answer', () => {
       egress: fakeEgress(response('<html></html>')),
       url: URL_BASE,
     });
-    expect((await lookupError(garbage.lookup(DIGEST))).reason).toBe('bad_response');
+    expect((await lookupError(garbage.lookup(DIGEST))).reason).toBe(
+      'bad_response'
+    );
   });
 });
 
@@ -247,7 +297,10 @@ describe('the range lookup: failures', () => {
       [egressError('failed', 'busy'), 'lookup_failed'],
     ];
     for (const [cause, reason] of cases) {
-      const lookup = createBreachRangeLookup({ egress: fakeEgress(cause), url: URL_BASE });
+      const lookup = createBreachRangeLookup({
+        egress: fakeEgress(cause),
+        url: URL_BASE,
+      });
       const error = await lookupError(lookup.lookup(DIGEST));
       expect(error.reason, cause.reason).toBe(reason);
       expect(error.cause).toBe(cause);
@@ -260,6 +313,8 @@ describe('the range lookup: failures', () => {
       egress: fakeEgress(new TypeError('egress realm must be a realm name')),
       url: URL_BASE,
     });
-    expect((await lookupError(lookup.lookup(DIGEST))).reason).toBe('lookup_failed');
+    expect((await lookupError(lookup.lookup(DIGEST))).reason).toBe(
+      'lookup_failed'
+    );
   });
 });

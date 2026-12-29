@@ -16,7 +16,11 @@ import type {
   PasswordVerifier,
   SignInAccount,
 } from '../ports';
-import { fromStore, isPasswordCheckBusy, SignInStoreUnavailableError } from '../store';
+import {
+  fromStore,
+  isPasswordCheckBusy,
+  SignInStoreUnavailableError,
+} from '../store';
 import type { StepHandler, StepVerdict, VerdictAudit } from './handler';
 
 /** What the password step needs. */
@@ -116,7 +120,9 @@ export async function checkBreachList(
  * is reported and fires again at the run's next failure, and a rehash that
  * fails is reported and tried again at the account's next sign-in.
  */
-export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<'password'> {
+export function createPasswordStep(
+  deps: PasswordStepDependencies
+): StepHandler<'password'> {
   const report = (port: string, error: unknown) => {
     try {
       deps.onSettleFailure?.(new SignInStoreUnavailableError(port, error));
@@ -140,7 +146,10 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
     }
   };
   /** Run what must not change the answer: a failure of it is reported. */
-  const aside = async (port: 'hardAction' | 'passwordRehash', call: () => Promise<void>) => {
+  const aside = async (
+    port: 'hardAction' | 'passwordRehash',
+    call: () => Promise<void>
+  ) => {
     try {
       await call();
     } catch (error) {
@@ -152,13 +161,17 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
     role: 'first_factor',
     factor: 'password',
     usableBy: (account: SignInAccount) =>
-      account.factors.some((factor) => factor.type === 'password' && !factor.disabled),
+      account.factors.some(
+        (factor) => factor.type === 'password' && !factor.disabled
+      ),
     params: () => ({}),
-    personal: (round) => (round.identifier === undefined ? {} : { identifier: round.identifier }),
+    personal: (round) =>
+      round.identifier === undefined ? {} : { identifier: round.identifier },
     async verify(round, read) {
       const { identifier } = round;
       // The engine asks for a password only once the transaction holds an identifier.
-      if (identifier === undefined) throw new Error('password step: no identifier');
+      if (identifier === undefined)
+        throw new Error('password step: no identifier');
       const identifierHmac = await round.identifierHmac();
 
       const reservation = await fromStore('ladder', () =>
@@ -166,7 +179,9 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
           realmId: round.realmId,
           identifierHmac,
           factor: 'password',
-          ...(round.endUserIp === undefined ? {} : { endUserIp: round.endUserIp }),
+          ...(round.endUserIp === undefined
+            ? {}
+            : { endUserIp: round.endUserIp }),
         })
       );
       if (reservation.kind === 'wait') {
@@ -182,18 +197,27 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
       );
       const password = candidate?.password;
       const hash =
-        password !== undefined && password !== null && !password.disabled ? password.hash : null;
+        password !== undefined && password !== null && !password.disabled
+          ? password.hash
+          : null;
       const presented = read.answer.password;
       let valid = false;
       let asHashed = presented;
       try {
         if (hash === null) {
-          await fromStore('passwords', () => deps.passwords.verifyDecoy(presented));
+          await fromStore('passwords', () =>
+            deps.passwords.verifyDecoy(presented)
+          );
         } else {
           // In NFC when the credential records the marker of the one password
           // policy, as typed when it records none (#634).
-          asHashed = passwordForVerification(presented, password?.normalization);
-          valid = await fromStore('passwords', () => deps.passwords.verify(hash, asHashed));
+          asHashed = passwordForVerification(
+            presented,
+            password?.normalization
+          );
+          valid = await fromStore('passwords', () =>
+            deps.passwords.verify(hash, asHashed)
+          );
         }
       } catch (error) {
         // Never compared, for an account and for none alike: no attempt.
@@ -201,7 +225,11 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
         throw error;
       }
 
-      const target = (userId: string) => ({ realmId: round.realmId, userId, identifier });
+      const target = (userId: string) => ({
+        realmId: round.realmId,
+        userId,
+        identifier,
+      });
       const refuse = async (audit: VerdictAudit): Promise<StepVerdict> => {
         const settled = await settle(reservation, 'failure');
         // The hard action, for an account that exists and is enabled, whose
@@ -210,7 +238,10 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
         if (settled.ceilingReached && candidate !== null && candidate.enabled) {
           if (hash !== null) {
             await aside('hardAction', () =>
-              deps.hardAction.ceilingReached({ ...target(candidate.userId), passwordHash: hash })
+              deps.hardAction.ceilingReached({
+                ...target(candidate.userId),
+                passwordHash: hash,
+              })
             );
           } else if (password?.disabled === true) {
             // Not awaited: the owner's notice, if the disable's never went out.
@@ -232,12 +263,18 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
       // (#638) clears the counter, and makes no IP known: until the address
       // is verified, whoever chose the password need not be its owner, and a
       // known IP would later skip the owner's waits and send caps.
-      await settle(reservation, 'success', candidate.verified ? undefined : { rememberIp: false });
+      await settle(
+        reservation,
+        'success',
+        candidate.verified ? undefined : { rememberIp: false }
+      );
       // A mark the lookup ignored while the hard action is unarmed: a
       // successful sign-in of the owner clears it, as a reset does (ADR-017
       // Decision 7); an unverified account's sign-in leaves it.
       if (password?.ignoredMark === true && candidate.verified) {
-        await aside('hardAction', () => deps.hardAction.clearIgnoredMark(target(candidate.userId)));
+        await aside('hardAction', () =>
+          deps.hardAction.clearIgnoredMark(target(candidate.userId))
+        );
       }
       await aside('passwordRehash', () =>
         deps.rehash.passwordProved({
@@ -248,7 +285,11 @@ export function createPasswordStep(deps: PasswordStepDependencies): StepHandler<
           presented,
         })
       );
-      const breachCheck = await checkBreachList(deps.breachCheck, round.realmId, asHashed);
+      const breachCheck = await checkBreachList(
+        deps.breachCheck,
+        round.realmId,
+        asHashed
+      );
       return {
         kind: 'proved',
         account: {

@@ -42,24 +42,25 @@ export const SECURITY_EFFECTS = Object.freeze([
 export type SecurityEffect = (typeof SECURITY_EFFECTS)[number];
 
 /** One sentence per effect: what an operation with it changes. */
-export const SECURITY_EFFECT_DESCRIPTIONS: Readonly<Record<SecurityEffect, string>> = Object.freeze(
-  {
-    'credential-path':
-      'Changes which credentials, links or addresses can authenticate or recover an account.',
-    'token-content': 'Changes what a token asserts or who receives it.',
-    'issue-for-other': 'Issues a token or session for someone other than the caller.',
-    administration: 'Changes who administers.',
-    import:
-      'Imports a realm file, or promotes a sandbox configuration, whose diff holds any other effect.',
-    'federation-operator': 'Acts as a federation operator.',
-    'key-custody': 'Rotates a key, rotates the KEK or retires a key.',
-    'realm-lifecycle': 'Creates or deletes a realm, or transfers its ownership.',
-    'authority-tree-power': 'Revokes by agent or disables a transmitter.',
-    'posture-loosening':
-      'Loosens the environment posture, lengthens a token or session lifetime or the key rotation interval, or shortens or switches off audit-event retention.',
-    'bulk-revocation': 'Revokes sessions or refresh-token families in bulk.',
-  }
-);
+export const SECURITY_EFFECT_DESCRIPTIONS: Readonly<
+  Record<SecurityEffect, string>
+> = Object.freeze({
+  'credential-path':
+    'Changes which credentials, links or addresses can authenticate or recover an account.',
+  'token-content': 'Changes what a token asserts or who receives it.',
+  'issue-for-other':
+    'Issues a token or session for someone other than the caller.',
+  administration: 'Changes who administers.',
+  import:
+    'Imports a realm file, or promotes a sandbox configuration, whose diff holds any other effect.',
+  'federation-operator': 'Acts as a federation operator.',
+  'key-custody': 'Rotates a key, rotates the KEK or retires a key.',
+  'realm-lifecycle': 'Creates or deletes a realm, or transfers its ownership.',
+  'authority-tree-power': 'Revokes by agent or disables a transmitter.',
+  'posture-loosening':
+    'Loosens the environment posture, lengthens a token or session lifetime or the key rotation interval, or shortens or switches off audit-event retention.',
+  'bulk-revocation': 'Revokes sessions or refresh-token families in bulk.',
+});
 
 const EFFECTS: ReadonlySet<string> = new Set(SECURITY_EFFECTS);
 

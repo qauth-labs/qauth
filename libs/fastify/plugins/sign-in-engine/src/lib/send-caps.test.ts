@@ -18,28 +18,32 @@ const NOW = Date.UTC(2026, 10, 4);
 
 /** A Redis double: `reply` answers every script call; every call is recorded. */
 function fakeRedis(reply: unknown = ['send', 0]) {
-  const calls: { sha: string; keys: string[]; args: (string | number)[] }[] = [];
+  const calls: { sha: string; keys: string[]; args: (string | number)[] }[] =
+    [];
   const values = new Map<string, string>();
-  const redis: SendCapsRedis & { calls: typeof calls; values: typeof values } = {
-    calls,
-    values,
-    evalsha: vi.fn(async (sha: string, numKeys: number, ...rest: (string | number)[]) => {
-      calls.push({
-        sha,
-        keys: rest.slice(0, numKeys) as string[],
-        args: rest.slice(numKeys),
-      });
-      return reply;
-    }),
-    eval: vi.fn(async () => reply),
-    get: vi.fn(async (key: string) => values.get(key) ?? null),
-    set: vi.fn(async (key: string, value: string) => {
-      if (values.has(key)) return null;
-      values.set(key, value);
-      return 'OK' as const;
-    }),
-    del: vi.fn(async (key: string) => (values.delete(key) ? 1 : 0)),
-  };
+  const redis: SendCapsRedis & { calls: typeof calls; values: typeof values } =
+    {
+      calls,
+      values,
+      evalsha: vi.fn(
+        async (sha: string, numKeys: number, ...rest: (string | number)[]) => {
+          calls.push({
+            sha,
+            keys: rest.slice(0, numKeys) as string[],
+            args: rest.slice(numKeys),
+          });
+          return reply;
+        }
+      ),
+      eval: vi.fn(async () => reply),
+      get: vi.fn(async (key: string) => values.get(key) ?? null),
+      set: vi.fn(async (key: string, value: string) => {
+        if (values.has(key)) return null;
+        values.set(key, value);
+        return 'OK' as const;
+      }),
+      del: vi.fn(async (key: string) => (values.delete(key) ? 1 : 0)),
+    };
   return redis;
 }
 
@@ -57,10 +61,18 @@ describe('createRedisSendCaps (#637)', () => {
       [['send', 0], { kind: 'send', passUsed: false }],
       [['send', 1], { kind: 'send', passUsed: true }],
       [['quiet'], { kind: 'quiet' }],
-      [['quiet', 'ceiling', 1], { kind: 'quiet', tier: 'ceiling', alert: true }],
+      [
+        ['quiet', 'ceiling', 1],
+        { kind: 'quiet', tier: 'ceiling', alert: true },
+      ],
       [
         ['refused', 'ceiling', 3_600_000, 1],
-        { kind: 'refused', tier: 'ceiling', retryAfterMs: 3_600_000, alert: true },
+        {
+          kind: 'refused',
+          tier: 'ceiling',
+          retryAfterMs: 3_600_000,
+          alert: true,
+        },
       ],
       [
         ['refused', 'end_user_ip', 0, 0],
@@ -80,10 +92,13 @@ describe('createRedisSendCaps (#637)', () => {
     [['refused', 'ceiling', 'x', 0]],
     [['quiet', 'nowhere', 0]],
     [['go']],
-  ])('refuses a reply out of shape (%j), so the round fails closed', async (reply) => {
-    const store = createRedisSendCaps(fakeRedis(reply), { now: () => NOW });
-    await expect(store.reserve(request)).rejects.toThrow(/out of shape/);
-  });
+  ])(
+    'refuses a reply out of shape (%j), so the round fails closed',
+    async (reply) => {
+      const store = createRedisSendCaps(fakeRedis(reply), { now: () => NOW });
+      await expect(store.reserve(request)).rejects.toThrow(/out of shape/);
+    }
+  );
 
   it('keys every tier under the realm’s hash tag, with no address or client id', async () => {
     const redis = fakeRedis();
@@ -97,12 +112,17 @@ describe('createRedisSendCaps (#637)', () => {
 
     const { keys, args } = defined(redis.calls[0]);
     expect(keys).toHaveLength(8);
-    for (const key of keys) expect(key.startsWith(`send-caps:{${REALM}}:`)).toBe(true);
+    for (const key of keys)
+      expect(key.startsWith(`send-caps:{${REALM}}:`)).toBe(true);
     expect(keys.join(' ')).not.toContain('first-party-app');
     expect(keys[0]).toBe(sendCapKey(REALM, 'ip', 'ip-hmac'));
-    expect(keys[2]).toBe(sendCapKey(REALM, 'address-ip', 'address-hmac', 'ip-hmac'));
+    expect(keys[2]).toBe(
+      sendCapKey(REALM, 'address-ip', 'address-hmac', 'ip-hmac')
+    );
     expect(keys[4]).toBe(sendCapKey(REALM, 'ceiling', 'address-hmac'));
-    expect(keys[6]).toBe(sendCapKey(REALM, 'pass', mailPassHash('p'.repeat(43))));
+    expect(keys[6]).toBe(
+      sendCapKey(REALM, 'pass', mailPassHash('p'.repeat(43)))
+    );
     expect(args[0]).toBe(NOW);
     expect(args[2]).toBe('1100100');
     expect(args.slice(3)).toEqual([
@@ -139,9 +159,15 @@ describe('createRedisSendCaps (#637)', () => {
 
   it('refuses a key part that could splice another key', async () => {
     const store = createRedisSendCaps(fakeRedis());
-    await expect(store.reserve({ ...request, addressHmac: 'a:b' })).rejects.toThrow(/out of shape/);
-    await expect(store.reserve({ ...request, realmId: 'r}x' })).rejects.toThrow(/out of shape/);
-    await expect(store.reserve({ ...request, endUserIpHmac: '' })).rejects.toThrow(/out of shape/);
+    await expect(
+      store.reserve({ ...request, addressHmac: 'a:b' })
+    ).rejects.toThrow(/out of shape/);
+    await expect(store.reserve({ ...request, realmId: 'r}x' })).rejects.toThrow(
+      /out of shape/
+    );
+    await expect(
+      store.reserve({ ...request, endUserIpHmac: '' })
+    ).rejects.toThrow(/out of shape/);
   });
 
   it('loads the script again after a Redis restart', async () => {
@@ -151,8 +177,13 @@ describe('createRedisSendCaps (#637)', () => {
     });
     redis.eval = vi.fn(async () => ['quiet']);
 
-    expect(await createRedisSendCaps(redis).reserve(request)).toEqual({ kind: 'quiet' });
-    expect(vi.mocked(redis.eval).mock.calls[0]?.slice(0, 2)).toEqual([RESERVE_SEND_SCRIPT, 8]);
+    expect(await createRedisSendCaps(redis).reserve(request)).toEqual({
+      kind: 'quiet',
+    });
+    expect(vi.mocked(redis.eval).mock.calls[0]?.slice(0, 2)).toEqual([
+      RESERVE_SEND_SCRIPT,
+      8,
+    ]);
   });
 
   it('rejects when Redis does not answer in time', async () => {
@@ -169,7 +200,9 @@ describe('createRedisSendCaps (#637)', () => {
       throw new Error('READONLY');
     });
 
-    await expect(createRedisSendCaps(redis).reserve(request)).rejects.toThrow('READONLY');
+    await expect(createRedisSendCaps(redis).reserve(request)).rejects.toThrow(
+      'READONLY'
+    );
   });
 
   it('stores only a pass’s hash, bound to its address, with its expiry', async () => {
@@ -184,7 +217,9 @@ describe('createRedisSendCaps (#637)', () => {
 
     expect(pass).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const key = sendCapKey(REALM, 'pass', mailPassHash(pass));
-    expect(redis.values.get(key)).toBe(`address-hmac:reset:${NOW + SEND_CAP_POLICY.passTtlMs}`);
+    expect(redis.values.get(key)).toBe(
+      `address-hmac:reset:${NOW + SEND_CAP_POLICY.passTtlMs}`
+    );
     expect(redis.set).toHaveBeenCalledWith(
       key,
       expect.any(String),
@@ -192,7 +227,9 @@ describe('createRedisSendCaps (#637)', () => {
       SEND_CAP_POLICY.passTtlMs,
       'NX'
     );
-    expect([...redis.values.keys(), ...redis.values.values()].join(' ')).not.toContain(pass);
+    expect(
+      [...redis.values.keys(), ...redis.values.values()].join(' ')
+    ).not.toContain(pass);
 
     expect(await store.peekPass(REALM, pass)).toEqual({
       passHash: mailPassHash(pass),
@@ -226,7 +263,9 @@ describe('createRedisSendCaps (#637)', () => {
     });
 
     await store.spendPass(REALM, mailPassHash(pass));
-    expect(redis.del).toHaveBeenCalledWith(sendCapKey(REALM, 'pass', mailPassHash(pass)));
+    expect(redis.del).toHaveBeenCalledWith(
+      sendCapKey(REALM, 'pass', mailPassHash(pass))
+    );
     expect(await store.peekPass(REALM, pass)).toBeUndefined();
     // Spending it again does nothing.
     await store.spendPass(REALM, mailPassHash(pass));
@@ -240,12 +279,19 @@ describe('createRedisSendCaps (#637)', () => {
     const store = createRedisSendCaps(redis, { now: () => NOW });
 
     expect(
-      await store.claimNotice({ realmId: REALM, addressHmac: 'address-hmac', kind: 'send_ceiling' })
+      await store.claimNotice({
+        realmId: REALM,
+        addressHmac: 'address-hmac',
+        kind: 'send_ceiling',
+      })
     ).toBe(true);
     expect(redis.calls[0]?.keys).toEqual([
       sendCapKey(REALM, 'notice', 'send_ceiling', 'address-hmac'),
     ]);
-    expect(redis.calls[0]?.args).toEqual([NOW, SEND_CAP_POLICY.noticeIntervalMs]);
+    expect(redis.calls[0]?.args).toEqual([
+      NOW,
+      SEND_CAP_POLICY.noticeIntervalMs,
+    ]);
     expect(RESERVE_SEND_SCRIPT_SHA).toMatch(/^[0-9a-f]{40}$/);
     expect(CLAIM_MARK_SCRIPT).not.toMatch(/\buntil\b/);
     expect(RESERVE_SEND_SCRIPT).not.toMatch(/\blocal until\b/);
@@ -305,7 +351,11 @@ describe('createRedisSendCaps (#637)', () => {
     ]);
     expect(redis.calls[0]?.args).toEqual([]);
     await expect(
-      store.releaseNotice({ realmId: REALM, addressHmac: 'a:b', kind: 'send_ceiling' })
+      store.releaseNotice({
+        realmId: REALM,
+        addressHmac: 'a:b',
+        kind: 'send_ceiling',
+      })
     ).rejects.toThrow('out of shape');
   });
 });

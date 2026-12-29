@@ -3,7 +3,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { signerPlugin, type SignerPluginOptions } from '@qauth-labs/fastify-plugin-signer';
+import {
+  signerPlugin,
+  type SignerPluginOptions,
+} from '@qauth-labs/fastify-plugin-signer';
 import { build, type BuildOptions } from 'esbuild';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -23,10 +26,13 @@ const APP_ROOT = resolve(__dirname, '../..');
 const WORKSPACE_ROOT = resolve(APP_ROOT, '../..');
 const NO_DB = {} as SignerPluginOptions['db'];
 const KEK = Buffer.alloc(32, 0x5c).toString('base64');
-const KEY_ARN = 'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+const KEY_ARN =
+  'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
 
 /** Each adapter package with settings it accepts, so the boot reaches the package lookup. */
-const ADAPTERS: ReadonlyArray<readonly [string, string, Record<string, string>]> = [
+const ADAPTERS: ReadonlyArray<
+  readonly [string, string, Record<string, string>]
+> = [
   ['aws-kms', '@qauth-labs/keys-aws-kms', { KEK_AWS_KMS_KEY_ID: KEY_ARN }],
   [
     'vault',
@@ -50,7 +56,9 @@ const ADAPTERS: ReadonlyArray<readonly [string, string, Record<string, string>]>
 ];
 
 function dependencies(packageJsonPath: string): string[] {
-  const manifest = JSON.parse(readFileSync(join(WORKSPACE_ROOT, packageJsonPath), 'utf8')) as {
+  const manifest = JSON.parse(
+    readFileSync(join(WORKSPACE_ROOT, packageJsonPath), 'utf8')
+  ) as {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
@@ -84,26 +92,38 @@ describe('the auth server and the KEK adapter packages', () => {
     'libs/fastify/plugins/signer/package.json',
     'libs/server/keys/package.json',
   ])('%s depends on no KEK adapter package', (path) => {
-    expect(dependencies(path).filter((name) => name.startsWith('@qauth-labs/keys-'))).toEqual([]);
+    expect(
+      dependencies(path).filter((name) => name.startsWith('@qauth-labs/keys-'))
+    ).toEqual([]);
   });
 
   it.each([
     ['unset', { KEK, NODE_ENV: 'test' }],
     ['local', { KEK_PROVIDER: 'local', KEK, NODE_ENV: 'test' }],
-    ['local in production', { KEK_PROVIDER: 'local', KEK, NODE_ENV: 'production' }],
-  ])('starts without the adapter when KEK_PROVIDER is %s', async (_what, kekEnv) => {
-    const app = await boot(kekEnv);
+    [
+      'local in production',
+      { KEK_PROVIDER: 'local', KEK, NODE_ENV: 'production' },
+    ],
+  ])(
+    'starts without the adapter when KEK_PROVIDER is %s',
+    async (_what, kekEnv) => {
+      const app = await boot(kekEnv);
 
-    expect(typeof app.signer.signJws).toBe('function');
-    await app.close();
-  });
+      expect(typeof app.signer.signJws).toBe('function');
+      await app.close();
+    }
+  );
 
   // The lookup `loadKekProvider` itself makes: the package is not installed
   // where the auth server would find it.
   it.each(ADAPTERS)(
     'loads the adapter only when KEK_PROVIDER=%s, naming the package to install',
     async (name, adapter, settings) => {
-      const error = await boot({ KEK_PROVIDER: name, ...settings, NODE_ENV: 'production' }).then(
+      const error = await boot({
+        KEK_PROVIDER: name,
+        ...settings,
+        NODE_ENV: 'production',
+      }).then(
         () => undefined,
         (reason: unknown) => reason
       );
@@ -112,7 +132,9 @@ describe('the auth server and the KEK adapter packages', () => {
         name: 'InvalidConfigurationError',
         details: { variable: 'KEK_PROVIDER', value: name, package: adapter },
       });
-      expect((error as Error).message).toContain('whose package is not installed');
+      expect((error as Error).message).toContain(
+        'whose package is not installed'
+      );
     }
   );
 });
@@ -135,7 +157,10 @@ describe('an adapter package as the image installs it', () => {
     async (name, adapter) => {
       const { options } = (
         JSON.parse(
-          readFileSync(join(WORKSPACE_ROOT, 'libs/keys', name, 'project.json'), 'utf8')
+          readFileSync(
+            join(WORKSPACE_ROOT, 'libs/keys', name, 'project.json'),
+            'utf8'
+          )
         ) as {
           targets: {
             bundle: {
@@ -152,7 +177,9 @@ describe('an adapter package as the image installs it', () => {
       app = mkdtempSync(join(tmpdir(), 'qauth-kek-adapter-'));
       const installed = join(app, 'node_modules', adapter);
       await build({
-        ...(require(join(WORKSPACE_ROOT, options.esbuildConfig)) as BuildOptions),
+        ...(require(
+          join(WORKSPACE_ROOT, options.esbuildConfig)
+        ) as BuildOptions),
         absWorkingDir: WORKSPACE_ROOT,
         entryPoints: [options.main],
         outfile: join(installed, 'index.js'),
@@ -176,7 +203,9 @@ describe('an adapter package as the image installs it', () => {
         encoding: 'utf8',
       });
       // The adapter's own refusal: its first missing setting.
-      expect(output).toMatch(new RegExp(`^InvalidConfigurationError: KEK_PROVIDER=${name} needs `));
+      expect(output).toMatch(
+        new RegExp(`^InvalidConfigurationError: KEK_PROVIDER=${name} needs `)
+      );
     },
     30_000
   );

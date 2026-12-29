@@ -30,7 +30,10 @@ import {
   totpAccount,
   USER,
 } from '../testing/recovery-code-account';
-import { createProofOfWorkProvider, PROOF_OF_WORK_MIN_DIFFICULTY } from './bot-challenge';
+import {
+  createProofOfWorkProvider,
+  PROOF_OF_WORK_MIN_DIFFICULTY,
+} from './bot-challenge';
 import type { LimitsHook } from './hooks';
 import { generateRecoveryCode, RECOVERY_CODE_PATTERN } from './recovery-codes';
 import { createCaptchaStep } from './steps/captcha';
@@ -50,7 +53,10 @@ describe('a recovery code in place of a lost factor', () => {
     const offered = await signIn(built);
     expect(offered).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'recovery_code', params: {} }, alternatives: [] },
+      offer: {
+        current: { step: 'recovery_code', params: {} },
+        alternatives: [],
+      },
       personal: { identifier: IDENTIFIER },
     });
   });
@@ -62,7 +68,11 @@ describe('a recovery code in place of a lost factor', () => {
     const offered = await signIn(built, ctx);
     const passwordTime = kept(offered).authTime;
     built.clock.advance(MINUTE);
-    const done = await built.engine.advance(kept(offered), codeAnswer(set[2] as string), ctx);
+    const done = await built.engine.advance(
+      kept(offered),
+      codeAnswer(set[2] as string),
+      ctx
+    );
     expect(done).toEqual({
       kind: 'complete',
       transaction: null,
@@ -76,7 +86,11 @@ describe('a recovery code in place of a lost factor', () => {
       },
     });
     expect(built.codes.usedNotices).toEqual([{ realmId: REALM, userId: USER }]);
-    expect(ctx.records.at(-1)).toEqual({ outcome: 'passed', step: 'recovery_code', userId: USER });
+    expect(ctx.records.at(-1)).toEqual({
+      outcome: 'passed',
+      step: 'recovery_code',
+      userId: USER,
+    });
     expect(await built.codes.status({ realmId: REALM, userId: USER })).toEqual({
       issued: true,
       unused: 9,
@@ -91,7 +105,9 @@ describe('a recovery code in place of a lost factor', () => {
     );
     expect(refused).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'recovery_code', error: 'invalid_credentials' } },
+      offer: {
+        current: { step: 'recovery_code', error: 'invalid_credentials' },
+      },
     });
     // A refused code took nothing: its step says no code was used (#650).
     expect(refused).not.toHaveProperty('recoveryCodeUsed');
@@ -102,15 +118,25 @@ describe('a recovery code in place of a lost factor', () => {
     const built = build();
     await issued(built);
     const result = await signIn(built, context({ serves: FIPA_SERVES }));
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     // An offer whose current step is the recovery code is redirect_to_web there too.
     const mapper = createFipaMapper(FIPA_SERVES_ALL);
-    const offer: StepOffer = { current: { step: 'recovery_code', params: {} }, alternatives: [] };
+    const offer: StepOffer = {
+      current: { step: 'recovery_code', params: {} },
+      alternatives: [],
+    };
     expect(
       mapper.challenge(offer, {
         issuer: 'https://auth.example.com',
         newAuthSession: () => 'a'.repeat(43),
-        interactionTypesSupported: [STEP_URNS.password, STEP_URNS.recovery_code],
+        interactionTypesSupported: [
+          STEP_URNS.password,
+          STEP_URNS.recovery_code,
+        ],
       })
     ).toEqual({
       status: 403,
@@ -120,19 +146,33 @@ describe('a recovery code in place of a lost factor', () => {
 
   it('is not offered to an account that holds no unused code', async () => {
     const none = build();
-    expect(await signIn(none)).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(await signIn(none)).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
     const usedUp = build();
     const set = await issued(usedUp);
     for (const code of set) {
-      await usedUp.codes.redeem({ realmId: REALM, userId: USER, clientId: CLIENT, code });
+      await usedUp.codes.redeem({
+        realmId: REALM,
+        userId: USER,
+        clientId: CLIENT,
+        code,
+      });
     }
-    expect(await signIn(usedUp)).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(await signIn(usedUp)).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
   });
 
   it('is not offered by an engine built without recovery codes', async () => {
     const built = build(passkeyAccount(), { recoveryCodes: undefined });
     await issued(built);
-    expect(await signIn(built)).toMatchObject({ kind: 'redirect', reason: 'step_not_available' });
+    expect(await signIn(built)).toMatchObject({
+      kind: 'redirect',
+      reason: 'step_not_available',
+    });
   });
 
   it('is offered after the factor’s own step, and the factor may still be answered', async () => {
@@ -153,7 +193,10 @@ describe('a recovery code in place of a lost factor', () => {
       answer('totp', { otp: '123456' }),
       context()
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'otp', 'mfa'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'otp', 'mfa'] },
+    });
     expect(totp.verify).toHaveBeenCalledTimes(1);
   });
 
@@ -186,7 +229,11 @@ describe('a recovery code under an MFA policy', () => {
       codeAnswer(set[0] as string),
       context()
     );
-    expect(after).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(after).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(totp.verify).not.toHaveBeenCalled();
     expect(built.codes.usedNotices).toHaveLength(1);
   });
@@ -207,7 +254,11 @@ describe('a recovery code under an MFA policy', () => {
       codeAnswer(set[0] as string),
       context()
     );
-    expect(after).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(after).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(totp.verify).not.toHaveBeenCalled();
   });
 });
@@ -218,7 +269,10 @@ describe('the recovery-code ladder', () => {
     await issued(built);
     for (let attempt = 1; attempt <= 4; attempt += 1) {
       // A new transaction each time, from another address.
-      const offered = await signIn(built, context({ endUserIp: `192.0.2.${attempt}` }));
+      const offered = await signIn(
+        built,
+        context({ endUserIp: `192.0.2.${attempt}` })
+      );
       const refused = await built.engine.advance(
         kept(offered),
         codeAnswer(generateRecoveryCode()),
@@ -226,7 +280,9 @@ describe('the recovery-code ladder', () => {
       );
       expect(refused).toMatchObject({
         kind: 'step',
-        offer: { current: { step: 'recovery_code', error: 'invalid_credentials' } },
+        offer: {
+          current: { step: 'recovery_code', error: 'invalid_credentials' },
+        },
       });
       expect(recoveryCounter(built)?.failures).toBe(attempt);
     }
@@ -251,18 +307,33 @@ describe('the recovery-code ladder', () => {
     let transaction = kept(await signIn(built, ctx));
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       transaction = kept(
-        await built.engine.advance(transaction, codeAnswer(generateRecoveryCode()), ctx)
+        await built.engine.advance(
+          transaction,
+          codeAnswer(generateRecoveryCode()),
+          ctx
+        )
       );
     }
     const verifications = built.codes.hasher.verifications;
-    const waiting = await built.engine.advance(transaction, codeAnswer(set[0] as string), ctx);
+    const waiting = await built.engine.advance(
+      transaction,
+      codeAnswer(set[0] as string),
+      ctx
+    );
     expect(waiting).toMatchObject({ kind: 'refused', reason: 'throttled' });
     expect(built.codes.hasher.verifications).toBe(verifications);
     expect(built.codes.usedNotices).toEqual([]);
-    expect(ctx.records.at(-1)).toMatchObject({ outcome: 'refused', reason: 'locked_out' });
+    expect(ctx.records.at(-1)).toMatchObject({
+      outcome: 'refused',
+      reason: 'locked_out',
+    });
     // Once the wait is over, the right code is taken and clears the counter.
     built.clock.advance(MINUTE);
-    const done = await built.engine.advance(transaction, codeAnswer(set[0] as string), ctx);
+    const done = await built.engine.advance(
+      transaction,
+      codeAnswer(set[0] as string),
+      ctx
+    );
     expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
     expect(recoveryCounter(built)).toBeUndefined();
   });
@@ -284,14 +355,21 @@ describe('the recovery-code ladder', () => {
         kind: 'step',
         offer: { current: { error: 'invalid_credentials' } },
       });
-      expect(built.codes.ceilingNotices).toHaveLength(Math.max(0, attempt - 99));
+      expect(built.codes.ceilingNotices).toHaveLength(
+        Math.max(0, attempt - 99)
+      );
     }
-    expect(built.codes.ceilingNotices[0]).toEqual({ realmId: REALM, userId: USER });
+    expect(built.codes.ceilingNotices[0]).toEqual({
+      realmId: REALM,
+      userId: USER,
+    });
   });
 
   it('asks for the bot challenge once the account is past its free failures', async () => {
     const captcha = createCaptchaStep(
-      createProofOfWorkProvider({ difficulty: () => PROOF_OF_WORK_MIN_DIFFICULTY })
+      createProofOfWorkProvider({
+        difficulty: () => PROOF_OF_WORK_MIN_DIFFICULTY,
+      })
     );
     const built = build(passkeyAccount(), { steps: [captcha] });
     await issued(built);
@@ -300,11 +378,18 @@ describe('the recovery-code ladder', () => {
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       built.clock.advance(16 * MINUTE);
       transaction = kept(
-        await built.engine.advance(transaction, codeAnswer(generateRecoveryCode()), ctx)
+        await built.engine.advance(
+          transaction,
+          codeAnswer(generateRecoveryCode()),
+          ctx
+        )
       );
     }
     const next = await built.engine.advance(transaction, null, ctx);
-    expect(next).toMatchObject({ kind: 'step', offer: { current: { step: 'captcha' } } });
+    expect(next).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'captcha' } },
+    });
   });
 });
 
@@ -314,7 +399,10 @@ describe('a new set of recovery codes, shown once', () => {
     const shown = await provedTotp(built, ctx);
     expect(shown).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'recovery_codes', params: { count: 10 } }, alternatives: [] },
+      offer: {
+        current: { step: 'recovery_codes', params: { count: 10 } },
+        alternatives: [],
+      },
     });
     if (shown.kind !== 'step') throw new Error('no step');
     const codes = (shown.personal as { codes: string[] }).codes;
@@ -332,9 +420,14 @@ describe('a new set of recovery codes, shown once', () => {
       answer('recovery_codes', { acknowledged: true }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'otp', 'mfa'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'otp', 'mfa'] },
+    });
     // The set is the person's now: confirmed in the store.
-    await expect(built.codes.status({ realmId: REALM, userId: USER })).resolves.toMatchObject({
+    await expect(
+      built.codes.status({ realmId: REALM, userId: USER })
+    ).resolves.toMatchObject({
       issued: true,
       confirmed: true,
     });
@@ -379,13 +472,18 @@ describe('a new set of recovery codes, shown once', () => {
     const lost = await provedTotp(built, ctx);
     if (lost.kind !== 'step') throw new Error('no step');
     const unseen = (lost.personal as { codes: string[] }).codes;
-    await expect(built.codes.status({ realmId: REALM, userId: USER })).resolves.toMatchObject({
+    await expect(
+      built.codes.status({ realmId: REALM, userId: USER })
+    ).resolves.toMatchObject({
       issued: true,
       confirmed: false,
     });
 
     const next = await provedTotp(built, ctx);
-    expect(next).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_codes' } } });
+    expect(next).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'recovery_codes' } },
+    });
     if (next.kind !== 'step') throw new Error('no step');
     expect((next.personal as { codes: string[] }).codes).not.toEqual(unseen);
     expect(built.codes.store.rows).toHaveLength(10);
@@ -416,11 +514,16 @@ describe('a new set of recovery codes, shown once', () => {
       answer('recovery_codes', { acknowledged: true }),
       ctx
     );
-    expect(again).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_codes' } } });
+    expect(again).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'recovery_codes' } },
+    });
     if (again.kind !== 'step') throw new Error('no step');
     const fresh = (again.personal as { codes: string[] }).codes;
     expect(fresh).not.toEqual(saved);
-    await expect(built.codes.status({ realmId: REALM, userId: USER })).resolves.toMatchObject({
+    await expect(
+      built.codes.status({ realmId: REALM, userId: USER })
+    ).resolves.toMatchObject({
       confirmed: false,
     });
     const done = await built.engine.advance(
@@ -430,7 +533,9 @@ describe('a new set of recovery codes, shown once', () => {
     );
     expect(done).toMatchObject({ kind: 'complete' });
     // The set confirmed is the one shown last, and its codes work.
-    await expect(built.codes.status({ realmId: REALM, userId: USER })).resolves.toMatchObject({
+    await expect(
+      built.codes.status({ realmId: REALM, userId: USER })
+    ).resolves.toMatchObject({
       confirmed: true,
     });
     expect(
@@ -460,16 +565,35 @@ describe('a new set of recovery codes, shown once', () => {
     expect(reserved).toBe(2);
     const issue = vi.spyOn(built.codes, 'issue');
     for (let n = 0; n < 2; n += 1) {
-      mine = await built.engine.advance(kept(mine), answer('password', { password: 'x' }), ctx);
-      expect(mine).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_codes' } } });
+      mine = await built.engine.advance(
+        kept(mine),
+        answer('password', { password: 'x' }),
+        ctx
+      );
+      expect(mine).toMatchObject({
+        kind: 'step',
+        offer: { current: { step: 'recovery_codes' } },
+      });
     }
     expect(issue).toHaveBeenCalledTimes(2);
-    const over = await built.engine.advance(kept(mine), answer('password', { password: 'x' }), ctx);
-    expect(over).toMatchObject({ kind: 'refused', reason: 'throttled', retryAfterSeconds: 30 });
+    const over = await built.engine.advance(
+      kept(mine),
+      answer('password', { password: 'x' }),
+      ctx
+    );
+    expect(over).toMatchObject({
+      kind: 'refused',
+      reason: 'throttled',
+      retryAfterSeconds: 30,
+    });
     expect(issue).toHaveBeenCalledTimes(2);
     // The set shown last can still be confirmed.
     expect(
-      await built.engine.advance(kept(over), answer('recovery_codes', { acknowledged: true }), ctx)
+      await built.engine.advance(
+        kept(over),
+        answer('recovery_codes', { acknowledged: true }),
+        ctx
+      )
     ).toMatchObject({ kind: 'complete' });
   });
 
@@ -494,7 +618,10 @@ describe('a new set of recovery codes, shown once', () => {
       answer('recovery_codes', { acknowledged: true }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'otp', 'mfa'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'otp', 'mfa'] },
+    });
     expect(
       await built.codes.redeem({
         realmId: REALM,
@@ -513,7 +640,10 @@ describe('a new set of recovery codes, shown once', () => {
       answer('recovery_codes', { acknowledged: false }),
       ctx
     );
-    expect(refused).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      reason: 'invalid_answer',
+    });
   });
 
   it('sends a FiPA client to the hosted pages to see it', async () => {

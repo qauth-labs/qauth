@@ -80,12 +80,15 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
   async function seedOwner(): Promise<{ userId: string; clientId: string }> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -134,7 +137,15 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
     await db().query(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_id, family_created_at, expires_at, authorization_code_id)
        VALUES (repeat($1, 64), $2, $3, $4, $5, $6, $7)`,
-      [hashChar, owner.userId, owner.clientId, familyId, now, now + 1_000_000, codeId]
+      [
+        hashChar,
+        owner.userId,
+        owner.clientId,
+        familyId,
+        now,
+        now + 1_000_000,
+        codeId,
+      ]
     );
   }
 
@@ -160,15 +171,28 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
     await db().query(
       `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_id, family_created_at, expires_at, consent_basis)
        VALUES (repeat($1, 64), $2, $3, $4, $5, $6, $7)`,
-      [hashChar, owner.userId, owner.clientId, familyId, now, now + 1_000_000, basis]
+      [
+        hashChar,
+        owner.userId,
+        owner.clientId,
+        familyId,
+        now,
+        now + 1_000_000,
+        basis,
+      ]
     );
   }
 
   async function tokenBases(): Promise<Record<string, string>> {
-    const { rows } = await db().query<{ token_hash: string; consent_basis: string }>(
+    const { rows } = await db().query<{
+      token_hash: string;
+      consent_basis: string;
+    }>(
       'SELECT left(token_hash, 1) AS token_hash, consent_basis FROM refresh_tokens'
     );
-    return Object.fromEntries(rows.map((row) => [row.token_hash, row.consent_basis]));
+    return Object.fromEntries(
+      rows.map((row) => [row.token_hash, row.consent_basis])
+    );
   }
 
   it('reads user on every code and refresh token stored before it', async () => {
@@ -249,14 +273,22 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
   it('refuses a refresh token inserted without the column that starts a family from an administrative code', async () => {
     await migrate();
     const owner = await seedOwner();
-    const administrative = await seedCode(owner, 'code-waived', 'administrative');
+    const administrative = await seedCode(
+      owner,
+      'code-waived',
+      'administrative'
+    );
     const user = await seedCode(owner, 'code-approved', 'user');
 
     // The previous release redeeming a waived code under a stored consent:
     // it would bind the family to nothing the waiver's rule asks for.
-    await expect(seedTokenFromCode(owner, 'a', FAMILY_A, administrative)).rejects.toMatchObject({
+    await expect(
+      seedTokenFromCode(owner, 'a', FAMILY_A, administrative)
+    ).rejects.toMatchObject({
       code: '55000',
-      message: expect.stringMatching(/cannot start its refresh family \(#958\)/),
+      message: expect.stringMatching(
+        /cannot start its refresh family \(#958\)/
+      ),
     });
     await seedTokenFromCode(owner, 'b', FAMILY_B, user);
 

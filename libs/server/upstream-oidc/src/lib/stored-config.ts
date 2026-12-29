@@ -70,7 +70,10 @@ export function upstreamClientSecretDestination(config: {
   readonly endpoints?: { readonly token: string };
 }): string {
   return createHash('sha256')
-    .update(JSON.stringify([config.issuer, config.endpoints?.token ?? null]), 'utf8')
+    .update(
+      JSON.stringify([config.issuer, config.endpoints?.token ?? null]),
+      'utf8'
+    )
     .digest('hex');
 }
 
@@ -86,10 +89,19 @@ export function upstreamClientSecretContext(
   if (typeof realmId !== 'string' || realmId === '' || realmId.includes(':')) {
     throw new TypeError('realmId must be a non-empty id without ":"');
   }
-  if (typeof providerId !== 'string' || providerId === '' || providerId.includes(':')) {
-    throw new TypeError('providerId must be a non-empty provider type without ":"');
+  if (
+    typeof providerId !== 'string' ||
+    providerId === '' ||
+    providerId.includes(':')
+  ) {
+    throw new TypeError(
+      'providerId must be a non-empty provider type without ":"'
+    );
   }
-  if (typeof destination !== 'string' || !DESTINATION_DIGEST.test(destination)) {
+  if (
+    typeof destination !== 'string' ||
+    !DESTINATION_DIGEST.test(destination)
+  ) {
     throw new TypeError('destination must be a SHA-256 hex digest');
   }
   return `${UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX}${realmId}:${providerId}:${destination}`;
@@ -103,11 +115,19 @@ export function upstreamClientSecretContext(
 export interface UpstreamSecretCipher {
   encrypt(
     caller: string,
-    request: { readonly realmId: string; readonly plaintext: Uint8Array; readonly context?: string }
+    request: {
+      readonly realmId: string;
+      readonly plaintext: Uint8Array;
+      readonly context?: string;
+    }
   ): Promise<string>;
   decrypt(
     caller: string,
-    request: { readonly realmId: string; readonly ciphertext: string; readonly context?: string }
+    request: {
+      readonly realmId: string;
+      readonly ciphertext: string;
+      readonly context?: string;
+    }
   ): Promise<Uint8Array>;
 }
 
@@ -150,7 +170,9 @@ function secretWhole(authentication: {
   );
 }
 
-const SECRET_NOT_WHOLE = { message: 'a stored client secret names its destination' };
+const SECRET_NOT_WHOLE = {
+  message: 'a stored client secret names its destination',
+};
 
 /** The schema of a stored config: the parsed config with the secret sealed. */
 export const storedUpstreamOidcConfigSchema = z.strictObject({
@@ -158,10 +180,16 @@ export const storedUpstreamOidcConfigSchema = z.strictObject({
   clientId: z.string(),
   clientAuthentication: z.discriminatedUnion('method', [
     z
-      .strictObject({ method: z.literal('client_secret_basic'), ...storedSecretMembers })
+      .strictObject({
+        method: z.literal('client_secret_basic'),
+        ...storedSecretMembers,
+      })
       .refine(secretWhole, SECRET_NOT_WHOLE),
     z
-      .strictObject({ method: z.literal('client_secret_post'), ...storedSecretMembers })
+      .strictObject({
+        method: z.literal('client_secret_post'),
+        ...storedSecretMembers,
+      })
       .refine(secretWhole, SECRET_NOT_WHOLE),
     z.strictObject({
       method: z.literal('private_key_jwt'),
@@ -176,10 +204,15 @@ export const storedUpstreamOidcConfigSchema = z.strictObject({
 });
 
 /** A provider's config as stored. */
-export type StoredUpstreamOidcConfig = z.output<typeof storedUpstreamOidcConfigSchema>;
+export type StoredUpstreamOidcConfig = z.output<
+  typeof storedUpstreamOidcConfigSchema
+>;
 
 /** A provider's config as an API may show it: no secret, no ciphertext. */
-export type UpstreamOidcConfigView = Omit<StoredUpstreamOidcConfig, 'clientAuthentication'> & {
+export type UpstreamOidcConfigView = Omit<
+  StoredUpstreamOidcConfig,
+  'clientAuthentication'
+> & {
   readonly clientAuthentication:
     | {
         readonly method: 'client_secret_basic' | 'client_secret_post';
@@ -196,9 +229,14 @@ export type UpstreamOidcConfigView = Omit<StoredUpstreamOidcConfig, 'clientAuthe
  */
 export class UpstreamClientSecretDestinationChangedError extends Error {
   constructor() {
-    super('the client secret was stored for another issuer or token endpoint: enter it again');
+    super(
+      'the client secret was stored for another issuer or token endpoint: enter it again'
+    );
     this.name = 'UpstreamClientSecretDestinationChangedError';
-    Object.setPrototypeOf(this, UpstreamClientSecretDestinationChangedError.prototype);
+    Object.setPrototypeOf(
+      this,
+      UpstreamClientSecretDestinationChangedError.prototype
+    );
   }
 }
 
@@ -220,10 +258,15 @@ export class UpstreamClientSecretMissingError extends Error {
  * alone, so a caller may ask it of any row.
  */
 export function upstreamClientSecretMissing(stored: unknown): boolean {
-  const authentication = (stored as { readonly clientAuthentication?: unknown } | null | undefined)
-    ?.clientAuthentication;
-  if (typeof authentication !== 'object' || authentication === null) return false;
-  const { method, clientSecretSealed } = authentication as Record<string, unknown>;
+  const authentication = (
+    stored as { readonly clientAuthentication?: unknown } | null | undefined
+  )?.clientAuthentication;
+  if (typeof authentication !== 'object' || authentication === null)
+    return false;
+  const { method, clientSecretSealed } = authentication as Record<
+    string,
+    unknown
+  >;
   return (
     (method === 'client_secret_basic' || method === 'client_secret_post') &&
     clientSecretSealed === undefined
@@ -246,7 +289,9 @@ function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) {
     throw new UpstreamOidcConfigError(
-      result.error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.code}`)
+      result.error.issues.map(
+        (issue) => `${issue.path.join('.') || '(root)'}: ${issue.code}`
+      )
     );
   }
   return result.data;
@@ -273,7 +318,10 @@ export async function sealUpstreamOidcConfig(
   return sealUpstreamClientSecret(
     cipher,
     owner,
-    { ...parsedConfig, clientAuthentication: { method: authentication.method } },
+    {
+      ...parsedConfig,
+      clientAuthentication: { method: authentication.method },
+    },
     authentication.clientSecret
   );
 }
@@ -296,12 +344,16 @@ export async function sealUpstreamClientSecret(
   const storedConfig = parsed(storedUpstreamOidcConfigSchema, stored);
   const { method } = storedConfig.clientAuthentication;
   if (method === 'private_key_jwt') {
-    throw new UpstreamOidcConfigError(['clientAuthentication.clientSecret: unrecognized_keys']);
+    throw new UpstreamOidcConfigError([
+      'clientAuthentication.clientSecret: unrecognized_keys',
+    ]);
   }
   const secret = upstreamClientSecretSchema.safeParse(clientSecret);
   if (!secret.success) {
     throw new UpstreamOidcConfigError(
-      secret.error.issues.map((issue) => `clientAuthentication.clientSecret: ${issue.code}`)
+      secret.error.issues.map(
+        (issue) => `clientAuthentication.clientSecret: ${issue.code}`
+      )
     );
   }
   const destination = upstreamClientSecretDestination(storedConfig);
@@ -312,7 +364,11 @@ export async function sealUpstreamClientSecret(
       clientSecretSealed: await cipher.encrypt(owner.caller, {
         realmId: owner.realmId,
         plaintext: Buffer.from(secret.data, 'utf8'),
-        context: upstreamClientSecretContext(owner.realmId, owner.providerId, destination),
+        context: upstreamClientSecretContext(
+          owner.realmId,
+          owner.providerId,
+          destination
+        ),
       }),
       clientSecretDestination: destination,
     },
@@ -333,7 +389,10 @@ export function storeUpstreamOidcSettings(
   settings: unknown,
   previous?: unknown
 ): StoredUpstreamOidcConfig {
-  const { clientAuthentication, ...rest } = parsed(upstreamOidcSettingsSchema, settings);
+  const { clientAuthentication, ...rest } = parsed(
+    upstreamOidcSettingsSchema,
+    settings
+  );
   const kept =
     previous === undefined || clientAuthentication.method === 'private_key_jwt'
       ? undefined
@@ -347,13 +406,17 @@ export function storeUpstreamOidcSettings(
 /** The stored secret of `previous`, while `next` sends it to the same destination. */
 function keptSecretOf(
   previous: StoredUpstreamOidcConfig,
-  next: { readonly issuer: string; readonly endpoints?: { readonly token: string } }
+  next: {
+    readonly issuer: string;
+    readonly endpoints?: { readonly token: string };
+  }
 ): { clientSecretSealed: string; clientSecretDestination: string } | undefined {
   const authentication = previous.clientAuthentication;
   if (
     authentication.method === 'private_key_jwt' ||
     authentication.clientSecretSealed === undefined ||
-    authentication.clientSecretDestination !== upstreamClientSecretDestination(next)
+    authentication.clientSecretDestination !==
+      upstreamClientSecretDestination(next)
   ) {
     return undefined;
   }
@@ -374,7 +437,9 @@ export function upstreamOidcSettingsOf(stored: unknown): UpstreamOidcSettings {
   return parsed(upstreamOidcSettingsSchema, {
     ...storedConfig,
     clientAuthentication:
-      method === 'private_key_jwt' ? storedConfig.clientAuthentication : { method },
+      method === 'private_key_jwt'
+        ? storedConfig.clientAuthentication
+        : { method },
   });
 }
 
@@ -402,7 +467,8 @@ export async function openUpstreamOidcConfig(
   const authentication = storedConfig.clientAuthentication;
   let clientAuthentication: UpstreamOidcConfigInput['clientAuthentication'];
   if (authentication.method === 'private_key_jwt') {
-    clientAuthentication = authentication as UpstreamOidcConfigInput['clientAuthentication'];
+    clientAuthentication =
+      authentication as UpstreamOidcConfigInput['clientAuthentication'];
   } else {
     if (authentication.clientSecretSealed === undefined) {
       throw new UpstreamClientSecretMissingError();
@@ -416,14 +482,21 @@ export async function openUpstreamOidcConfig(
     const plaintext = await cipher.decrypt(owner.caller, {
       realmId: owner.realmId,
       ciphertext: authentication.clientSecretSealed,
-      context: upstreamClientSecretContext(owner.realmId, owner.providerId, destination),
+      context: upstreamClientSecretContext(
+        owner.realmId,
+        owner.providerId,
+        destination
+      ),
     });
     clientAuthentication = {
       method: authentication.method,
       clientSecret: new TextDecoder('utf-8', { fatal: true }).decode(plaintext),
     };
   }
-  return parsed(upstreamOidcConfigSchema, { ...storedConfig, clientAuthentication });
+  return parsed(upstreamOidcConfigSchema, {
+    ...storedConfig,
+    clientAuthentication,
+  });
 }
 
 /**
@@ -433,14 +506,19 @@ export async function openUpstreamOidcConfig(
  *
  * @throws UpstreamOidcConfigError when the stored config does not parse
  */
-export function describeUpstreamOidcConfig(stored: unknown): UpstreamOidcConfigView {
+export function describeUpstreamOidcConfig(
+  stored: unknown
+): UpstreamOidcConfigView {
   const storedConfig = parsed(storedUpstreamOidcConfigSchema, stored);
   const authentication = storedConfig.clientAuthentication;
   return {
     ...storedConfig,
     clientAuthentication:
       authentication.method === 'private_key_jwt'
-        ? { method: 'private_key_jwt', signingAlgorithm: authentication.signingAlgorithm }
+        ? {
+            method: 'private_key_jwt',
+            signingAlgorithm: authentication.signingAlgorithm,
+          }
         : {
             method: authentication.method,
             clientSecretSet: authentication.clientSecretSealed !== undefined,

@@ -31,27 +31,30 @@ describe('the configuration page', () => {
     CONFIG_KEY_REGISTRY.filter((key) => key.tier === 'stable').map(
       (key) => [key.name, key] as const
     )
-  )('lists the stable key %s with its default and its sentence', (name, key) => {
-    const page = generatedPage();
-    const row = rowOf(page, name);
+  )(
+    'lists the stable key %s with its default and its sentence',
+    (name, key) => {
+      const page = generatedPage();
+      const row = rowOf(page, name);
 
-    expect(row).toBeDefined();
-    expect(row).toContain(describeDefault(key));
-    expect(row).toContain(key.docs);
+      expect(row).toBeDefined();
+      expect(row).toContain(describeDefault(key));
+      expect(row).toContain(key.docs);
 
-    // In the stable section, not a later one.
-    const at = page.indexOf(row ?? '');
-    expect(at).toBeGreaterThan(page.indexOf('\n## Stable keys\n'));
-    expect(at).toBeLessThan(page.indexOf('\n## Advanced keys\n'));
-  });
+      // In the stable section, not a later one.
+      const at = page.indexOf(row ?? '');
+      expect(at).toBeGreaterThan(page.indexOf('\n## Stable keys\n'));
+      expect(at).toBeLessThan(page.indexOf('\n## Advanced keys\n'));
+    }
+  );
 
   it('lists every key once', () => {
     const page = generatedPage();
 
     for (const key of CONFIG_KEY_REGISTRY) {
-      expect(page.split('\n').filter((line) => line.startsWith(`| \`${key.name}\` `))).toHaveLength(
-        key.experimentalValues.length > 0 ? 2 : 1
-      );
+      expect(
+        page.split('\n').filter((line) => line.startsWith(`| \`${key.name}\` `))
+      ).toHaveLength(key.experimentalValues.length > 0 ? 2 : 1);
     }
   });
 
@@ -89,7 +92,9 @@ describe('no secret value reaches the configuration page', () => {
     const fields = new Map<string, unknown>();
     for (const [name, schema] of Object.entries(schemas)) {
       if (!name.endsWith('EnvSchema')) continue;
-      for (const [key, field] of Object.entries(envSchemaShape(schema as never))) {
+      for (const [key, field] of Object.entries(
+        envSchemaShape(schema as never)
+      )) {
         fields.set(key, field);
       }
     }
@@ -97,7 +102,9 @@ describe('no secret value reaches the configuration page', () => {
     const secrets = SERVER_CONFIG_KEYS.filter((key) => key.secret);
     expect(secrets.length).toBeGreaterThan(0);
     for (const key of secrets) {
-      const field = fields.get(key.name) as { safeParse(value: unknown): { data?: unknown } };
+      const field = fields.get(key.name) as {
+        safeParse(value: unknown): { data?: unknown };
+      };
       const fallback = field.safeParse(undefined).data;
       if (typeof fallback === 'string' && fallback !== '') {
         expect(page, key.name).not.toContain(fallback);

@@ -27,7 +27,11 @@ if (!version || !repositoryUrl || !outDir) {
   process.exit(2);
 }
 try {
-  const files = releaseFiles(readFileSync('CHANGELOG.md', 'utf8'), version, repositoryUrl);
+  const files = releaseFiles(
+    readFileSync('CHANGELOG.md', 'utf8'),
+    version,
+    repositoryUrl
+  );
   mkdirSync(outDir, { recursive: true });
   for (const { name, text } of files) {
     const path = join(outDir, name);

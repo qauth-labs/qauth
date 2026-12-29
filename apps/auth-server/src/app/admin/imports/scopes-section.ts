@@ -1,7 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { type RealmFileScope, realmFileScopeSchema } from '@qauth-labs/realm-file';
-import { ANY_CLIENT, isSystemScope, systemScope } from '@qauth-labs/shared-validation';
+import {
+  type RealmFileScope,
+  realmFileScopeSchema,
+} from '@qauth-labs/realm-file';
+import {
+  ANY_CLIENT,
+  isSystemScope,
+  systemScope,
+} from '@qauth-labs/shared-validation';
 
 import type { ChangeDirection } from '../change-preview';
 import { clientsDirection } from '../resource-servers/preview';
@@ -43,7 +50,8 @@ import {
  */
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** A scope as the plan compares it: every member, each default filled, a client list sorted. */
 export interface StoredScope {
@@ -54,7 +62,11 @@ export interface StoredScope {
 }
 
 /** The members of a scope a change names by its path. */
-export const SCOPE_CHANGE_MEMBERS = Object.freeze(['text', 'sensitive', 'clients'] as const);
+export const SCOPE_CHANGE_MEMBERS = Object.freeze([
+  'text',
+  'sensitive',
+  'clients',
+] as const);
 
 export type ScopeChangeMember = (typeof SCOPE_CHANGE_MEMBERS)[number];
 
@@ -63,16 +75,24 @@ export function storedScopeOf(entry: RealmFileScope): StoredScope {
   const clients = entry.clients ?? ANY_CLIENT;
   return {
     scope: entry.scope,
-    text: Object.fromEntries(Object.entries(entry.text).sort(([a], [b]) => byCodeUnit(a, b))),
+    text: Object.fromEntries(
+      Object.entries(entry.text).sort(([a], [b]) => byCodeUnit(a, b))
+    ),
     sensitive: entry.sensitive === true,
-    clients: clients === ANY_CLIENT ? ANY_CLIENT : [...new Set(clients)].sort(byCodeUnit),
+    clients:
+      clients === ANY_CLIENT
+        ? ANY_CLIENT
+        : [...new Set(clients)].sort(byCodeUnit),
   };
 }
 
 /** Whether `entry` is a system scope at the text QAuth ships, which a file leaves out. */
 function isShippedSystemScope(entry: StoredScope): boolean {
   const shipped = systemScope(entry.scope);
-  return shipped !== undefined && isDeepStrictEqual(storedScopeOf({ ...shipped }).text, entry.text);
+  return (
+    shipped !== undefined &&
+    isDeepStrictEqual(storedScopeOf({ ...shipped }).text, entry.text)
+  );
 }
 
 /** Which way a change of a member of a scope moves. */
@@ -82,7 +102,8 @@ function directionOf(
   after: StoredScope
 ): ChangeDirection {
   if (member === 'text') return 'loosening';
-  if (member === 'sensitive') return after.sensitive ? 'tightening' : 'loosening';
+  if (member === 'sensitive')
+    return after.sensitive ? 'tightening' : 'loosening';
   return clientsDirection(
     before.clients === ANY_CLIENT ? ANY_CLIENT : [...before.clients],
     after.clients === ANY_CLIENT ? ANY_CLIENT : [...after.clients]
@@ -91,7 +112,10 @@ function directionOf(
 
 /** A security change of the catalog, with the effect the scope operations declare. */
 const securityChange = (
-  draft: Pick<ImportChangeDraft, 'key' | 'path' | 'op' | 'before' | 'after' | 'direction'>
+  draft: Pick<
+    ImportChangeDraft,
+    'key' | 'path' | 'op' | 'before' | 'after' | 'direction'
+  >
 ): ImportChangeDraft => ({
   ...draft,
   class: 'security',
@@ -105,7 +129,10 @@ const securityChange = (
  * The changes of one scope both hold, member by member, in
  * {@link SCOPE_CHANGE_MEMBERS}' order.
  */
-export function scopeUpdateDrafts(before: StoredScope, after: StoredScope): ImportChangeDraft[] {
+export function scopeUpdateDrafts(
+  before: StoredScope,
+  after: StoredScope
+): ImportChangeDraft[] {
   return SCOPE_CHANGE_MEMBERS.filter(
     (member) => !isDeepStrictEqual(before[member], after[member])
   ).map((member) =>
@@ -120,15 +147,25 @@ export function scopeUpdateDrafts(before: StoredScope, after: StoredScope): Impo
   );
 }
 
-function diffScopeSection({ state, file, prune }: ImportSectionContext): ImportSectionDiff {
+function diffScopeSection({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportSectionDiff {
   if (file.scopes === undefined) return { changes: [] };
-  const current = new Map(state.scopes.map((entry) => [entry.scope, storedScopeOf(entry)]));
-  const wanted = new Map(file.scopes.map((entry) => [entry.scope, storedScopeOf(entry)]));
+  const current = new Map(
+    state.scopes.map((entry) => [entry.scope, storedScopeOf(entry)])
+  );
+  const wanted = new Map(
+    file.scopes.map((entry) => [entry.scope, storedScopeOf(entry)])
+  );
   const keys = [
     ...new Set([
       ...wanted.keys(),
       // A system scope is never removed: one the file leaves out keeps its text.
-      ...(prune ? [...current.keys()].filter((scope) => !isSystemScope(scope)) : []),
+      ...(prune
+        ? [...current.keys()].filter((scope) => !isSystemScope(scope))
+        : []),
     ]),
   ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
@@ -137,11 +174,25 @@ function diffScopeSection({ state, file, prune }: ImportSectionContext): ImportS
     const after = wanted.get(key);
     if (after !== undefined && before === undefined) {
       changes.push(
-        securityChange({ key, path: '', op: 'create', before: null, after, direction: 'loosening' })
+        securityChange({
+          key,
+          path: '',
+          op: 'create',
+          before: null,
+          after,
+          direction: 'loosening',
+        })
       );
     } else if (after === undefined && before !== undefined) {
       changes.push(
-        securityChange({ key, path: '', op: 'delete', before, after: null, direction: 'loosening' })
+        securityChange({
+          key,
+          path: '',
+          op: 'delete',
+          before,
+          after: null,
+          direction: 'loosening',
+        })
       );
     } else if (after !== undefined && before !== undefined) {
       changes.push(...scopeUpdateDrafts(before, after));

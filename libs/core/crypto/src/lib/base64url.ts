@@ -8,13 +8,20 @@ import { CryptoVerificationError } from './errors';
  *
  * @throws CryptoVerificationError (`invalid`) naming `what`
  */
-export function decodeCanonicalBase64url(encoded: string, what: string): Buffer {
+export function decodeCanonicalBase64url(
+  encoded: string,
+  what: string
+): Buffer {
   if (!/^[A-Za-z0-9_-]*$/.test(encoded)) {
-    throw new CryptoVerificationError('invalid', { detail: `${what} is not base64url` });
+    throw new CryptoVerificationError('invalid', {
+      detail: `${what} is not base64url`,
+    });
   }
   const bytes = Buffer.from(encoded, 'base64url');
   if (bytes.toString('base64url') !== encoded) {
-    throw new CryptoVerificationError('invalid', { detail: `${what} is not canonical base64url` });
+    throw new CryptoVerificationError('invalid', {
+      detail: `${what} is not canonical base64url`,
+    });
   }
   return bytes;
 }

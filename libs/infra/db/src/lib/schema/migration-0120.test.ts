@@ -46,9 +46,11 @@ function statementsOf(tag: string): string[] {
 
 /** The tables a function body names without a schema. */
 function unqualifiedTables(body: string): string[] {
-  return [...body.matchAll(/\b(?:FROM|INTO|UPDATE(?!;)|JOIN)\s+(?!public\.)("?[a-z_]+"?)/g)].map(
-    (match) => match[1] ?? ''
-  );
+  return [
+    ...body.matchAll(
+      /\b(?:FROM|INTO|UPDATE(?!;)|JOIN)\s+(?!public\.)("?[a-z_]+"?)/g
+    ),
+  ].map((match) => match[1] ?? '');
 }
 
 describe('migration 0120 (a person’s own deletion)', () => {
@@ -57,20 +59,29 @@ describe('migration 0120 (a person’s own deletion)', () => {
   const deletion = statements[2] ?? '';
 
   it('is in the journal, after 0119', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0119_users_own_addresses');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0119_users_own_addresses'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -78,9 +89,13 @@ describe('migration 0120 (a person’s own deletion)', () => {
   it('only adds functions: no statement changes a table or a row', () => {
     expect(statements).toHaveLength(4);
     expect(allowed).toMatch(/^CREATE FUNCTION "users_self_deletion_allowed"/);
-    expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${ALLOWED_SIGNATURE} FROM PUBLIC;`);
+    expect(statements[1]).toBe(
+      `REVOKE ALL ON FUNCTION ${ALLOWED_SIGNATURE} FROM PUBLIC;`
+    );
     expect(deletion).toMatch(/^CREATE FUNCTION "users_delete_own_account"/);
-    expect(statements[3]).toBe(`REVOKE ALL ON FUNCTION ${DELETE_SIGNATURE} FROM PUBLIC;`);
+    expect(statements[3]).toBe(
+      `REVOKE ALL ON FUNCTION ${DELETE_SIGNATURE} FROM PUBLIC;`
+    );
   });
 
   it('runs each as a definer with a pinned search path, the api role alone executing it', () => {
@@ -89,7 +104,9 @@ describe('migration 0120 (a person’s own deletion)', () => {
       [deletion, DELETE_SIGNATURE],
     ] as const) {
       expect(body, signature).toContain('SECURITY DEFINER');
-      expect(body, signature).toContain('SET search_path = pg_catalog, pg_temp');
+      expect(body, signature).toContain(
+        'SET search_path = pg_catalog, pg_temp'
+      );
       // Every table it names is schema-qualified: the search path holds none of ours.
       expect(unqualifiedTables(body), signature).toEqual([]);
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['api']);

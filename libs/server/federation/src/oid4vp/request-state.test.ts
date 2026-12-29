@@ -46,7 +46,9 @@ describe('generateOid4vpRequestSecrets', () => {
 
 describe('hashOid4vpState', () => {
   it('is SHA-256 hex — the digest the store is keyed by', () => {
-    expect(hashOid4vpState('abc')).toBe(createHash('sha256').update('abc', 'utf8').digest('hex'));
+    expect(hashOid4vpState('abc')).toBe(
+      createHash('sha256').update('abc', 'utf8').digest('hex')
+    );
     expect(hashOid4vpState('abc')).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -58,16 +60,22 @@ describe('hashOid4vpState', () => {
 
 describe('resolveOid4vpExpiry', () => {
   it('defaults to the five-minute TTL', () => {
-    expect(resolveOid4vpExpiry(undefined, 1_000)).toBe(1_000 + DEFAULT_OID4VP_REQUEST_TTL_MS);
+    expect(resolveOid4vpExpiry(undefined, 1_000)).toBe(
+      1_000 + DEFAULT_OID4VP_REQUEST_TTL_MS
+    );
   });
 
   it('honours an explicit TTL within the ceiling', () => {
     expect(resolveOid4vpExpiry(60_000, 1_000)).toBe(61_000);
-    expect(resolveOid4vpExpiry(MAX_OID4VP_REQUEST_TTL_MS, 0)).toBe(MAX_OID4VP_REQUEST_TTL_MS);
+    expect(resolveOid4vpExpiry(MAX_OID4VP_REQUEST_TTL_MS, 0)).toBe(
+      MAX_OID4VP_REQUEST_TTL_MS
+    );
   });
 
   it('refuses a TTL above the ceiling rather than clamping silently', () => {
-    expect(() => resolveOid4vpExpiry(MAX_OID4VP_REQUEST_TTL_MS + 1)).toThrow(/ceiling/);
+    expect(() => resolveOid4vpExpiry(MAX_OID4VP_REQUEST_TTL_MS + 1)).toThrow(
+      /ceiling/
+    );
   });
 
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(

@@ -19,7 +19,10 @@ import { type ImportPlan, maskPathCredentials } from './plan';
  * it withheld (the paths themselves name the sandbox's clients and URIs,
  * which stay the sandbox's).
  */
-export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly string[]) {
+export function importRecordOf(
+  plan: ImportPlan,
+  clientsGivenASecret: readonly string[]
+) {
   return {
     digest: plan.digest,
     realmId: plan.realmId,
@@ -65,7 +68,10 @@ export function policiesVersionAfter(plan: ImportPlan): number {
  * each change with what it was, and the clients given a secret, by
  * `client_id`, never the secret.
  */
-export function auditedImport(plan: ImportPlan, applied: AppliedImport): AdminChange {
+export function auditedImport(
+  plan: ImportPlan,
+  applied: AppliedImport
+): AdminChange {
   return {
     change: {
       before: { policiesVersion: plan.baseVersion },

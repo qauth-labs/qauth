@@ -37,7 +37,8 @@ export function setClaims(
   events: SetClaims['events']
 ): SetClaims {
   const time = Date.parse(event.time);
-  if (!Number.isFinite(time)) throw new TypeError('setClaims: the event time is not a time');
+  if (!Number.isFinite(time))
+    throw new TypeError('setClaims: the event time is not a time');
   return {
     jti: event.id,
     iat: Math.floor(time / 1000),

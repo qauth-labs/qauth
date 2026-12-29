@@ -1,4 +1,8 @@
-import type { Asset, Brand, BrandStrings } from '@qauth-labs/shared-interaction-client';
+import type {
+  Asset,
+  Brand,
+  BrandStrings,
+} from '@qauth-labs/shared-interaction-client';
 
 /**
  * What a page shows of the realm's brand block (the step read's `brand`):
@@ -41,7 +45,9 @@ export function stringsLanguage(brand: Pick<PageBrand, 'stringsLang'>): {
   lang?: string;
   dir?: 'auto';
 } {
-  return brand.stringsLang === undefined ? {} : { lang: brand.stringsLang, dir: 'auto' };
+  return brand.stringsLang === undefined
+    ? {}
+    : { lang: brand.stringsLang, dir: 'auto' };
 }
 
 /** An image of the realm origin: a root-relative path, so `img-src 'self'` allows it. */
@@ -72,9 +78,14 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/;
  * The path of the stylesheet of these primaries, or none when neither is a
  * contract colour: the page then keeps the app's theme and loads no file.
  */
-export function brandStylesheetPath(light: unknown, dark: unknown): string | undefined {
+export function brandStylesheetPath(
+  light: unknown,
+  dark: unknown
+): string | undefined {
   const segment = (value: unknown) =>
-    typeof value === 'string' && HEX_COLOR.test(value) ? value.slice(1) : undefined;
+    typeof value === 'string' && HEX_COLOR.test(value)
+      ? value.slice(1)
+      : undefined;
   const lightSegment = segment(light);
   const darkSegment = segment(dark);
   if (lightSegment === undefined && darkSegment === undefined) return undefined;
@@ -98,7 +109,9 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 function text(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
-  return trimmed === '' || trimmed.length > MAX_TEXT_LENGTH ? undefined : trimmed;
+  return trimmed === '' || trimmed.length > MAX_TEXT_LENGTH
+    ? undefined
+    : trimmed;
 }
 
 /**
@@ -112,13 +125,16 @@ function stringsFor(
   candidates: readonly string[]
 ): { strings: Partial<Record<keyof BrandStrings, unknown>>; locale?: string } {
   if (!isObject(strings)) return { strings: {} };
-  const byLowerCase = new Map(Object.keys(strings).map((key) => [key.toLowerCase(), key]));
+  const byLowerCase = new Map(
+    Object.keys(strings).map((key) => [key.toLowerCase(), key])
+  );
   for (const locale of candidates) {
     // The client checks no body: a member the contract types as a string may not be one.
     if (typeof locale !== 'string') continue;
     const key = byLowerCase.get(locale.toLowerCase());
     const found = key === undefined ? undefined : strings[key];
-    if (key !== undefined && isObject(found)) return { strings: found, locale: key };
+    if (key !== undefined && isObject(found))
+      return { strings: found, locale: key };
   }
   return { strings: {} };
 }
@@ -143,7 +159,10 @@ function dimension(value: unknown): number | undefined {
  * or one that is not `http` or `https`, is dropped rather than refused by the
  * browser on every page load.
  */
-export function sameOriginImage(asset: unknown, host: string): PageImage | undefined {
+export function sameOriginImage(
+  asset: unknown,
+  host: string
+): PageImage | undefined {
   if (!isObject(asset) || typeof asset['url'] !== 'string') return undefined;
   let url: URL;
   try {
@@ -203,9 +222,15 @@ export interface PageBrandContext {
  * the contract's `system` names and which a page that does not know a font
  * uses (`styles/app.css`).
  */
-export function pageBrand(brand: Brand | undefined, context: PageBrandContext): PageBrand {
+export function pageBrand(
+  brand: Brand | undefined,
+  context: PageBrandContext
+): PageBrand {
   if (!isObject(brand)) return DEFAULT_PAGE_BRAND;
-  const found = stringsFor(brand['strings'], [...(context.uiLocales ?? []), context.locale]);
+  const found = stringsFor(brand['strings'], [
+    ...(context.uiLocales ?? []),
+    context.locale,
+  ]);
   const name = text(found.strings.name);
   const title = text(found.strings.title);
   const footer = text(found.strings.footer);
@@ -220,7 +245,10 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
 
   const darkMode = brand['darkMode'] !== 'disabled';
   const logoBlock = isObject(brand['logo']) ? brand['logo'] : undefined;
-  const light = sameOriginImage(logoBlock?.['light'] as Asset | undefined, context.host);
+  const light = sameOriginImage(
+    logoBlock?.['light'] as Asset | undefined,
+    context.host
+  );
   // A page that stays light never shows the dark logo, so it does not load it.
   const dark =
     light && darkMode
@@ -249,7 +277,9 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
     ...(title === undefined ? {} : { title }),
     ...(stringsLang === undefined ? {} : { stringsLang }),
     ...(footer === undefined ? {} : { footer }),
-    ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),
+    ...(light === undefined
+      ? {}
+      : { logo: dark === undefined ? { light } : { light, dark } }),
     links,
     darkMode,
     ...(stylesheet === undefined ? {} : { stylesheet }),

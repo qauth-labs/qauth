@@ -12,7 +12,10 @@ import { UnauthorizedClientError } from '@qauth-labs/shared-errors';
  * every stored row carries it; an object without the field (a partial shape
  * in a caller that never read the column) reads as not suspended.
  */
-export function isClientUsable(client: { enabled: boolean; suspended?: boolean | null }): boolean {
+export function isClientUsable(client: {
+  enabled: boolean;
+  suspended?: boolean | null;
+}): boolean {
   return client.enabled === true && client.suspended !== true;
 }
 

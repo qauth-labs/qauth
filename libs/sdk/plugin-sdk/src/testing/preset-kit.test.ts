@@ -33,15 +33,23 @@ const OPTIONS: UpstreamOidcPresetOptions<Config> = {
   upstreamConfig: (config) => ({
     issuer: `https://idp.example.com/${config.tenant}/v2`,
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
-    tenantIssuer: { template: 'https://idp.example.com/{tenantid}/v2', tenantClaim: 'tid' },
+    clientAuthentication: {
+      method: 'client_secret_post',
+      clientSecret: config.clientSecret,
+    },
+    tenantIssuer: {
+      template: 'https://idp.example.com/{tenantid}/v2',
+      tenantClaim: 'tid',
+    },
   }),
   responseMembers: {
     // Keeps the member's `name` and drops the rest: given its own output, it
     // gives the same back.
     user: (value) => {
       const parsed = JSON.parse(value) as { name?: unknown };
-      return typeof parsed.name === 'string' ? JSON.stringify({ name: parsed.name }) : undefined;
+      return typeof parsed.name === 'string'
+        ? JSON.stringify({ name: parsed.name })
+        : undefined;
     },
   },
   identityClaims: ({ response }) =>
@@ -62,7 +70,10 @@ function kitProblems(
 ): readonly string[] {
   try {
     checkUpstreamOidcPreset(
-      defineUpstreamOidcPreset({ ...OPTIONS, ...options } as UpstreamOidcPresetOptions<Config>),
+      defineUpstreamOidcPreset({
+        ...OPTIONS,
+        ...options,
+      } as UpstreamOidcPresetOptions<Config>),
       scenario
     );
     return [];
@@ -74,7 +85,10 @@ function kitProblems(
 
 describe('checkUpstreamOidcPreset (#671)', () => {
   it('passes a correct preset and says what it checked', () => {
-    expect(checkUpstreamOidcPreset(defineUpstreamOidcPreset(OPTIONS), SCENARIO).checks).toEqual([
+    expect(
+      checkUpstreamOidcPreset(defineUpstreamOidcPreset(OPTIONS), SCENARIO)
+        .checks
+    ).toEqual([
       'static',
       'config-schema',
       'manifest',
@@ -108,13 +122,19 @@ describe('checkUpstreamOidcPreset (#671)', () => {
         upstreamConfig: (config) => ({
           issuer: 'https://other.example.com',
           clientId: config.clientId,
-          clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
+          clientAuthentication: {
+            method: 'client_secret_post',
+            clientSecret: config.clientSecret,
+          },
           endpoints: {
             authorization: 'https://idp.example.com/authorize',
             token: 'http://idp.example.com/token',
             jwks: 'https://other.example.com/jwks',
           },
-          tenantIssuer: { template: 'https://{tenantid}.example.com/v2', tenantClaim: 'tid' },
+          tenantIssuer: {
+            template: 'https://{tenantid}.example.com/v2',
+            tenantClaim: 'tid',
+          },
         }),
       })
     ).toEqual([
@@ -158,7 +178,11 @@ describe('checkUpstreamOidcPreset (#671)', () => {
             clientAuthentication: authentication,
           }) as never,
         clientAssertions: [
-          { clientIdMember: 'clientId', assertionIssuerMember: 'tenant', algorithm: 'ES256' },
+          {
+            clientIdMember: 'clientId',
+            assertionIssuerMember: 'tenant',
+            algorithm: 'ES256',
+          },
         ],
       });
     expect(
@@ -168,16 +192,27 @@ describe('checkUpstreamOidcPreset (#671)', () => {
         assertionIssuer: 'common',
       })
     ).toEqual([]);
-    expect(signed({ method: 'signed_client_secret', assertionIssuer: '' })).toEqual([
+    expect(
+      signed({ method: 'signed_client_secret', assertionIssuer: '' })
+    ).toEqual([
       'configs[0]: clientAuthentication.assertionIssuer must be a string of 1 to 255 characters, no control character',
     ]);
-    expect(signed({ method: 'signed_client_secret', assertionIssuer: 'x'.repeat(256) })).toEqual([
+    expect(
+      signed({
+        method: 'signed_client_secret',
+        assertionIssuer: 'x'.repeat(256),
+      })
+    ).toEqual([
       'configs[0]: clientAuthentication.assertionIssuer must be a string of 1 to 255 characters, no control character',
     ]);
-    expect(signed({ method: 'signed_client_secret', assertionIssuer: 'TEAM\n1' })).toEqual([
+    expect(
+      signed({ method: 'signed_client_secret', assertionIssuer: 'TEAM\n1' })
+    ).toEqual([
       'configs[0]: clientAuthentication.assertionIssuer must be a string of 1 to 255 characters, no control character',
     ]);
-    expect(signed({ method: 'private_key_jwt', assertionIssuer: 'TEAM123456' })).toEqual([
+    expect(
+      signed({ method: 'private_key_jwt', assertionIssuer: 'TEAM123456' })
+    ).toEqual([
       'configs[0]: clientAuthentication.assertionIssuer is taken only with signed_client_secret',
     ]);
   });
@@ -186,11 +221,17 @@ describe('checkUpstreamOidcPreset (#671)', () => {
   it('refuses clientAssertions that do not say what upstreamConfig makes', () => {
     const signs = (algorithm: 'RS256' | 'EdDSA') => ({
       issuer: 'https://idp.example.com',
-      clientAuthentication: { method: 'private_key_jwt' as const, signingAlgorithm: algorithm },
+      clientAuthentication: {
+        method: 'private_key_jwt' as const,
+        signingAlgorithm: algorithm,
+      },
     });
     const drift =
       'configs[0]: clientAssertions does not name the client id, the assertionIssuer and the signing algorithm upstreamConfig makes, so the signer would not sign for this config';
-    const upstreamConfig = (config: Config) => ({ ...signs('EdDSA'), clientId: config.clientId });
+    const upstreamConfig = (config: Config) => ({
+      ...signs('EdDSA'),
+      clientId: config.clientId,
+    });
     expect(kitProblems({ upstreamConfig })).toEqual([drift]);
     expect(
       kitProblems({
@@ -215,12 +256,18 @@ describe('checkUpstreamOidcPreset (#671)', () => {
       kitProblems({
         upstreamConfig,
         clientAssertions: [
-          { when: { tenant: 'common' }, clientIdMember: 'clientId', algorithm: 'EdDSA' },
+          {
+            when: { tenant: 'common' },
+            clientIdMember: 'clientId',
+            algorithm: 'EdDSA',
+          },
         ],
       })
     ).toEqual([]);
     expect(
-      kitProblems({ clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }] })
+      kitProblems({
+        clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }],
+      })
     ).toEqual([
       'configs[0]: clientAssertions names a client for a config whose client authenticates with a client secret',
     ]);
@@ -230,12 +277,15 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     const configs = [{ ...SCENARIO.configs[0], tenant: 'acme' }];
     const moves = (path: string) =>
       `configs[0]: ${path} moves the issuer or the token endpoint, and secretDestinationMembers does not list it: a configure could send the stored secret elsewhere`;
-    expect(kitProblems({ secretDestinationMembers: [] }, { ...SCENARIO, configs })).toEqual([
-      moves('tenant'),
-    ]);
-    expect(kitProblems({ secretDestinationMembers: ['tenant'] }, { ...SCENARIO, configs })).toEqual(
-      []
-    );
+    expect(
+      kitProblems({ secretDestinationMembers: [] }, { ...SCENARIO, configs })
+    ).toEqual([moves('tenant')]);
+    expect(
+      kitProblems(
+        { secretDestinationMembers: ['tenant'] },
+        { ...SCENARIO, configs }
+      )
+    ).toEqual([]);
     // A list of values is tried value by value.
     const regional = z.strictObject({
       clientId: z.string().min(1),
@@ -252,7 +302,11 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     });
     expect(
       kitProblems(
-        { configSchema: regional, upstreamConfig, secretDestinationMembers: [] } as never,
+        {
+          configSchema: regional,
+          upstreamConfig,
+          secretDestinationMembers: [],
+        } as never,
         { configs: [{ ...SCENARIO.configs[0], region: 'eu' }] }
       )
     ).toEqual([moves('region')]);
@@ -260,8 +314,18 @@ describe('checkUpstreamOidcPreset (#671)', () => {
 
   // Each is a member the sample configs show with one value, or not at all.
   it.each<[string, z.ZodType, unknown, (value: never) => string]>([
-    ['a boolean', z.boolean(), false, (sandbox: boolean) => (sandbox ? '/sandbox' : '')],
-    ['a boolean left out', z.boolean().optional(), undefined, (on?: boolean) => (on ? '/on' : '')],
+    [
+      'a boolean',
+      z.boolean(),
+      false,
+      (sandbox: boolean) => (sandbox ? '/sandbox' : ''),
+    ],
+    [
+      'a boolean left out',
+      z.boolean().optional(),
+      undefined,
+      (on?: boolean) => (on ? '/on' : ''),
+    ],
     ['a number', z.int().min(1), 2, (version: number) => `/v${version}`],
     [
       'a string left out',
@@ -269,7 +333,12 @@ describe('checkUpstreamOidcPreset (#671)', () => {
       undefined,
       (tenant?: string) => `/${tenant ?? 'common'}`,
     ],
-    ['a string set', z.string().default('common'), 'common', (tenant: string) => `/${tenant}`],
+    [
+      'a string set',
+      z.string().default('common'),
+      'common',
+      (tenant: string) => `/${tenant}`,
+    ],
     [
       'a string of a fixed length',
       z.string().regex(/^[0-9a-f]{8}$/),
@@ -278,7 +347,10 @@ describe('checkUpstreamOidcPreset (#671)', () => {
     ],
     [
       'a member of a union',
-      z.union([z.object({ name: z.literal('eu') }), z.object({ name: z.literal('us') })]),
+      z.union([
+        z.object({ name: z.literal('eu') }),
+        z.object({ name: z.literal('us') }),
+      ]),
       { name: 'eu' },
       (region: { name: string }) => `/${region.name}`,
     ],
@@ -286,7 +358,8 @@ describe('checkUpstreamOidcPreset (#671)', () => {
       'a token endpoint left out',
       z.url().optional(),
       undefined,
-      (endpoint?: string) => new URL(endpoint ?? 'https://idp.example.com').pathname,
+      (endpoint?: string) =>
+        new URL(endpoint ?? 'https://idp.example.com').pathname,
     ],
   ])('finds %s that moves the secret', (_case, member, value, pathOf) => {
     const configSchema = z.strictObject({
@@ -302,11 +375,19 @@ describe('checkUpstreamOidcPreset (#671)', () => {
         clientSecret: config.clientSecret,
       },
     });
-    const { tenant: _tenant, ...sample } = SCENARIO.configs[0] as Record<string, unknown>;
+    const { tenant: _tenant, ...sample } = SCENARIO.configs[0] as Record<
+      string,
+      unknown
+    >;
     const problems = (secretDestinationMembers: readonly string[]) =>
-      kitProblems({ configSchema, upstreamConfig, secretDestinationMembers } as never, {
-        configs: [{ ...sample, ...(value === undefined ? {} : { place: value }) }],
-      });
+      kitProblems(
+        { configSchema, upstreamConfig, secretDestinationMembers } as never,
+        {
+          configs: [
+            { ...sample, ...(value === undefined ? {} : { place: value }) },
+          ],
+        }
+      );
     expect(problems([])).toEqual([
       expect.stringMatching(
         /^configs\[0\]: place(\.name)? moves the issuer or the token endpoint, and secretDestinationMembers does not list it/
@@ -321,7 +402,10 @@ describe('checkUpstreamOidcPreset (#671)', () => {
         upstreamConfig: (config) => ({
           issuer: 'https://idp.example.com',
           clientId: config.clientId,
-          clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientId },
+          clientAuthentication: {
+            method: 'client_secret_post',
+            clientSecret: config.clientId,
+          },
         }),
       })
     ).toEqual([
@@ -332,7 +416,10 @@ describe('checkUpstreamOidcPreset (#671)', () => {
         upstreamConfig: (config) => ({
           issuer: 'https://idp.example.com',
           clientId: config.clientId,
-          clientAuthentication: { method: 'client_secret_post', clientSecret: config.clientSecret },
+          clientAuthentication: {
+            method: 'client_secret_post',
+            clientSecret: config.clientSecret,
+          },
           scopes: ['openid', `x-${config.clientSecret}`],
         }),
       })
@@ -344,12 +431,16 @@ describe('checkUpstreamOidcPreset (#671)', () => {
   it('refuses a response member map that throws, makes too long a value or changes its own output', () => {
     expect(
       kitProblems({
-        responseMembers: { user: () => 'x'.repeat(MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH + 1) },
+        responseMembers: {
+          user: () => 'x'.repeat(MAX_UPSTREAM_RESPONSE_MEMBER_LENGTH + 1),
+        },
       })
     ).toEqual([
       'responseMembers.user makes a value longer than 1024 characters, which the bounce drops',
     ]);
-    expect(kitProblems({ responseMembers: { user: (value) => `prefix:${value}` } })).toEqual([
+    expect(
+      kitProblems({ responseMembers: { user: (value) => `prefix:${value}` } })
+    ).toEqual([
       'responseMembers.user does not give its own output back unchanged: the callback maps the value the bounce carried again',
     ]);
     expect(

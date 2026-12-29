@@ -31,7 +31,8 @@ import { type Credentials, isLoopback } from './options';
 /** The admin API's audience, the only `resource` an admin token is issued for. */
 export const ADMIN_AUDIENCE = 'urn:qauth:aud:admin:v1-rc.0';
 
-const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+const CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const JWT_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:jwt';
 
@@ -66,14 +67,20 @@ export interface TokenSourceContext {
 function isSafeEndpoint(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname));
+    return (
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && isLoopback(url.hostname))
+    );
   } catch {
     return false;
   }
 }
 
 /** The token endpoint the issuer's discovery document names. */
-async function tokenEndpointOf(runtime: Runtime, issuer: string): Promise<string> {
+async function tokenEndpointOf(
+  runtime: Runtime,
+  issuer: string
+): Promise<string> {
   const url = `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`;
   let response: Response;
   try {
@@ -83,7 +90,9 @@ async function tokenEndpointOf(runtime: Runtime, issuer: string): Promise<string
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
-    throw new CliError(`The issuer's discovery document, ${url}, could not be fetched.`);
+    throw new CliError(
+      `The issuer's discovery document, ${url}, could not be fetched.`
+    );
   }
   let document: { issuer?: unknown; token_endpoint?: unknown };
   try {
@@ -103,25 +112,39 @@ async function tokenEndpointOf(runtime: Runtime, issuer: string): Promise<string
   }
   const endpoint = document.token_endpoint;
   if (typeof endpoint !== 'string' || !isSafeEndpoint(endpoint)) {
-    throw new CliError(`The discovery document at ${url} names no https token endpoint.`);
+    throw new CliError(
+      `The discovery document at ${url} names no https token endpoint.`
+    );
   }
   return endpoint;
 }
 
 /** The answer of the token endpoint: an admin token, or the error the endpoint gave. */
-async function tokenOf(runtime: Runtime, response: Response, what: string): Promise<AdminToken> {
+async function tokenOf(
+  runtime: Runtime,
+  response: Response,
+  what: string
+): Promise<AdminToken> {
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await response.json();
-    if (typeof parsed === 'object' && parsed !== null) body = parsed as Record<string, unknown>;
+    if (typeof parsed === 'object' && parsed !== null)
+      body = parsed as Record<string, unknown>;
   } catch {
     // Reported below by the status.
   }
   if (!response.ok) {
-    const error = typeof body['error'] === 'string' ? body['error'] : `HTTP ${response.status}`;
+    const error =
+      typeof body['error'] === 'string'
+        ? body['error']
+        : `HTTP ${response.status}`;
     const description =
-      typeof body['error_description'] === 'string' ? `: ${body['error_description']}` : '';
-    throw new CliError(printable(`The token endpoint refused ${what} (${error})${description}.`));
+      typeof body['error_description'] === 'string'
+        ? `: ${body['error_description']}`
+        : '';
+    throw new CliError(
+      printable(`The token endpoint refused ${what} (${error})${description}.`)
+    );
   }
   const accessToken = body['access_token'];
   const tokenType = body['token_type'];
@@ -131,9 +154,12 @@ async function tokenOf(runtime: Runtime, response: Response, what: string): Prom
   }
   if (typeof tokenType !== 'string' || tokenType.toLowerCase() !== 'dpop') {
     // The admin API takes DPoP-bound tokens only; a bearer token would be refused anyway.
-    throw new CliError('The token endpoint answered a token not bound to the DPoP key.');
+    throw new CliError(
+      'The token endpoint answered a token not bound to the DPoP key.'
+    );
   }
-  const lifetime = typeof expiresIn === 'number' && expiresIn > 0 ? expiresIn : 60;
+  const lifetime =
+    typeof expiresIn === 'number' && expiresIn > 0 ? expiresIn : 60;
   return { accessToken, expiresAt: runtime.now() + lifetime * 1000 };
 }
 
@@ -148,15 +174,20 @@ async function requestToken(
   what: string
 ): Promise<AdminToken> {
   const endpoint = await tokenEndpointOf(context.runtime, context.issuer);
-  const response = await sendWithProof(context.runtime, context.dpop, context.nonces, {
-    method: 'POST',
-    url: endpoint,
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      accept: 'application/json',
-    },
-    body: () => new URLSearchParams(form()).toString(),
-  });
+  const response = await sendWithProof(
+    context.runtime,
+    context.dpop,
+    context.nonces,
+    {
+      method: 'POST',
+      url: endpoint,
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+      },
+      body: () => new URLSearchParams(form()).toString(),
+    }
+  );
   return tokenOf(context.runtime, response, what);
 }
 
@@ -183,7 +214,10 @@ export function clientAssertion(
 }
 
 /** The token source for `credentials`. */
-export function tokenSourceOf(credentials: Credentials, context: TokenSourceContext): TokenSource {
+export function tokenSourceOf(
+  credentials: Credentials,
+  context: TokenSourceContext
+): TokenSource {
   if (credentials.kind === 'workload-token') {
     let spent = false;
     return {
@@ -213,8 +247,9 @@ export function tokenSourceOf(credentials: Credentials, context: TokenSourceCont
   return {
     renewable: true,
     acquire: async () => {
-      const signer = (key ??= await readServiceAccountKey(credentials.keyFile, (message) =>
-        context.runtime.stderr(`${message}\n`)
+      const signer = (key ??= await readServiceAccountKey(
+        credentials.keyFile,
+        (message) => context.runtime.stderr(`${message}\n`)
       ));
       return requestToken(
         context,

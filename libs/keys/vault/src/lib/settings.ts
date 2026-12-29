@@ -73,7 +73,12 @@ export const DEFAULT_TRANSIT_MOUNT = 'transit';
 export const DEFAULT_APPROLE_MOUNT = 'approle';
 
 /** The variables of the default provider, which this one does not read. */
-const LOCAL_KEK_VARIABLES = ['KEK', 'KEK_PATH', 'KEK_PREVIOUS', 'KEK_PREVIOUS_PATH'];
+const LOCAL_KEK_VARIABLES = [
+  'KEK',
+  'KEK_PATH',
+  'KEK_PREVIOUS',
+  'KEK_PREVIOUS_PATH',
+];
 
 /** How the provider logs in to Vault. */
 export type VaultAuthSettings =
@@ -148,7 +153,11 @@ function vaultOrigin(value: string): string {
       { variable: ADDR_VARIABLE, scheme: url.protocol.replace(/:$/, '') }
     );
   }
-  if ((url.pathname !== '/' && url.pathname !== '') || url.search !== '' || url.hash !== '') {
+  if (
+    (url.pathname !== '/' && url.pathname !== '') ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
     throw new InvalidConfigurationError(
       `${ADDR_VARIABLE} must be the server's origin only, such as ${EXAMPLE_ADDR}, with no path, query or fragment.`,
       { variable: ADDR_VARIABLE }
@@ -183,10 +192,17 @@ function readCaCertificates(path: string): string {
   } catch (error) {
     throw new InvalidConfigurationError(
       `The file ${CA_CERT_FILE_VARIABLE} names could not be read. See this error's "details" for the reason.`,
-      { variable: CA_CERT_FILE_VARIABLE, path, code: (error as NodeJS.ErrnoException).code }
+      {
+        variable: CA_CERT_FILE_VARIABLE,
+        path,
+        code: (error as NodeJS.ErrnoException).code,
+      }
     );
   }
-  const blocks = text.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];
+  const blocks =
+    text.match(
+      /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g
+    ) ?? [];
   if (blocks.length === 0) {
     throw new InvalidConfigurationError(
       `The file ${CA_CERT_FILE_VARIABLE} names holds no PEM certificate.`,
@@ -207,12 +223,18 @@ function readCaCertificates(path: string): string {
 }
 
 /** Read and check how the provider logs in. */
-function readAuthSettings(env: KekEnv, warn: (warning: KekWarning) => void): VaultAuthSettings {
+function readAuthSettings(
+  env: KekEnv,
+  warn: (warning: KekWarning) => void
+): VaultAuthSettings {
   const tokenFile = setting(env, TOKEN_FILE_VARIABLE);
   const roleId = setting(env, ROLE_ID_VARIABLE);
   const secretIdFile = setting(env, SECRET_ID_FILE_VARIABLE);
   const appRoleMount = setting(env, APPROLE_MOUNT_VARIABLE);
-  const appRole = roleId !== undefined || secretIdFile !== undefined || appRoleMount !== undefined;
+  const appRole =
+    roleId !== undefined ||
+    secretIdFile !== undefined ||
+    appRoleMount !== undefined;
 
   if (tokenFile !== undefined && appRole) {
     throw new InvalidConfigurationError(
@@ -236,11 +258,18 @@ function readAuthSettings(env: KekEnv, warn: (warning: KekWarning) => void): Vau
   if (!appRole) {
     throw new InvalidConfigurationError(
       `KEK_PROVIDER=${VAULT_KEK_PROVIDER} needs a way to log in to Vault: ${TOKEN_FILE_VARIABLE}, a file holding a Vault token, or ${ROLE_ID_VARIABLE} and ${SECRET_ID_FILE_VARIABLE} for AppRole.`,
-      { variables: [TOKEN_FILE_VARIABLE, ROLE_ID_VARIABLE, SECRET_ID_FILE_VARIABLE] }
+      {
+        variables: [
+          TOKEN_FILE_VARIABLE,
+          ROLE_ID_VARIABLE,
+          SECRET_ID_FILE_VARIABLE,
+        ],
+      }
     );
   }
   if (roleId === undefined || secretIdFile === undefined) {
-    const missing = roleId === undefined ? ROLE_ID_VARIABLE : SECRET_ID_FILE_VARIABLE;
+    const missing =
+      roleId === undefined ? ROLE_ID_VARIABLE : SECRET_ID_FILE_VARIABLE;
     throw new InvalidConfigurationError(
       `AppRole login needs both ${ROLE_ID_VARIABLE} and ${SECRET_ID_FILE_VARIABLE}; ${missing} is not set.`,
       { variable: missing }
@@ -277,11 +306,16 @@ function readAuthSettings(env: KekEnv, warn: (warning: KekWarning) => void): Vau
  *   file that group or others can read
  * @throws InvalidConfigurationError naming the variable at fault
  */
-export function readVaultSettings(env: KekEnv, warn: (warning: KekWarning) => void): VaultSettings {
+export function readVaultSettings(
+  env: KekEnv,
+  warn: (warning: KekWarning) => void
+): VaultSettings {
   const unknown = Object.keys(env)
     .filter(
       (name) =>
-        name.startsWith(PREFIX) && !SETTINGS.includes(name) && setting(env, name) !== undefined
+        name.startsWith(PREFIX) &&
+        !SETTINGS.includes(name) &&
+        setting(env, name) !== undefined
     )
     .sort();
   const credential = unknown.find((name) => name in CREDENTIAL_VARIABLES);
@@ -325,7 +359,11 @@ export function readVaultSettings(env: KekEnv, warn: (warning: KekWarning) => vo
   const transitMount =
     mount === undefined
       ? DEFAULT_TRANSIT_MOUNT
-      : vaultPath(TRANSIT_MOUNT_VARIABLE, mount, 'the path the Transit engine is mounted at');
+      : vaultPath(
+          TRANSIT_MOUNT_VARIABLE,
+          mount,
+          'the path the Transit engine is mounted at'
+        );
 
   const namespaceValue = setting(env, NAMESPACE_VARIABLE);
   const namespace =
@@ -334,7 +372,8 @@ export function readVaultSettings(env: KekEnv, warn: (warning: KekWarning) => vo
       : vaultPath(NAMESPACE_VARIABLE, namespaceValue, 'a Vault namespace path');
 
   const caFile = setting(env, CA_CERT_FILE_VARIABLE);
-  const caCertificates = caFile === undefined ? undefined : readCaCertificates(caFile);
+  const caCertificates =
+    caFile === undefined ? undefined : readCaCertificates(caFile);
 
   const auth = readAuthSettings(env, warn);
 
@@ -347,5 +386,12 @@ export function readVaultSettings(env: KekEnv, warn: (warning: KekWarning) => vo
     }
   }
 
-  return Object.freeze({ address, transitMount, keyName, namespace, caCertificates, auth });
+  return Object.freeze({
+    address,
+    transitMount,
+    keyName,
+    namespace,
+    caCertificates,
+    auth,
+  });
 }

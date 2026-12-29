@@ -3,7 +3,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { emitUserEvent } = vi.hoisted(() => ({
-  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'event-id'),
+  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(
+    async () => 'event-id'
+  ),
 }));
 // The helpers' modules read the environment at import; these rules read none of it.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
@@ -13,7 +15,9 @@ vi.mock('./upstream-providers', () => ({
   upstreamProviderCatalog: () => ({
     offered: async () => [],
     describe: async (_realmId: string, type: string) =>
-      type === 'oidc_on' ? { entry: { provider: type, name: 'On' } } : undefined,
+      type === 'oidc_on'
+        ? { entry: { provider: type, name: 'On' } }
+        : undefined,
   }),
 }));
 vi.mock('./session-side-record', () => ({
@@ -56,14 +60,19 @@ function session(amr: readonly string[], ageMs = 60_000): BrowserSession {
 
 let nextId = 0;
 /** A credential row of `providerType`; `newUntil` makes it new until then (#1064). */
-function credential(providerType: string, realmId = REALM_ID, newUntil: number | null = null) {
+function credential(
+  providerType: string,
+  realmId = REALM_ID,
+  newUntil: number | null = null
+) {
   nextId += 1;
   return {
     id: `00000000-0000-4000-8000-${String(nextId).padStart(12, '0')}`,
     providerType,
     realmId,
     userId: USER_ID,
-    externalSub: providerType === 'password' ? ADDRESS : `${providerType}-${nextId}`,
+    externalSub:
+      providerType === 'password' ? ADDRESS : `${providerType}-${nextId}`,
     disabledAt: null as number | null,
     newUntil,
     createdAt: NOW - 3_600_000,
@@ -83,7 +92,11 @@ function server(
     /** The realm's `signIn.methods` (#1504); every method when absent. */
     methods?: ('password' | 'passkey' | 'wallet' | 'upstream')[];
     admin?: boolean;
-    sessionRow?: { userId: string; recoveryCodeUsed: boolean; newCredentialIds?: string[] };
+    sessionRow?: {
+      userId: string;
+      recoveryCodeUsed: boolean;
+      newCredentialIds?: string[];
+    };
     /**
      * The account's sessions, live unless they say otherwise, of which
      * `listNamingCredential` reads those that name the credential (#1064).
@@ -123,7 +136,9 @@ function server(
       adminGrants: {
         listLive: vi.fn(async () => (options.admin === true ? [{}] : [])),
         // The two-admin rule's record of a security change (#521).
-        recordSecurityChange: vi.fn(async () => (options.admin === true ? 1 : 0)),
+        recordSecurityChange: vi.fn(async () =>
+          options.admin === true ? 1 : 0
+        ),
       },
       sessions: {
         findById: vi.fn(async () =>
@@ -131,17 +146,25 @@ function server(
             ? undefined
             : { newCredentialIds: [], ...options.sessionRow }
         ),
-        listNamingCredential: vi.fn(async (_realmId: string, _userId: string, id: string) =>
-          (options.live ?? [])
-            .filter((candidate) => candidate.newCredentialIds.includes(id))
-            .map((candidate) => ({ revokedAt: null, expiresAt: NOW + 3_600_000, ...candidate }))
+        listNamingCredential: vi.fn(
+          async (_realmId: string, _userId: string, id: string) =>
+            (options.live ?? [])
+              .filter((candidate) => candidate.newCredentialIds.includes(id))
+              .map((candidate) => ({
+                revokedAt: null,
+                expiresAt: NOW + 3_600_000,
+                ...candidate,
+              }))
         ),
       },
       authorizationCodes: { invalidateForSessions: vi.fn(async () => 0) },
       refreshTokens: { revokeFamiliesOfSignIns: vi.fn(async () => 0) },
       userRecoveryCodes: { deleteSet: vi.fn(async () => 10) },
     },
-    redis: { set: vi.fn(async () => 'OK'), time: vi.fn(async () => ['1798000000', '0']) },
+    redis: {
+      set: vi.fn(async () => 'OK'),
+      time: vi.fn(async () => ['1798000000', '0']),
+    },
     sessionService: { revoke: vi.fn(async () => ({ outcome: 'ended' })) },
   } as unknown as FastifyInstance;
   return { fastify, deleteById };
@@ -170,12 +193,20 @@ describe('removeCredential (#844)', () => {
     ).toEqual({ kind: 'removed' });
     expect(deleteById).toHaveBeenCalledWith(REALM_ID, passkey.id, 'tx');
     // The owner is told at the account's contact address, after the commit (ADR-020 §3).
-    expect(sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, { template: 'passkey_removed' });
+    expect(sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, {
+      template: 'passkey_removed',
+    });
     expect(emitUserEvent).toHaveBeenCalledWith(
       REQUEST,
       'urn:qauth:event:user.credential_removed:v1-rc.0',
       { type: 'passkey', credentialId: passkey.id },
-      { tx: 'tx', realmId: REALM_ID, userId: USER_ID, clientId: null, actor: 'user' }
+      {
+        tx: 'tx',
+        realmId: REALM_ID,
+        userId: USER_ID,
+        clientId: null,
+        actor: 'user',
+      }
     );
   });
 
@@ -204,7 +235,13 @@ describe('removeCredential (#844)', () => {
       app,
     ]);
     expect(
-      await removeCredential(fastify, REQUEST, session(['otp']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        fastify,
+        REQUEST,
+        session(['otp']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toEqual({ kind: 'removed' });
     expect(deleteById).toHaveBeenCalledWith(REALM_ID, app.id, 'tx');
   });
@@ -226,7 +263,11 @@ describe('removeCredential (#844)', () => {
     expect(deleteById).not.toHaveBeenCalled();
     // An app turned off after 100 wrong codes is no second factor either.
     const marked = server(
-      [credential('password'), { ...credential('totp'), disabledAt: NOW - 60_000 }, live],
+      [
+        credential('password'),
+        { ...credential('totp'), disabledAt: NOW - 60_000 },
+        live,
+      ],
       { mfa: 'required' }
     );
     expect(
@@ -243,7 +284,11 @@ describe('removeCredential (#844)', () => {
   it('counts no identity of a provider switched off as a way in (#844)', async () => {
     const upstream = (type: string) => ({
       ...credential(type),
-      credentialData: { kind: 'upstream', iss: 'https://idp.example', verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: 'https://idp.example',
+        verified: true,
+      },
     });
     const passkey = credential('webauthn');
     const off = server([passkey, upstream('oidc_off')]);
@@ -272,7 +317,9 @@ describe('removeCredential (#844)', () => {
 
   it('counts no credential of a method the realm turned off as a way in (#1504)', async () => {
     const passkey = credential('webauthn');
-    const off = server([passkey, credential('password')], { methods: ['passkey', 'upstream'] });
+    const off = server([passkey, credential('password')], {
+      methods: ['passkey', 'upstream'],
+    });
     expect(
       await removeCredential(
         off.fastify,
@@ -284,7 +331,9 @@ describe('removeCredential (#844)', () => {
     ).toEqual({ kind: 'last_credential' });
     expect(off.deleteById).not.toHaveBeenCalled();
     // The passkey itself is none in a realm that signs in with passwords: it may go.
-    const on = server([passkey, credential('password')], { methods: ['password'] });
+    const on = server([passkey, credential('password')], {
+      methods: ['password'],
+    });
     expect(
       await removeCredential(
         on.fastify,
@@ -311,21 +360,40 @@ describe('removeCredential (#844)', () => {
   });
 
   it('counts no passkey as a second factor where the realm allows none (#1504)', async () => {
-    const rows = () => [credential('password'), credential('webauthn'), credential('totp')];
+    const rows = () => [
+      credential('password'),
+      credential('webauthn'),
+      credential('totp'),
+    ];
     const methods: ('password' | 'passkey')[] = ['password'];
     const app = server(rows(), { mfa: 'required', methods });
     expect(
-      await removeCredential(app.fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        app.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toEqual({ kind: 'second_factor_required' });
     // Allowed, the passkey is the second factor the account keeps.
     const allowed = server(rows(), { mfa: 'required' });
     expect(
-      await removeCredential(allowed.fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        allowed.fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toMatchObject({ kind: 'removed' });
 
     // The passkey itself may go: no sign-in there can use it.
     const passkey = credential('webauthn');
-    const unusable = server([credential('password'), passkey], { mfa: 'required', methods });
+    const unusable = server([credential('password'), passkey], {
+      mfa: 'required',
+      methods,
+    });
     expect(
       await removeCredential(
         unusable.fastify,
@@ -339,9 +407,17 @@ describe('removeCredential (#844)', () => {
 
   it('keeps the last second factor the realm requires', async () => {
     const totp = credential('totp');
-    const { fastify } = server([credential('password'), totp], { mfa: 'required' });
+    const { fastify } = server([credential('password'), totp], {
+      mfa: 'required',
+    });
     expect(
-      await removeCredential(fastify, REQUEST, session(['otp']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        fastify,
+        REQUEST,
+        session(['otp']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toEqual({
       kind: 'second_factor_required',
     });
@@ -350,23 +426,41 @@ describe('removeCredential (#844)', () => {
       admin: true,
     });
     expect(
-      await removeCredential(forAdmins.fastify, REQUEST, session(['otp']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        forAdmins.fastify,
+        REQUEST,
+        session(['otp']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toEqual({ kind: 'second_factor_required' });
     const notAdmin = server([credential('password'), credential('totp')], {
       mfa: 'required_for_admins',
     });
     expect(
-      await removeCredential(notAdmin.fastify, REQUEST, session(['otp']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        notAdmin.fastify,
+        REQUEST,
+        session(['otp']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toEqual({ kind: 'removed' });
     expect(sendUncounted).toHaveBeenCalledOnce();
-    expect(sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, { template: 'totp_removed' });
+    expect(sendUncounted).toHaveBeenCalledWith(REALM, ADDRESS, {
+      template: 'totp_removed',
+    });
   });
 
   it('ends what a new passkey opened when it is removed, and says so (#1064)', async () => {
     const fresh = credential('webauthn', REALM_ID, NOW + DAY);
     const { fastify } = server([credential('password'), fresh], {
       live: [
-        { id: 'sid-opened', authTime: NOW - 120_000, newCredentialIds: [fresh.id] },
+        {
+          id: 'sid-opened',
+          authTime: NOW - 120_000,
+          newCredentialIds: [fresh.id],
+        },
         // Signed out since: its families outlive it.
         {
           id: 'sid-ended',
@@ -413,11 +507,15 @@ describe('removeCredential (#844)', () => {
     // what every session that named it opened, an ended one's too.
     const named = ['sid-opened', 'sid-ended', 'sid-lapsed'];
     const signIns = [NOW - 120_000, NOW - 200_000, NOW - 300_000];
-    expect(repositories.authorizationCodes.invalidateForSessions.mock.calls).toEqual([
+    expect(
+      repositories.authorizationCodes.invalidateForSessions.mock.calls
+    ).toEqual([
       [USER_ID, named, 'tx'],
       [USER_ID, named, undefined],
     ]);
-    expect(repositories.refreshTokens.revokeFamiliesOfSignIns.mock.calls).toEqual([
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSignIns.mock.calls
+    ).toEqual([
       [USER_ID, signIns, 'new_credential_removed', 'tx'],
       [USER_ID, signIns, 'new_credential_removed', undefined],
     ]);
@@ -458,7 +556,9 @@ describe('removeCredential (#844)', () => {
     };
     sessionService.revoke.mockRejectedValueOnce(new Error('store down'));
     // The cut in the transaction is written, the one after it is not.
-    redis.set.mockResolvedValueOnce('OK').mockRejectedValueOnce(new Error('redis down'));
+    redis.set
+      .mockResolvedValueOnce('OK')
+      .mockRejectedValueOnce(new Error('redis down'));
     expect(
       await removeCredential(
         fastify,
@@ -471,7 +571,9 @@ describe('removeCredential (#844)', () => {
     ).toEqual({ kind: 'removed' });
     // The other session still ends, and the sweep still runs.
     expect(sessionService.revoke).toHaveBeenCalledTimes(2);
-    expect(repositories.refreshTokens.revokeFamiliesOfSignIns).toHaveBeenCalledTimes(2);
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSignIns
+    ).toHaveBeenCalledTimes(2);
     expect(log.error).toHaveBeenCalledWith(
       expect.objectContaining({ realmId: REALM_ID }),
       'a new credential was removed, but a session it opened could not be ended'
@@ -507,20 +609,39 @@ describe('removeCredential (#844)', () => {
     const fresh = credential('totp', REALM_ID, NOW + DAY);
     const { fastify } = server([credential('password'), fresh]);
     expect(
-      await removeCredential(fastify, REQUEST, session(['pwd']), { type: 'totp' }, MAILER, NOW)
+      await removeCredential(
+        fastify,
+        REQUEST,
+        session(['pwd']),
+        { type: 'totp' },
+        MAILER,
+        NOW
+      )
     ).toEqual({ kind: 'removed' });
     const { repositories, redis } = fastify as unknown as {
-      repositories: { userRecoveryCodes: { deleteSet: ReturnType<typeof vi.fn> } };
+      repositories: {
+        userRecoveryCodes: { deleteSet: ReturnType<typeof vi.fn> };
+      };
       redis: { set: ReturnType<typeof vi.fn> };
     };
-    expect(repositories.userRecoveryCodes.deleteSet).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
+    expect(repositories.userRecoveryCodes.deleteSet).toHaveBeenCalledWith(
+      REALM_ID,
+      USER_ID,
+      'tx'
+    );
     expect(redis.set).toHaveBeenCalledTimes(2);
   });
 
   it('ends nothing more when the passkey is no longer new', async () => {
     const settled = credential('webauthn', REALM_ID, NOW);
     const { fastify } = server([credential('password'), settled], {
-      live: [{ id: 'sid-opened', authTime: NOW - 120_000, newCredentialIds: [settled.id] }],
+      live: [
+        {
+          id: 'sid-opened',
+          authTime: NOW - 120_000,
+          newCredentialIds: [settled.id],
+        },
+      ],
     });
     await removeCredential(
       fastify,
@@ -532,7 +653,9 @@ describe('removeCredential (#844)', () => {
     );
     const { sessionService, repositories, redis } = fastify as unknown as {
       sessionService: { revoke: ReturnType<typeof vi.fn> };
-      repositories: { userRecoveryCodes: { deleteSet: ReturnType<typeof vi.fn> } };
+      repositories: {
+        userRecoveryCodes: { deleteSet: ReturnType<typeof vi.fn> };
+      };
       redis: { set: ReturnType<typeof vi.fn> };
     };
     expect(sessionService.revoke).not.toHaveBeenCalled();
@@ -548,7 +671,10 @@ describe('removeCredential (#844)', () => {
   });
 
   it('answers not_found for a passkey the account does not hold', async () => {
-    const { fastify } = server([credential('password'), credential('webauthn')]);
+    const { fastify } = server([
+      credential('password'),
+      credential('webauthn'),
+    ]);
     expect(
       await removeCredential(
         fastify,
@@ -562,7 +688,13 @@ describe('removeCredential (#844)', () => {
       )
     ).toEqual({ kind: 'not_found' });
     expect(
-      await removeCredential(fastify, REQUEST, session(['pop']), { type: 'totp' }, MAILER)
+      await removeCredential(
+        fastify,
+        REQUEST,
+        session(['pop']),
+        { type: 'totp' },
+        MAILER
+      )
     ).toEqual({
       kind: 'not_found',
     });
@@ -577,7 +709,9 @@ describe('regenerateRecoveryCodes (#844)', () => {
       forRequest: (_request: FastifyRequest, fn: () => unknown) => fn(),
       recoveryCodes: { regenerate },
     } as unknown as InteractionEngines;
-    expect(await regenerateRecoveryCodes(fastify, REQUEST, engines, session(['pwd']))).toEqual({
+    expect(
+      await regenerateRecoveryCodes(fastify, REQUEST, engines, session(['pwd']))
+    ).toEqual({
       kind: 'conflict',
     });
     expect(regenerate).not.toHaveBeenCalled();
@@ -588,13 +722,20 @@ describe('regenerateRecoveryCodes (#844)', () => {
     const engines = {
       forRequest: (_request: FastifyRequest, fn: () => unknown) => fn(),
       recoveryCodes: {
-        regenerate: vi.fn(async (_account: unknown, admit: (tx: unknown) => Promise<boolean>) => {
-          expect(await admit('tx')).toBe(true);
-          return { codes: ['A', 'B'], setId: 'set-2' };
-        }),
+        regenerate: vi.fn(
+          async (
+            _account: unknown,
+            admit: (tx: unknown) => Promise<boolean>
+          ) => {
+            expect(await admit('tx')).toBe(true);
+            return { codes: ['A', 'B'], setId: 'set-2' };
+          }
+        ),
       },
     } as unknown as InteractionEngines;
-    expect(await regenerateRecoveryCodes(fastify, REQUEST, engines, session(['otp']))).toEqual({
+    expect(
+      await regenerateRecoveryCodes(fastify, REQUEST, engines, session(['otp']))
+    ).toEqual({
       kind: 'issued',
       codes: ['A', 'B'],
       setId: 'set-2',
@@ -605,10 +746,8 @@ describe('regenerateRecoveryCodes (#844)', () => {
       {},
       { realmId: REALM_ID, userId: USER_ID, clientId: null, actor: 'user' }
     );
-    expect(fastify.repositories.adminGrants.recordSecurityChange).toHaveBeenCalledWith(
-      REALM_ID,
-      USER_ID,
-      'tx'
-    );
+    expect(
+      fastify.repositories.adminGrants.recordSecurityChange
+    ).toHaveBeenCalledWith(REALM_ID, USER_ID, 'tx');
   });
 });

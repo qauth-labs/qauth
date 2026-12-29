@@ -3,7 +3,8 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     // An anchor that keeps `to`, so a test reads where each link goes.
@@ -15,7 +16,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 
 import { Route } from './dashboard';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 // Route.id is a getter backed by Route._id, which is normally populated by the
 // route tree generator via Route.init(). Set _id directly so that
@@ -59,11 +62,12 @@ describe('DashboardPage component', () => {
         <PageComponent />
       </RouterContextProvider>
     );
-    const titles = [...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map(([, title]) => title);
-    const links = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map(([, href, text]) => [
-      href,
-      text,
-    ]);
+    const titles = [...html.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map(
+      ([, title]) => title
+    );
+    const links = [...html.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map(
+      ([, href, text]) => [href, text]
+    );
     expect(titles).toEqual([
       'OAuth Clients',
       'API Keys',

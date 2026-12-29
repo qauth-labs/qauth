@@ -21,15 +21,22 @@ import { inDocker, unpacked, VERSION } from './keycloak-sample/keycloak';
 import { REALM } from './keycloak-sample/realm';
 
 const WORKSPACE = resolve(__dirname, '..', '..', '..', '..');
-const TARGET = join(WORKSPACE, 'apps/cli/fixtures/keycloak/sample-realm/export.json');
+const TARGET = join(
+  WORKSPACE,
+  'apps/cli/fixtures/keycloak/sample-realm/export.json'
+);
 
 async function main(): Promise<number> {
   const { values } = parseArgs({
-    options: { check: { type: 'boolean' }, 'keycloak-home': { type: 'string' } },
+    options: {
+      check: { type: 'boolean' },
+      'keycloak-home': { type: 'string' },
+    },
   });
   const home = values['keycloak-home'];
   const directory = await mkdtemp(join(tmpdir(), 'qauth-keycloak-sample-'));
-  const keycloak = home === undefined ? inDocker() : unpacked(resolve(home), directory);
+  const keycloak =
+    home === undefined ? inDocker() : unpacked(resolve(home), directory);
   const cleanUp = async () => {
     await keycloak.remove();
     await rm(directory, { recursive: true, force: true });
@@ -39,7 +46,10 @@ async function main(): Promise<number> {
   }
   try {
     console.log(`Starting Keycloak ${VERSION}…`);
-    const admin = { username: 'admin', password: randomBytes(16).toString('hex') };
+    const admin = {
+      username: 'admin',
+      password: randomBytes(16).toString('hex'),
+    };
     const url = await keycloak.start(admin);
     console.log('Building the realm…');
     await buildSampleRealm(url, admin);
@@ -50,9 +60,13 @@ async function main(): Promise<number> {
 
     const version = made['keycloakVersion'];
     if (version !== VERSION) {
-      throw new Error(`the export is of Keycloak ${String(version)}, not ${VERSION}`);
+      throw new Error(
+        `the export is of Keycloak ${String(version)}, not ${VERSION}`
+      );
     }
-    const committed = existsSync(TARGET) ? JSON.parse(await readFile(TARGET, 'utf8')) : {};
+    const committed = existsSync(TARGET)
+      ? JSON.parse(await readFile(TARGET, 'utf8'))
+      : {};
     const differences = structureDifferences(committed, made);
     console.log(
       differences.length === 0

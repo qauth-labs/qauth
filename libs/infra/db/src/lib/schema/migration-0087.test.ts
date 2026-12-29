@@ -50,7 +50,9 @@ describe('migration 0087 (id_token_signed_response_alg, ML-DSA resource algorith
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0086', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0086_protected_resources_access_token_signing_alg'
@@ -76,14 +78,18 @@ describe('migration 0087 (id_token_signed_response_alg, ML-DSA resource algorith
     expect(clients.checks.map((check) => check.name)).toContain(
       'oauth_clients_id_token_signed_response_alg'
     );
-    expect(getTableConfig(protectedResources).checks.map((check) => check.name)).toContain(
-      'protected_resources_access_token_signing_alg'
-    );
+    expect(
+      getTableConfig(protectedResources).checks.map((check) => check.name)
+    ).toContain('protected_resources_access_token_signing_alg');
   });
 
   it('lets the delivery role read the column, to sign a logout token in it', () => {
-    expect(EVENT_DELIVERY_COLUMNS['oauth_clients']).toContain('id_token_signed_response_alg');
-    expect(COLUMN_GRANTS['oauth_clients']?.delivery).toContain('id_token_signed_response_alg');
+    expect(EVENT_DELIVERY_COLUMNS['oauth_clients']).toContain(
+      'id_token_signed_response_alg'
+    );
+    expect(COLUMN_GRANTS['oauth_clients']?.delivery).toContain(
+      'id_token_signed_response_alg'
+    );
     // The roles that read and write the whole table reach it already.
     expect(TABLE_GRANTS['oauth_clients']).toMatchObject({
       web: expect.arrayContaining(['SELECT']),

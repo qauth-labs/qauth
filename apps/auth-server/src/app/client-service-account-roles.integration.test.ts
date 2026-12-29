@@ -1,4 +1,7 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -85,12 +88,16 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
     const found = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!found?.issuer) throw new Error('default realm missing');
     realm = { id: found.id, issuer: found.issuer };
-    clientId = await storedClient({ clientId: MACHINE_ID, scopes: [MACHINE_SCOPE] });
+    clientId = await storedClient({
+      clientId: MACHINE_ID,
+      scopes: [MACHINE_SCOPE],
+    });
     const role = await app().repositories.roles.create(realm.id, {
       name: 'auditor',
       description: null,
@@ -113,9 +120,15 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -129,7 +142,11 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   const realmPath = () => `/admin/v1-rc.0/realms/${realm.id}`;
@@ -146,7 +163,9 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -157,12 +176,17 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
     params: Record<string, string>,
     body?: unknown
   ): Promise<string> {
-    const filed = await send('POST', `${realmPath()}/approvals`, requester.token, {
-      operation,
-      params,
-      ...(body === undefined ? {} : { body }),
-      reason: 'The operator asked for it in ticket OPS-1511.',
-    });
+    const filed = await send(
+      'POST',
+      `${realmPath()}/approvals`,
+      requester.token,
+      {
+        operation,
+        params,
+        ...(body === undefined ? {} : { body }),
+        reason: 'The operator asked for it in ticket OPS-1511.',
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
     const engine = await import('./admin/approvals/engine');
@@ -172,7 +196,11 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -193,15 +221,22 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       grantTypes: ['client_credentials'],
       enabled: true,
       ...overrides,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     return row.id;
   }
 
-  const rolesPath = (client = clientId) => `${realmPath()}/clients/${client}/service-account-roles`;
-  const rolePath = (client = clientId, role = roleId) => `${rolesPath(client)}/${role}`;
+  const rolesPath = (client = clientId) =>
+    `${realmPath()}/clients/${client}/service-account-roles`;
+  const rolePath = (client = clientId, role = roleId) =>
+    `${rolesPath(client)}/${role}`;
 
   /** Assign the role or take it away, with its approval. */
-  async function change(by: Admin, method: 'PUT' | 'DELETE'): Promise<LightMyRequestResponse> {
+  async function change(
+    by: Admin,
+    method: 'PUT' | 'DELETE'
+  ): Promise<LightMyRequestResponse> {
     const operation =
       method === 'PUT'
         ? 'clients.serviceAccountRoles.assign'
@@ -227,13 +262,17 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       }).toString(),
     });
     expect(response.statusCode, response.body).toBe(200);
-    return decodeJwtClaims(response.json<{ access_token: string }>().access_token);
+    return decodeJwtClaims(
+      response.json<{ access_token: string }>().access_token
+    );
   }
 
   async function heldRoles(by: Admin): Promise<string[]> {
     const response = await send('GET', rolesPath(), by.token);
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ roles: { name: string }[] }>().roles.map(({ name }) => name);
+    return response
+      .json<{ roles: { name: string }[] }>()
+      .roles.map(({ name }) => name);
   }
 
   // Acceptance criterion of #1511: a service-account role reaches the token of
@@ -246,7 +285,11 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
         { oauthClientId: clientId },
         {
           name: 'Realm roles',
-          definition: { type: 'role', claim: ['roles'], tokens: ['access_token'] },
+          definition: {
+            type: 'role',
+            claim: ['roles'],
+            tokens: ['access_token'],
+          },
         }
       ),
       app().repositories.tokenMappers.create(
@@ -270,7 +313,12 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
 
     const assigned = await change(securityAdmin, 'PUT');
     expect(assigned.statusCode, assigned.body).toBe(200);
-    expect(assigned.json()).toEqual({ clientId, roleId, held: true, changed: true });
+    expect(assigned.json()).toEqual({
+      clientId,
+      roleId,
+      held: true,
+      changed: true,
+    });
     expect(await heldRoles(securityAdmin)).toEqual(['auditor']);
 
     const claims = await machineClaims();
@@ -278,7 +326,11 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
     // A constant describes the tokens of the people who sign in to the client.
     expect(claims).not.toHaveProperty('channel');
     // The token is the client's as before, but for the claim.
-    expect({ sub: claims['sub'], aud: claims['aud'], scope: claims['scope'] }).toEqual({
+    expect({
+      sub: claims['sub'],
+      aud: claims['aud'],
+      scope: claims['scope'],
+    }).toEqual({
       sub: before['sub'],
       aud: before['aud'],
       scope: before['scope'],
@@ -286,7 +338,12 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
 
     const removed = await change(securityAdmin, 'DELETE');
     expect(removed.statusCode, removed.body).toBe(200);
-    expect(removed.json()).toEqual({ clientId, roleId, held: false, changed: true });
+    expect(removed.json()).toEqual({
+      clientId,
+      roleId,
+      held: false,
+      changed: true,
+    });
     expect(await machineClaims()).not.toHaveProperty('roles');
   });
 
@@ -300,14 +357,23 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
   it('assigns a role only with qauth:admin:security and an approval, and records who did', async () => {
     const viewer = await adminWith('viewer', 'qauth:admin:read');
     // A security admin's role holds every permission; its token's scopes stop at write.
-    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
+    const writer = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:write'
+    );
     const securityAdmin = await adminWith('security-admin');
 
     for (const method of ['PUT', 'DELETE'] as const) {
       const attempt = async (caller: Admin) => {
-        const refused = await send(method, rolePath(), caller.token, undefined, {
-          'if-match': '*',
-        });
+        const refused = await send(
+          method,
+          rolePath(),
+          caller.token,
+          undefined,
+          {
+            'if-match': '*',
+          }
+        );
         expect(refused.statusCode, refused.body).toBe(403);
         return refused;
       };
@@ -315,7 +381,9 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       const challenge = (await attempt(writer)).headers['www-authenticate'];
       expect(challenge).toContain('error="insufficient_scope"');
       expect(challenge).toContain('qauth:admin:security');
-      expect((await attempt(securityAdmin)).json()).toMatchObject({ code: 'approval_required' });
+      expect((await attempt(securityAdmin)).json()).toMatchObject({
+        code: 'approval_required',
+      });
     }
     expect(await heldRoles(viewer)).toEqual([]);
 
@@ -375,17 +443,28 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       metadata: { registrationType: 'cimd' },
     });
     for (const client of [signInOnly, cimd]) {
-      const refused = await send('PUT', rolePath(client), securityAdmin.token, undefined, {
-        'if-match': '*',
-      });
+      const refused = await send(
+        'PUT',
+        rolePath(client),
+        securityAdmin.token,
+        undefined,
+        {
+          'if-match': '*',
+        }
+      );
       expect(refused.statusCode, refused.body).toBe(409);
       expect(refused.json()).toMatchObject({ code: 'conflict' });
     }
 
-    const { realm: other } = await app().repositories.realms.createWithPrimaryHost(
-      { name: 'elsewhere', issuer: 'https://elsewhere.example.com', enabled: true },
-      'elsewhere.example.com'
-    );
+    const { realm: other } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: 'elsewhere',
+          issuer: 'https://elsewhere.example.com',
+          enabled: true,
+        },
+        'elsewhere.example.com'
+      );
     const foreign = await app().repositories.roles.create(other.id, {
       name: 'auditor',
       description: null,
@@ -400,7 +479,9 @@ describe('the service-account roles of a client (#1511, real containers)', () =>
       { 'if-match': '*' }
     );
     expect(missing.statusCode, missing.body).toBe(404);
-    const { rows } = await app().dbPool.query('SELECT 1 FROM oauth_client_roles');
+    const { rows } = await app().dbPool.query(
+      'SELECT 1 FROM oauth_client_roles'
+    );
     expect(rows).toEqual([]);
   });
 });

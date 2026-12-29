@@ -1,4 +1,7 @@
-import { JWTInvalidError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  JWTInvalidError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import {
   PROFILE_FIELD_NAME_PATTERN,
   PROFILE_FIELD_TYPES,
@@ -51,7 +54,9 @@ const valueSchema = z.string().nullable().meta({
 });
 
 const fieldSchema = z.object({
-  name: z.string().meta({ description: 'The field’s name in the realm’s profile schema.' }),
+  name: z
+    .string()
+    .meta({ description: 'The field’s name in the realm’s profile schema.' }),
   label: z.string(),
   help: z.string().optional(),
   type: z.string().meta({ 'x-extensible-enum': [...PROFILE_FIELD_TYPES] }),
@@ -70,9 +75,17 @@ const fieldSchema = z.object({
     .string()
     .optional()
     .meta({ 'x-extensible-enum': ['email', 'url'] }),
-  min: z.string().optional().meta({ description: 'For `date`: the earliest day.' }),
-  max: z.string().optional().meta({ description: 'For `date`: the latest day.' }),
-  options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
+  min: z
+    .string()
+    .optional()
+    .meta({ description: 'For `date`: the earliest day.' }),
+  max: z
+    .string()
+    .optional()
+    .meta({ description: 'For `date`: the latest day.' }),
+  options: z
+    .array(z.object({ value: z.string(), label: z.string() }))
+    .optional(),
   value: valueSchema,
 });
 
@@ -83,7 +96,8 @@ const profileSchema = z.object({
       'The fields of the realm’s profile schema, in its order. Never an identifier, the contact address or a claim the server sets itself.',
   }),
   groups: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
-    description: 'The groups the person belongs to, by name, read only: the first 200 of them.',
+    description:
+      'The groups the person belongs to, by name, read only: the first 200 of them.',
   }),
 });
 
@@ -175,14 +189,24 @@ export function registerAccountProfileRoutes(fastify: FastifyInstance): void {
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      const result = await updateAccountProfile(fastify, request, ownerOf(request), {
-        change: request.body.fields ?? {},
-        precondition: (current) =>
-          ifMatchAllows(request.headers['if-match'], entityTagValue(profileEntityTag(current))),
-      });
+      const result = await updateAccountProfile(
+        fastify,
+        request,
+        ownerOf(request),
+        {
+          change: request.body.fields ?? {},
+          precondition: (current) =>
+            ifMatchAllows(
+              request.headers['if-match'],
+              entityTagValue(profileEntityTag(current))
+            ),
+        }
+      );
       switch (result.kind) {
         case 'updated':
-          return reply.header('ETag', profileEntityTag(result.profile)).send(result.profile);
+          return reply
+            .header('ETag', profileEntityTag(result.profile))
+            .send(result.profile);
         case 'precondition_failed':
           throw new PreconditionFailedError();
         case 'gone':

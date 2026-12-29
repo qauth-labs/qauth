@@ -65,7 +65,11 @@ export interface StepExample {
    * The step as the example's step read offers it: its name, its params and,
    * when the example shows a refused answer, the error.
    */
-  readonly step: { readonly type: string; readonly params: unknown; readonly error?: string };
+  readonly step: {
+    readonly type: string;
+    readonly params: unknown;
+    readonly error?: string;
+  };
   /** The answer fields, without the envelope's `type` and `csrf`. */
   readonly answer: Readonly<Record<string, unknown>>;
   /** The personal data, for a step that has any. */
@@ -92,10 +96,14 @@ export type StepInput = Omit<StepDefinition, 'urn' | 'example'> & {
  * itself needs. The step's own schema file keeps the two apart
  * ({@link switchAnswerSchema}).
  */
-export function stepAnswerSchema(step: Pick<StepDefinition, 'answer' | 'asSwitch'>): JsonSchema {
+export function stepAnswerSchema(
+  step: Pick<StepDefinition, 'answer' | 'asSwitch'>
+): JsonSchema {
   const relaxed = switchAnswerSchema(step);
   if (relaxed === undefined) return step.answer;
-  const members = ((step.answer['required'] ?? []) as string[]).map((name) => `\`${name}\``);
+  const members = ((step.answer['required'] ?? []) as string[]).map(
+    (name) => `\`${name}\``
+  );
   const own =
     members.length === 0
       ? ''

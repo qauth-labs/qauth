@@ -246,18 +246,28 @@ export interface PasswordLadderThresholds {
  * @throws Error for numbers looser than the {@link PASSWORD_LADDER_POLICY}'s,
  *   or a ladder that cannot hold: the caller refuses the round
  */
-export function realmPasswordLadder(thresholds: PasswordLadderThresholds): LadderPolicy {
+export function realmPasswordLadder(
+  thresholds: PasswordLadderThresholds
+): LadderPolicy {
   const { freeFailures, maxWaitMs } = thresholds;
   const floor = PASSWORD_LADDER_POLICY;
-  if (!(freeFailures <= floor.freeFailures) || !(maxWaitMs >= floor.maxWaitMs)) {
-    throw new Error('ladder policy: a realm’s password ladder is looser than the floor');
+  if (
+    !(freeFailures <= floor.freeFailures) ||
+    !(maxWaitMs >= floor.maxWaitMs)
+  ) {
+    throw new Error(
+      'ladder policy: a realm’s password ladder is looser than the floor'
+    );
   }
   return Object.freeze(
     checkLadderPolicy({
       ...floor,
       freeFailures,
       maxWaitMs,
-      freeRetentionMs: Math.max(floor.freeRetentionMs, (floor.longRetentionFrom - 1) * maxWaitMs),
+      freeRetentionMs: Math.max(
+        floor.freeRetentionMs,
+        (floor.longRetentionFrom - 1) * maxWaitMs
+      ),
     })
   );
 }
@@ -295,16 +305,23 @@ function waitsBetween(from: number, to: number, policy: LadderPolicy): number {
 
 /** Check a policy's numbers, so a store never runs a ladder that cannot hold. */
 export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
-  const whole = (value: number, min: number) => Number.isSafeInteger(value) && value >= min;
-  if (!whole(policy.freeFailures, 1)) throw new Error('ladder policy: freeFailures below 1');
-  if (!whole(policy.firstWaitMs, 1)) throw new Error('ladder policy: firstWaitMs below 1 ms');
+  const whole = (value: number, min: number) =>
+    Number.isSafeInteger(value) && value >= min;
+  if (!whole(policy.freeFailures, 1))
+    throw new Error('ladder policy: freeFailures below 1');
+  if (!whole(policy.firstWaitMs, 1))
+    throw new Error('ladder policy: firstWaitMs below 1 ms');
   if (!whole(policy.maxWaitMs, policy.firstWaitMs)) {
     throw new Error('ladder policy: maxWaitMs below firstWaitMs');
   }
-  if (policy.hardCeiling !== null && !whole(policy.hardCeiling, policy.freeFailures)) {
+  if (
+    policy.hardCeiling !== null &&
+    !whole(policy.hardCeiling, policy.freeFailures)
+  ) {
     throw new Error('ladder policy: hardCeiling below freeFailures');
   }
-  if (!whole(policy.knownIpMs, 0)) throw new Error('ladder policy: knownIpMs is not a time');
+  if (!whole(policy.knownIpMs, 0))
+    throw new Error('ladder policy: knownIpMs is not a time');
   if (!whole(policy.knownIpFreeFailures, 0)) {
     throw new Error('ladder policy: knownIpFreeFailures is not a count');
   }
@@ -319,7 +336,9 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   // time it takes with no known IP.
   // A ladder with no exemption (`knownIpMs` 0) skips none.
   const skippable =
-    policy.knownIpMs > 0 ? Math.min(policy.knownIpFreeFailures, policy.hardCeiling ?? 0) : 0;
+    policy.knownIpMs > 0
+      ? Math.min(policy.knownIpFreeFailures, policy.hardCeiling ?? 0)
+      : 0;
   if (
     policy.hardCeiling !== null &&
     waitsBetween(0, policy.hardCeiling - skippable, policy) <
@@ -338,9 +357,14 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
   // Staying below the count a run is kept long from must not pay: its
   // `longRetentionFrom − 1` tries per `freeRetentionMs` are no faster than one
   // try per longest wait on the ladder...
-  const freeFloor = Math.max(policy.maxWaitMs, (policy.longRetentionFrom - 1) * policy.maxWaitMs);
+  const freeFloor = Math.max(
+    policy.maxWaitMs,
+    (policy.longRetentionFrom - 1) * policy.maxWaitMs
+  );
   if (!whole(policy.freeRetentionMs, freeFloor)) {
-    throw new Error('ladder policy: freeRetentionMs shorter than the free failures’ longest waits');
+    throw new Error(
+      'ladder policy: freeRetentionMs shorter than the free failures’ longest waits'
+    );
   }
   // ...and, with a hard ceiling, no more than the `hardCeiling − 1` tries a
   // run may spend per `retentionMs` without firing it.
@@ -349,7 +373,9 @@ export function checkLadderPolicy(policy: LadderPolicy): LadderPolicy {
     (policy.longRetentionFrom - 1) * policy.retentionMs >
       (policy.hardCeiling - 1) * policy.freeRetentionMs
   ) {
-    throw new Error('ladder policy: freeRetentionMs gives more tries below the hard ceiling');
+    throw new Error(
+      'ladder policy: freeRetentionMs gives more tries below the hard ceiling'
+    );
   }
   if (policy.freeRetentionMs > policy.retentionMs) {
     throw new Error('ladder policy: freeRetentionMs longer than retentionMs');

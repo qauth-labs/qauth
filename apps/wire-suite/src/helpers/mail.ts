@@ -17,7 +17,9 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { redirect: 'manual' });
   const text = await response.text();
   if (response.status !== 200) {
-    throw new Error(`GET ${url} answered ${response.status}: ${text.slice(0, 300)}`);
+    throw new Error(
+      `GET ${url} answered ${response.status}: ${text.slice(0, 300)}`
+    );
   }
   return JSON.parse(text) as Record<string, unknown>;
 }
@@ -46,7 +48,9 @@ export async function waitForMailedCode(
       : [];
     for (const message of messages) {
       if (typeof message.ID !== 'string') continue;
-      const full = await getJson(`${base}/api/v1/message/${encodeURIComponent(message.ID)}`);
+      const full = await getJson(
+        `${base}/api/v1/message/${encodeURIComponent(message.ID)}`
+      );
       const code = mailedCodeIn(String(full['Text'] ?? ''));
       if (code !== undefined) return code;
     }

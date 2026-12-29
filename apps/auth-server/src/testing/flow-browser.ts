@@ -48,8 +48,15 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
     return cookie === undefined ? {} : { cookie };
   };
 
-  async function get(jar: CookieJar, url: string): Promise<LightMyRequestResponse> {
-    const response = await app.inject({ method: 'GET', url, headers: cookieOf(jar) });
+  async function get(
+    jar: CookieJar,
+    url: string
+  ): Promise<LightMyRequestResponse> {
+    const response = await app.inject({
+      method: 'GET',
+      url,
+      headers: cookieOf(jar),
+    });
     jar.absorb(response.headers['set-cookie']);
     return response;
   }
@@ -57,7 +64,10 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
   /** The ceremony page a response sends the browser to. */
   function pageOf(jar: CookieJar, response: LightMyRequestResponse): AtPage {
     const { pathname } = new URL(String(response.headers['location']), origin);
-    expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), response.body || pathname).toBe(true);
+    expect(
+      pathname.startsWith(CEREMONY_PAGE_PREFIX),
+      response.body || pathname
+    ).toBe(true);
     return { jar, id: pathname.slice(CEREMONY_PAGE_PREFIX.length), response };
   }
 
@@ -76,12 +86,16 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
       method: 'POST',
       url: `${INTERACTION_API_PREFIX}/${id}/${to}`,
       headers: {
-        'content-type': json ? 'application/json' : 'application/x-www-form-urlencoded',
+        'content-type': json
+          ? 'application/json'
+          : 'application/x-www-form-urlencoded',
         origin,
         'sec-fetch-site': 'same-origin',
         ...cookieOf(jar),
       },
-      payload: json ? JSON.stringify(fields) : new URLSearchParams({ ...fields }).toString(),
+      payload: json
+        ? JSON.stringify(fields)
+        : new URLSearchParams({ ...fields }).toString(),
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -96,18 +110,24 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
     /** The same browser, for one walk: the cookies it is given are its own. */
     copyOf(jar: CookieJar): CookieJar {
       const copy = new CookieJar();
-      for (const pair of (jar.header() ?? '').split('; ')) if (pair !== '') copy.absorb(pair);
+      for (const pair of (jar.header() ?? '').split('; '))
+        if (pair !== '') copy.absorb(pair);
       return copy;
     },
 
     /** Expects a response to send the browser to a page at `step`. */
-    async expectAt(jar: CookieJar, response: LightMyRequestResponse, step: string) {
+    async expectAt(
+      jar: CookieJar,
+      response: LightMyRequestResponse,
+      step: string
+    ) {
       const at = pageOf(jar, response);
       expect((await stepOf(at)).step).toBe(stepUrn(step as 'consent'));
       return at;
     },
 
-    personalOf: ({ jar, id }: AtPage) => get(jar, `${INTERACTION_API_PREFIX}/${id}/personal`),
+    personalOf: ({ jar, id }: AtPage) =>
+      get(jar, `${INTERACTION_API_PREFIX}/${id}/personal`),
 
     /** The step as a graph writes one. Its `error` is there only after a refused answer. */
     async stepAnswer(at: AtPage) {
@@ -137,7 +157,10 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
       return post(at, 'answer', { type, csrf, ...fields }, json);
     },
 
-    async cancel(at: AtPage, meanwhile?: () => unknown): Promise<LightMyRequestResponse> {
+    async cancel(
+      at: AtPage,
+      meanwhile?: () => unknown
+    ): Promise<LightMyRequestResponse> {
       const { csrf } = await stepOf(at);
       await meanwhile?.();
       return post(at, 'cancel', { csrf });
@@ -163,8 +186,14 @@ export function flowBrowser(app: FastifyInstance, origin: string) {
     },
 
     /** Expects a response to send the browser to the realm's error page, saying `says`. */
-    expectErrorPage(response: LightMyRequestResponse, says: Readonly<Record<string, string>>) {
-      const { pathname, searchParams } = new URL(String(response.headers['location']), origin);
+    expectErrorPage(
+      response: LightMyRequestResponse,
+      says: Readonly<Record<string, string>>
+    ) {
+      const { pathname, searchParams } = new URL(
+        String(response.headers['location']),
+        origin
+      );
       expect(pathname, response.body).toBe(ERROR_PAGE);
       expect(Object.fromEntries(searchParams)).toMatchObject(says);
     },

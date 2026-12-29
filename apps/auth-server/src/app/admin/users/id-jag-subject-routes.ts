@@ -1,12 +1,21 @@
-import { idJagSubjectIssuer, idJagSubjectType } from '@qauth-labs/fastify-plugin-federation';
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  idJagSubjectIssuer,
+  idJagSubjectType,
+} from '@qauth-labs/fastify-plugin-federation';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { emitUserEvent } from '../../helpers/user-events';
@@ -40,7 +49,10 @@ import {
   MAX_IMPORT_LINKS,
   planIdJagSubjectImport,
 } from './id-jag-subject-import';
-import { ID_JAG_SUBJECT_OPERATION_IDS, LINK_REFUSED_MESSAGE } from './id-jag-subject-operations';
+import {
+  ID_JAG_SUBJECT_OPERATION_IDS,
+  LINK_REFUSED_MESSAGE,
+} from './id-jag-subject-operations';
 
 /**
  * THE ROUTES OF THE ADMIN API'S OPERATIONS ON AN ACCOUNT'S ENTERPRISE ID-JAG
@@ -66,7 +78,8 @@ import { ID_JAG_SUBJECT_OPERATION_IDS, LINK_REFUSED_MESSAGE } from './id-jag-sub
  * token the grant issued before an unlink works until it expires.
  */
 
-const ACCOUNT_PATH = '/admin/v1-rc.0/realms/:realmId/users/:userId/id-jag-subjects';
+const ACCOUNT_PATH =
+  '/admin/v1-rc.0/realms/:realmId/users/:userId/id-jag-subjects';
 const IMPORTS_PATH = '/admin/v1-rc.0/realms/:realmId/id-jag-subjects/imports';
 
 const realmParams = z.object({ realmId: pathIdSchema });
@@ -92,11 +105,10 @@ const linkBody = z
   .strictObject({ issuer: issuerSchema, subject: subjectSchema })
   .meta({ id: 'AdminUserIdJagSubjectLinkRequest' });
 
-const emptyBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminUserIdJagSubjectUnlinkRequest', description: 'No body, or an empty object.' });
+const emptyBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminUserIdJagSubjectUnlinkRequest',
+  description: 'No body, or an empty object.',
+});
 
 const importLinkSchema = z
   .strictObject({
@@ -132,7 +144,8 @@ const PLAN_DIGEST_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const importApplyRequest = z
   .strictObject({
     mode: z.literal('apply').meta({
-      description: 'apply: make the links of the plan whose digest planDigest names.',
+      description:
+        'apply: make the links of the plan whose digest planDigest names.',
     }),
     planDigest: z.string().regex(PLAN_DIGEST_PATTERN).meta({
       description:
@@ -151,9 +164,9 @@ const applyHeadersSchema = z.looseObject({
 
 const plannedLinkSchema = z.object({
   userId: z.uuid(),
-  issuer: z
-    .string()
-    .meta({ description: "The issuer's canonical identifier: the one the link holds." }),
+  issuer: z.string().meta({
+    description: "The issuer's canonical identifier: the one the link holds.",
+  }),
   subject: z.string(),
 });
 
@@ -164,9 +177,12 @@ const importPlanSchema = z
       description:
         'The SHA-256 digest, base64url, of the realm, the links the import makes and the version of each account it links: what the apply names in planDigest and If-Match, and what its approval binds to. An account that changes since moves it.',
     }),
-    changes: z.array(plannedLinkSchema.meta({ id: 'AdminIdJagSubjectPlannedLink' })).meta({
-      description: 'The links the import makes, by account, then issuer, then subject.',
-    }),
+    changes: z
+      .array(plannedLinkSchema.meta({ id: 'AdminIdJagSubjectPlannedLink' }))
+      .meta({
+        description:
+          'The links the import makes, by account, then issuer, then subject.',
+      }),
     unchanged: z
       .array(
         plannedLinkSchema
@@ -174,7 +190,8 @@ const importPlanSchema = z
           .meta({ id: 'AdminIdJagSubjectHeldLink' })
       )
       .meta({
-        description: 'The links of the request the realm holds already: they change nothing.',
+        description:
+          'The links of the request the realm holds already: they change nothing.',
       }),
   })
   .meta({ id: 'AdminIdJagSubjectImportPlan' });
@@ -190,19 +207,25 @@ const importResultSchema = z
           .meta({ id: 'AdminIdJagSubjectMadeLink' })
       )
       .meta({
-        description: "The links made, with the id of each one's credential, which unlinks it.",
+        description:
+          "The links made, with the id of each one's credential, which unlinks it.",
       }),
     unchanged: z.array(plannedLinkSchema.extend({ credentialId: z.uuid() })),
   })
   .meta({ id: 'AdminIdJagSubjectImportResult' });
 
-type IdJagSubjectOperations = Record<keyof typeof ID_JAG_SUBJECT_OPERATION_IDS, AdminOperation>;
+type IdJagSubjectOperations = Record<
+  keyof typeof ID_JAG_SUBJECT_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none.
  */
-function idJagSubjectOperations(fastify: FastifyInstance): IdJagSubjectOperations | undefined {
+function idJagSubjectOperations(
+  fastify: FastifyInstance
+): IdJagSubjectOperations | undefined {
   const entries = Object.entries(ID_JAG_SUBJECT_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -212,7 +235,10 @@ function idJagSubjectOperations(fastify: FastifyInstance): IdJagSubjectOperation
     throw new Error(
       `The admin operation registry holds only some enterprise subject operations; it lacks ${missing
         .map(
-          ([key]) => ID_JAG_SUBJECT_OPERATION_IDS[key as keyof typeof ID_JAG_SUBJECT_OPERATION_IDS]
+          ([key]) =>
+            ID_JAG_SUBJECT_OPERATION_IDS[
+              key as keyof typeof ID_JAG_SUBJECT_OPERATION_IDS
+            ]
         )
         .join(', ')}`
     );
@@ -246,7 +272,9 @@ function answerLinkChange(
     },
     annotations: {},
   } as AdminChange);
-  reply.header('cache-control', 'no-store').header('etag', accountEntityTag(after.state));
+  reply
+    .header('cache-control', 'no-store')
+    .header('etag', accountEntityTag(after.state));
   return after.user;
 }
 
@@ -286,8 +314,15 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
       const { userId, tx } = context;
       const before = await lockedAccount(request, context);
       refuseCredentialChange(before.state);
-      const refusal = await linkRefusalOf(request.server, realm.id, before.state, Date.now(), tx);
-      if (refusal !== undefined) throw new AccountAdministrationConflictError(refusal);
+      const refusal = await linkRefusalOf(
+        request.server,
+        realm.id,
+        before.state,
+        Date.now(),
+        tx
+      );
+      if (refusal !== undefined)
+        throw new AccountAdministrationConflictError(refusal);
       const linkable = await linkableIssuer(request.body.issuer);
       if ('refusal' in linkable) {
         // The allowlist changed since the request was classified.
@@ -298,29 +333,35 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
       }
       const { issuer } = linkable;
       const { subject } = request.body;
-      const [held] = await request.server.repositories.userCredentials.findIdJagSubjectLinks(
-        realm.id,
-        [{ providerType: idJagSubjectType(issuer), externalSub: subject }],
-        tx
-      );
+      const [held] =
+        await request.server.repositories.userCredentials.findIdJagSubjectLinks(
+          realm.id,
+          [{ providerType: idJagSubjectType(issuer), externalSub: subject }],
+          tx
+        );
       if (held !== undefined && held.userId !== userId) {
         throw new AccountAdministrationConflictError('id_jag_subject_taken');
       }
       if (held !== undefined) {
-        reply.header('cache-control', 'no-store').header('etag', accountEntityTag(before.state));
+        reply
+          .header('cache-control', 'no-store')
+          .header('etag', accountEntityTag(before.state));
         return before.user;
       }
       let link: Awaited<
-        ReturnType<typeof request.server.repositories.userCredentials.linkIdJagSubject>
+        ReturnType<
+          typeof request.server.repositories.userCredentials.linkIdJagSubject
+        >
       >;
       try {
-        link = await request.server.repositories.userCredentials.linkIdJagSubject(
-          realm.id,
-          userId,
-          issuer,
-          subject,
-          tx
-        );
+        link =
+          await request.server.repositories.userCredentials.linkIdJagSubject(
+            realm.id,
+            userId,
+            issuer,
+            subject,
+            tx
+          );
       } catch (error) {
         // Another account took the subject meanwhile.
         if (error instanceof UniqueConstraintError) {
@@ -329,7 +370,9 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         throw error;
       }
       if (link === undefined) {
-        throw new Error('a locked account the guard admitted could not be linked');
+        throw new Error(
+          'a locked account the guard admitted could not be linked'
+        );
       }
       await emitUserEvent(
         request,
@@ -342,7 +385,10 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         tasks,
         realm,
         contactAddressOf(before.state),
-        () => ({ template: 'admin_account_change', change: 'id_jag_subject_linked' }),
+        () => ({
+          template: 'admin_account_change',
+          change: 'id_jag_subject_linked',
+        }),
         'the notice of a linked enterprise subject was not sent'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);
@@ -377,15 +423,18 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
       const before = await lockedAccount(request, context);
       refuseCredentialChange(before.state);
       const { credentialId } = request.params;
-      const removed = await request.server.repositories.userCredentials.unlinkIdJagSubject(
-        realm.id,
-        userId,
-        credentialId,
-        tx
-      );
+      const removed =
+        await request.server.repositories.userCredentials.unlinkIdJagSubject(
+          realm.id,
+          userId,
+          credentialId,
+          tx
+        );
       // The version held, so the account holds it: its function refused it.
-      if (removed === undefined) throw new NotFoundError('Credential', credentialId);
-      const issuer = idJagSubjectIssuer(removed.providerType) ?? removed.providerType;
+      if (removed === undefined)
+        throw new NotFoundError('Credential', credentialId);
+      const issuer =
+        idJagSubjectIssuer(removed.providerType) ?? removed.providerType;
       await emitUserEvent(
         request,
         'urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0',
@@ -397,12 +446,19 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         tasks,
         realm,
         contactAddressOf(before.state),
-        () => ({ template: 'admin_account_change', change: 'id_jag_subject_unlinked' }),
+        () => ({
+          template: 'admin_account_change',
+          change: 'id_jag_subject_unlinked',
+        }),
         'the notice of an unlinked enterprise subject was not sent'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);
       return answerLinkChange(request, reply, before, after, {
-        unlinked: { credentialId: removed.id, issuer, subject: removed.externalSub },
+        unlinked: {
+          credentialId: removed.id,
+          issuer,
+          subject: removed.externalSub,
+        },
       });
     }
   );
@@ -431,7 +487,11 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         adminTransaction(request)
       );
       reply.header('cache-control', 'no-store');
-      return { ...plan, changes: [...plan.changes], unchanged: [...plan.unchanged] };
+      return {
+        ...plan,
+        changes: [...plan.changes],
+        unchanged: [...plan.unchanged],
+      };
     }
   );
 
@@ -459,11 +519,15 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
       // Lock every account the links name, in id order as every import does,
       // then plan again: only the plan that was classified and approved is
       // applied.
-      const userIds = [...new Set(request.body.links.map((link) => link.userId))].sort((a, b) =>
-        a < b ? -1 : a > b ? 1 : 0
-      );
+      const userIds = [
+        ...new Set(request.body.links.map((link) => link.userId)),
+      ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       for (const userId of userIds) {
-        await request.server.repositories.users.lockForChange(realm.id, userId, tx);
+        await request.server.repositories.users.lockForChange(
+          realm.id,
+          userId,
+          tx
+        );
       }
       const { plan, accounts } = await planIdJagSubjectImport(
         request.server,
@@ -472,31 +536,44 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         tx
       );
       if (plan.digest !== requestClassification(request).stateVersion) {
-        throw new PlanChangedError('the realm moved since the request was authorized');
+        throw new PlanChangedError(
+          'the realm moved since the request was authorized'
+        );
       }
       const actor = adminEventActor(caller);
-      const linked: { userId: string; issuer: string; subject: string; credentialId: string }[] =
-        [];
+      const linked: {
+        userId: string;
+        issuer: string;
+        subject: string;
+        credentialId: string;
+      }[] = [];
       for (const change of plan.changes) {
         let link: Awaited<
-          ReturnType<typeof request.server.repositories.userCredentials.linkIdJagSubject>
+          ReturnType<
+            typeof request.server.repositories.userCredentials.linkIdJagSubject
+          >
         >;
         try {
-          link = await request.server.repositories.userCredentials.linkIdJagSubject(
-            realm.id,
-            change.userId,
-            change.issuer,
-            change.subject,
-            tx
-          );
+          link =
+            await request.server.repositories.userCredentials.linkIdJagSubject(
+              realm.id,
+              change.userId,
+              change.issuer,
+              change.subject,
+              tx
+            );
         } catch (error) {
           if (error instanceof UniqueConstraintError) {
-            throw new PlanChangedError('a subject of the plan was linked meanwhile');
+            throw new PlanChangedError(
+              'a subject of the plan was linked meanwhile'
+            );
           }
           throw error;
         }
         if (link === undefined)
-          throw new PlanChangedError('an account of the plan can no longer be linked');
+          throw new PlanChangedError(
+            'an account of the plan can no longer be linked'
+          );
         await emitUserEvent(
           request,
           'urn:qauth:event:user.id_jag_subject_linked:v1-rc.0',
@@ -511,7 +588,10 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
           tasks,
           realm,
           contactAddressOf(state),
-          () => ({ template: 'admin_account_change', change: 'id_jag_subject_linked' }),
+          () => ({
+            template: 'admin_account_change',
+            change: 'id_jag_subject_linked',
+          }),
           'the notice of a linked enterprise subject was not sent'
         );
       }

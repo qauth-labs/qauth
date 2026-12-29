@@ -49,24 +49,40 @@ export function ConsentScreen({ interactionId, interaction }: ScreenProps) {
   return (
     <div className="flex flex-col gap-6">
       <Heading level={1}>{t('ceremony.consent.heading')}</Heading>
-      <ClientBlock {...(interaction.client === undefined ? {} : { client: interaction.client })} />
+      <ClientBlock
+        {...(interaction.client === undefined
+          ? {}
+          : { client: interaction.client })}
+      />
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.consent.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {offers(alternatives, IDENTIFIER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
       </div>
       {params.agent === undefined ? null : <AgentNote agent={params.agent} />}
-      <Section id="consent-scopes" heading={t('ceremony.consent.scopes.heading')}>
+      <Section
+        id="consent-scopes"
+        heading={t('ceremony.consent.scopes.heading')}
+      >
         <Scopes scopes={params.scopes} />
       </Section>
-      <Section id="consent-audience" heading={t('ceremony.consent.audience.heading')}>
+      <Section
+        id="consent-audience"
+        heading={t('ceremony.consent.audience.heading')}
+      >
         <Audience params={params} />
       </Section>
       <StepForm
@@ -114,7 +130,11 @@ function Section({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Heading level={2} id={id} className="font-sans text-lg leading-snug font-semibold">
+      <Heading
+        level={2}
+        id={id}
+        className="font-sans text-lg leading-snug font-semibold"
+      >
         {heading}
       </Heading>
       {children}
@@ -123,11 +143,20 @@ function Section({
 }
 
 /** What an AI agent client is, in QAuth's own words (ADR-014 §11): never the client's. */
-function AgentNote({ agent }: { readonly agent: NonNullable<ConsentParams['agent']> }) {
+function AgentNote({
+  agent,
+}: {
+  readonly agent: NonNullable<ConsentParams['agent']>;
+}) {
   const { t, locale, formatNumber } = useTranslator();
   const lifespan = agent.max_lifespan;
   return (
-    <Alert variant="info" role="note" title={t('ceremony.consent.agent')} data-agent="">
+    <Alert
+      variant="info"
+      role="note"
+      title={t('ceremony.consent.agent')}
+      data-agent=""
+    >
       <span>
         {lifespan === undefined
           ? t('ceremony.consent.agent.until-revoked')
@@ -140,7 +169,8 @@ function AgentNote({ agent }: { readonly agent: NonNullable<ConsentParams['agent
 }
 
 /** The class of a scope's mark: the colours of an alert of its kind, which meet 4.5:1. */
-const MARK = 'rounded-control inline-block border px-1.5 py-0.5 text-xs font-semibold';
+const MARK =
+  'rounded-control inline-block border px-1.5 py-0.5 text-xs font-semibold';
 const DANGEROUS_MARK = `${MARK} border-destructive/30 bg-destructive-surface text-destructive`;
 const SENSITIVE_MARK = `${MARK} border-warning/40 bg-warning-surface text-warning`;
 
@@ -152,10 +182,14 @@ const SENSITIVE_MARK = `${MARK} border-warning/40 bg-warning-surface text-warnin
  */
 function Scopes({ scopes }: { readonly scopes: ConsentParams['scopes'] }) {
   const { t } = useTranslator();
-  if (scopes.length === 0) return <Text size="sm">{t('ceremony.consent.scopes.none')}</Text>;
+  if (scopes.length === 0)
+    return <Text size="sm">{t('ceremony.consent.scopes.none')}</Text>;
   return (
     <>
-      <ul className="text-body flex flex-col gap-3" aria-labelledby="consent-scopes">
+      <ul
+        className="text-body flex flex-col gap-3"
+        aria-labelledby="consent-scopes"
+      >
         {scopes.map((scope, index) => (
           <li
             key={index}
@@ -172,9 +206,13 @@ function Scopes({ scopes }: { readonly scopes: ConsentParams['scopes'] }) {
                 )}
               </span>
               {scope.dangerous ? (
-                <span className={DANGEROUS_MARK}>{t('ceremony.consent.scope.dangerous')}</span>
+                <span className={DANGEROUS_MARK}>
+                  {t('ceremony.consent.scope.dangerous')}
+                </span>
               ) : scope.sensitive ? (
-                <span className={SENSITIVE_MARK}>{t('ceremony.consent.scope.sensitive')}</span>
+                <span className={SENSITIVE_MARK}>
+                  {t('ceremony.consent.scope.sensitive')}
+                </span>
               ) : null}
             </span>
             {scope.text === undefined ? null : (
@@ -203,12 +241,17 @@ function Audience({ params }: { readonly params: ConsentParams }) {
   const { t, rich } = useTranslator();
   if (params.resources.length > 0) {
     return (
-      <ul className="text-body flex flex-col gap-1 text-sm" aria-labelledby="consent-audience">
+      <ul
+        className="text-body flex flex-col gap-1 text-sm"
+        aria-labelledby="consent-audience"
+      >
         {params.resources.map((resource, index) => (
           <li key={index} data-resource="">
             {rich('ceremony.consent.resource.declared', {
               resource: () => (
-                <code className="font-mono wrap-anywhere">{plainText(resource)}</code>
+                <code className="font-mono wrap-anywhere">
+                  {plainText(resource)}
+                </code>
               ),
             })}
           </li>
@@ -218,10 +261,15 @@ function Audience({ params }: { readonly params: ConsentParams }) {
   }
   if (params.audience !== undefined && params.audience.length > 0) {
     return (
-      <ul className="text-body flex flex-col gap-1 text-sm" aria-labelledby="consent-audience">
+      <ul
+        className="text-body flex flex-col gap-1 text-sm"
+        aria-labelledby="consent-audience"
+      >
         {params.audience.map((audience, index) => (
           <li key={index} data-audience="">
-            <code className="font-mono wrap-anywhere">{plainText(audience)}</code>
+            <code className="font-mono wrap-anywhere">
+              {plainText(audience)}
+            </code>
           </li>
         ))}
       </ul>

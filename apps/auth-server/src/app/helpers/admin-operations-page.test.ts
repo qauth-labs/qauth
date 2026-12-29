@@ -51,7 +51,9 @@ function formatAs(path: string, text: string): string {
 function sectionOf(page: string, heading: string, marker = '##'): string {
   const start = page.indexOf(`\n${marker} ${heading}\n`);
   if (start === -1) return '';
-  const next = page.slice(start + 1).search(new RegExp(`\\n#{2,${marker.length}} `));
+  const next = page
+    .slice(start + 1)
+    .search(new RegExp(`\\n#{2,${marker.length}} `));
   return page.slice(start, next === -1 ? undefined : start + 1 + next);
 }
 
@@ -70,7 +72,9 @@ function tableRows(section: string): string[][] {
 }
 
 const listCell = (values: readonly string[]) =>
-  values.length === 0 ? 'none' : values.map((value) => `\`${value}\``).join(', ');
+  values.length === 0
+    ? 'none'
+    : values.map((value) => `\`${value}\``).join(', ');
 
 let page = '';
 beforeAll(() => {
@@ -79,12 +83,9 @@ beforeAll(() => {
 
 /** Every operation row of a page rendered from `registry`: id, class, effects, permissions. */
 function operationRows(rendered: string) {
-  return tableRows(sectionOf(rendered, 'Operations')).map(([id, cls, effects, permissions]) => [
-    id,
-    cls,
-    effects,
-    permissions,
-  ]);
+  return tableRows(sectionOf(rendered, 'Operations')).map(
+    ([id, cls, effects, permissions]) => [id, cls, effects, permissions]
+  );
 }
 
 const expectedOperationRows = (registry: OperationRegistry) =>
@@ -107,24 +108,30 @@ describe('the security operations page (#508)', () => {
   });
 
   it('lists every effect tag with its description', () => {
-    expect(tableRows(sectionOf(page, 'Effects')).map(([effect]) => effect)).toEqual(
-      SECURITY_EFFECTS.map((effect) => `\`${effect}\``)
-    );
+    expect(
+      tableRows(sectionOf(page, 'Effects')).map(([effect]) => effect)
+    ).toEqual(SECURITY_EFFECTS.map((effect) => `\`${effect}\``));
   });
 
   // Acceptance criterion: the generated page lists every operation, class and
   // effect, compared with the registry.
   it('lists every registered operation with its class, effects and permissions, and nothing else', () => {
-    expect(operationRows(page)).toEqual(expectedOperationRows(OPERATION_REGISTRY));
+    expect(operationRows(page)).toEqual(
+      expectedOperationRows(OPERATION_REGISTRY)
+    );
     if (OPERATION_REGISTRY.all.length === 0) {
-      expect(sectionOf(page, 'Operations')).toContain('No admin operation is registered yet.');
+      expect(sectionOf(page, 'Operations')).toContain(
+        'No admin operation is registered yet.'
+      );
     }
   });
 
   it('lists every reserved id under each of its effects, with its effects and whether the request decides', () => {
     for (const effect of SECURITY_EFFECTS) {
       const rows = tableRows(sectionOf(page, `\`${effect}\``, '###'));
-      expect(rows.map(([id, effects, perRequest]) => [id, effects, perRequest])).toEqual(
+      expect(
+        rows.map(([id, effects, perRequest]) => [id, effects, perRequest])
+      ).toEqual(
         OPERATION_REGISTRY.reserved
           .filter((entry) => entry.effects.includes(effect))
           .map((entry) => [
@@ -142,10 +149,14 @@ describe('the security operations page (#508)', () => {
     const flat = (text: string) => text.replace(/\s+/g, ' ');
     const notice =
       'No admin operation is registered yet, so no admin route can pass the boot check';
-    expect(flat(page).includes(notice)).toBe(OPERATION_REGISTRY.all.length === 0);
-    expect(flat(renderSecurityOperationsPage(createOperationRegistry([]))).includes(notice)).toBe(
-      true
+    expect(flat(page).includes(notice)).toBe(
+      OPERATION_REGISTRY.all.length === 0
     );
+    expect(
+      flat(renderSecurityOperationsPage(createOperationRegistry([]))).includes(
+        notice
+      )
+    ).toBe(true);
   });
 
   // ADR-019 Decision 7 and #508: the two exceptions the registry respects.
@@ -197,7 +208,11 @@ describe('renderSecurityOperationsPage', () => {
       effects: ['credential-path'],
       permissions: ['realms.policies.write', 'realms.policies.security'],
       description: 'Change widget policies.',
-      classify: () => ({ class: 'write', effects: [], permissions: ['realms.policies.write'] }),
+      classify: () => ({
+        class: 'write',
+        effects: [],
+        permissions: ['realms.policies.write'],
+      }),
     }),
   ] as AdminOperation[];
   const registry = createOperationRegistry(operations, { reserved });
@@ -229,6 +244,8 @@ describe('renderSecurityOperationsPage', () => {
   });
 
   it('names the effects no reserved id covers', () => {
-    expect(rendered).toContain('No operation is reserved yet for `credential-path`');
+    expect(rendered).toContain(
+      'No operation is reserved yet for `credential-path`'
+    );
   });
 });

@@ -14,7 +14,8 @@ export const REGISTER_STEP: StepName = 'urn:qauth:ia:register:v1-rc.0';
 /** "I have an account" (#1079): beside a registration's address step, back to the sign-in. */
 export const SIGN_IN_STEP: StepName = 'urn:qauth:ia:sign_in:v1-rc.0';
 /** "Forgot password?": the reset's first step. */
-export const PASSWORD_RESET_STEP: StepName = 'urn:qauth:ia:password_reset:v1-rc.0';
+export const PASSWORD_RESET_STEP: StepName =
+  'urn:qauth:ia:password_reset:v1-rc.0';
 /** The realm's upstream identity providers, beside the first step. */
 export const UPSTREAM_STEP = 'urn:qauth:ia:upstream:v1-rc.0' satisfies StepName;
 
@@ -33,7 +34,10 @@ export const METHOD_STEPS: readonly StepName[] = [
 ];
 
 /** Whether the read offers `step` beside its current step. */
-export function offers(alternatives: readonly string[], step: StepName): boolean {
+export function offers(
+  alternatives: readonly string[],
+  step: StepName
+): boolean {
   return alternatives.includes(step);
 }
 
@@ -43,7 +47,9 @@ export function offers(alternatives: readonly string[], step: StepName): boolean
  * account the same list, so this one is the same too; after it, the list is
  * that account's remaining methods.
  */
-export function methodAlternatives(alternatives: readonly string[]): StepName[] {
+export function methodAlternatives(
+  alternatives: readonly string[]
+): StepName[] {
   return alternatives.filter((step): step is StepName =>
     (METHOD_STEPS as readonly string[]).includes(step)
   );

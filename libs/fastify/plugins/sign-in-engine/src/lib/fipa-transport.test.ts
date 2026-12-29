@@ -34,15 +34,16 @@ const PASSWORD_OFFER: StoredStep = {
 
 describe('readInteractionTypesSupported', () => {
   it('reads comma-separated URNs, trimmed, each once, empty entries dropped', () => {
-    expect(readInteractionTypesSupported(` ${PASSWORD} ,,${EMAIL_CODE},${PASSWORD}`)).toEqual([
-      PASSWORD,
-      EMAIL_CODE,
-    ]);
+    expect(
+      readInteractionTypesSupported(` ${PASSWORD} ,,${EMAIL_CODE},${PASSWORD}`)
+    ).toEqual([PASSWORD, EMAIL_CODE]);
     expect(readInteractionTypesSupported('')).toEqual([]);
   });
 
   it('keeps an unknown URN, which nothing offers', () => {
-    expect(readInteractionTypesSupported('urn:example:unknown')).toEqual(['urn:example:unknown']);
+    expect(readInteractionTypesSupported('urn:example:unknown')).toEqual([
+      'urn:example:unknown',
+    ]);
     expect(fipaServedSteps(['urn:example:unknown'])).toEqual([]);
   });
 
@@ -51,7 +52,9 @@ describe('readInteractionTypesSupported', () => {
       Array.from({ length: count }, (_, index) => `urn:x:${index}`).join(',');
     expect(readInteractionTypesSupported(entries(16))).toHaveLength(16);
     expect(readInteractionTypesSupported(entries(17))).toBeNull();
-    expect(readInteractionTypesSupported('a'.repeat(1024))).toEqual(['a'.repeat(1024)]);
+    expect(readInteractionTypesSupported('a'.repeat(1024))).toEqual([
+      'a'.repeat(1024),
+    ]);
     expect(readInteractionTypesSupported('a'.repeat(1025))).toBeNull();
     // Bytes of UTF-8, not characters.
     expect(readInteractionTypesSupported('é'.repeat(513))).toBeNull();
@@ -60,14 +63,15 @@ describe('readInteractionTypesSupported', () => {
 
 describe('the steps a listing negotiates', () => {
   it('serves only the FiPA steps the client listed, in grammar order', () => {
-    expect(fipaServedSteps([EMAIL_CODE, PASSWORD, STEP_URNS.recovery_code])).toEqual([
-      'password',
-      'email_code',
-    ]);
+    expect(
+      fipaServedSteps([EMAIL_CODE, PASSWORD, STEP_URNS.recovery_code])
+    ).toEqual(['password', 'email_code']);
     expect(isFipaServedStep([PASSWORD], PASSWORD)).toBe(true);
     expect(isFipaServedStep([PASSWORD], EMAIL_CODE)).toBe(false);
     // A recovery code is redeemed only on the hosted pages.
-    expect(isFipaServedStep([STEP_URNS.recovery_code], STEP_URNS.recovery_code)).toBe(false);
+    expect(
+      isFipaServedStep([STEP_URNS.recovery_code], STEP_URNS.recovery_code)
+    ).toBe(false);
   });
 
   it('names a FiPA step by its URN, and nothing else', () => {
@@ -81,7 +85,11 @@ describe('fipaChallenge', () => {
   it('answers a listed step 403 insufficient_authorization with the handle, iss and no prose', () => {
     const response = fipaChallenge(
       { current: { step: 'password', params: {} }, alternatives: [] } as never,
-      { issuer: ISSUER, newAuthSession: () => HANDLE, interactionTypesSupported: [PASSWORD] }
+      {
+        issuer: ISSUER,
+        newAuthSession: () => HANDLE,
+        interactionTypesSupported: [PASSWORD],
+      }
     );
     expect(response).toEqual({
       status: 403,
@@ -100,7 +108,10 @@ describe('fipaChallenge', () => {
   it('sends a client that did not list the required step to a browser, minting no handle', () => {
     let minted = 0;
     const response = fipaChallenge(
-      { current: { step: 'identifier', params: {} }, alternatives: [] } as never,
+      {
+        current: { step: 'identifier', params: {} },
+        alternatives: [],
+      } as never,
       {
         issuer: ISSUER,
         newAuthSession: () => {
@@ -110,31 +121,43 @@ describe('fipaChallenge', () => {
         interactionTypesSupported: [PASSWORD],
       }
     );
-    expect(response).toEqual({ status: 403, body: { error: 'redirect_to_web', iss: ISSUER } });
+    expect(response).toEqual({
+      status: 403,
+      body: { error: 'redirect_to_web', iss: ISSUER },
+    });
     expect(minted).toBe(0);
   });
 });
 
 describe('the answers a later round may give', () => {
   it('lists the steps the last 403 offered, those the client listed alone', () => {
-    expect(fipaOfferedSteps(PASSWORD_OFFER, [PASSWORD, PASSWORD_RESET])).toEqual([
-      PASSWORD,
-      PASSWORD_RESET,
-    ]);
+    expect(
+      fipaOfferedSteps(PASSWORD_OFFER, [PASSWORD, PASSWORD_RESET])
+    ).toEqual([PASSWORD, PASSWORD_RESET]);
     expect(fipaOfferedSteps(PASSWORD_OFFER, [PASSWORD])).toEqual([PASSWORD]);
     // That 403 sent the client to a browser: nothing may be answered.
     expect(
-      fipaOfferedSteps({ name: IDENTIFIER, params: {}, alternatives: [] }, [PASSWORD])
+      fipaOfferedSteps({ name: IDENTIFIER, params: {}, alternatives: [] }, [
+        PASSWORD,
+      ])
     ).toEqual([]);
   });
 
   it('reads an answer to an offered step, taking only its own fields', () => {
-    const read = readFipaAnswer(PASSWORD_OFFER, [PASSWORD, PASSWORD_RESET], PASSWORD, {
-      password: 'correct horse',
-      client_assertion: 'eyJ…',
-      auth_session: HANDLE,
+    const read = readFipaAnswer(
+      PASSWORD_OFFER,
+      [PASSWORD, PASSWORD_RESET],
+      PASSWORD,
+      {
+        password: 'correct horse',
+        client_assertion: 'eyJ…',
+        auth_session: HANDLE,
+      }
+    );
+    expect(read).toMatchObject({
+      step: 'password',
+      answer: { password: 'correct horse' },
     });
-    expect(read).toMatchObject({ step: 'password', answer: { password: 'correct horse' } });
   });
 
   it('refuses a step the last 403 did not name, and a malformed answer', () => {
@@ -149,14 +172,18 @@ describe('the answers a later round may give', () => {
     // Offered, but the client did not list it.
     expect(
       refusal(() =>
-        readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD_RESET, { login_hint: 'a@b.co' })
+        readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD_RESET, {
+          login_hint: 'a@b.co',
+        })
       )
     ).toBe('not_offered');
     expect(
-      refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], EMAIL_CODE, { otp: '1' }))
+      refusal(() =>
+        readFipaAnswer(PASSWORD_OFFER, [PASSWORD], EMAIL_CODE, { otp: '1' })
+      )
     ).toBe('not_offered');
-    expect(refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD, {}))).toBe(
-      'invalid_answer'
-    );
+    expect(
+      refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD, {}))
+    ).toBe('invalid_answer');
   });
 });

@@ -1,5 +1,11 @@
 import { isUtf8 } from 'node:buffer';
-import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readFileSync,
+} from 'node:fs';
 
 import type { KekWarning } from '@qauth-labs/server-keys/custody';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -58,10 +64,13 @@ export function readPinFile(
     // Checked on the open descriptor, so the file checked is the file read.
     const stat = fstatSync(fd);
     if (!stat.isFile()) {
-      throw new InvalidConfigurationError(`${variable} must name a regular file.`, {
-        variable,
-        path,
-      });
+      throw new InvalidConfigurationError(
+        `${variable} must name a regular file.`,
+        {
+          variable,
+          path,
+        }
+      );
     }
     if (stat.size > MAX_PIN_FILE_BYTES) {
       throw new InvalidConfigurationError(
@@ -69,7 +78,11 @@ export function readPinFile(
         { variable, path }
       );
     }
-    if (warn !== undefined && process.platform !== 'win32' && (stat.mode & OPEN_TO_OTHERS) !== 0) {
+    if (
+      warn !== undefined &&
+      process.platform !== 'win32' &&
+      (stat.mode & OPEN_TO_OTHERS) !== 0
+    ) {
       warn({
         variable,
         message: `${variable} names a file that group or others can read or write (mode ${(stat.mode & 0o777).toString(8)}). Restrict it to its owner, for example with \`chmod 600\`.`,

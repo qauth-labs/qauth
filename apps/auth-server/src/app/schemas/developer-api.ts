@@ -29,10 +29,19 @@ import { boundedArray, exactUrl } from './common';
 
 const description = z.string().max(2000);
 const clientName = z.string().min(1).max(255);
-const redirectUris = boundedArray(z.array(exactUrl()), CLIENT_REDIRECT_URIS_MAX);
+const redirectUris = boundedArray(
+  z.array(exactUrl()),
+  CLIENT_REDIRECT_URIS_MAX
+);
 const scopes = boundedArray(z.array(clientScopeSchema), CLIENT_SCOPES_MAX);
-const grantTypes = boundedArray(z.array(grantTypeSchema).nonempty(), CLIENT_GRANT_TYPES_MAX);
-const responseTypes = boundedArray(z.array(responseTypeSchema), CLIENT_RESPONSE_TYPES_MAX);
+const grantTypes = boundedArray(
+  z.array(grantTypeSchema).nonempty(),
+  CLIENT_GRANT_TYPES_MAX
+);
+const responseTypes = boundedArray(
+  z.array(responseTypeSchema),
+  CLIENT_RESPONSE_TYPES_MAX
+);
 
 /**
  * One OAuth client the developer owns. Safe fields only: the secret hash and
@@ -95,7 +104,9 @@ export const createDeveloperClientRequestSchema = z.strictObject({
   token_endpoint_auth_method: tokenEndpointAuthMethodSchema.optional(),
 });
 
-export type CreateDeveloperClientRequest = z.infer<typeof createDeveloperClientRequestSchema>;
+export type CreateDeveloperClientRequest = z.infer<
+  typeof createDeveloperClientRequestSchema
+>;
 
 /**
  * A JSON Merge Patch (RFC 7396) of a client, sent as
@@ -115,7 +126,9 @@ export const developerClientPatchSchema = z.strictObject({
   scopes: scopes.nullable().optional(),
   grant_types: grantTypes.nullable().optional(),
   response_types: responseTypes.nullable().optional(),
-  token_endpoint_auth_method: tokenEndpointAuthMethodSchema.nullable().optional(),
+  token_endpoint_auth_method: tokenEndpointAuthMethodSchema
+    .nullable()
+    .optional(),
   enabled: z.boolean().nullable().optional(),
 });
 

@@ -107,7 +107,9 @@ export type HardActionArming = (realmId: string) => Promise<boolean>;
  * The hard action is armed in a realm only while its hosted reset is on and
  * the deployment can send the notice, both asked at every call.
  */
-export function createHardActionArming(sources: HardActionArmingSources): HardActionArming {
+export function createHardActionArming(
+  sources: HardActionArmingSources
+): HardActionArming {
   return async (realmId) => {
     if (sources.notices === undefined) return false;
     if ((await sources.hostedReset(realmId)) !== true) return false;
@@ -130,7 +132,8 @@ export interface PasswordHardActionDependencies {
 }
 
 /** The message of the operator's alert when the ladder disables a password. */
-export const PASSWORD_DISABLED_ALERT = 'password disabled by the failure ladder';
+export const PASSWORD_DISABLED_ALERT =
+  'password disabled by the failure ladder';
 
 /**
  * The hard action over the auth server's credentials.
@@ -154,7 +157,9 @@ export const PASSWORD_DISABLED_ALERT = 'password disabled by the failure ladder'
  *
  * The log carries the realm and the user, never the identifier.
  */
-export function createPasswordHardAction(deps: PasswordHardActionDependencies): PasswordHardAction {
+export function createPasswordHardAction(
+  deps: PasswordHardActionDependencies
+): PasswordHardAction {
   const now = deps.now ?? (() => Date.now());
   const armed = createHardActionArming(deps.arming);
   /** Tell the owner of the mark `disabledAt` on `credentialId`, and record that they were told. */
@@ -168,19 +173,35 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
       if (notices === undefined) throw new Error('no notice to send');
       const { realmId, userId, identifier } = input;
       // Not sent by this call: the mark stays untold, and a later failure asks again.
-      if (!(await notices.passwordDisabled({ realmId, userId, identifier }))) return;
+      if (!(await notices.passwordDisabled({ realmId, userId, identifier })))
+        return;
     } catch (error) {
       deps.log.error(
-        { realmId: input.realmId, userId: input.userId, credentialId, err: error },
+        {
+          realmId: input.realmId,
+          userId: input.userId,
+          credentialId,
+          err: error,
+        },
         'the owner was not told their password was disabled'
       );
       return;
     }
     try {
-      await deps.credentials.recordDisabledNotice(input.realmId, credentialId, disabledAt, now());
+      await deps.credentials.recordDisabledNotice(
+        input.realmId,
+        credentialId,
+        disabledAt,
+        now()
+      );
     } catch (error) {
       deps.log.error(
-        { realmId: input.realmId, userId: input.userId, credentialId, err: error },
+        {
+          realmId: input.realmId,
+          userId: input.userId,
+          credentialId,
+          err: error,
+        },
         'the owner was told their password was disabled, but it was not recorded'
       );
     }
@@ -202,7 +223,9 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
         PASSWORD_PROVIDER_TYPE,
         input.identifier
       );
-      const data = passwordCredentialDataSchema.safeParse(credential?.credentialData);
+      const data = passwordCredentialDataSchema.safeParse(
+        credential?.credentialData
+      );
       if (!data.success || data.data.email_verified !== true) {
         deps.log.warn(
           { ...subject, reason: 'address_unproved' },
@@ -222,7 +245,10 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
       // password by now: nothing new.
       if (marked === undefined) return;
       // The operator's alert: this log line is the alerting hook.
-      deps.log.error({ ...subject, credentialId: marked.id }, PASSWORD_DISABLED_ALERT);
+      deps.log.error(
+        { ...subject, credentialId: marked.id },
+        PASSWORD_DISABLED_ALERT
+      );
       // Off the answer's path: not awaited; it reports its own failure.
       void tell(input, marked.id, disabledAt);
     },
@@ -248,7 +274,11 @@ export function createPasswordHardAction(deps: PasswordHardActionDependencies): 
       );
       if (cleared !== undefined) {
         deps.log.warn(
-          { realmId: input.realmId, userId: input.userId, credentialId: cleared.id },
+          {
+            realmId: input.realmId,
+            userId: input.userId,
+            credentialId: cleared.id,
+          },
           'a successful sign-in cleared a disabled mark the unarmed hard action ignored'
         );
       }

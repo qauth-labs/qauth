@@ -97,7 +97,11 @@ export interface FakeRolesGroups {
    * The names of the account's realm roles, or of its roles of the client `clientId`, held
    * directly or through a group, as a role mapper reads them (#704).
    */
-  rolesOf(realmId: string, userId: string, clientId: string | null): readonly string[];
+  rolesOf(
+    realmId: string,
+    userId: string,
+    clientId: string | null
+  ): readonly string[];
   /** The role of the realm as an assignment names it, or `undefined` (#1511). */
   referenceOf(realmId: string, roleId: string): FakeRoleReference | undefined;
 }
@@ -195,19 +199,35 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
 
 /** The approval page's title of a role or group operation, or `undefined`. */
 export function rolesGroupsTitleOf(operation: string): string | undefined {
-  return Object.hasOwn(SECURITY_TITLES, operation) ? SECURITY_TITLES[operation] : undefined;
+  return Object.hasOwn(SECURITY_TITLES, operation)
+    ? SECURITY_TITLES[operation]
+    : undefined;
 }
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0004' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0004',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const missing = () => problem(404, 'not_found', 'Not Found');
@@ -238,19 +258,24 @@ function attributesOk(value: unknown, nullable: boolean): boolean {
     entries.length <= MAX_ATTRIBUTES &&
     entries.every(
       ([name, held]) =>
-        ATTRIBUTE_NAME.test(name) && typeof held === 'string' && held.length <= MAX_ATTRIBUTE_VALUE
+        ATTRIBUTE_NAME.test(name) &&
+        typeof held === 'string' &&
+        held.length <= MAX_ATTRIBUTE_VALUE
     )
   );
 }
 
 /** The roles and groups, seeded with fixed dates. */
-export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRolesGroups {
+export function createFakeRolesGroups(
+  options: FakeRolesGroupsOptions
+): FakeRolesGroups {
   const { operatorRealmId, tenantRealmId, accountExists } = options;
   const SEEDED = '2026-11-01T00:00:00.000Z';
   const GRACE = 'e1000000-0000-4000-8000-000000000001';
   const MARY = 'e1000000-0000-4000-8000-000000000011';
   const role = (
-    fields: Pick<FakeRole, 'id' | 'realmId' | 'name' | 'client_id'> & Partial<FakeRole>
+    fields: Pick<FakeRole, 'id' | 'realmId' | 'name' | 'client_id'> &
+      Partial<FakeRole>
   ) => ({
     description: null,
     version: 1,
@@ -283,7 +308,12 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       client_id: 'docs-app',
       description: 'Edits the documentation',
     }),
-    role({ id: ANALYST_ROLE_ID, realmId: tenantRealmId, name: 'analyst', client_id: null }),
+    role({
+      id: ANALYST_ROLE_ID,
+      realmId: tenantRealmId,
+      name: 'analyst',
+      client_id: null,
+    }),
   ];
   /** Which account holds which role directly: `userId role id` pairs. */
   const assignments = new Set<string>([`${GRACE} ${SUPPORT_ROLE_ID}`]);
@@ -382,7 +412,8 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
   });
 
   const roleEtag = (held: FakeRole) => `"role-${held.id}-${held.version}"`;
-  const groupEtag = (group: FakeGroup) => `"group-${group.id}-${group.version}"`;
+  const groupEtag = (group: FakeGroup) =>
+    `"group-${group.id}-${group.version}"`;
   const clientsOf = (realmId: string): readonly string[] =>
     realmId === operatorRealmId
       ? CLIENTS.operator
@@ -440,10 +471,15 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
   };
 
   /** What `If-Match` names of a versioned role or group: a refusal, or `undefined` when it is its ETag. */
-  function versionRefusal(headers: Headers, etag: string): Response | undefined {
+  function versionRefusal(
+    headers: Headers,
+    etag: string
+  ): Response | undefined {
     const value = headers.get('if-match');
-    if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
-    if (value !== etag) return problem(412, 'precondition_failed', 'Precondition Failed');
+    if (value === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
+    if (value !== etag)
+      return problem(412, 'precondition_failed', 'Precondition Failed');
     return undefined;
   }
 
@@ -454,8 +490,10 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
    */
   function stateRefusal(headers: Headers): Response | undefined {
     const value = headers.get('if-match');
-    if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
-    if (value !== '*') return problem(412, 'precondition_failed', 'Precondition Failed');
+    if (value === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
+    if (value !== '*')
+      return problem(412, 'precondition_failed', 'Precondition Failed');
     return undefined;
   }
 
@@ -463,7 +501,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
   function memberOf(realmId: string, userId: string): FakeGroup[] {
     return groups
       .filter((group) => group.realmId === realmId)
-      .filter((group) => group.members.some((member) => member.userId === userId))
+      .filter((group) =>
+        group.members.some((member) => member.userId === userId)
+      )
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
@@ -505,7 +545,10 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
     query: URLSearchParams
   ): AdministrationRoute | undefined {
     const [resource, id, sub, subId] = rest;
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -531,7 +574,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
     const groupIn = (groupId: string | undefined) =>
       groups.find((entry) => entry.id === groupId && entry.realmId === realmId);
     const accountIn = (userId: string | undefined) =>
-      userId !== undefined && UUID.test(userId) && accountExists(realmId, userId);
+      userId !== undefined &&
+      UUID.test(userId) &&
+      accountExists(realmId, userId);
 
     if (resource === 'roles') {
       if (id === undefined && method === 'GET') {
@@ -540,7 +585,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           return json(200, {
             items: roles
               .filter((entry) => entry.realmId === realmId)
-              .filter((entry) => clientId === null || entry.client_id === clientId)
+              .filter(
+                (entry) => clientId === null || entry.client_id === clientId
+              )
               .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
               .map(roleView),
             nextCursor: null,
@@ -560,18 +607,28 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
             typeof name !== 'string' ||
             !ROLE_NAME.test(name) ||
             !descriptionOk(description, false) ||
-            (clientId !== undefined && (typeof clientId !== 'string' || clientId === ''))
+            (clientId !== undefined &&
+              (typeof clientId !== 'string' || clientId === ''))
           ) {
             return badRequest();
           }
-          if (clientId !== undefined && !clientsOf(realmId).includes(clientId as string)) {
-            return problem(422, 'unprocessable_content', 'Unprocessable Content');
+          if (
+            clientId !== undefined &&
+            !clientsOf(realmId).includes(clientId as string)
+          ) {
+            return problem(
+              422,
+              'unprocessable_content',
+              'Unprocessable Content'
+            );
           }
           const client = (clientId as string | undefined) ?? null;
           if (
             roles.some(
               (entry) =>
-                entry.realmId === realmId && entry.client_id === client && entry.name === name
+                entry.realmId === realmId &&
+                entry.client_id === client &&
+                entry.name === name
             )
           ) {
             return taken();
@@ -595,7 +652,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       const held = roleIn(id);
       if (sub === undefined && method === 'GET') {
         return read('roles.get', () =>
-          held === undefined ? missing() : json(200, roleView(held), { etag: roleEtag(held) })
+          held === undefined
+            ? missing()
+            : json(200, roleView(held), { etag: roleEtag(held) })
         );
       }
       if (sub === undefined && method === 'PATCH') {
@@ -610,12 +669,14 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
             body === null ||
             Object.keys(patch).some((member) => !known.has(member)) ||
             (patch['name'] !== undefined &&
-              (typeof patch['name'] !== 'string' || !ROLE_NAME.test(patch['name']))) ||
+              (typeof patch['name'] !== 'string' ||
+                !ROLE_NAME.test(patch['name']))) ||
             !descriptionOk(patch['description'], true)
           ) {
             return badRequest();
           }
-          const name = typeof patch['name'] === 'string' ? patch['name'] : held.name;
+          const name =
+            typeof patch['name'] === 'string' ? patch['name'] : held.name;
           const other = roles.some(
             (entry) =>
               entry !== held &&
@@ -627,7 +688,8 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         };
         return security('roles.update', { roleId: id }, check, () => {
           const role = held as FakeRole;
-          const name = typeof patch['name'] === 'string' ? patch['name'] : role.name;
+          const name =
+            typeof patch['name'] === 'string' ? patch['name'] : role.name;
           const description = Object.hasOwn(patch, 'description')
             ? ((patch['description'] as string | null) ?? null)
             : role.description;
@@ -641,7 +703,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       }
       if (sub === undefined && method === 'DELETE') {
         const check = () =>
-          held === undefined ? missing() : versionRefusal(headers, roleEtag(held));
+          held === undefined
+            ? missing()
+            : versionRefusal(headers, roleEtag(held));
         return security('roles.delete', { roleId: id }, check, () => {
           const role = held as FakeRole;
           roles.splice(roles.indexOf(role), 1);
@@ -650,7 +714,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           }
           for (const group of groups) {
             if (!group.roleIds.includes(role.id)) continue;
-            group.roleIds = group.roleIds.filter((roleId) => roleId !== role.id);
+            group.roleIds = group.roleIds.filter(
+              (roleId) => roleId !== role.id
+            );
             changed(group);
           }
           return new Response(null, { status: 204 });
@@ -668,7 +734,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       if (subId !== undefined && (method === 'PUT' || method === 'DELETE')) {
         const assign = method === 'PUT';
         const check = () =>
-          !accountIn(id) || roleIn(subId) === undefined ? missing() : stateRefusal(headers);
+          !accountIn(id) || roleIn(subId) === undefined
+            ? missing()
+            : stateRefusal(headers);
         return security(
           assign ? 'users.roles.assign' : 'users.roles.remove',
           { userId: id, roleId: subId },
@@ -715,14 +783,19 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           !GROUP_NAME.test(name) ||
           !descriptionOk(request['description'], false) ||
           !attributesOk(request['attributes'], false) ||
-          (request['default'] !== undefined && typeof request['default'] !== 'boolean')
+          (request['default'] !== undefined &&
+            typeof request['default'] !== 'boolean')
           ? badRequest()
           : undefined;
       };
       return security('groups.create', {}, check, () => {
         const name = request['name'] as string;
         // Only its handler reads the name taken: a creation has no state to classify.
-        if (groups.some((group) => group.realmId === realmId && group.name === name)) {
+        if (
+          groups.some(
+            (group) => group.realmId === realmId && group.name === name
+          )
+        ) {
           return taken();
         }
         const now = new Date().toISOString();
@@ -731,7 +804,10 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           realmId,
           name,
           description: (request['description'] as string | undefined) ?? null,
-          attributes: { ...((request['attributes'] as Record<string, string> | undefined) ?? {}) },
+          attributes: {
+            ...((request['attributes'] as Record<string, string> | undefined) ??
+              {}),
+          },
           isDefault: request['default'] === true,
           roleIds: [],
           members: [],
@@ -747,7 +823,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
     const group = groupIn(id);
     if (sub === undefined && method === 'GET') {
       return read('groups.get', () =>
-        group === undefined ? missing() : json(200, groupView(group), { etag: groupEtag(group) })
+        group === undefined
+          ? missing()
+          : json(200, groupView(group), { etag: groupEtag(group) })
       );
     }
     if (sub === undefined && method === 'PATCH') {
@@ -767,13 +845,16 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
               !GROUP_NAME.test(patch['name']))) ||
           !descriptionOk(patch['description'], true) ||
           !attributesOk(patch['attributes'], true) ||
-          (patch['default'] !== undefined && typeof patch['default'] !== 'boolean')
+          (patch['default'] !== undefined &&
+            typeof patch['default'] !== 'boolean')
         ) {
           return badRequest();
         }
-        const name = typeof patch['name'] === 'string' ? patch['name'] : group.name;
+        const name =
+          typeof patch['name'] === 'string' ? patch['name'] : group.name;
         return groups.some(
-          (other) => other !== group && other.realmId === realmId && other.name === name
+          (other) =>
+            other !== group && other.realmId === realmId && other.name === name
         )
           ? taken()
           : undefined;
@@ -786,25 +867,36 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           held.description = (patch['description'] as string | null) ?? null;
         }
         if (Object.hasOwn(patch, 'attributes')) {
-          held.attributes = { ...((patch['attributes'] as Record<string, string> | null) ?? {}) };
+          held.attributes = {
+            ...((patch['attributes'] as Record<string, string> | null) ?? {}),
+          };
         }
-        if (typeof patch['default'] === 'boolean') held.isDefault = patch['default'];
+        if (typeof patch['default'] === 'boolean')
+          held.isDefault = patch['default'];
         if (JSON.stringify(groupView(held)) !== before) changed(held);
         return json(200, groupView(held), { etag: groupEtag(held) });
       });
     }
     if (sub === undefined && method === 'DELETE') {
       const check = () =>
-        group === undefined ? missing() : versionRefusal(headers, groupEtag(group));
+        group === undefined
+          ? missing()
+          : versionRefusal(headers, groupEtag(group));
       return security('groups.delete', { groupId: id }, check, () => {
         groups.splice(groups.indexOf(group as FakeGroup), 1);
         return new Response(null, { status: 204 });
       });
     }
-    if (sub === 'roles' && subId !== undefined && (method === 'PUT' || method === 'DELETE')) {
+    if (
+      sub === 'roles' &&
+      subId !== undefined &&
+      (method === 'PUT' || method === 'DELETE')
+    ) {
       const assign = method === 'PUT';
       const check = () =>
-        group === undefined || roleIn(subId) === undefined ? missing() : stateRefusal(headers);
+        group === undefined || roleIn(subId) === undefined
+          ? missing()
+          : stateRefusal(headers);
       return security(
         assign ? 'groups.roles.assign' : 'groups.roles.remove',
         { groupId: id, roleId: subId },
@@ -814,7 +906,11 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           const carried = held.roleIds.includes(subId);
           if (assign && !carried) {
             if (held.roleIds.length >= GROUP_ROLES_MAX) {
-              return problem(422, 'unprocessable_content', 'Unprocessable Content');
+              return problem(
+                422,
+                'unprocessable_content',
+                'Unprocessable Content'
+              );
             }
             held.roleIds.push(subId);
             changed(held);
@@ -836,20 +932,29 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       return read('groups.members.list', () => {
         if (group === undefined) return missing();
         const limit = Number(query.get('limit') ?? '50');
-        const offset = Number(/^m:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0');
+        const offset = Number(
+          /^m:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0'
+        );
         const found = [...group.members].sort(
           (a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt)
         );
         return json(200, {
           items: found.slice(offset, offset + limit),
-          nextCursor: offset + limit < found.length ? `m:${offset + limit}` : null,
+          nextCursor:
+            offset + limit < found.length ? `m:${offset + limit}` : null,
         });
       });
     }
-    if (sub === 'members' && subId !== undefined && (method === 'PUT' || method === 'DELETE')) {
+    if (
+      sub === 'members' &&
+      subId !== undefined &&
+      (method === 'PUT' || method === 'DELETE')
+    ) {
       const add = method === 'PUT';
       const check = () =>
-        group === undefined || !accountIn(subId) ? missing() : stateRefusal(headers);
+        group === undefined || !accountIn(subId)
+          ? missing()
+          : stateRefusal(headers);
       return security(
         add ? 'groups.members.add' : 'groups.members.remove',
         { groupId: id, userId: subId },
@@ -858,16 +963,30 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           const held = group as FakeGroup;
           const member = held.members.some((entry) => entry.userId === subId);
           if (add && !member) {
-            held.members.push({ userId: subId, addedAt: new Date().toISOString() });
+            held.members.push({
+              userId: subId,
+              addedAt: new Date().toISOString(),
+            });
           }
           if (!add && member) {
-            held.members = held.members.filter((entry) => entry.userId !== subId);
+            held.members = held.members.filter(
+              (entry) => entry.userId !== subId
+            );
           }
-          return json(200, { groupId: id, userId: subId, member: add, changed: member !== add });
+          return json(200, {
+            groupId: id,
+            userId: subId,
+            member: add,
+            changed: member !== add,
+          });
         }
       );
     }
-    if (sub === 'required-action-jobs' && subId === undefined && method === 'POST') {
+    if (
+      sub === 'required-action-jobs' &&
+      subId === undefined &&
+      method === 'POST'
+    ) {
       return read('groups.requiredActionJobs.create', () => {
         const request = (body ?? {}) as Record<string, unknown>;
         const action = request['action'];
@@ -880,7 +999,10 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         ) {
           return badRequest();
         }
-        if (action === 'complete_profile' && !options.asksProfileOfPeople(realmId)) {
+        if (
+          action === 'complete_profile' &&
+          !options.asksProfileOfPeople(realmId)
+        ) {
           return problem(409, 'profile_schema_missing', 'Conflict');
         }
         if (group === undefined) return missing();
@@ -895,7 +1017,8 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
             job.action === action &&
             job.state === 'running'
         );
-        if (running !== undefined) return json(202, jobView(running), location(running));
+        if (running !== undefined)
+          return json(202, jobView(running), location(running));
         // The fake reads every member at once: the job completes before it answers.
         const now = new Date().toISOString();
         const job: FakeJob = {
@@ -915,7 +1038,12 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           finishedAt: now,
         };
         for (const member of group.members) {
-          const outcome = options.requireAction(realmId, member.userId, action, job.requestedBy);
+          const outcome = options.requireAction(
+            realmId,
+            member.userId,
+            action,
+            job.requestedBy
+          );
           job.processed += 1;
           if (outcome === 'added') job.added += 1;
           else if (outcome === 'pending') job.alreadyPending += 1;
@@ -925,12 +1053,21 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         return json(202, jobView(job), location(job));
       });
     }
-    if (sub === 'required-action-jobs' && subId !== undefined && method === 'GET') {
+    if (
+      sub === 'required-action-jobs' &&
+      subId !== undefined &&
+      method === 'GET'
+    ) {
       return read('groups.requiredActionJobs.get', () => {
         const job = jobs.find(
-          (entry) => entry.id === subId && entry.realmId === realmId && entry.groupId === id
+          (entry) =>
+            entry.id === subId &&
+            entry.realmId === realmId &&
+            entry.groupId === id
         );
-        return group === undefined || job === undefined ? missing() : json(200, jobView(job));
+        return group === undefined || job === undefined
+          ? missing()
+          : json(200, jobView(job));
       });
     }
     return undefined;
@@ -952,12 +1089,17 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         if (pair.startsWith(`${userId} `)) assignments.delete(pair);
       }
       for (const group of groups) {
-        group.members = group.members.filter((member) => member.userId !== userId);
+        group.members = group.members.filter(
+          (member) => member.userId !== userId
+        );
       }
     },
-    groupsOf: (realmId, userId) => memberOf(realmId, userId).map((group) => group.name),
+    groupsOf: (realmId, userId) =>
+      memberOf(realmId, userId).map((group) => group.name),
     rolesOf(realmId, userId, clientId) {
-      const through = new Set(memberOf(realmId, userId).flatMap((group) => group.roleIds));
+      const through = new Set(
+        memberOf(realmId, userId).flatMap((group) => group.roleIds)
+      );
       return roles
         .filter(
           (held) =>
@@ -969,7 +1111,9 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
         .sort();
     },
     referenceOf(realmId, roleId) {
-      const held = roles.find((entry) => entry.id === roleId && entry.realmId === realmId);
+      const held = roles.find(
+        (entry) => entry.id === roleId && entry.realmId === realmId
+      );
       return held === undefined ? undefined : reference(held);
     },
   };

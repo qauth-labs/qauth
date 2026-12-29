@@ -15,7 +15,10 @@ import type {
   UserAttribute,
   VerifiedIdentity,
 } from './credential-provider.interface';
-import { createPasswordProvider, PASSWORD_PROVIDER_TYPE } from './password.provider';
+import {
+  createPasswordProvider,
+  PASSWORD_PROVIDER_TYPE,
+} from './password.provider';
 import { createProviderRegistry } from './provider-registry';
 import { createWalletProvider, WALLET_PROVIDER_TYPE } from './wallet.provider';
 
@@ -95,7 +98,9 @@ describe('createProviderRegistry', () => {
     it('throws ProviderNotRegisteredError when resolving an unregistered type', () => {
       const registry = createProviderRegistry();
 
-      expect(() => registry.resolve('wallet')).toThrow(ProviderNotRegisteredError);
+      expect(() => registry.resolve('wallet')).toThrow(
+        ProviderNotRegisteredError
+      );
     });
 
     it('carries the offending type and a leak-safe 500 contract', () => {
@@ -118,7 +123,9 @@ describe('createProviderRegistry', () => {
       const registry = createProviderRegistry();
       registry.register(createStubProvider('password'));
 
-      const error = captureThrown(() => registry.register(createStubProvider('password')));
+      const error = captureThrown(() =>
+        registry.register(createStubProvider('password'))
+      );
 
       expect(error).toBeInstanceOf(ProviderAlreadyRegisteredError);
       const providerError = error as ProviderAlreadyRegisteredError;
@@ -129,7 +136,10 @@ describe('createProviderRegistry', () => {
 
     it('rejects duplicate types in the seeded provider list', () => {
       expect(() =>
-        createProviderRegistry([createStubProvider('password'), createStubProvider('password')])
+        createProviderRegistry([
+          createStubProvider('password'),
+          createStubProvider('password'),
+        ])
       ).toThrow(ProviderAlreadyRegisteredError);
     });
 
@@ -171,8 +181,14 @@ describe('AuthMethod entries (#599)', () => {
       configSchema: method.configSchema,
       steps: method.steps,
     });
-    expect(kept.routes.map(({ kind, method: verb, path }) => ({ kind, verb, path }))).toEqual(
-      method.routes.map(({ kind, method: verb, path }) => ({ kind, verb, path }))
+    expect(
+      kept.routes.map(({ kind, method: verb, path }) => ({ kind, verb, path }))
+    ).toEqual(
+      method.routes.map(({ kind, method: verb, path }) => ({
+        kind,
+        verb,
+        path,
+      }))
     );
     expect(registry.has('oidc_sample')).toBe(true);
     // The password path is unchanged: still a plain provider, never an AuthMethod.
@@ -219,13 +235,18 @@ describe('AuthMethod entries (#599)', () => {
       ])
     );
     expect(error).toBeInstanceOf(ProviderAlreadyRegisteredError);
-    expect((error as ProviderAlreadyRegisteredError).providerType).toBe('oidc_corp');
+    expect((error as ProviderAlreadyRegisteredError).providerType).toBe(
+      'oidc_corp'
+    );
   });
 
   it('fails at boot when a method takes the type of a plain provider registered first', () => {
     const plain = createStubProvider('oidc_corp');
     expect(() =>
-      createProviderRegistry([plain, createSampleAuthMethod({ type: 'oidc_corp' })])
+      createProviderRegistry([
+        plain,
+        createSampleAuthMethod({ type: 'oidc_corp' }),
+      ])
     ).toThrow(ProviderAlreadyRegisteredError);
   });
 
@@ -234,11 +255,19 @@ describe('AuthMethod entries (#599)', () => {
       ...createSampleAuthMethod(),
       contract: 'qauth-auth-method/0',
       routes: [
-        { kind: 'callback', method: 'GET', path: '/../oauth/token', handle: async () => ({}) },
+        {
+          kind: 'callback',
+          method: 'GET',
+          path: '/../oauth/token',
+          handle: async () => ({}),
+        },
       ],
     };
     const error = captureThrown(() =>
-      createProviderRegistry([createPasswordProvider(), broken as unknown as CredentialProvider])
+      createProviderRegistry([
+        createPasswordProvider(),
+        broken as unknown as CredentialProvider,
+      ])
     );
     expect(error).toBeInstanceOf(AuthMethodContractError);
     expect((error as AuthMethodContractError).problems).toEqual([
@@ -248,8 +277,13 @@ describe('AuthMethod entries (#599)', () => {
   });
 
   it('holds a provider that carries a contract member to the whole contract', () => {
-    const halfway = { ...createStubProvider('oidc_corp'), contract: AUTH_METHOD_CONTRACT };
-    expect(() => createProviderRegistry([halfway])).toThrow(AuthMethodContractError);
+    const halfway = {
+      ...createStubProvider('oidc_corp'),
+      contract: AUTH_METHOD_CONTRACT,
+    };
+    expect(() => createProviderRegistry([halfway])).toThrow(
+      AuthMethodContractError
+    );
   });
 
   it('refuses a method under a type QAuth writes itself', () => {
@@ -267,7 +301,9 @@ describe('AuthMethod entries (#599)', () => {
   it('finds a method by a type from a request without throwing for an unknown one', () => {
     const method = createSampleAuthMethod({ type: 'oidc_sample' });
     const registry = createProviderRegistry([createPasswordProvider(), method]);
-    expect(registry.findAuthMethod('oidc_sample')).toBe(registry.resolveAuthMethod('oidc_sample'));
+    expect(registry.findAuthMethod('oidc_sample')).toBe(
+      registry.resolveAuthMethod('oidc_sample')
+    );
     expect(method.type).toBe('oidc_sample');
     expect(registry.findAuthMethod(PASSWORD_PROVIDER_TYPE)).toBeUndefined();
     expect(registry.findAuthMethod('oidc_unknown')).toBeUndefined();

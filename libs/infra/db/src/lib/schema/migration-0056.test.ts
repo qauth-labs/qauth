@@ -43,15 +43,23 @@ describe('migration 0056 (the paired sandbox realm)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0055', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0055_ssf_subject_sweep_reads');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0055_ssf_subject_sweep_reads'
+    );
   });
 
   it('adds a nullable column an earlier release can insert past, and writes no row', () => {
-    expect(statements[0]).toBe('ALTER TABLE "realms" ADD COLUMN "sandbox_of_realm_id" uuid;');
+    expect(statements[0]).toBe(
+      'ALTER TABLE "realms" ADD COLUMN "sandbox_of_realm_id" uuid;'
+    );
     expect(
-      statements.filter((statement) => /^(UPDATE|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement))
+      statements.filter((statement) =>
+        /^(UPDATE|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement)
+      )
     ).toEqual([]);
   });
 
@@ -75,7 +83,9 @@ describe('migration 0056 (the paired sandbox realm)', () => {
   it('adds the pairing trigger, with a pinned search path and the table named by its schema', () => {
     expect(statements).toHaveLength(9);
     const fn = statements[6];
-    expect(fn).toMatch(/^CREATE FUNCTION "realms_sandbox_pairing"\(\) RETURNS trigger /);
+    expect(fn).toMatch(
+      /^CREATE FUNCTION "realms_sandbox_pairing"\(\) RETURNS trigger /
+    );
     expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
     expect(fn).toContain(
       'FROM public."realms" l WHERE l."id" = NEW."sandbox_of_realm_id" FOR SHARE;'

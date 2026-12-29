@@ -20,13 +20,20 @@ import { ROOT } from '../graph-bindings/flows.mjs';
 const VITEST = join(ROOT, 'node_modules/vitest/vitest.mjs');
 const REPORTS = join(ROOT, 'dist/flow-reports');
 const FLOW_WALK = "from '@qauth-labs/shared-testing/flow-walk'";
-const NOT_SOURCE = new Set(['node_modules', 'dist', 'coverage', '.next', '.output']);
+const NOT_SOURCE = new Set([
+  'node_modules',
+  'dist',
+  'coverage',
+  '.next',
+  '.output',
+]);
 
 /** The test files under a folder, without what is installed or built. */
 function testsUnder(folder) {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
-    if (entry.isDirectory()) return NOT_SOURCE.has(entry.name) ? [] : testsUnder(path);
+    if (entry.isDirectory())
+      return NOT_SOURCE.has(entry.name) ? [] : testsUnder(path);
     return entry.isFile() && entry.name.endsWith('.test.ts') ? [path] : [];
   });
 }
@@ -49,15 +56,21 @@ function main() {
   rmSync(REPORTS, { recursive: true, force: true });
   let failed = false;
   for (const [config, files] of Object.entries(flowTests())) {
-    if (files.length === 0) throw new Error(`no test of ${config} walks a flow`);
-    const { status } = spawnSync(process.execPath, [VITEST, 'run', '--config', config, ...files], {
-      cwd: ROOT,
-      stdio: 'inherit',
-      env: { ...process.env, QAUTH_FLOW_REPORTS: REPORTS },
-    });
+    if (files.length === 0)
+      throw new Error(`no test of ${config} walks a flow`);
+    const { status } = spawnSync(
+      process.execPath,
+      [VITEST, 'run', '--config', config, ...files],
+      {
+        cwd: ROOT,
+        stdio: 'inherit',
+        env: { ...process.env, QAUTH_FLOW_REPORTS: REPORTS },
+      }
+    );
     failed ||= status !== 0;
   }
   return failed ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+  process.exitCode = main();

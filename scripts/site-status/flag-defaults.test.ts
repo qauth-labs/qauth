@@ -53,13 +53,20 @@ describe('the flags in the status data', () => {
     expect(FLAGGED.length).toBeGreaterThan(0);
   });
 
-  it.each(FLAGGED)('$id: $name defaults to $default', ({ name, default: expected }) => {
-    const defined = fields.get(name);
-    expect(defined, `${name} is not a setting in libs/server/config`).toBeDefined();
-    for (const field of defined ?? []) {
-      expect(field.parse(undefined), `${name}'s default in libs/server/config`).toBe(
-        expected === 'on'
-      );
+  it.each(FLAGGED)(
+    '$id: $name defaults to $default',
+    ({ name, default: expected }) => {
+      const defined = fields.get(name);
+      expect(
+        defined,
+        `${name} is not a setting in libs/server/config`
+      ).toBeDefined();
+      for (const field of defined ?? []) {
+        expect(
+          field.parse(undefined),
+          `${name}'s default in libs/server/config`
+        ).toBe(expected === 'on');
+      }
     }
-  });
+  );
 });

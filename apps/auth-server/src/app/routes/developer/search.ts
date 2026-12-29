@@ -55,7 +55,8 @@ const developerBuckets = new WeakMap<object, string>();
  */
 function inspectDeveloperRateLimitKey(request: object): string {
   const key = developerBuckets.get(request);
-  if (key === undefined) throw new Error('the developer of the token inspection is not known');
+  if (key === undefined)
+    throw new Error('the developer of the token inspection is not known');
   return key;
 }
 
@@ -112,7 +113,9 @@ export function registerDeveloperSearchRoutes(fastify: FastifyInstance): void {
       const developerId = requireDeveloperId(request);
       const realm = requestRealm(request);
       reply.header('Cache-Control', 'no-store');
-      return reply.send(await developerSearch(fastify, realm, developerId, request.query));
+      return reply.send(
+        await developerSearch(fastify, realm, developerId, request.query)
+      );
     }
   );
 
@@ -140,7 +143,10 @@ export function registerDeveloperSearchRoutes(fastify: FastifyInstance): void {
       const realm = requestRealm(request);
       reply.header('Cache-Control', 'no-store');
       if (inspectionsByDeveloper !== undefined) {
-        developerBuckets.set(request, `token-inspect:developer:${realm.id}:${developerId}`);
+        developerBuckets.set(
+          request,
+          `token-inspect:developer:${realm.id}:${developerId}`
+        );
         const count = await inspectionsByDeveloper(request);
         if (!count.isAllowed && count.isExceeded) {
           reply.header('retry-after', String(count.ttlInSeconds));
@@ -154,18 +160,27 @@ export function registerDeveloperSearchRoutes(fastify: FastifyInstance): void {
       // session, so no failure of either tells it from a forgery.
       let inspection: Awaited<ReturnType<typeof inspectRealmToken>>;
       try {
-        inspection = await inspectRealmToken(fastify, realm, request.body.token, {
-          admit: async (clientId) => {
-            if (clientId === null) return false;
-            const client = await fastify.repositories.oauthClients.findByClientId(
-              realm.id,
-              clientId
-            );
-            return client !== undefined && client.developerId === developerId;
-          },
-        });
+        inspection = await inspectRealmToken(
+          fastify,
+          realm,
+          request.body.token,
+          {
+            admit: async (clientId) => {
+              if (clientId === null) return false;
+              const client =
+                await fastify.repositories.oauthClients.findByClientId(
+                  realm.id,
+                  clientId
+                );
+              return client !== undefined && client.developerId === developerId;
+            },
+          }
+        );
       } finally {
-        await ensureMinimumResponseTime(startedAt, MIN_RESPONSE_TIME_MS.TOKEN_INSPECT);
+        await ensureMinimumResponseTime(
+          startedAt,
+          MIN_RESPONSE_TIME_MS.TOKEN_INSPECT
+        );
       }
       if (inspection === null) throw notACallerToken();
       return reply.send(tokenInspectionBody(inspection));

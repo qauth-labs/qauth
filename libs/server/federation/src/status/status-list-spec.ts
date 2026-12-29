@@ -32,7 +32,8 @@
  * without changing the code below is a lie; changing the code below without
  * changing it is a silent conformance break.
  */
-export const TOKEN_STATUS_LIST_DRAFT = 'draft-ietf-oauth-status-list-14' as const;
+export const TOKEN_STATUS_LIST_DRAFT =
+  'draft-ietf-oauth-status-list-14' as const;
 
 /**
  * The `typ` protected-header value a Status List Token MUST carry
@@ -52,7 +53,8 @@ export const STATUS_LIST_TOKEN_TYP = 'statuslist+jwt' as const;
  * an HTML error page, a login redirect, or an unrelated JSON document from
  * being parsed as a token at all.
  */
-export const STATUS_LIST_TOKEN_MEDIA_TYPE = 'application/statuslist+jwt' as const;
+export const STATUS_LIST_TOKEN_MEDIA_TYPE =
+  'application/statuslist+jwt' as const;
 
 /**
  * Bit widths draft-14 §4.1 permits for `status_list.bits`.

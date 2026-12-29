@@ -49,13 +49,18 @@ initial: idle
 states:
   idle:
     title: Wait for a request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:559
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:671
     on:
-      AUTHORIZE: { target: resolvingClient, say: 'the browser asks for a code with prompt=none' }
-      INTROSPECT: { target: authenticatingClient, say: 'the client asks about a token' }
+      AUTHORIZE:
+        {
+          target: resolvingClient,
+          say: 'the browser asks for a code with prompt=none',
+        }
+      INTROSPECT:
+        { target: authenticatingClient, say: 'the client asks about a token' }
   resolvingClient:
     title: Find the client
-    source: apps/auth-server/src/app/helpers/client-status.ts:25
+    source: apps/auth-server/src/app/helpers/client-status.ts:28
     always:
       - guard: disabled
         target: unauthorized_client.disabled
@@ -64,7 +69,7 @@ states:
       - target: login_required.no_session
   authenticatingClient:
     title: Authenticate the client
-    source: apps/auth-server/src/app/routes/oauth/introspect.ts:328
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:353
     always:
       - guard: authenticates
         target: answered
@@ -74,7 +79,7 @@ states:
     title: Refuse a disabled client
     redirect: never
     code: unauthorized_client
-    source: apps/auth-server/src/app/helpers/client-status.ts:25
+    source: apps/auth-server/src/app/helpers/client-status.ts:28
     response:
       status: 400
       headers:
@@ -87,7 +92,7 @@ states:
     title: Tell the client prompt=none found no session
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:512
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:554
     response:
       status: 302
       headers:
@@ -97,7 +102,7 @@ states:
     title: Tell the client prompt=none found no consent
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:668
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:732
     response:
       status: 302
       headers:
@@ -108,7 +113,7 @@ states:
     description: >-
       The answer to a token another client holds is the same (RFC 7662 §2.2), so it says only that the client
       authenticated.
-    source: apps/auth-server/src/app/routes/oauth/introspect.ts:469
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:528
     response:
       status: 200
       headers:
@@ -119,7 +124,7 @@ states:
     type: final
     title: Refuse a client that does not authenticate
     code: invalid_client
-    source: apps/auth-server/src/app/routes/oauth/introspect.ts:328
+    source: apps/auth-server/src/app/routes/oauth/introspect.ts:353
     response:
       status: 401
       headers:

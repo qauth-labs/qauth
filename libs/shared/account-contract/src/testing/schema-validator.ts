@@ -13,7 +13,11 @@ import type { JsonSchema } from '../lib/schema-kit';
  */
 
 /** The annotation keywords the contract uses beyond JSON Schema's own. */
-const ANNOTATIONS = ['x-qauth-display', 'x-qauth-declared', 'x-extensible-enum'];
+const ANNOTATIONS = [
+  'x-qauth-display',
+  'x-qauth-declared',
+  'x-extensible-enum',
+];
 
 /**
  * A strict validator: an unknown keyword, a keyword on the wrong type or an
@@ -23,7 +27,11 @@ const ANNOTATIONS = ['x-qauth-display', 'x-qauth-declared', 'x-extensible-enum']
  * require members the enclosing object declares.
  */
 export function strictValidator(): Ajv2020 {
-  const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
+  const ajv = new Ajv2020({
+    strict: true,
+    strictRequired: false,
+    allErrors: true,
+  });
   addFormats(ajv);
   for (const keyword of ANNOTATIONS) ajv.addKeyword(keyword);
   return ajv;
@@ -52,7 +60,9 @@ function rewriteRefs(value: unknown): unknown {
  */
 export function componentValidator(document: OpenApiDocument) {
   const ajv = strictValidator();
-  const components = (document['components'] as { schemas: Record<string, JsonSchema> }).schemas;
+  const components = (
+    document['components'] as { schemas: Record<string, JsonSchema> }
+  ).schemas;
   ajv.addSchema({ $id: COMPONENTS_ID, $defs: rewriteRefs(components) });
   return {
     names: Object.keys(components),

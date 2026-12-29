@@ -6,7 +6,11 @@ import {
   MAX_PROVIDER_TEST_BODY_BYTES,
   PROVIDER_TEST_ACTION_PATH,
 } from './server/identity-provider-path';
-import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  EMPTY_REALM_ID,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   ACME_PROVIDER,
   CAMPUS_PROVIDER,
@@ -26,19 +30,27 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * approval is approved, and no page shows a client secret.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -48,15 +60,22 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
   /** Start `operation`, expecting it refused at once, with no approval filed. */
-  const refusedAtOnce = async (operation: string, request: Record<string, unknown>) => {
+  const refusedAtOnce = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const asked = setup.realm.approvals().length;
     const answer = await post({ action: 'start', operation, request });
     expect(setup.realm.approvals(), operation).toHaveLength(asked);
@@ -81,23 +100,46 @@ async function signedIn() {
     return (answer['data'] as { sealed: string }).sealed;
   };
   /** The test's action, from the console's own page unless `headers` say otherwise. */
-  const test = async (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  const test = async (
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {}
+  ) =>
     setup.browser.fetch(PROVIDER_TEST_ACTION_PATH, {
       method: 'POST',
-      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json', ...headers },
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'content-type': 'application/json',
+        ...headers,
+      },
       body: JSON.stringify({ csrf, realmId: OPERATOR_REALM_ID, ...body }),
     });
   const page = async (path: string) => (await setup.browser.fetch(path)).text();
   /** The ETag the list's page names in a new order. */
   const orderEtag = async () => {
-    const etag = /etag:"(\\"[0-9a-f]{32}\\")"/.exec(await page('/identity-providers'))?.[1];
+    const etag = /etag:"(\\"[0-9a-f]{32}\\")"/.exec(
+      await page('/identity-providers')
+    )?.[1];
     expect(etag).toBeDefined();
     return JSON.parse(`"${etag ?? ''}"`) as string;
   };
-  return { ...setup, csrf, post, runApproved, refusedAtOnce, seal, test, page, orderEtag };
+  return {
+    ...setup,
+    csrf,
+    post,
+    runApproved,
+    refusedAtOnce,
+    seal,
+    test,
+    page,
+    orderEtag,
+  };
 }
 
-const at = (provider: string, etag?: string, body?: Record<string, unknown>) => ({
+const at = (
+  provider: string,
+  etag?: string,
+  body?: Record<string, unknown>
+) => ({
   path: { realmId: OPERATOR_REALM_ID, provider },
   ...(etag === undefined ? {} : { headers: { 'if-match': etag } }),
   ...(body === undefined ? {} : { body }),
@@ -107,8 +149,8 @@ describe('the list of identity providers', () => {
   it('lists the providers in the order of the sign-in page, each with where it stands', async () => {
     const { page } = await signedIn();
     const html = await page('/identity-providers');
-    const places = [WORKFORCE_PROVIDER, CAMPUS_PROVIDER, PARTNERS_PROVIDER].map((type) =>
-      html.indexOf(`data-provider="${type}"`)
+    const places = [WORKFORCE_PROVIDER, CAMPUS_PROVIDER, PARTNERS_PROVIDER].map(
+      (type) => html.indexOf(`data-provider="${type}"`)
     );
     expect(places.every((place) => place > 0)).toBe(true);
     expect([...places].sort((a, b) => a - b)).toEqual(places);
@@ -118,11 +160,15 @@ describe('the list of identity providers', () => {
     expect(html).toContain(en.t('admin.providers.state.unready'));
     expect(html).toContain(en.t('admin.providers.kind.plugin'));
     expect(html).toContain(
-      escaped(en.t('admin.providers.order.up-label', { provider: 'Partner network' }))
+      escaped(
+        en.t('admin.providers.order.up-label', { provider: 'Partner network' })
+      )
     );
     expect(html).toContain('href="/identity-providers/new"');
     // The section is in the navigation, as the page the admin is on.
-    expect(html).toMatch(/<a[^>]*href="\/identity-providers"[^>]*aria-current="page"/);
+    expect(html).toMatch(
+      /<a[^>]*href="\/identity-providers"[^>]*aria-current="page"/
+    );
   });
 
   it('lists the installed plugins, with where each stands in the realm', async () => {
@@ -131,13 +177,17 @@ describe('the list of identity providers', () => {
     expect(html).toContain('data-plugin="example-campus"');
     expect(html).toContain(en.t('admin.providers.plugins.on'));
     expect(html).toContain('data-plugin="example-directory"');
-    expect(html).toContain(escaped(en.t('admin.providers.plugins.not-configured')));
+    expect(html).toContain(
+      escaped(en.t('admin.providers.plugins.not-configured'))
+    );
   });
 
   it('says what to do next in a realm with no provider, with the SDK code', async () => {
     const { page } = await signedIn();
     const html = await page(`/identity-providers?realm=${EMPTY_REALM_ID}`);
-    expect(html).toContain(escaped(en.t('admin.empty-state.providers.heading')));
+    expect(html).toContain(
+      escaped(en.t('admin.empty-state.providers.heading'))
+    );
     expect(html).toContain('upstreamProviders.create');
     expect(html).not.toContain('data-provider=');
   });
@@ -145,13 +195,18 @@ describe('the list of identity providers', () => {
   it('stores a new order only once approved, against the order its page read', async () => {
     const { runApproved, refusedAtOnce, orderEtag, page } = await signedIn();
     const etag = await orderEtag();
-    const request = (headers: Record<string, string>, providers: readonly string[]) => ({
+    const request = (
+      headers: Record<string, string>,
+      providers: readonly string[]
+    ) => ({
       path: { realmId: OPERATOR_REALM_ID },
       headers,
       body: { providers },
     });
     const order = [PARTNERS_PROVIDER, WORKFORCE_PROVIDER, CAMPUS_PROVIDER];
-    expect(await refusedAtOnce('upstreamProviders.reorder', request({}, order))).toMatchObject({
+    expect(
+      await refusedAtOnce('upstreamProviders.reorder', request({}, order))
+    ).toMatchObject({
       status: 428,
     });
     expect(
@@ -161,7 +216,10 @@ describe('the list of identity providers', () => {
       )
     ).toMatchObject({ status: 422 });
     expect(
-      await runApproved('upstreamProviders.reorder', request({ 'if-match': etag }, order))
+      await runApproved(
+        'upstreamProviders.reorder',
+        request({ 'if-match': etag }, order)
+      )
     ).toMatchObject({ kind: 'done', status: 200 });
     const html = await page('/identity-providers?done=reordered');
     expect(html).toContain(en.t('admin.providers.done.reordered'));
@@ -169,7 +227,10 @@ describe('the list of identity providers', () => {
       html.indexOf(`data-provider="${WORKFORCE_PROVIDER}"`)
     );
     expect(
-      await refusedAtOnce('upstreamProviders.reorder', request({ 'if-match': etag }, order))
+      await refusedAtOnce(
+        'upstreamProviders.reorder',
+        request({ 'if-match': etag }, order)
+      )
     ).toMatchObject({ status: 412 });
   });
 });
@@ -197,12 +258,16 @@ describe('the page that adds a provider', () => {
 
   it('adds one only once approved, with the client secret sealed for this operation', async () => {
     const { runApproved, refusedAtOnce, seal, page, post } = await signedIn();
-    expect(await refusedAtOnce('upstreamProviders.create', create(null))).toMatchObject({
+    expect(
+      await refusedAtOnce('upstreamProviders.create', create(null))
+    ).toMatchObject({
       status: 422,
     });
     // Sealed for another provider's change, it opens nowhere else.
     const other = await seal('upstreamProviders.update', WORKFORCE_PROVIDER);
-    expect(await refusedAtOnce('upstreamProviders.create', create(other))).toMatchObject({
+    expect(
+      await refusedAtOnce('upstreamProviders.create', create(other))
+    ).toMatchObject({
       status: 422,
       code: 'invalid_sealed_value',
     });
@@ -215,9 +280,14 @@ describe('the page that adds a provider', () => {
       })
     ).toMatchObject({
       kind: 'approval',
-      approval: { title: 'Add an identity provider: people can sign in to the realm through it' },
+      approval: {
+        title:
+          'Add an identity provider: people can sign in to the realm through it',
+      },
     });
-    expect(await runApproved('upstreamProviders.create', create(sealed))).toMatchObject({
+    expect(
+      await runApproved('upstreamProviders.create', create(sealed))
+    ).toMatchObject({
       kind: 'done',
       status: 201,
       data: { provider: 'oidc_northwind', oidc: { clientSecretSet: true } },
@@ -226,7 +296,9 @@ describe('the page that adds a provider', () => {
     expect(html).toContain(en.t('admin.providers.done.created'));
     expect(html).toContain('/upstream/oidc_northwind/callback');
     expect(html).not.toContain('the client secret');
-    expect(await runApproved('upstreamProviders.create', create(sealed))).toMatchObject({
+    expect(
+      await runApproved('upstreamProviders.create', create(sealed))
+    ).toMatchObject({
       kind: 'refused',
       status: 409,
     });
@@ -239,12 +311,20 @@ describe('the page that adds a provider', () => {
     expect(
       await runApproved(
         'upstreamProviders.update',
-        at(CAMPUS_PROVIDER, '"1"', { icon: { image: image.toString('base64') } })
+        at(CAMPUS_PROVIDER, '"1"', {
+          icon: { image: image.toString('base64') },
+        })
       )
-    ).toMatchObject({ kind: 'done', status: 200, data: { icon: { kind: 'uploaded' } } });
+    ).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { icon: { kind: 'uploaded' } },
+    });
     const html = await page(`/identity-providers/${CAMPUS_PROVIDER}`);
     expect(html).toContain(en.t('admin.providers.icon.uploaded'));
-    expect(html).toMatch(/href="https:[^"]*\/upstream\/campus\/icon\/[0-9a-f]{64}"/);
+    expect(html).toMatch(
+      /href="https:[^"]*\/upstream\/campus\/icon\/[0-9a-f]{64}"/
+    );
   });
 });
 
@@ -259,7 +339,9 @@ describe('a provider’s page', () => {
     expect(html).toContain('data-provider-test');
     expect(html).toContain(en.t('admin.providers.disable.open'));
     // The Mappers tab is another page: this one shows none.
-    expect(html).toContain(`href="/identity-providers/${WORKFORCE_PROVIDER}?tab=mappers"`);
+    expect(html).toContain(
+      `href="/identity-providers/${WORKFORCE_PROVIDER}?tab=mappers"`
+    );
     expect(html).not.toContain('data-provider-mappers');
   });
 
@@ -281,7 +363,12 @@ describe('a provider’s page', () => {
 
   it('says it when the realm holds no such provider, another realm’s among them', async () => {
     const { page } = await signedIn();
-    for (const path of ['oidc_nobody', ACME_PROVIDER, 'Not%20a%20type', 'order']) {
+    for (const path of [
+      'oidc_nobody',
+      ACME_PROVIDER,
+      'Not%20a%20type',
+      'order',
+    ]) {
       expect(await page(`/identity-providers/${path}`), path).toContain(
         en.t('admin.providers.not-found.heading')
       );
@@ -292,15 +379,26 @@ describe('a provider’s page', () => {
     const { runApproved, refusedAtOnce, page } = await signedIn();
     const patch = { displayName: 'Workforce', hidden: true };
     expect(
-      await refusedAtOnce('upstreamProviders.update', at(WORKFORCE_PROVIDER, undefined, patch))
+      await refusedAtOnce(
+        'upstreamProviders.update',
+        at(WORKFORCE_PROVIDER, undefined, patch)
+      )
     ).toMatchObject({ status: 428 });
     expect(
-      await refusedAtOnce('upstreamProviders.update', at(WORKFORCE_PROVIDER, '"1"', patch))
+      await refusedAtOnce(
+        'upstreamProviders.update',
+        at(WORKFORCE_PROVIDER, '"1"', patch)
+      )
     ).toMatchObject({ status: 412 });
     expect(
-      await runApproved('upstreamProviders.update', at(WORKFORCE_PROVIDER, '"3"', patch))
+      await runApproved(
+        'upstreamProviders.update',
+        at(WORKFORCE_PROVIDER, '"3"', patch)
+      )
     ).toMatchObject({ kind: 'done', status: 200, data: { version: 4 } });
-    const html = await page(`/identity-providers/${WORKFORCE_PROVIDER}?done=updated`);
+    const html = await page(
+      `/identity-providers/${WORKFORCE_PROVIDER}?done=updated`
+    );
     expect(html).toContain(en.t('admin.providers.done.updated'));
     expect(html).toContain(en.t('admin.providers.state.hidden'));
   });
@@ -325,7 +423,11 @@ describe('a provider’s page', () => {
     expect(
       await runApproved(
         'upstreamProviders.update',
-        at(WORKFORCE_PROVIDER, '"3"', { oidc, clientSecret: { sealed }, unlinkCredentials: true })
+        at(WORKFORCE_PROVIDER, '"3"', {
+          oidc,
+          clientSecret: { sealed },
+          unlinkCredentials: true,
+        })
       )
     ).toMatchObject({ kind: 'done', data: { linkedCredentials: 0 } });
     expect(await page(`/identity-providers/${WORKFORCE_PROVIDER}`)).toContain(
@@ -336,13 +438,21 @@ describe('a provider’s page', () => {
   it('turns it off and deletes it only once approved', async () => {
     const { runApproved, page } = await signedIn();
     expect(
-      await runApproved('upstreamProviders.disable', at(WORKFORCE_PROVIDER, '"3"'))
+      await runApproved(
+        'upstreamProviders.disable',
+        at(WORKFORCE_PROVIDER, '"3"')
+      )
     ).toMatchObject({ kind: 'done', data: { enabled: false } });
-    const off = await page(`/identity-providers/${WORKFORCE_PROVIDER}?done=disabled`);
+    const off = await page(
+      `/identity-providers/${WORKFORCE_PROVIDER}?done=disabled`
+    );
     expect(off).toContain(en.t('admin.providers.done.disabled'));
     expect(off).toContain(en.t('admin.providers.enable.open'));
     expect(
-      await runApproved('upstreamProviders.delete', at(WORKFORCE_PROVIDER, '"4"'))
+      await runApproved(
+        'upstreamProviders.delete',
+        at(WORKFORCE_PROVIDER, '"4"')
+      )
     ).toMatchObject({ kind: 'done', status: 204 });
     const html = await page('/identity-providers?done=deleted');
     expect(html).toContain(escaped(en.t('admin.providers.done.deleted')));
@@ -361,13 +471,16 @@ describe('the Mappers tab of a provider’s page', () => {
     expect(html).toContain(en.t('admin.mappers.create.open'));
     expect(html).toContain('data-default-mappers');
     expect(html).toContain(
-      en.t('admin.providers.mappers.defaults.entry', { claim: 'name', attribute: 'name' })
+      en.t('admin.providers.mappers.defaults.entry', {
+        claim: 'name',
+        attribute: 'name',
+      })
     );
     // The form and the test are the Settings tab's.
     expect(html).not.toContain('data-provider-form');
-    expect(await page(`/identity-providers/${WORKFORCE_PROVIDER}?tab=mappers`)).toContain(
-      en.t('admin.providers.mappers.none')
-    );
+    expect(
+      await page(`/identity-providers/${WORKFORCE_PROVIDER}?tab=mappers`)
+    ).toContain(en.t('admin.providers.mappers.none'));
   });
 
   it('adds, changes and deletes a mapper only once approved', async () => {
@@ -389,12 +502,24 @@ describe('the Mappers tab of a provider’s page', () => {
     expect(
       await refusedAtOnce('upstreamProviders.mappers.create', {
         path,
-        body: { name: 'No', definition: { claim: ['x'], attribute: 'nickname' } },
+        body: {
+          name: 'No',
+          definition: { claim: ['x'], attribute: 'nickname' },
+        },
       })
     ).toMatchObject({ kind: 'refused', status: 422 });
-    const created = await runApproved('upstreamProviders.mappers.create', { path, body: pronouns });
-    expect(created).toMatchObject({ kind: 'done', status: 201, data: { name: 'Pronouns' } });
-    expect(await page(`${tab}&done=mapper-created`)).toContain(en.t('admin.mappers.done.created'));
+    const created = await runApproved('upstreamProviders.mappers.create', {
+      path,
+      body: pronouns,
+    });
+    expect(created).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'Pronouns' },
+    });
+    expect(await page(`${tab}&done=mapper-created`)).toContain(
+      en.t('admin.mappers.done.created')
+    );
     const mapper = { ...path, mapperId: UPSTREAM_MAPPER_ID };
     expect(
       await refusedAtOnce('upstreamProviders.mappers.update', {
@@ -429,7 +554,10 @@ describe('the test of a provider', () => {
       kind: 'tested',
       test: {
         ok: true,
-        endpoints: { source: 'discovery', token: 'https://login.workforce.example/token' },
+        endpoints: {
+          source: 'discovery',
+          token: 'https://login.workforce.example/token',
+        },
       },
     });
     expect(realm.approvals()).toHaveLength(0);
@@ -437,11 +565,15 @@ describe('the test of a provider', () => {
 
   it('says what the admin API refused', async () => {
     const { test } = await signedIn();
-    expect(await (await test({ provider: 'oidc_nobody' })).json()).toMatchObject({
+    expect(
+      await (await test({ provider: 'oidc_nobody' })).json()
+    ).toMatchObject({
       kind: 'refused',
       status: 404,
     });
-    expect(await (await test({ provider: CAMPUS_PROVIDER })).json()).toMatchObject({
+    expect(
+      await (await test({ provider: CAMPUS_PROVIDER })).json()
+    ).toMatchObject({
       kind: 'refused',
       status: 422,
     });
@@ -450,12 +582,21 @@ describe('the test of a provider', () => {
   it('takes a provider of a realm alone, from the console’s own pages, with the check value', async () => {
     const { test } = await signedIn();
     const provider = WORKFORCE_PROVIDER;
-    expect((await test({ provider: 'https://attacker.example' })).status).toBe(400);
+    expect((await test({ provider: 'https://attacker.example' })).status).toBe(
+      400
+    );
     expect((await test({ provider, realmId: 'x' })).status).toBe(400);
     expect((await test({ provider, csrf: 'forged' })).status).toBe(403);
-    expect((await test({ provider }, { origin: 'https://attacker.example' })).status).toBe(403);
     expect(
-      (await test({ provider, padding: 'x'.repeat(MAX_PROVIDER_TEST_BODY_BYTES) })).status
+      (await test({ provider }, { origin: 'https://attacker.example' })).status
+    ).toBe(403);
+    expect(
+      (
+        await test({
+          provider,
+          padding: 'x'.repeat(MAX_PROVIDER_TEST_BODY_BYTES),
+        })
+      ).status
     ).toBe(413);
   });
 });

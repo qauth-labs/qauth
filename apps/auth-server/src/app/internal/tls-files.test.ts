@@ -23,7 +23,10 @@ const directories: TlsFileDirectory[] = [];
 
 function files() {
   const pki = createInternalPki();
-  const directory = writeTlsFiles(pki.issue({ dnsNames: ['signer.qauth.internal'] }), pki.caPem);
+  const directory = writeTlsFiles(
+    pki.issue({ dnsNames: ['signer.qauth.internal'] }),
+    pki.caPem
+  );
   directories.push(directory);
   return { pki, directory };
 }
@@ -57,7 +60,10 @@ describe('readInternalTlsFiles', () => {
       ['keyPath', 'INTERNAL_TLS_KEY_PATH'],
       ['caPath', 'INTERNAL_TLS_CA_PATH'],
     ] as const) {
-      const missing = { ...directory.files, [name]: `${directory.files[name]}.missing` };
+      const missing = {
+        ...directory.files,
+        [name]: `${directory.files[name]}.missing`,
+      };
       expect(() => readInternalTlsFiles(missing)).toThrow(InternalTlsFileError);
       expect(() => readInternalTlsFiles(missing)).toThrow(
         new RegExp(`^${variable} names .* which cannot be read \\(ENOENT\\)$`)
@@ -102,12 +108,17 @@ describe('readInternalTlsFiles', () => {
 
   it('refuses a CA file that holds a public root CA, as a system bundle does', () => {
     const { pki, directory } = files();
-    writeFileSync(directory.files.caPath, `${pki.caPem}\n${rootCertificates[0]}\n`);
+    writeFileSync(
+      directory.files.caPath,
+      `${pki.caPem}\n${rootCertificates[0]}\n`
+    );
     expect(() => readInternalTlsFiles(directory.files)).toThrow(
       /^INTERNAL_TLS_CA_PATH holds a public root CA \(.+\): it must hold only the CA that issues QAuth's internal peers, never a system bundle/
     );
     writeFileSync(directory.files.caPath, rootCertificates.join('\n'));
-    expect(() => readInternalTlsFiles(directory.files)).toThrow('holds a public root CA');
+    expect(() => readInternalTlsFiles(directory.files)).toThrow(
+      'holds a public root CA'
+    );
   });
 
   it('reads every certificate of the CA file, and refuses one that does not parse', () => {
@@ -131,7 +142,10 @@ describe('readInternalTlsFiles', () => {
     readInternalTlsFiles(directory.files, { onWarning });
     expect(onWarning).not.toHaveBeenCalled();
 
-    writeFileSync(directory.files.caPath, pki.issue({ dnsNames: ['leaf.qauth.internal'] }).cert);
+    writeFileSync(
+      directory.files.caPath,
+      pki.issue({ dnsNames: ['leaf.qauth.internal'] }).cert
+    );
     readInternalTlsFiles(directory.files, { onWarning });
     expect(onWarning).toHaveBeenCalledTimes(1);
     expect(onWarning.mock.calls[0]?.[0]).toContain(
@@ -149,7 +163,9 @@ describe('readInternalTlsFiles', () => {
     expect(onWarning).not.toHaveBeenCalled();
     for (const mode of [0o644, 0o640, 0o604]) {
       chmodSync(directory.files.keyPath, mode);
-      expect(readInternalTlsFiles(directory.files, { onWarning }).key.length).toBeGreaterThan(0);
+      expect(
+        readInternalTlsFiles(directory.files, { onWarning }).key.length
+      ).toBeGreaterThan(0);
     }
     expect(onWarning.mock.calls.map(([message]) => String(message))).toEqual([
       expect.stringMatching(
@@ -176,18 +192,28 @@ describe('readInternalTlsFiles', () => {
 describe('internalSecureContextOptions', () => {
   it('allows TLS 1.3 only', () => {
     const { directory } = files();
-    const options = internalSecureContextOptions(readInternalTlsFiles(directory.files));
+    const options = internalSecureContextOptions(
+      readInternalTlsFiles(directory.files)
+    );
     expect(options.minVersion).toBe('TLSv1.3');
     expect(options.maxVersion).toBe('TLSv1.3');
-    expect(() => checkInternalTlsMaterial(readInternalTlsFiles(directory.files))).not.toThrow();
+    expect(() =>
+      checkInternalTlsMaterial(readInternalTlsFiles(directory.files))
+    ).not.toThrow();
   });
 });
 
 describe('describeCertificate', () => {
   it('names the certificate without its contents', () => {
     const { directory } = files();
-    const described = describeCertificate(readInternalTlsFiles(directory.files).cert);
-    expect(Object.keys(described).sort()).toEqual(['fingerprint256', 'serialNumber', 'validTo']);
+    const described = describeCertificate(
+      readInternalTlsFiles(directory.files).cert
+    );
+    expect(Object.keys(described).sort()).toEqual([
+      'fingerprint256',
+      'serialNumber',
+      'validTo',
+    ]);
     expect(describeCertificate(Buffer.from('junk'))).toEqual({});
   });
 });
@@ -197,7 +223,9 @@ describe('watchInternalTlsFiles', () => {
     const { pki, directory } = files();
     const initial = readInternalTlsFiles(directory.files);
     const onChange = vi.fn();
-    const watcher = watchInternalTlsFiles(directory.files, initial, onChange, { intervalMs: 10 });
+    const watcher = watchInternalTlsFiles(directory.files, initial, onChange, {
+      intervalMs: 10,
+    });
     try {
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(onChange).not.toHaveBeenCalled();
@@ -248,9 +276,14 @@ describe('watchInternalTlsFiles', () => {
       { intervalMs: 10, onError }
     );
     try {
-      directory.replace(pki.issue({ dnsNames: ['signer.qauth.internal'] }), pki.caPem);
+      directory.replace(
+        pki.issue({ dnsNames: ['signer.qauth.internal'] }),
+        pki.caPem
+      );
       await eventually(() => onError.mock.calls.length === 1);
-      expect(String(onError.mock.calls[0]?.[0].message)).toContain('were not applied: refused');
+      expect(String(onError.mock.calls[0]?.[0].message)).toContain(
+        'were not applied: refused'
+      );
     } finally {
       watcher.stop();
     }
@@ -266,9 +299,14 @@ describe('watchInternalTlsFiles', () => {
       onWarning,
     });
     try {
-      writeFileSync(directory.files.caPath, pki.issue({ dnsNames: ['leaf.qauth.internal'] }).cert);
+      writeFileSync(
+        directory.files.caPath,
+        pki.issue({ dnsNames: ['leaf.qauth.internal'] }).cert
+      );
       await eventually(() => onChange.mock.calls.length === 1);
-      expect(onWarning).toHaveBeenCalledWith(expect.stringContaining('holds no CA certificate'));
+      expect(onWarning).toHaveBeenCalledWith(
+        expect.stringContaining('holds no CA certificate')
+      );
     } finally {
       watcher.stop();
     }
@@ -284,7 +322,10 @@ describe('watchInternalTlsFiles', () => {
       { intervalMs: 10 }
     );
     watcher.stop();
-    directory.replace(pki.issue({ dnsNames: ['signer.qauth.internal'] }), pki.caPem);
+    directory.replace(
+      pki.issue({ dnsNames: ['signer.qauth.internal'] }),
+      pki.caPem
+    );
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(onChange).not.toHaveBeenCalled();
   });

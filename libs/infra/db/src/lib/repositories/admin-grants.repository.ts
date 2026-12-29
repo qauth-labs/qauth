@@ -104,14 +104,22 @@ export interface AdminGrantsRepository {
    * grant covering `realmId` or of an account of `realmId`. Any other grant
    * is not found.
    */
-  findById(realmId: string, grantId: string, tx?: DbClient): Promise<AdminGrant | undefined>;
+  findById(
+    realmId: string,
+    grantId: string,
+    tx?: DbClient
+  ): Promise<AdminGrant | undefined>;
 
   /**
    * Every grant of the account, revoked ones included, oldest first, as
    * `realmId` sees them (#489): all of them for the account's own realm, those
    * covering `realmId` for another.
    */
-  listByUser(realmId: string, userId: string, tx?: DbClient): Promise<AdminGrant[]>;
+  listByUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<AdminGrant[]>;
 
   /**
    * The account's grants that give their role's permissions now: not revoked,
@@ -121,7 +129,11 @@ export interface AdminGrantsRepository {
    * (`resolveAdminAuthority`). Only those `realmId` sees (#489): all of them
    * for the account's own realm.
    */
-  listLive(realmId: string, userId: string, tx?: DbClient): Promise<LiveAdminGrant[]>;
+  listLive(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<LiveAdminGrant[]>;
 
   /**
    * The live grants on one target, of every account, oldest first (#589):
@@ -152,7 +164,11 @@ export interface AdminGrantsRepository {
    * @returns the revoked grant, or `undefined` when no live grant of an
    *   account of `realmId` has this id
    */
-  revoke(realmId: string, grantId: string, tx?: DbClient): Promise<AdminGrant | undefined>;
+  revoke(
+    realmId: string,
+    grantId: string,
+    tx?: DbClient
+  ): Promise<AdminGrant | undefined>;
 
   /**
    * The grants not revoked that the accounts of `realmId` hold, on any
@@ -190,7 +206,11 @@ export interface AdminGrantsRepository {
    *   realm is not touched
    * @returns how many grants moved: zero for an account that administers nothing
    */
-  recordSecurityChange(realmId: string, userId: string, tx?: DbClient): Promise<number>;
+  recordSecurityChange(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<number>;
 }
 
 /**
@@ -244,11 +264,18 @@ export function createAdminGrantsRepository(
       if (!isAdminRecordId(grant.userId)) {
         throw new BadRequestError('An admin grant needs the id of an account');
       }
-      if (grant.targetRealmId !== null && !isAdminRecordId(grant.targetRealmId)) {
-        throw new BadRequestError('An admin grant targets a realm id, or null for every realm');
+      if (
+        grant.targetRealmId !== null &&
+        !isAdminRecordId(grant.targetRealmId)
+      ) {
+        throw new BadRequestError(
+          'An admin grant targets a realm id, or null for every realm'
+        );
       }
       if (grant.createdBy !== null && !isAdminRecordId(grant.createdBy)) {
-        throw new BadRequestError('An admin grant is created by an account id, or null');
+        throw new BadRequestError(
+          'An admin grant is created by an account id, or null'
+        );
       }
 
       const [account] = await db
@@ -257,10 +284,17 @@ export function createAdminGrantsRepository(
         .innerJoin(realms, eq(realms.id, users.realmId))
         .where(eq(users.id, grant.userId));
       if (account === undefined) {
-        throw new BadRequestError('An admin grant is for an account that exists');
+        throw new BadRequestError(
+          'An admin grant is for an account that exists'
+        );
       }
-      if (grant.realmId !== undefined && grant.realmId.toLowerCase() !== account.realmId) {
-        throw new BadRequestError('An admin grant is for an account of the realm it is written in');
+      if (
+        grant.realmId !== undefined &&
+        grant.realmId.toLowerCase() !== account.realmId
+      ) {
+        throw new BadRequestError(
+          'An admin grant is for an account of the realm it is written in'
+        );
       }
       if (grant.targetRealmId === null) {
         if (!account.isOperator) {
@@ -279,29 +313,43 @@ export function createAdminGrantsRepository(
           .from(realms)
           .where(eq(realms.id, grant.targetRealmId));
         if (target === undefined) {
-          throw new BadRequestError('An admin grant targets a realm that exists');
+          throw new BadRequestError(
+            'An admin grant targets a realm that exists'
+          );
         }
       }
 
-      let role: { builtInRole: string; roleId: null } | { builtInRole: null; roleId: string };
+      let role:
+        | { builtInRole: string; roleId: null }
+        | { builtInRole: null; roleId: string };
       if (grant.role.kind === 'built-in') {
         const catalog = requireAdminRoleCatalog(options.catalog);
         if (!catalog.builtInRoleNames.includes(grant.role.name)) {
-          throw new BadRequestError(`"${String(grant.role.name)}" is not a built-in admin role`);
+          throw new BadRequestError(
+            `"${String(grant.role.name)}" is not a built-in admin role`
+          );
         }
         role = { builtInRole: grant.role.name, roleId: null };
       } else {
         const roleId = grant.role.roleId;
         const [custom] = isAdminRecordId(roleId)
           ? await db
-              .select({ realmId: adminRoles.realmId, disabledAt: adminRoles.disabledAt })
+              .select({
+                realmId: adminRoles.realmId,
+                disabledAt: adminRoles.disabledAt,
+              })
               .from(adminRoles)
               .where(eq(adminRoles.id, roleId))
           : [];
         if (custom === undefined) {
-          throw new BadRequestError('An admin grant names a custom role that exists');
+          throw new BadRequestError(
+            'An admin grant names a custom role that exists'
+          );
         }
-        if (custom.realmId !== account.realmId && custom.realmId !== grant.targetRealmId) {
+        if (
+          custom.realmId !== account.realmId &&
+          custom.realmId !== grant.targetRealmId
+        ) {
           throw new BadRequestError(
             'A custom admin role is granted only to an account of its realm or for its realm'
           );
@@ -321,8 +369,11 @@ export function createAdminGrantsRepository(
         );
         const id = rows[0]?.id;
         const [row] =
-          id === undefined ? [] : await db.select().from(adminGrants).where(eq(adminGrants.id, id));
-        if (row === undefined) throw new Error('The admin grant was not written');
+          id === undefined
+            ? []
+            : await db.select().from(adminGrants).where(eq(adminGrants.id, id));
+        if (row === undefined)
+          throw new Error('The admin grant was not written');
         return row;
       } catch (error) {
         if (isUniqueConstraintError(error)) {
@@ -336,7 +387,8 @@ export function createAdminGrantsRepository(
     },
 
     async findById(realmId, grantId, tx) {
-      if (!isAdminRecordId(realmId) || !isAdminRecordId(grantId)) return undefined;
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(grantId))
+        return undefined;
       const db = tx ?? defaultDb;
       const [row] = await db
         .select()
@@ -359,7 +411,10 @@ export function createAdminGrantsRepository(
       if (!isAdminRecordId(realmId) || !isAdminRecordId(userId)) return [];
       const db = tx ?? defaultDb;
       const rows = await db
-        .select({ grant: getTableColumns(adminGrants), role: getTableColumns(adminRoles) })
+        .select({
+          grant: getTableColumns(adminGrants),
+          role: getTableColumns(adminRoles),
+        })
         .from(adminGrants)
         .leftJoin(adminRoles, eq(adminRoles.id, adminGrants.roleId))
         .where(
@@ -378,7 +433,11 @@ export function createAdminGrantsRepository(
     },
 
     async listLiveOnTarget(realmId, target, tx) {
-      if (!isAdminRecordId(realmId) || (target !== null && !isAdminRecordId(target))) return [];
+      if (
+        !isAdminRecordId(realmId) ||
+        (target !== null && !isAdminRecordId(target))
+      )
+        return [];
       const db = tx ?? defaultDb;
       const rows = await db
         .select({
@@ -414,7 +473,8 @@ export function createAdminGrantsRepository(
     },
 
     async revoke(realmId, grantId, tx) {
-      if (!isAdminRecordId(realmId) || !isAdminRecordId(grantId)) return undefined;
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(grantId))
+        return undefined;
       const db = tx ?? defaultDb;
       // Through the function of migration 0096, which sets both times to
       // `greatest(now, last_security_change_at)`, at or after the last change:
@@ -425,7 +485,10 @@ export function createAdminGrantsRepository(
       );
       const id = rows[0]?.id;
       if (id === undefined) return undefined;
-      const [row] = await db.select().from(adminGrants).where(eq(adminGrants.id, id));
+      const [row] = await db
+        .select()
+        .from(adminGrants)
+        .where(eq(adminGrants.id, id));
       return row;
     },
 

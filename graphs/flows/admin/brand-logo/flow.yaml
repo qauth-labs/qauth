@@ -115,11 +115,27 @@ failures:
     imageRefused: [unprocessable_content]
     changed: [precondition_failed]
     tooLarge: [content_too_large]
-    refused: [forbidden, not_found, bad_request, bad_response, admin_api_unavailable, session_ended]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        bad_response,
+        admin_api_unavailable,
+        session_ended,
+      ]
     unanswered: [network, timeout]
   removing:
     from: brandLogoRoute
-    refused: [forbidden, not_found, bad_request, bad_response, admin_api_unavailable, session_ended]
+    refused:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        bad_response,
+        admin_api_unavailable,
+        session_ended,
+      ]
     unanswered: [network, timeout]
   readingPicture:
     from: adminApi
@@ -139,20 +155,20 @@ initial: idle
 states:
   idle:
     title: Wait for the brand page to open, or for its picture of a logo to load
-    source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:19
+    source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:26
     on:
       OPEN_PAGE:
         target: readingLogos
         say: "a signed-in admin opens the console's /settings/brand"
-        source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:20
+        source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:27
       LOAD_PICTURE:
         target: checkingSite
         say: "the page's picture of a stored logo loads /settings/brand/logo/<scheme>"
-        source: apps/admin-console/src/server/handler.ts:413
+        source: apps/admin-console/src/server/handler.ts:481
       LOAD_SERVED:
         target: checkingAddress
         say: "a sign-in page loads the realm's address of a logo, /interaction/v1-rc.0/brand/logo/<sha256>"
-        source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:36
+        source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:37
 
   readingLogos:
     title: Read the realm's logos through the admin API, as the admin
@@ -169,15 +185,15 @@ states:
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:155
+        source: apps/admin-console/src/server/administration.ts:166
       FAIL.refused:
         target: brand_logo_section.refused
         say: "it refuses the logos with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:157
+        source: apps/admin-console/src/server/administration.ts:168
       FAIL.failed:
         target: brand_logo_section.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:158
+        source: apps/admin-console/src/server/administration.ts:169
 
   showing:
     title: Show each scheme's logo, and let the admin upload or remove it
@@ -185,49 +201,49 @@ states:
       A row for each scheme: its picture, loaded from the console's own origin with the logo's SHA-256 in its address,
       and its size, or that there is none; the file field; Remove, when there is a logo; the explanation and the docs
       link.
-    source: apps/admin-console/src/components/logo-field.tsx:185
+    source: apps/admin-console/src/components/logo-field.tsx:191
     on:
       CHOOSE_FILE:
         target: checkingFile
         say: 'the admin chooses a file in the field'
-        source: apps/admin-console/src/components/logo-field.tsx:232
+        source: apps/admin-console/src/components/logo-field.tsx:241
       REMOVE:
         target: confirmingRemoval
         guard: hasLogo
         say: 'the admin presses Remove'
-        source: apps/admin-console/src/components/logo-field.tsx:241
+        source: apps/admin-console/src/components/logo-field.tsx:250
 
   checkingFile:
     title: Check the file in the browser before anything is sent
-    source: apps/admin-console/src/components/logo-field.tsx:152
+    source: apps/admin-console/src/components/logo-field.tsx:156
     always:
       - guard: notPng
         target: fileRefused
         say: 'it is not image/png, or its first bytes are no PNG signature: nothing is sent'
-        source: apps/admin-console/src/components/logo-field.tsx:154
+        source: apps/admin-console/src/components/logo-field.tsx:158
       - guard: tooLarge
         target: fileRefused
         say: 'it is over 256 KiB: nothing is sent'
-        source: apps/admin-console/src/components/logo-field.tsx:155
+        source: apps/admin-console/src/components/logo-field.tsx:160
       - target: uploading
         say: 'a PNG of at most 256 KiB: the page sends it as base64'
-        source: apps/admin-console/src/components/logo-field.tsx:164
+        source: apps/admin-console/src/components/logo-field.tsx:170
 
   fileRefused:
     title: Say why the file cannot be a logo
     description: 'An error alert under the field, which the field names as its description. Nothing was sent.'
-    source: apps/admin-console/src/components/logo-field.tsx:254
+    source: apps/admin-console/src/components/logo-field.tsx:267
     on:
       CHOOSE_FILE:
         target: checkingFile
         effect: [chooseAgain]
         say: 'the admin chooses another file'
-        source: apps/admin-console/src/components/logo-field.tsx:232
+        source: apps/admin-console/src/components/logo-field.tsx:241
       REMOVE:
         target: confirmingRemoval
         guard: hasLogo
         say: 'the admin presses Remove'
-        source: apps/admin-console/src/components/logo-field.tsx:241
+        source: apps/admin-console/src/components/logo-field.tsx:250
 
   uploading:
     title: Upload the logo through the console's brand logo route
@@ -235,86 +251,86 @@ states:
       POST /actions/brand-logo with the session's check value: the route runs realms.brand.logos.put, a write the
       admin API answers at once, with If-Match naming the logo the page shows ("none" for none). The field and Remove
       wait, and a status says the logo is being saved.
-    source: apps/admin-console/src/components/logo-field.tsx:139
+    source: apps/admin-console/src/components/logo-field.tsx:143
     invoke: { external: brandLogoRoute }
     on:
       DONE:
         target: saved
         effect: [logoStored]
         say: 'the admin API stored the logo it re-encoded, and answers it'
-        source: apps/admin-console/src/components/logo-field.tsx:144
+        source: apps/admin-console/src/components/logo-field.tsx:148
       FAIL.imageRefused:
         target: notMade
         say: 'the admin API refuses the image (422), and says why: not a PNG, malformed, or too large in pixels'
-        source: apps/admin-console/src/components/logo-field.tsx:54
+        source: apps/admin-console/src/components/logo-field.tsx:58
       FAIL.changed:
         target: notMade
         say: 'another logo was stored or removed after the page loaded (412)'
-        source: apps/admin-console/src/components/logo-field.tsx:57
+        source: apps/admin-console/src/components/logo-field.tsx:61
       FAIL.tooLarge:
         target: notMade
         say: 'the admin API finds the image over 256 KiB (413)'
-        source: apps/admin-console/src/components/logo-field.tsx:58
+        source: apps/admin-console/src/components/logo-field.tsx:62
       FAIL.refused:
         target: notMade
         say: "the route or the admin API refuses it otherwise, with its code, or the admin's session ended"
-        source: apps/admin-console/src/components/logo-field.tsx:59
+        source: apps/admin-console/src/components/logo-field.tsx:63
       FAIL.unanswered:
         target: notMade
         say: 'the console stops answering: the logo may have been stored or not'
-        source: apps/admin-console/src/components/logo-field.tsx:141
+        source: apps/admin-console/src/components/logo-field.tsx:145
 
   confirmingRemoval:
     title: Ask the admin to confirm the removal
     description: 'An alert dialog: the sign-in pages stop showing the logo at once.'
-    source: apps/admin-console/src/components/logo-field.tsx:269
+    source: apps/admin-console/src/components/logo-field.tsx:282
     on:
       CONFIRM:
         target: removing
         say: 'the admin presses Remove logo'
-        source: apps/admin-console/src/components/user-credentials.tsx:960
+        source: apps/admin-console/src/components/user-credentials.tsx:1050
       CANCEL:
         target: showing
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/components/user-credentials.tsx:957
+        source: apps/admin-console/src/components/user-credentials.tsx:1047
 
   removing:
     title: Remove the logo through the console's brand logo route
     description: 'POST /actions/brand-logo: the route runs realms.brand.logos.delete, a write the admin API answers at once.'
-    source: apps/admin-console/src/components/logo-field.tsx:275
+    source: apps/admin-console/src/components/logo-field.tsx:288
     invoke: { external: brandLogoRoute }
     on:
       DONE:
         target: removed
         effect: [logoRemoved]
         say: 'the admin API removed the logo'
-        source: apps/admin-console/src/components/logo-field.tsx:144
+        source: apps/admin-console/src/components/logo-field.tsx:148
       FAIL.refused:
         target: notMade
         say: 'the route or the admin API refuses it, such as a logo another admin removed already (404)'
-        source: apps/admin-console/src/components/logo-field.tsx:59
+        source: apps/admin-console/src/components/logo-field.tsx:63
       FAIL.unanswered:
         target: notMade
         say: 'the console stops answering: the logo may have been removed or not'
-        source: apps/admin-console/src/components/logo-field.tsx:141
+        source: apps/admin-console/src/components/logo-field.tsx:145
 
   notMade:
     title: Say the change was not made
     description: >-
       An error alert under the field: the admin API's reason for refusing the image, a logo changed meanwhile (reload),
       an image too large, a refusal with its code, a session that ended, or a console that stopped answering.
-    source: apps/admin-console/src/components/logo-field.tsx:254
+    source: apps/admin-console/src/components/logo-field.tsx:267
     on:
       CHOOSE_FILE:
         target: checkingFile
         effect: [chooseAgain]
         say: 'the admin chooses a file again'
-        source: apps/admin-console/src/components/logo-field.tsx:232
+        source: apps/admin-console/src/components/logo-field.tsx:241
       REMOVE:
         target: confirmingRemoval
         guard: hasLogo
         say: 'the admin presses Remove'
-        source: apps/admin-console/src/components/logo-field.tsx:241
+        source: apps/admin-console/src/components/logo-field.tsx:250
 
   # The outcome of a change.
 
@@ -322,7 +338,7 @@ states:
     type: final
     title: Say the logo was saved
     description: 'The row shows the new picture, at its new address, and its size.'
-    source: apps/admin-console/src/components/logo-field.tsx:249
+    source: apps/admin-console/src/components/logo-field.tsx:260
     response:
       body:
         outcome: 'saved: the row shows the logo as the admin API stored it'
@@ -331,7 +347,7 @@ states:
     type: final
     title: Say the logo was removed
     description: 'The row says there is no logo, and Remove goes.'
-    source: apps/admin-console/src/components/logo-field.tsx:249
+    source: apps/admin-console/src/components/logo-field.tsx:260
     response:
       body:
         outcome: 'removed: the row says the scheme has no logo'
@@ -341,7 +357,7 @@ states:
   brand_logo_section.refused:
     type: final
     title: Tell an admin their role does not let them read the realm's logos
-    source: apps/admin-console/src/components/brand-logo.tsx:53
+    source: apps/admin-console/src/components/brand-logo.tsx:62
     response:
       status: 200
       headers:
@@ -354,7 +370,7 @@ states:
   brand_logo_section.failed:
     type: final
     title: Say the realm's logos could not be read
-    source: apps/admin-console/src/components/brand-logo.tsx:53
+    source: apps/admin-console/src/components/brand-logo.tsx:62
     response:
       status: 200
       headers:
@@ -367,7 +383,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:155
+    source: apps/admin-console/src/server/administration.ts:166
     response:
       status: 307
       headers:
@@ -378,45 +394,45 @@ states:
 
   checkingSite:
     title: Serve the picture only to the console's own pages, or to the admin's own hand
-    source: apps/admin-console/src/server/logo-store.ts:140
+    source: apps/admin-console/src/server/logo-store.ts:151
     always:
       - guard: ownSite
         target: readingPicture
         say: 'Sec-Fetch-Site is same-origin, or none for an address the admin typed'
-        source: apps/admin-console/src/server/logo-store.ts:119
+        source: apps/admin-console/src/server/logo-store.ts:127
       - target: forbidden.other_site
         say: 'another site asks for it, or the browser names no site: nothing is read'
-        source: apps/admin-console/src/server/logo-store.ts:140
+        source: apps/admin-console/src/server/logo-store.ts:151
 
   readingPicture:
     title: Read the stored logo through the admin API, as the signed-in admin
     description: >-
       realms.brand.logos.get on the realm the pages act on (?realm=): the stored PNG, as base64, which the console
       decodes and checks for the PNG signature.
-    source: apps/admin-console/src/server/brand-logo.ts:75
+    source: apps/admin-console/src/server/brand-logo.ts:81
     invoke: { external: adminApi }
     on:
       DONE:
         target: logo_picture.served
         say: 'the admin API answers the stored PNG'
-        source: apps/admin-console/src/server/logo-store.ts:148
+        source: apps/admin-console/src/server/logo-store.ts:162
       FAIL.signedOut:
         target: sign_in_required.no_session
         say: 'the request has no session, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/logo-store.ts:160
+        source: apps/admin-console/src/server/logo-store.ts:174
       FAIL.absent:
         target: logo_picture.none
         say: 'the scheme has no logo (404), or the admin may not read the realm (403)'
-        source: apps/admin-console/src/server/logo-store.ts:162
+        source: apps/admin-console/src/server/logo-store.ts:177
       FAIL.failed:
         target: logo_picture.failed
         say: 'any other refusal or failure, or an answer that is no PNG, logged by what it is'
-        source: apps/admin-console/src/server/logo-store.ts:166
+        source: apps/admin-console/src/server/logo-store.ts:184
 
   logo_picture.served:
     type: final
     title: Answer the stored PNG from the console's origin
-    source: apps/admin-console/src/server/logo-store.ts:148
+    source: apps/admin-console/src/server/logo-store.ts:162
     response:
       status: 200
       headers:
@@ -429,7 +445,7 @@ states:
   logo_picture.none:
     type: final
     title: Answer the not-found page for a scheme with no logo
-    source: apps/admin-console/src/server/logo-store.ts:163
+    source: apps/admin-console/src/server/logo-store.ts:181
     response:
       status: 404
       headers:
@@ -440,7 +456,7 @@ states:
   logo_picture.failed:
     type: final
     title: Answer the unavailable page when the logo could not be read
-    source: apps/admin-console/src/server/logo-store.ts:166
+    source: apps/admin-console/src/server/logo-store.ts:184
     response:
       status: 502
       headers:
@@ -451,7 +467,7 @@ states:
   forbidden.other_site:
     type: final
     title: Refuse a picture another site asks for
-    source: apps/admin-console/src/server/logo-store.ts:140
+    source: apps/admin-console/src/server/logo-store.ts:151
     response:
       status: 403
       headers:
@@ -462,7 +478,7 @@ states:
   sign_in_required.no_session:
     type: final
     title: Refuse the picture to a request with no session
-    source: apps/admin-console/src/server/logo-store.ts:160
+    source: apps/admin-console/src/server/logo-store.ts:174
     response:
       status: 401
       headers:
@@ -475,37 +491,37 @@ states:
   checkingAddress:
     title: Check the realm's address of a logo
     description: 'The digest is 64 hexadecimal digits. No session is read: the route is public, as the sign-in page is.'
-    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:44
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:45
     always:
       - guard: addressMalformed
         target: served_logo.malformed
         say: 'the digest is malformed: nothing is read'
-        source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:44
+        source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:45
       - target: readingServedLogo
         say: 'it is well formed'
 
   readingServedLogo:
     title: Read the logo by its digest, in the realm of the host
-    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:71
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:72
     invoke: { external: brandLogoStore }
     on:
       DONE:
         - guard: addressCurrent
           target: served_logo.found
           say: 'the realm has the logo the digest names'
-          source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76
+          source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:77
         - target: served_logo.not_found
           say: 'the realm has another logo or none: another realm may have this one'
-          source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:75
+          source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76
       FAIL.server:
         target: server_error.logo_read
         say: 'the database fails'
-        source: apps/auth-server/src/app/plugins/error-handler.ts:525
+        source: apps/auth-server/src/app/plugins/error-handler.ts:587
 
   served_logo.found:
     type: final
     title: Answer the stored PNG from the realm's origin, cached for good
-    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:77
     response:
       status: 200
       headers:
@@ -518,7 +534,7 @@ states:
   served_logo.not_found:
     type: final
     title: Answer not found for a logo the realm does not have
-    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:75
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76
     response:
       status: 404
       headers:
@@ -528,7 +544,7 @@ states:
   served_logo.malformed:
     type: final
     title: Refuse an address that names no logo
-    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:44
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:45
     response:
       status: 400
       headers:
@@ -538,7 +554,7 @@ states:
   server_error.logo_read:
     type: final
     title: Fail the read of a logo on a store error
-    source: apps/auth-server/src/app/plugins/error-handler.ts:525
+    source: apps/auth-server/src/app/plugins/error-handler.ts:587
     response:
       status: 500
       headers:
@@ -549,15 +565,15 @@ assertions:
   - id: refused-file-never-sent
     never: "state in ['uploading'] and file != 'png'"
     say: 'A file that is not a PNG, or is over 256 KiB, is never sent'
-    source: apps/admin-console/src/components/logo-field.tsx:154
+    source: apps/admin-console/src/components/logo-field.tsx:158
   - id: nothing-removed-unconfirmed
     never: "state == 'removing' and stored == 'none'"
     say: 'Only a stored logo can be removed, and only once its removal is confirmed'
   - id: picture-only-to-own-pages
     never: "state == 'readingPicture' and site == 'other'"
     say: 'No logo is read for a request another site made'
-    source: apps/admin-console/src/server/logo-store.ts:140
+    source: apps/admin-console/src/server/logo-store.ts:151
   - id: only-a-logo-the-realm-has
     never: "state == 'served_logo.found' and address != 'current'"
     say: "The realm's address of a logo answers the one its digest names, and only while the realm has it"
-    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:75
+    source: apps/auth-server/src/app/routes/interaction-brand-logo.ts:76

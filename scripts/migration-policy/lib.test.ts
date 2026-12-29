@@ -29,8 +29,10 @@ import {
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const kindsOf = (sql: string) => scanMigration('0075_example.sql', sql).findings.map((f) => f.kind);
-const reviewsOf = (sql: string) => scanMigration('0075_example.sql', sql).reviews;
+const kindsOf = (sql: string) =>
+  scanMigration('0075_example.sql', sql).findings.map((f) => f.kind);
+const reviewsOf = (sql: string) =>
+  scanMigration('0075_example.sql', sql).reviews;
 
 describe('splitStatements', () => {
   it('splits on top-level semicolons, each statement with its line', () => {
@@ -46,9 +48,9 @@ describe('splitStatements', () => {
   });
 
   it('closes up whitespace around a dot, so a spaced name still parses', () => {
-    expect(splitStatements('ALTER TABLE public .users DROP COLUMN email;')[0].code).toBe(
-      'ALTER TABLE PUBLIC.USERS DROP COLUMN EMAIL'
-    );
+    expect(
+      splitStatements('ALTER TABLE public .users DROP COLUMN email;')[0].code
+    ).toBe('ALTER TABLE PUBLIC.USERS DROP COLUMN EMAIL');
   });
 
   it('masks strings, identifiers and comments, so their words match nothing', () => {
@@ -60,13 +62,19 @@ describe('splitStatements', () => {
   });
 
   it('reads an E string with a backslash-escaped quote', () => {
-    expect(splitStatements(`SELECT E'a\\'; b';`).map((s) => s.code)).toEqual([`SELECT E''`]);
+    expect(splitStatements(`SELECT E'a\\'; b';`).map((s) => s.code)).toEqual([
+      `SELECT E''`,
+    ]);
   });
 
   it('keeps a dollar-quoted body whole, with its own line', () => {
-    const [statement] = splitStatements('DO $body$\nBEGIN\n  PERFORM 1;\nEND $body$;');
+    const [statement] = splitStatements(
+      'DO $body$\nBEGIN\n  PERFORM 1;\nEND $body$;'
+    );
     expect(statement.code).toBe('DO $$');
-    expect(statement.bodies).toEqual([{ text: '\nBEGIN\n  PERFORM 1;\nEND ', line: 1 }]);
+    expect(statement.bodies).toEqual([
+      { text: '\nBEGIN\n  PERFORM 1;\nEND ', line: 1 },
+    ]);
   });
 });
 
@@ -78,10 +86,22 @@ describe('scanMigration: refused statements', () => {
     ['drop-table', 'DROP SCHEMA "old" CASCADE;'],
     ['drop-column', 'ALTER TABLE "users" DROP COLUMN "email";'],
     ['drop-column', 'ALTER TABLE "users" DROP "email";'],
-    ['drop-column', 'ALTER TABLE ONLY "users" ADD COLUMN "x" text, DROP COLUMN IF EXISTS "y";'],
-    ['drop-constraint', 'ALTER TABLE "sessions" DROP CONSTRAINT "sessions_user_id_users_id_fk";'],
-    ['alter-column-type', 'ALTER TABLE "codes" ALTER COLUMN "state" SET DATA TYPE varchar(64);'],
-    ['alter-column-type', 'ALTER TABLE "codes" ALTER "state" TYPE integer USING "state"::integer;'],
+    [
+      'drop-column',
+      'ALTER TABLE ONLY "users" ADD COLUMN "x" text, DROP COLUMN IF EXISTS "y";',
+    ],
+    [
+      'drop-constraint',
+      'ALTER TABLE "sessions" DROP CONSTRAINT "sessions_user_id_users_id_fk";',
+    ],
+    [
+      'alter-column-type',
+      'ALTER TABLE "codes" ALTER COLUMN "state" SET DATA TYPE varchar(64);',
+    ],
+    [
+      'alter-column-type',
+      'ALTER TABLE "codes" ALTER "state" TYPE integer USING "state"::integer;',
+    ],
     ['rename', 'ALTER TABLE "users" RENAME COLUMN "email" TO "mail";'],
     ['rename', 'ALTER TABLE "users" RENAME TO "accounts";'],
     ['rename', 'ALTER INDEX "idx_a" RENAME TO "idx_b";'],
@@ -89,27 +109,57 @@ describe('scanMigration: refused statements', () => {
     ['truncate', 'TRUNCATE "sessions";'],
     ['truncate', 'TRUNCATE TABLE ONLY "sessions" RESTART IDENTITY;'],
     ['delete-from', 'DELETE FROM "sessions" WHERE "revoked";'],
-    ['delete-from', 'WITH gone AS (DELETE FROM "a" RETURNING 1) SELECT count(*) FROM gone;'],
-    ['delete-from', 'MERGE INTO "a" USING "b" ON a.id = b.id WHEN MATCHED THEN DELETE;'],
-    ['set-not-null', 'ALTER TABLE "refresh_tokens" ALTER COLUMN "family_created_at" SET NOT NULL;'],
-    ['add-column-not-null', 'ALTER TABLE "sessions" ADD COLUMN "realm_id" uuid NOT NULL;'],
+    [
+      'delete-from',
+      'WITH gone AS (DELETE FROM "a" RETURNING 1) SELECT count(*) FROM gone;',
+    ],
+    [
+      'delete-from',
+      'MERGE INTO "a" USING "b" ON a.id = b.id WHEN MATCHED THEN DELETE;',
+    ],
+    [
+      'set-not-null',
+      'ALTER TABLE "refresh_tokens" ALTER COLUMN "family_created_at" SET NOT NULL;',
+    ],
+    [
+      'add-column-not-null',
+      'ALTER TABLE "sessions" ADD COLUMN "realm_id" uuid NOT NULL;',
+    ],
     [
       'add-column-not-null',
       'ALTER TABLE "sessions" ADD "realm_id" uuid NOT NULL REFERENCES "realms"("id");',
     ],
-    ['add-column-not-null', 'ALTER TABLE "sessions" ADD COLUMN "pk" bigint PRIMARY KEY;'],
+    [
+      'add-column-not-null',
+      'ALTER TABLE "sessions" ADD COLUMN "pk" bigint PRIMARY KEY;',
+    ],
     [
       'raise-exception',
       "DO $$ BEGIN IF (SELECT count(*) FROM users) > 0 THEN RAISE EXCEPTION 'run the backfill first'; END IF; END $$;",
     ],
-    ['raise-exception', "DO $$ BEGIN RAISE 'level-less RAISE is an EXCEPTION'; END $$;"],
+    [
+      'raise-exception',
+      "DO $$ BEGIN RAISE 'level-less RAISE is an EXCEPTION'; END $$;",
+    ],
     ['raise-exception', "DO $$ BEGIN RAISE SQLSTATE 'P0001'; END $$;"],
-    ['raise-exception', 'DO $$ BEGIN ASSERT (SELECT count(*) FROM users) = 0; END $$;'],
+    [
+      'raise-exception',
+      'DO $$ BEGIN ASSERT (SELECT count(*) FROM users) = 0; END $$;',
+    ],
     ['drop-cascade', 'DROP TYPE "status" CASCADE;'],
     ['drop-cascade', 'DROP EXTENSION citext CASCADE;'],
-    ['dynamic-sql', "DO $$ BEGIN EXECUTE format('DROP TABLE %I', 'a'); END $$;"],
-    ['set-not-null', 'ALTER TABLE "t" ADD CONSTRAINT "t_c_not_null" NOT NULL "c";'],
-    ['add-column-not-null', 'ALTER TABLE "t" ADD COLUMN "c" text DEFAULT NULL NOT NULL;'],
+    [
+      'dynamic-sql',
+      "DO $$ BEGIN EXECUTE format('DROP TABLE %I', 'a'); END $$;",
+    ],
+    [
+      'set-not-null',
+      'ALTER TABLE "t" ADD CONSTRAINT "t_c_not_null" NOT NULL "c";',
+    ],
+    [
+      'add-column-not-null',
+      'ALTER TABLE "t" ADD COLUMN "c" text DEFAULT NULL NOT NULL;',
+    ],
     [
       'add-column-not-null',
       'ALTER TABLE "t" ADD COLUMN "c" uuid NOT NULL REFERENCES "u"("id") ON DELETE SET DEFAULT;',
@@ -117,7 +167,10 @@ describe('scanMigration: refused statements', () => {
     ['drop-column', 'ALTER TABLE public .users DROP COLUMN email;'],
     ['drop-table', "DO 'BEGIN DROP TABLE users; END';"],
     ['drop-table', "DO LANGUAGE plpgsql E'BEGIN DROP TABLE users; END';"],
-    ['drop-table', "CREATE DOMAIN éE AS text; SELECT éE'\\'; DROP TABLE users; SELECT '';"],
+    [
+      'drop-table',
+      "CREATE DOMAIN éE AS text; SELECT éE'\\'; DROP TABLE users; SELECT '';",
+    ],
   ];
 
   it.each(REFUSED)('refuses %s: %s', (kind, sql) => {
@@ -125,7 +178,9 @@ describe('scanMigration: refused statements', () => {
   });
 
   it('has a fixture for every statement kind', () => {
-    expect(new Set(REFUSED.map(([kind]) => kind))).toEqual(new Set(STATEMENT_KINDS));
+    expect(new Set(REFUSED.map(([kind]) => kind))).toEqual(
+      new Set(STATEMENT_KINDS)
+    );
   });
 
   it('reads the body of a DO block, which runs at migration time', () => {
@@ -159,10 +214,11 @@ END $$;`;
   it('cuts the file where drizzle does, even inside a comment', () => {
     // drizzle's migrator splits on the raw marker text: Postgres receives the
     // DROP as a statement of its own.
-    expect(kindsOf('SELECT 1; -- note --> statement-breakpoint DROP TABLE users;')).toEqual([
-      'drop-table',
-    ]);
-    const sql = 'DO $$ BEGIN PERFORM 1; END $$\n--> statement-breakpoint\nTRUNCATE "a";';
+    expect(
+      kindsOf('SELECT 1; -- note --> statement-breakpoint DROP TABLE users;')
+    ).toEqual(['drop-table']);
+    const sql =
+      'DO $$ BEGIN PERFORM 1; END $$\n--> statement-breakpoint\nTRUNCATE "a";';
     expect(scanMigration('0075_example.sql', sql).findings).toEqual([
       expect.objectContaining({ kind: 'truncate', line: 3 }),
     ]);
@@ -205,10 +261,12 @@ SELECT outer_cleanup();`;
         'CREATE TEMP TABLE scratch (id int);\nDROP TABLE pg_temp.scratch, public.users CASCADE;'
       )
     ).toEqual(['drop-table']);
-    expect(kindsOf('DROP TABLE IF EXISTS pg_temp.scratch_a, users;')).toEqual(['drop-table']);
-    expect(kindsOf('DROP FUNCTION pg_temp.f(int, text), public.g() CASCADE;')).toEqual([
-      'drop-cascade',
+    expect(kindsOf('DROP TABLE IF EXISTS pg_temp.scratch_a, users;')).toEqual([
+      'drop-table',
     ]);
+    expect(
+      kindsOf('DROP FUNCTION pg_temp.f(int, text), public.g() CASCADE;')
+    ).toEqual(['drop-cascade']);
   });
 
   it('does not read a trigger function, which runs on a later write', () => {
@@ -232,7 +290,13 @@ REVOKE ALL ON FUNCTION "refuse_update"() FROM PUBLIC;`;
         ).findings.map((f) => f.kind)
       );
     expect(scan('0011_striped_brother_voodoo.sql')).toEqual(
-      new Set(['drop-column', 'drop-constraint', 'delete-from', 'set-not-null', 'raise-exception'])
+      new Set([
+        'drop-column',
+        'drop-constraint',
+        'delete-from',
+        'set-not-null',
+        'raise-exception',
+      ])
     );
     expect(scan('0012_flat_morlocks.sql')).toEqual(new Set(['drop-column']));
   });
@@ -244,9 +308,18 @@ describe('scanMigration: statements that pass', () => {
       'a CREATE TABLE with NOT NULL columns',
       'CREATE TABLE "realm_hosts" ("id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL, "host" text NOT NULL, "realm_id" uuid NOT NULL);',
     ],
-    ['a nullable ADD COLUMN', 'ALTER TABLE "users" ADD COLUMN "not_valid_before" bigint;'],
-    ['a CREATE INDEX', 'CREATE INDEX "idx_users_realm" ON "users" USING btree ("realm_id");'],
-    ['a CREATE UNIQUE INDEX', 'CREATE UNIQUE INDEX "idx_a" ON "a" ("b") WHERE "c" IS NOT NULL;'],
+    [
+      'a nullable ADD COLUMN',
+      'ALTER TABLE "users" ADD COLUMN "not_valid_before" bigint;',
+    ],
+    [
+      'a CREATE INDEX',
+      'CREATE INDEX "idx_users_realm" ON "users" USING btree ("realm_id");',
+    ],
+    [
+      'a CREATE UNIQUE INDEX',
+      'CREATE UNIQUE INDEX "idx_a" ON "a" ("b") WHERE "c" IS NOT NULL;',
+    ],
     [
       'an ADD COLUMN NOT NULL with a DEFAULT',
       'ALTER TABLE "oauth_clients" ADD COLUMN "suspended" boolean DEFAULT false NOT NULL;',
@@ -259,12 +332,21 @@ describe('scanMigration: statements that pass', () => {
       'an ADD CONSTRAINT',
       'ALTER TABLE "a" ADD CONSTRAINT "a_b_fk" FOREIGN KEY ("b") REFERENCES "b"("id") ON DELETE cascade;',
     ],
-    ['a DROP NOT NULL, which widens', 'ALTER TABLE "a" ALTER COLUMN "b" DROP NOT NULL;'],
+    [
+      'a DROP NOT NULL, which widens',
+      'ALTER TABLE "a" ALTER COLUMN "b" DROP NOT NULL;',
+    ],
     ['a SET DEFAULT', 'ALTER TABLE "a" ALTER COLUMN "b" SET DEFAULT 0;'],
     ['an enum value added', 'ALTER TYPE "status" ADD VALUE \'suspended\';'],
     ['a backfill UPDATE', 'UPDATE "a" SET "b" = 0 WHERE "b" IS NULL;'],
-    ['a REVOKE of TRUNCATE and DELETE', 'REVOKE TRUNCATE, DELETE ON "events" FROM "qauth_api";'],
-    ['a GRANT of DELETE', 'GRANT SELECT, INSERT, DELETE ON TABLE "a" TO "qauth_web";'],
+    [
+      'a REVOKE of TRUNCATE and DELETE',
+      'REVOKE TRUNCATE, DELETE ON "events" FROM "qauth_api";',
+    ],
+    [
+      'a GRANT of DELETE',
+      'GRANT SELECT, INSERT, DELETE ON TABLE "a" TO "qauth_web";',
+    ],
     [
       'a trigger on TRUNCATE and DELETE',
       'CREATE TRIGGER "t" BEFORE UPDATE OR DELETE OR TRUNCATE ON "events" FOR EACH STATEMENT EXECUTE FUNCTION "refuse"();',
@@ -281,7 +363,10 @@ BEGIN
   RAISE EXCEPTION 'events are append-only';
 END $$;`,
     ],
-    ['a DO block that only notices', "DO $$ BEGIN RAISE NOTICE 'backfilled % rows', 3; END $$;"],
+    [
+      'a DO block that only notices',
+      "DO $$ BEGIN RAISE NOTICE 'backfilled % rows', 3; END $$;",
+    ],
     ['a word in a string', "SELECT 'DROP TABLE users; TRUNCATE x' AS note;"],
     [
       'a word in dollar-quoted text',
@@ -308,12 +393,17 @@ describe('scanMigration: statements for review', () => {
     const sql = 'ALTER SEQUENCE "s" RESTART WITH 10;';
     expect(kindsOf(sql)).toEqual([]);
     expect(reviewsOf(sql)).toEqual([
-      expect.objectContaining({ line: 1, note: 'an ALTER form the check does not know' }),
+      expect.objectContaining({
+        line: 1,
+        note: 'an ALTER form the check does not know',
+      }),
     ]);
   });
 
   it('prints an ALTER TABLE action it does not know', () => {
-    expect(reviewsOf('ALTER TABLE "a" ALTER COLUMN "b" DROP IDENTITY;')).toEqual([
+    expect(
+      reviewsOf('ALTER TABLE "a" ALTER COLUMN "b" DROP IDENTITY;')
+    ).toEqual([
       expect.objectContaining({
         note: expect.stringMatching(/ALTER TABLE action .* DROP IDENTITY/),
       }),
@@ -330,12 +420,16 @@ describe('scanMigration: statements for review', () => {
 
   it('does not print the drop of a pg_temp helper', () => {
     expect(reviewsOf('DROP FUNCTION pg_temp.qauth_ip(text);')).toEqual([]);
-    expect(reviewsOf('DROP FUNCTION IF EXISTS pg_temp.f(int, text), pg_temp.g() CASCADE;')).toEqual(
-      []
-    );
-    expect(kindsOf('DROP FUNCTION IF EXISTS pg_temp.f(int, text), pg_temp.g() CASCADE;')).toEqual(
-      []
-    );
+    expect(
+      reviewsOf(
+        'DROP FUNCTION IF EXISTS pg_temp.f(int, text), pg_temp.g() CASCADE;'
+      )
+    ).toEqual([]);
+    expect(
+      kindsOf(
+        'DROP FUNCTION IF EXISTS pg_temp.f(int, text), pg_temp.g() CASCADE;'
+      )
+    ).toEqual([]);
   });
 
   it('prints a CALL of a procedure the migration does not define', () => {
@@ -347,12 +441,12 @@ describe('scanMigration: statements for review', () => {
 
 describe('selectBaselineTag', () => {
   it('takes the highest release tag, release candidates included', () => {
-    expect(selectBaselineTag(['v0.1.0-rc.2', 'v0.1.0', 'v0.2.0-rc.0', 'v0.1.4-rc.0'])).toBe(
-      'v0.2.0-rc.0'
-    );
-    expect(selectBaselineTag(['v0.2.0-rc.2', 'v0.2.0', 'v0.2.4', 'v0.10.0-rc.1'])).toBe(
-      'v0.10.0-rc.1'
-    );
+    expect(
+      selectBaselineTag(['v0.1.0-rc.2', 'v0.1.0', 'v0.2.0-rc.0', 'v0.1.4-rc.0'])
+    ).toBe('v0.2.0-rc.0');
+    expect(
+      selectBaselineTag(['v0.2.0-rc.2', 'v0.2.0', 'v0.2.4', 'v0.10.0-rc.1'])
+    ).toBe('v0.10.0-rc.1');
   });
 
   it('ignores names that are not release tags, and finds none in an empty list', () => {
@@ -368,7 +462,8 @@ const entry = (migration: string, statement = 'drop-column') => ({
   reason: 'the column has had no reader since #261',
   issue: '#473',
 });
-const file = (frozen: boolean, exceptions: object[]) => JSON.stringify({ frozen, exceptions });
+const file = (frozen: boolean, exceptions: object[]) =>
+  JSON.stringify({ frozen, exceptions });
 
 describe('parseExceptions', () => {
   it('reads the committed file as open, with no error in it', () => {
@@ -381,12 +476,20 @@ describe('parseExceptions', () => {
   });
 
   it('reads a missing file (a baseline before #473) as the empty, open list', () => {
-    expect(parseExceptions(null)).toEqual({ frozen: false, exceptions: [], errors: [] });
+    expect(parseExceptions(null)).toEqual({
+      frozen: false,
+      exceptions: [],
+      errors: [],
+    });
   });
 
   it('reads valid entries', () => {
     const parsed = parseExceptions(file(true, [entry('0075_example.sql')]));
-    expect(parsed).toEqual({ frozen: true, exceptions: [entry('0075_example.sql')], errors: [] });
+    expect(parsed).toEqual({
+      frozen: true,
+      exceptions: [entry('0075_example.sql')],
+      errors: [],
+    });
   });
 
   it.each([
@@ -395,13 +498,21 @@ describe('parseExceptions', () => {
       { ...entry('0075_example.sql'), statement: 'drop-index' },
       /"statement" must be one of/,
     ],
-    ['no reason', { ...entry('0075_example.sql'), reason: '  ' }, /"reason" must say why/],
+    [
+      'no reason',
+      { ...entry('0075_example.sql'), reason: '  ' },
+      /"reason" must say why/,
+    ],
     [
       'no issue',
       { ...entry('0075_example.sql'), issue: undefined },
       /"issue" must be an issue reference/,
     ],
-    ['an issue that is not a reference', { ...entry('0075_example.sql'), issue: '473' }, /"issue"/],
+    [
+      'an issue that is not a reference',
+      { ...entry('0075_example.sql'), issue: '473' },
+      /"issue"/,
+    ],
     [
       'a path for the migration',
       { ...entry('0075_example.sql'), migration: 'drizzle/0075_example.sql' },
@@ -430,7 +541,9 @@ describe('parseExceptions', () => {
       expect.stringMatching(/"frozen" must be true or false/),
     ]);
     expect(
-      parseExceptions(JSON.stringify({ frozen: false, exceptions: [], note: 1 })).errors
+      parseExceptions(
+        JSON.stringify({ frozen: false, exceptions: [], note: 1 })
+      ).errors
     ).toEqual([expect.stringMatching(/unknown field "note"/)]);
   });
 
@@ -441,8 +554,10 @@ describe('parseExceptions', () => {
 });
 
 describe('checkFreeze', () => {
-  const open = (exceptions: object[]) => parseExceptions(file(false, exceptions));
-  const frozen = (exceptions: object[]) => parseExceptions(file(true, exceptions));
+  const open = (exceptions: object[]) =>
+    parseExceptions(file(false, exceptions));
+  const frozen = (exceptions: object[]) =>
+    parseExceptions(file(true, exceptions));
 
   it('with frozen: true, refuses an exception the reference does not hold', () => {
     const errors = checkFreeze(
@@ -456,14 +571,18 @@ describe('checkFreeze', () => {
   });
 
   it('refuses a new exception in the change that freezes the list', () => {
-    expect(checkFreeze(frozen([entry('0075_example.sql')]), open([]), 'origin/main')).toHaveLength(
-      1
-    );
+    expect(
+      checkFreeze(frozen([entry('0075_example.sql')]), open([]), 'origin/main')
+    ).toHaveLength(1);
   });
 
   it('lets the change that freezes the list keep every exception it had', () => {
     expect(
-      checkFreeze(frozen([entry('0075_example.sql')]), open([entry('0075_example.sql')]), 'v0.9.0')
+      checkFreeze(
+        frozen([entry('0075_example.sql')]),
+        open([entry('0075_example.sql')]),
+        'v0.9.0'
+      )
     ).toEqual([]);
   });
 
@@ -478,7 +597,9 @@ describe('checkFreeze', () => {
   });
 
   it('allows a new exception while the list is open', () => {
-    expect(checkFreeze(open([entry('0075_example.sql')]), open([]), 'v0.2.4')).toEqual([]);
+    expect(
+      checkFreeze(open([entry('0075_example.sql')]), open([]), 'v0.2.4')
+    ).toEqual([]);
   });
 
   it('refuses to lift the freeze', () => {
@@ -489,7 +610,8 @@ describe('checkFreeze', () => {
 });
 
 describe('checkFrozenMigrations', () => {
-  const frozen = (exceptions: object[]) => parseExceptions(file(true, exceptions));
+  const frozen = (exceptions: object[]) =>
+    parseExceptions(file(true, exceptions));
   const at = (blob: string) => new Map([['0075_example.sql', blob]]);
 
   it('with frozen: true, refuses a change to a migration an exception covers', () => {
@@ -546,7 +668,9 @@ describe('applyExceptions', () => {
   });
 
   it('passes it once the exceptions file lists it with a reason', () => {
-    expect(applyExceptions([finding], [entry('0075_example.sql')], files)).toEqual({
+    expect(
+      applyExceptions([finding], [entry('0075_example.sql')], files)
+    ).toEqual({
       refused: [],
       excused: [{ ...finding, issue: '#473' }],
       errors: [],
@@ -554,7 +678,11 @@ describe('applyExceptions', () => {
   });
 
   it('does not let an exception of one kind excuse another', () => {
-    const result = applyExceptions([finding], [entry('0075_example.sql', 'rename')], files);
+    const result = applyExceptions(
+      [finding],
+      [entry('0075_example.sql', 'rename')],
+      files
+    );
     expect(result.refused).toEqual([finding]);
     expect(result.errors).toEqual([
       expect.stringMatching(/rename in 0075_example.sql matches no statement/),
@@ -562,19 +690,24 @@ describe('applyExceptions', () => {
   });
 
   it('keeps an exception of a released migration as history', () => {
-    expect(applyExceptions([], [entry('0011_striped_brother_voodoo.sql')], files).errors).toEqual(
-      []
-    );
+    expect(
+      applyExceptions([], [entry('0011_striped_brother_voodoo.sql')], files)
+        .errors
+    ).toEqual([]);
   });
 
   it('refuses an exception that names no migration file', () => {
-    expect(applyExceptions([], [entry('0099_missing.sql')], files).errors).toEqual([
-      'exception for 0099_missing.sql names no migration file',
-    ]);
+    expect(
+      applyExceptions([], [entry('0099_missing.sql')], files).errors
+    ).toEqual(['exception for 0099_missing.sql names no migration file']);
   });
 });
 
-const journalOf = (...entries: object[]) => ({ version: '7', dialect: 'postgresql', entries });
+const journalOf = (...entries: object[]) => ({
+  version: '7',
+  dialect: 'postgresql',
+  entries,
+});
 const je = (idx: number, when: number) => ({
   idx,
   version: '7',
@@ -587,14 +720,22 @@ describe('checkJournal', () => {
   const baseline = journalOf(je(0, 100), je(1, 200));
 
   it('accepts entries appended with the next index and a later date', () => {
-    expect(checkJournal(baseline, journalOf(je(0, 100), je(1, 200), je(2, 300)), 'v0.2.4')).toEqual(
-      []
-    );
+    expect(
+      checkJournal(
+        baseline,
+        journalOf(je(0, 100), je(1, 200), je(2, 300)),
+        'v0.2.4'
+      )
+    ).toEqual([]);
   });
 
   it('refuses a changed, removed or reordered entry of the baseline', () => {
     expect(
-      checkJournal(baseline, journalOf(je(0, 100), { ...je(1, 200), when: 201 }), 'v0.2.4')
+      checkJournal(
+        baseline,
+        journalOf(je(0, 100), { ...je(1, 200), when: 201 }),
+        'v0.2.4'
+      )
     ).toEqual([expect.stringMatching(/^journal entry 1 changed since v0.2.4/)]);
     expect(checkJournal(baseline, journalOf(je(0, 100)), 'v0.2.4')).toEqual([
       'journal entry 0001_m1 of v0.2.4 is gone',
@@ -605,9 +746,17 @@ describe('checkJournal', () => {
   });
 
   it('refuses a new entry dated no later than the one before it', () => {
-    expect(checkJournal(baseline, journalOf(je(0, 100), je(1, 200), je(2, 150)), 'v0.2.4')).toEqual(
-      [expect.stringMatching(/0002_m2 is dated no later than 0001_m1: the migrator would skip it/)]
-    );
+    expect(
+      checkJournal(
+        baseline,
+        journalOf(je(0, 100), je(1, 200), je(2, 150)),
+        'v0.2.4'
+      )
+    ).toEqual([
+      expect.stringMatching(
+        /0002_m2 is dated no later than 0001_m1: the migrator would skip it/
+      ),
+    ]);
   });
 
   it('refuses a new entry out of sequence', () => {
@@ -624,7 +773,11 @@ describe('checkJournal', () => {
 
   it('refuses a changed header and a tag listed twice', () => {
     expect(
-      checkJournal(baseline, { ...journalOf(je(0, 100), je(1, 200)), dialect: 'mysql' }, 'v0.2.4')
+      checkJournal(
+        baseline,
+        { ...journalOf(je(0, 100), je(1, 200)), dialect: 'mysql' },
+        'v0.2.4'
+      )
     ).toEqual(["the journal's header changed since v0.2.4"]);
     expect(
       checkJournal(
@@ -636,7 +789,9 @@ describe('checkJournal', () => {
   });
 
   it('throws on a journal with no entries', () => {
-    expect(() => parseJournal('{"version":"7"}', 'meta/_journal.json')).toThrow(PolicyInputError);
+    expect(() => parseJournal('{"version":"7"}', 'meta/_journal.json')).toThrow(
+      PolicyInputError
+    );
   });
 });
 
@@ -668,7 +823,9 @@ describe('checkBaselineFiles', () => {
       ['0000_m0.sql', 'aaa'],
       ['0001_renamed.sql', 'bbb'],
     ]);
-    expect(checkBaselineFiles(baseline, moved, ['0000_m0', '0001_renamed'], 'v0.2.4')).toEqual([
+    expect(
+      checkBaselineFiles(baseline, moved, ['0000_m0', '0001_renamed'], 'v0.2.4')
+    ).toEqual([
       '0001_m1.sql of v0.2.4 moved to 0001_renamed.sql: a released migration keeps its name',
     ]);
     const gone = new Map([['0000_m0.sql', 'aaa']]);
@@ -679,7 +836,9 @@ describe('checkBaselineFiles', () => {
 
   it('refuses a file the journal does not name, and an entry with no file', () => {
     const current = new Map([...baseline, ['0002_m2.sql', 'ccc']]);
-    expect(checkBaselineFiles(baseline, current, ['0000_m0', '0001_m1'], 'v0.2.4')).toEqual([
+    expect(
+      checkBaselineFiles(baseline, current, ['0000_m0', '0001_m1'], 'v0.2.4')
+    ).toEqual([
       '0002_m2.sql is not in the journal: the migrator never runs it',
     ]);
     expect(checkBaselineFiles(baseline, baseline, tags, 'v0.2.4')).toEqual([
@@ -720,7 +879,10 @@ describe('renderSummary', () => {
       excused: [{ ...finding, issue: '#473' }],
       exceptions: {
         frozen: true,
-        exceptions: [entry('0075_example.sql'), entry('0011_striped_brother_voodoo.sql')],
+        exceptions: [
+          entry('0075_example.sql'),
+          entry('0011_striped_brother_voodoo.sql'),
+        ],
       },
     });
     expect(summary).toContain('### Exceptions (2, frozen)');
@@ -730,7 +892,9 @@ describe('renderSummary', () => {
     expect(summary).toContain(
       '| 0011_striped_brother_voodoo.sql | drop-column | #473 | the column has had no reader since #261 | no |'
     );
-    expect(summary).toContain('Frozen: no exception may be added (compared with `origin/main`).');
+    expect(summary).toContain(
+      'Frozen: no exception may be added (compared with `origin/main`).'
+    );
   });
 
   it('escapes a backslash and a pipe, so a statement stays in its cell', () => {
@@ -752,7 +916,14 @@ describe('renderSummary', () => {
     const summary = renderSummary({
       ...base,
       errors: ['0001_m1.sql changed since v0.2.4'],
-      refused: [{ file: '0075_example.sql', kind: 'truncate', line: 2, statement: 'TRUNCATE "a"' }],
+      refused: [
+        {
+          file: '0075_example.sql',
+          kind: 'truncate',
+          line: 2,
+          statement: 'TRUNCATE "a"',
+        },
+      ],
     });
     expect(summary).toContain('❌ Fails');
     expect(summary).toContain('- 0001_m1.sql changed since v0.2.4');

@@ -33,7 +33,8 @@ const PALETTE_LIMIT = 5;
 const PAGE_LIMIT = 20;
 
 /** A UUID, as the admin API names a realm. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The results of a search, as the admin API groups them. */
 export type SearchResult = AdminSchemas.AdminSearchResult;
@@ -56,9 +57,12 @@ export type SearchView =
 export async function loadSearch(): Promise<SearchView> {
   const view = await loadConsoleView();
   const { url } = currentRequest();
-  const query = (url?.searchParams.get('q') ?? '').trim().slice(0, QUERY_MAX_LENGTH);
+  const query = (url?.searchParams.get('q') ?? '')
+    .trim()
+    .slice(0, QUERY_MAX_LENGTH);
   if (query === '') return { kind: 'empty', realm: view.selected };
-  if (looksLikeTokenQuery(query)) return { kind: 'token', realm: view.selected };
+  if (looksLikeTokenQuery(query))
+    return { kind: 'token', realm: view.selected };
   const { admin } = await requireSignedIn();
   try {
     const answer = await admin.search.run({
@@ -91,10 +95,15 @@ export interface SearchInput {
 /** The search action's input from its JSON body, or `undefined` when it is not one. */
 export function searchInputOf(body: object): SearchInput | undefined {
   const { realmId, q } = body as Record<string, unknown>;
-  if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return undefined;
+  if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId))
+    return undefined;
   if (typeof q !== 'string') return undefined;
   const query = q.trim();
-  if (query === '' || query.length > QUERY_MAX_LENGTH || looksLikeTokenQuery(query)) {
+  if (
+    query === '' ||
+    query.length > QUERY_MAX_LENGTH ||
+    looksLikeTokenQuery(query)
+  ) {
     return undefined;
   }
   return { realmId: realmId.toLowerCase(), q: query };
@@ -115,7 +124,10 @@ function refusalOf(error: unknown): ActionRefusal {
 }
 
 /** `search.run` for the palette: a few of each kind. */
-export async function runSearch(admin: Admin, input: SearchInput): Promise<SearchAnswer> {
+export async function runSearch(
+  admin: Admin,
+  input: SearchInput
+): Promise<SearchAnswer> {
   try {
     const answer = await admin.search.run({
       path: { realmId: input.realmId },
@@ -136,7 +148,8 @@ export interface InspectInput {
 /** The inspection action's input from its JSON body, or `undefined` when it is not one. */
 export function inspectInputOf(body: object): InspectInput | undefined {
   const { realmId, token } = body as Record<string, unknown>;
-  if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return undefined;
+  if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId))
+    return undefined;
   if (typeof token !== 'string') return undefined;
   const trimmed = token.trim();
   if (trimmed === '' || trimmed.length > TOKEN_MAX_LENGTH) return undefined;
@@ -145,7 +158,10 @@ export function inspectInputOf(body: object): InspectInput | undefined {
 
 /** The inspection action's answer: the token inspector's answers, and the refusals. */
 export type InspectAnswer =
-  | { readonly kind: 'inspected'; readonly inspection: AdminSchemas.TokenInspection }
+  | {
+      readonly kind: 'inspected';
+      readonly inspection: AdminSchemas.TokenInspection;
+    }
   /** The realm did not issue it: nothing of what it claims is answered. */
   | { readonly kind: 'not-issued' }
   /** The admin inspected too many tokens in the window. */
@@ -166,9 +182,12 @@ export async function runTokenInspection(
       body: { token: input.token },
     });
     const inspection = answer.data;
-    return inspection.issuedByRealm ? { kind: 'inspected', inspection } : { kind: 'not-issued' };
+    return inspection.issuedByRealm
+      ? { kind: 'inspected', inspection }
+      : { kind: 'not-issued' };
   } catch (error) {
-    if (error instanceof AdminApiError && error.status === 429) return { kind: 'limited' };
+    if (error instanceof AdminApiError && error.status === 429)
+      return { kind: 'limited' };
     return refusalOf(error);
   }
 }

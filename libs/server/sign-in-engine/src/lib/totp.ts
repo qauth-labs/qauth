@@ -62,7 +62,8 @@ export function totpStep(nowMs: number): number {
  * with zeros to six digits.
  */
 export function hotp(secret: Uint8Array, counter: number): string {
-  if (!Number.isSafeInteger(counter) || counter < 0) throw new Error('totp: a bad counter');
+  if (!Number.isSafeInteger(counter) || counter < 0)
+    throw new Error('totp: a bad counter');
   const message = Buffer.alloc(8);
   message.writeBigUInt64BE(BigInt(counter));
   const mac = createHmac('sha1', secret).update(message).digest();
@@ -92,12 +93,22 @@ export function matchTotpCode(
   nowMs: number,
   lastStep: number
 ): number | null {
-  const presented = Buffer.from(CODE_PATTERN.test(code) ? code : '000000', 'utf8');
+  const presented = Buffer.from(
+    CODE_PATTERN.test(code) ? code : '000000',
+    'utf8'
+  );
   const now = totpStep(nowMs);
   let matched: number | null = null;
-  for (let step = now - TOTP_TOLERANCE_STEPS; step <= now + TOTP_TOLERANCE_STEPS; step += 1) {
+  for (
+    let step = now - TOTP_TOLERANCE_STEPS;
+    step <= now + TOTP_TOLERANCE_STEPS;
+    step += 1
+  ) {
     if (step < 0) continue;
-    const equal = timingSafeEqual(Buffer.from(totpCode(secret, step), 'utf8'), presented);
+    const equal = timingSafeEqual(
+      Buffer.from(totpCode(secret, step), 'utf8'),
+      presented
+    );
     if (equal && step > lastStep && matched === null) matched = step;
   }
   return CODE_PATTERN.test(code) ? matched : null;
@@ -184,7 +195,9 @@ export interface TotpNotices {
   /** See {@link TotpCredentials.ceilingReached}. */
   ceilingReached(input: TotpAccount): Promise<void>;
   /** See {@link TotpCredentials.failedAfterPassword}. */
-  failedAfterPassword(input: TotpAccount & { readonly clientId: string }): Promise<void>;
+  failedAfterPassword(
+    input: TotpAccount & { readonly clientId: string }
+  ): Promise<void>;
 }
 
 /** What {@link createTotpService} is built from. */
@@ -203,7 +216,11 @@ export interface TotpServiceDependencies {
 
 /** A ciphertext the cipher returned, checked: anything else is a store fault. */
 function checkedSealed(sealed: unknown): string {
-  if (typeof sealed !== 'string' || sealed.length === 0 || sealed.length > TOTP_SEALED_MAX_LENGTH) {
+  if (
+    typeof sealed !== 'string' ||
+    sealed.length === 0 ||
+    sealed.length > TOTP_SEALED_MAX_LENGTH
+  ) {
     throw new Error('totp: not a ciphertext');
   }
   return sealed;
@@ -226,13 +243,21 @@ function checkedSealed(sealed: unknown): string {
  *
  * Each opened secret is overwritten once it is used.
  */
-export function createTotpService(deps: TotpServiceDependencies): TotpCredentials {
+export function createTotpService(
+  deps: TotpServiceDependencies
+): TotpCredentials {
   const { store, cipher, notices } = deps;
   const clock = deps.clock ?? SYSTEM_CLOCK;
   const random = deps.random ?? randomBytes;
-  const open = async (account: TotpAccount, sealed: string): Promise<Uint8Array> => {
+  const open = async (
+    account: TotpAccount,
+    sealed: string
+  ): Promise<Uint8Array> => {
     const secret: unknown = await cipher.open({ ...account, sealed });
-    if (!(secret instanceof Uint8Array) || secret.length !== TOTP_SECRET_BYTES) {
+    if (
+      !(secret instanceof Uint8Array) ||
+      secret.length !== TOTP_SECRET_BYTES
+    ) {
       throw new Error('totp: the ciphertext holds no secret');
     }
     return secret;
@@ -273,16 +298,25 @@ export function createTotpService(deps: TotpServiceDependencies): TotpCredential
       const drawn = random(TOTP_SECRET_BYTES);
       const secret = Uint8Array.from(drawn);
       drawn.fill(0);
-      if (secret.length !== TOTP_SECRET_BYTES) throw new Error('totp: short random');
+      if (secret.length !== TOTP_SECRET_BYTES)
+        throw new Error('totp: short random');
       try {
         const sealed = checkedSealed(await cipher.seal({ ...account, secret }));
-        return Object.freeze({ sealed, display: await displayOf(account, identifier, secret) });
+        return Object.freeze({
+          sealed,
+          display: await displayOf(account, identifier, secret),
+        });
       } finally {
         secret.fill(0);
       }
     },
 
-    async display({ realmId, userId, identifier, sealed }): Promise<TotpDisplay> {
+    async display({
+      realmId,
+      userId,
+      identifier,
+      sealed,
+    }): Promise<TotpDisplay> {
       const account = { realmId, userId };
       const secret = await open(account, sealed);
       try {
@@ -304,7 +338,14 @@ export function createTotpService(deps: TotpServiceDependencies): TotpCredential
       }
     },
 
-    async bind({ realmId, userId, clientId, sealed, step, isNew }): Promise<TotpBinding> {
+    async bind({
+      realmId,
+      userId,
+      clientId,
+      sealed,
+      step,
+      isNew,
+    }): Promise<TotpBinding> {
       // The ciphertext opens for this account, or nothing is bound.
       (await open({ realmId, userId }, sealed)).fill(0);
       const bound = await store.bind({

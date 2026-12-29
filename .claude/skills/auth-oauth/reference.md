@@ -349,7 +349,10 @@ Host: as.example.com
 ```typescript
 // Generate unique redirect_uri per connection context
 const connectionContext = `${providerId}:${toolId}:${tenantId}`;
-const contextHash = createHash('sha256').update(connectionContext).digest('hex').slice(0, 16);
+const contextHash = createHash('sha256')
+  .update(connectionContext)
+  .digest('hex')
+  .slice(0, 16);
 const redirectUri = `https://client.example.com/callback/${contextHash}`;
 ```
 

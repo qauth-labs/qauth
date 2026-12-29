@@ -21,7 +21,9 @@ export interface ValidateOptions {
 function formatPath(path: readonly PropertyKey[]): string {
   return path
     .map((segment, index) =>
-      typeof segment === 'number' ? `[${segment}]` : `${index === 0 ? '' : '.'}${String(segment)}`
+      typeof segment === 'number'
+        ? `[${segment}]`
+        : `${index === 0 ? '' : '.'}${String(segment)}`
     )
     .join('');
 }
@@ -36,7 +38,10 @@ function formatPath(path: readonly PropertyKey[]): string {
  * not marked as a throwaway test key, and an `id` that does not match the
  * file's path.
  */
-export function validateVectorFile(value: unknown, options: ValidateOptions = {}): VectorProblem[] {
+export function validateVectorFile(
+  value: unknown,
+  options: ValidateOptions = {}
+): VectorProblem[] {
   const result = vectorFileSchema.safeParse(value);
   const problems: VectorProblem[] = result.success
     ? []
@@ -46,7 +51,11 @@ export function validateVectorFile(value: unknown, options: ValidateOptions = {}
       }));
 
   const id = (value as { id?: unknown } | null)?.id;
-  if (options.expectedId !== undefined && typeof id === 'string' && id !== options.expectedId) {
+  if (
+    options.expectedId !== undefined &&
+    typeof id === 'string' &&
+    id !== options.expectedId
+  ) {
     problems.push({
       path: 'id',
       message: `id "${id}" does not match the file's path; expected "${options.expectedId}"`,
@@ -64,7 +73,9 @@ export function parseVectorFile<TInput, TExpected>(
   if (problems.length > 0) {
     const label = options.label ?? options.expectedId ?? 'vector file';
     const lines = problems.map((p) => `  ${p.path || '(file)'}: ${p.message}`);
-    throw new Error(`${label} is not a valid vector file:\n${lines.join('\n')}`);
+    throw new Error(
+      `${label} is not a valid vector file:\n${lines.join('\n')}`
+    );
   }
   return value as VectorFile<TInput, TExpected>;
 }
@@ -112,8 +123,12 @@ export function listVectorFiles(root: string = findRepositoryRoot()): string[] {
   const walk = (dir: string, top: boolean): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (!(top && NOT_VECTOR_DIRS.has(entry.name))) walk(join(dir, entry.name), false);
-      } else if (entry.name.endsWith('.json') && !(top && NOT_VECTOR_FILES.has(entry.name))) {
+        if (!(top && NOT_VECTOR_DIRS.has(entry.name)))
+          walk(join(dir, entry.name), false);
+      } else if (
+        entry.name.endsWith('.json') &&
+        !(top && NOT_VECTOR_FILES.has(entry.name))
+      ) {
         files.push(relative(base, join(dir, entry.name)));
       }
     }
@@ -139,15 +154,26 @@ export function validateVectorFileOnDisk(
   try {
     value = JSON.parse(readFileSync(join(root, file), 'utf8'));
   } catch (error) {
-    return { file, problems: [{ path: '', message: `not JSON: ${(error as Error).message}` }] };
+    return {
+      file,
+      problems: [
+        { path: '', message: `not JSON: ${(error as Error).message}` },
+      ],
+    };
   }
   return {
     file,
-    problems: validateVectorFile(value, { expectedId: vectorIdForPath(relativePath) }),
+    problems: validateVectorFile(value, {
+      expectedId: vectorIdForPath(relativePath),
+    }),
   };
 }
 
 /** Validate every vector file in the tree. */
-export function validateVectorTree(root: string = findRepositoryRoot()): VectorFileReport[] {
-  return listVectorFiles(root).map((path) => validateVectorFileOnDisk(path, root));
+export function validateVectorTree(
+  root: string = findRepositoryRoot()
+): VectorFileReport[] {
+  return listVectorFiles(root).map((path) =>
+    validateVectorFileOnDisk(path, root)
+  );
 }

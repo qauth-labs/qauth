@@ -25,7 +25,8 @@ export function UpstreamControl({ interactionId, interaction }: ScreenProps) {
   const providers = interaction.params[UPSTREAM_STEP]?.providers ?? [];
   if (providers.length === 0) return null;
   const underAddress =
-    interaction.step !== UPSTREAM_STEP || offers(interaction.alternatives, IDENTIFIER_STEP);
+    interaction.step !== UPSTREAM_STEP ||
+    offers(interaction.alternatives, IDENTIFIER_STEP);
   return (
     <div className="flex flex-col gap-6">
       {underAddress ? <OrDivider /> : null}
@@ -44,7 +45,13 @@ export function UpstreamControl({ interactionId, interaction }: ScreenProps) {
             className="w-full wrap-anywhere"
           >
             {icon === undefined ? null : (
-              <img src={icon} alt="" width={20} height={20} className="size-5 object-contain" />
+              <img
+                src={icon}
+                alt=""
+                width={20}
+                height={20}
+                className="size-5 object-contain"
+              />
             )}
             {t('ceremony.upstream.sign-in', { provider: name })}
           </Button>

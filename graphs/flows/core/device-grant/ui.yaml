@@ -109,7 +109,8 @@ nodes:
   codeHint:
     type: text
     component: Text
-    text: { key: Device.code.hint, params: { length: length, example: example } }
+    text:
+      { key: Device.code.hint, params: { length: length, example: example } }
     in: [showingCodeStep, too_many_requests.code_entry]
     source: apps/ceremony-app/src/screens/device/code-screen.tsx
   throttledAlert:
@@ -220,7 +221,8 @@ nodes:
   userAgentLine:
     type: text
     component: Text
-    text: { oneOf: [Device.request.userAgent, Device.request.userAgent.unknown] }
+    text:
+      { oneOf: [Device.request.userAgent, Device.request.userAgent.unknown] }
     in: [showingConfirmPersonal]
     source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
   # Only while the script reads the data; Continue is disabled for as long.

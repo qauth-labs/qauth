@@ -21,7 +21,13 @@ import { useId, useState } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import type { UserProfileView } from '../server/user-profile';
-import { FIELD_CLASS, PolicyForm, SettingsSection, usePolicyEditor, valueAt } from './realm-policy';
+import {
+  FIELD_CLASS,
+  PolicyForm,
+  SettingsSection,
+  usePolicyEditor,
+  valueAt,
+} from './realm-policy';
 import { RealmSettingRow } from './settings';
 
 /**
@@ -42,7 +48,10 @@ import { RealmSettingRow } from './settings';
  */
 
 /** The screen's data: the realm's policies, and which fields hold values. */
-export type ShownUserProfile = Extract<UserProfileView, { readonly kind: 'shown' }>;
+export type ShownUserProfile = Extract<
+  UserProfileView,
+  { readonly kind: 'shown' }
+>;
 
 const PATH = 'userProfile.fields';
 
@@ -119,7 +128,9 @@ export function draftOf(field: ProfileField): FieldDraft {
         latest = validator.max ?? '';
         break;
       case 'options':
-        options = validator.options.map((option) => `${option.value}: ${option.label}`).join('\n');
+        options = validator.options
+          .map((option) => `${option.value}: ${option.label}`)
+          .join('\n');
         break;
     }
   }
@@ -127,7 +138,8 @@ export function draftOf(field: ProfileField): FieldDraft {
 }
 
 /** A number as typed: a whole number, or `NaN`, which the schema's rules refuse. */
-const typedInteger = (text: string): number => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : NaN);
+const typedInteger = (text: string): number =>
+  /^\d{1,6}$/.test(text.trim()) ? Number(text) : NaN;
 
 /** The options a `choice` form lists, one a line: `value: Label`, or the value alone. */
 function optionsOf(text: string): { value: string; label: string }[] {
@@ -138,7 +150,10 @@ function optionsOf(text: string): { value: string; label: string }[] {
     .map((line) => {
       const colon = line.indexOf(':');
       if (colon === -1) return { value: line, label: line };
-      return { value: line.slice(0, colon).trim(), label: line.slice(colon + 1).trim() };
+      return {
+        value: line.slice(0, colon).trim(),
+        label: line.slice(colon + 1).trim(),
+      };
     });
 }
 
@@ -151,7 +166,9 @@ export function fieldOf(draft: FieldDraft): ProfileField {
         kind: 'length',
         min: draft.minLength.trim() === '' ? 0 : typedInteger(draft.minLength),
         max:
-          draft.maxLength.trim() === '' ? PROFILE_VALUE_MAX_LENGTH : typedInteger(draft.maxLength),
+          draft.maxLength.trim() === ''
+            ? PROFILE_VALUE_MAX_LENGTH
+            : typedInteger(draft.maxLength),
       });
     }
     if (draft.format !== 'none') validators.push({ kind: draft.format });
@@ -178,10 +195,15 @@ export function fieldOf(draft: FieldDraft): ProfileField {
 }
 
 /** A problem of the schema as the screen says it. Each key is written out, so the catalog check reads it. */
-export function problemText(t: Translator['t'], problem: ProfileSchemaProblem): string {
+export function problemText(
+  t: Translator['t'],
+  problem: ProfileSchemaProblem
+): string {
   switch (problem.code) {
     case 'too_many_fields':
-      return t('admin.user-profile.problem.too-many', { max: PROFILE_MAX_FIELDS });
+      return t('admin.user-profile.problem.too-many', {
+        max: PROFILE_MAX_FIELDS,
+      });
     case 'invalid_name':
       return t('admin.user-profile.problem.name');
     case 'reserved_name':
@@ -189,11 +211,17 @@ export function problemText(t: Translator['t'], problem: ProfileSchemaProblem): 
     case 'duplicate_name':
       return t('admin.user-profile.problem.duplicate');
     case 'invalid_label':
-      return t('admin.user-profile.problem.label', { max: PROFILE_LABEL_MAX_LENGTH });
+      return t('admin.user-profile.problem.label', {
+        max: PROFILE_LABEL_MAX_LENGTH,
+      });
     case 'invalid_help':
-      return t('admin.user-profile.problem.help', { max: PROFILE_HELP_MAX_LENGTH });
+      return t('admin.user-profile.problem.help', {
+        max: PROFILE_HELP_MAX_LENGTH,
+      });
     case 'invalid_length':
-      return t('admin.user-profile.problem.length', { max: PROFILE_VALUE_MAX_LENGTH });
+      return t('admin.user-profile.problem.length', {
+        max: PROFILE_VALUE_MAX_LENGTH,
+      });
     case 'invalid_date_range':
       return t('admin.user-profile.problem.date-range');
     case 'options_missing':
@@ -219,7 +247,10 @@ export function problemText(t: Translator['t'], problem: ProfileSchemaProblem): 
 }
 
 /** Why a value is refused, as the account page and the try-out say it. */
-export function valueProblemText(t: Translator['t'], reason: ProfileValueReason): string {
+export function valueProblemText(
+  t: Translator['t'],
+  reason: ProfileValueReason
+): string {
   switch (reason) {
     case 'required':
       return t('admin.user-profile.value.required');
@@ -277,7 +308,9 @@ export function UserProfileScreen({
     labels,
     checks: {
       [PATH]: (value) =>
-        profileSchemaProblems(value).length === 0 ? undefined : t('admin.user-profile.invalid'),
+        profileSchemaProblems(value).length === 0
+          ? undefined
+          : t('admin.user-profile.invalid'),
     },
   });
   return (
@@ -303,8 +336,12 @@ export function UserProfileScreen({
               field={field}
               legend={labels[PATH] as string}
               value={fieldsOf(editor.value(PATH))}
-              savedNames={fieldsOf(editor.saved(PATH)).map((saved) => saved.name)}
-              checkedNames={fieldsOf(valueAt(data.policies, PATH)).map((loaded) => loaded.name)}
+              savedNames={fieldsOf(editor.saved(PATH)).map(
+                (saved) => saved.name
+              )}
+              checkedNames={fieldsOf(valueAt(data.policies, PATH)).map(
+                (loaded) => loaded.name
+              )}
               stored={data.stored}
               editing={editing}
               onEditing={setEditing}
@@ -383,18 +420,23 @@ function ProfileFieldsControl({
     >
       <legend className="sr-only">{legend}</legend>
       {value.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t('admin.user-profile.none')}</p>
+        <p className="text-muted-foreground text-sm">
+          {t('admin.user-profile.none')}
+        </p>
       ) : (
         <ol className="flex flex-col gap-3">
           {value.map((profileField, index) => (
             <li
               key={profileField.name}
               data-profile-field={profileField.name}
-              {...(stored?.includes(profileField.name) ? { 'data-has-values': '' } : {})}
+              {...(stored?.includes(profileField.name)
+                ? { 'data-has-values': '' }
+                : {})}
               className="border-border flex flex-col gap-1.5 border-s-2 ps-3"
             >
               <p className="text-foreground text-sm font-medium">
-                {profileField.label} <code className="font-mono">{profileField.name}</code>
+                {profileField.label}{' '}
+                <code className="font-mono">{profileField.name}</code>
               </p>
               <p className="text-muted-foreground text-sm">
                 {t('admin.user-profile.field-summary', {
@@ -411,8 +453,12 @@ function ProfileFieldsControl({
                   variant="outline"
                   size="sm"
                   disabled={listBusy}
-                  aria-label={t('admin.user-profile.edit-label', { field: profileField.label })}
-                  onClick={() => setEditing({ index, draft: draftOf(profileField) })}
+                  aria-label={t('admin.user-profile.edit-label', {
+                    field: profileField.label,
+                  })}
+                  onClick={() =>
+                    setEditing({ index, draft: draftOf(profileField) })
+                  }
                 >
                   {t('admin.user-profile.edit')}
                 </Button>
@@ -421,7 +467,9 @@ function ProfileFieldsControl({
                   variant="outline"
                   size="sm"
                   disabled={listBusy || index === 0}
-                  aria-label={t('admin.user-profile.move-up-label', { field: profileField.label })}
+                  aria-label={t('admin.user-profile.move-up-label', {
+                    field: profileField.label,
+                  })}
                   onClick={() => move(index, -1)}
                 >
                   {t('admin.user-profile.move-up')}
@@ -443,7 +491,9 @@ function ProfileFieldsControl({
                   variant="outline"
                   size="sm"
                   disabled={listBusy}
-                  aria-label={t('admin.user-profile.remove-label', { field: profileField.label })}
+                  aria-label={t('admin.user-profile.remove-label', {
+                    field: profileField.label,
+                  })}
                   onClick={() =>
                     asks(profileField.name)
                       ? setRemoving(profileField.name)
@@ -485,7 +535,9 @@ function ProfileFieldsControl({
       )}
       {removing === null ? null : (
         <ConfirmDialog
-          title={t('admin.user-profile.confirm-remove.title', { field: removing })}
+          title={t('admin.user-profile.confirm-remove.title', {
+            field: removing,
+          })}
           phrase={removing}
           confirmLabel={t('admin.user-profile.confirm-remove.confirm')}
           tone="default"
@@ -494,8 +546,12 @@ function ProfileFieldsControl({
         >
           <p>
             {stored?.includes(removing)
-              ? t('admin.user-profile.confirm-remove.body-stored', { field: removing })
-              : t('admin.user-profile.confirm-remove.body-unknown', { field: removing })}
+              ? t('admin.user-profile.confirm-remove.body-stored', {
+                  field: removing,
+                })
+              : t('admin.user-profile.confirm-remove.body-unknown', {
+                  field: removing,
+                })}
           </p>
         </ConfirmDialog>
       )}
@@ -529,20 +585,27 @@ function FieldForm({
   const schema = [...fields];
   schema[position] = candidate;
   const problems = profileSchemaProblems(schema).filter(
-    (problem) => problem.path[0] === position || problem.code === 'too_many_fields'
+    (problem) =>
+      problem.path[0] === position || problem.code === 'too_many_fields'
   );
-  const set = (members: Partial<FieldDraft>) => onDraft({ ...draft, ...members });
+  const set = (members: Partial<FieldDraft>) =>
+    onDraft({ ...draft, ...members });
   const heading =
     index === null
       ? t('admin.user-profile.form.add-heading')
-      : t('admin.user-profile.form.edit-heading', { field: draft.label || draft.name });
+      : t('admin.user-profile.form.edit-heading', {
+          field: draft.label || draft.name,
+        });
 
   return (
     <section
       aria-labelledby={`${id}-heading`}
       className="border-border flex flex-col gap-3 rounded-md border p-4"
     >
-      <h3 id={`${id}-heading`} className="text-foreground text-base font-semibold">
+      <h3
+        id={`${id}-heading`}
+        className="text-foreground text-base font-semibold"
+      >
         {heading}
       </h3>
       {index === null ? (
@@ -577,7 +640,10 @@ function FieldForm({
         id={`${id}-type`}
         label={t('admin.user-profile.form.type')}
         value={draft.type}
-        options={PROFILE_FIELD_TYPES.map((type) => ({ value: type, label: typeName(t, type) }))}
+        options={PROFILE_FIELD_TYPES.map((type) => ({
+          value: type,
+          label: typeName(t, type),
+        }))}
         onChange={(type) => set({ type: type as ProfileFieldType })}
       />
       <SelectField
@@ -625,11 +691,19 @@ function FieldForm({
             label={t('admin.user-profile.form.format')}
             value={draft.format}
             options={[
-              { value: 'none', label: t('admin.user-profile.form.format-none') },
-              { value: 'email', label: t('admin.user-profile.form.format-email') },
+              {
+                value: 'none',
+                label: t('admin.user-profile.form.format-none'),
+              },
+              {
+                value: 'email',
+                label: t('admin.user-profile.form.format-email'),
+              },
               { value: 'url', label: t('admin.user-profile.form.format-url') },
             ]}
-            onChange={(format) => set({ format: format as FieldDraft['format'] })}
+            onChange={(format) =>
+              set({ format: format as FieldDraft['format'] })
+            }
           />
         </>
       ) : null}
@@ -653,10 +727,16 @@ function FieldForm({
       ) : null}
       {draft.type === 'choice' ? (
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-options`} className="text-foreground text-sm font-medium">
+          <label
+            htmlFor={`${id}-options`}
+            className="text-foreground text-sm font-medium"
+          >
             {t('admin.user-profile.form.options')}
           </label>
-          <p id={`${id}-options-help`} className="text-muted-foreground text-sm">
+          <p
+            id={`${id}-options-help`}
+            className="text-muted-foreground text-sm"
+          >
             {t('admin.user-profile.form.options-help')}
           </p>
           <textarea
@@ -671,15 +751,24 @@ function FieldForm({
         </div>
       ) : null}
       {problems.length === 0 ? null : (
-        <ul className="text-destructive flex flex-col gap-1 text-sm" aria-live="polite">
-          {[...new Set(problems.map((problem) => problemText(t, problem)))].map((text) => (
-            <li key={text}>{text}</li>
-          ))}
+        <ul
+          className="text-destructive flex flex-col gap-1 text-sm"
+          aria-live="polite"
+        >
+          {[...new Set(problems.map((problem) => problemText(t, problem)))].map(
+            (text) => (
+              <li key={text}>{text}</li>
+            )
+          )}
         </ul>
       )}
       <ValuePreview field={candidate} usable={problems.length === 0} />
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={problems.length > 0} onClick={() => onSave(candidate)}>
+        <Button
+          type="button"
+          disabled={problems.length > 0}
+          onClick={() => onSave(candidate)}
+        >
           {index === null
             ? t('admin.user-profile.form.save-add')
             : t('admin.user-profile.form.save-edit')}
@@ -723,14 +812,20 @@ function ValuePreview({
         onChange={(event) => setSample(event.target.value)}
         className={FIELD_CLASS}
       />
-      <p id={`${id}-result`} className="text-muted-foreground text-sm" aria-live="polite">
+      <p
+        id={`${id}-result`}
+        className="text-muted-foreground text-sm"
+        aria-live="polite"
+      >
         {!usable
           ? t('admin.user-profile.preview.unusable')
           : reason === undefined
             ? sample === ''
               ? t('admin.user-profile.preview.empty-accepted')
               : t('admin.user-profile.preview.accepted')
-            : t('admin.user-profile.preview.refused', { reason: valueProblemText(t, reason) })}
+            : t('admin.user-profile.preview.refused', {
+                reason: valueProblemText(t, reason),
+              })}
       </p>
     </div>
   );
@@ -791,7 +886,10 @@ function SelectField({
   readonly id: string;
   readonly label: string;
   readonly value: string;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
   readonly onChange: (value: string) => void;
 }) {
   return (

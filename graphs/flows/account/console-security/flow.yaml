@@ -97,7 +97,8 @@ failures:
   readingMethods:
     from: accountApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    failed: [server_error, service_unavailable, network, timeout, undeclared_answer]
+    failed:
+      [server_error, service_unavailable, network, timeout, undeclared_answer]
   changingPassword:
     from: actionRoute
     freshSignIn: [insufficient_user_authentication]
@@ -118,18 +119,18 @@ initial: idle
 states:
   idle:
     title: Wait for the sign-in and security page to open, or for its password change to be sent
-    source: apps/account-console/src/routes/_signed-in/security.tsx:62
+    source: apps/account-console/src/routes/_signed-in/security.tsx:72
     on:
       OPEN_PAGE:
         target: readingMethods
         say: "a signed-in person opens the console's /security"
-        source: apps/account-console/src/routes/_signed-in/security.tsx:67
+        source: apps/account-console/src/routes/_signed-in/security.tsx:77
       CHANGE_PASSWORD:
         target: changingPassword
         say: >-
           the person fills in the current password and a new one and presses Change password: the page posts the
           password.change action with both, as JSON, and keeps neither
-        source: apps/account-console/src/components/sign-in-methods.tsx:336
+        source: apps/account-console/src/components/sign-in-methods.tsx:397
 
   readingMethods:
     title: Read the person's sign-in methods through the account API
@@ -156,15 +157,15 @@ states:
 
   choosingBlocks:
     title: Show the password block only to an account that has a password
-    source: apps/account-console/src/components/sign-in-methods.tsx:484
+    source: apps/account-console/src/components/sign-in-methods.tsx:570
     always:
       - guard: noPassword
         target: security_section.no_password
         say: 'the account has no password: no password entry and no change'
-        source: apps/account-console/src/components/sign-in-methods.tsx:185
+        source: apps/account-console/src/components/sign-in-methods.tsx:217
       - target: security_section.shown
         say: 'the account has a password'
-        source: apps/account-console/src/components/sign-in-methods.tsx:484
+        source: apps/account-console/src/components/sign-in-methods.tsx:570
 
   changingPassword:
     title: Change the password through the console's action route
@@ -172,7 +173,7 @@ states:
       POST /actions/account with the session's check value: the route checks the input (two passwords of 1 to 256
       characters, nothing else) and runs account.password.change with the session's token. The button waits, and a
       status says the change is on its way.
-    source: apps/account-console/src/server/sign-in-methods.ts:64
+    source: apps/account-console/src/server/sign-in-methods.ts:66
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -181,43 +182,43 @@ states:
           the account API changed the password: the route keeps the result and answers renewSignIn, the page goes to
           the console's sign-in, which the realm's session answers without a page, and back on the page the result is
           read
-        source: apps/account-console/src/components/account-action.tsx:151
+        source: apps/account-console/src/components/account-action.tsx:170
       FAIL.freshSignIn:
         target: signInAgain
         say: >-
           the sign-in is older than the change allows, or was not made with the account's strongest factor: nothing
           changed, and the route keeps the change for the sign-in it asks for
-        source: apps/account-console/src/components/account-action.tsx:151
+        source: apps/account-console/src/components/account-action.tsx:170
       FAIL.wrongCurrent:
         target: currentPasswordRefused
         say: 'the current password is not the account’s: the attempt counts on its ladder'
-        source: apps/account-console/src/components/sign-in-methods.tsx:286
+        source: apps/account-console/src/components/sign-in-methods.tsx:342
       FAIL.weak:
         target: newPasswordRefused
         say: >-
           the new password is refused, with its reasons: shorter or longer than the policy allows, on the realm's list,
           too easy to guess, or in a known breach
-        source: apps/account-console/src/components/sign-in-methods.tsx:287
+        source: apps/account-console/src/components/sign-in-methods.tsx:343
       FAIL.throttled:
         target: attemptsHeldBack
         say: "too many wrong current passwords: the account's attempts are held back for a while"
-        source: apps/account-console/src/components/sign-in-methods.tsx:288
+        source: apps/account-console/src/components/sign-in-methods.tsx:345
       FAIL.signedOut:
         target: signedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/sign-in-methods.tsx:428
+        source: apps/account-console/src/components/sign-in-methods.tsx:510
       FAIL.refused:
         target: notChanged
         say: >-
           any other refusal the account API or the route gave, with its code: an account with no password
           (not_found), an input the route does not take, an account API that says it is unavailable
-        source: apps/account-console/src/components/sign-in-methods.tsx:428
+        source: apps/account-console/src/components/sign-in-methods.tsx:510
       FAIL.unanswered:
         target: changeUndecided
         say: >-
           nothing answered after the change may have reached the account: the console stops answering, or it could
           not reach the account API or read its answer; the password may have changed or not
-        source: apps/account-console/src/components/account-action.tsx:149
+        source: apps/account-console/src/components/account-action.tsx:168
 
   # The outcome of a change.
 
@@ -228,7 +229,7 @@ states:
       Every other browser and device signed in to the account was signed out, and no app can renew its access (an
       access an app already holds runs out on its own); this browser signed in again through the realm's session, and
       the page reads the change's result.
-    source: apps/account-console/src/components/account-action.tsx:305
+    source: apps/account-console/src/components/account-action.tsx:325
     response:
       body:
         outcome: 'changed: the page says the password is changed, the person stays signed in here and was signed out on other browsers and devices, and apps sign in again once the access they hold runs out'
@@ -236,7 +237,7 @@ states:
   signInAgain:
     type: final
     title: Go to the console's sign-in for a recent sign-in, the change kept
-    source: apps/account-console/src/components/account-action.tsx:151
+    source: apps/account-console/src/components/account-action.tsx:170
     response:
       body:
         outcome: >-
@@ -247,7 +248,7 @@ states:
     type: final
     title: Say the current password is wrong, under its field
     description: 'The field is marked invalid, names the message as its description, and takes the focus.'
-    source: apps/account-console/src/components/sign-in-methods.tsx:385
+    source: apps/account-console/src/components/sign-in-methods.tsx:451
     response:
       body:
         outcome: 'currentRefused: under the current password, that it is not the current password'
@@ -258,7 +259,7 @@ states:
     description: >-
       An error alert under the new password and its rule, listing each reason the account API gave that the console
       knows; the field is marked invalid, names the rule and the alert as its description, and takes the focus.
-    source: apps/account-console/src/components/sign-in-methods.tsx:409
+    source: apps/account-console/src/components/sign-in-methods.tsx:486
     response:
       body:
         outcome: 'newRefused: under the new password, each reason it was refused'
@@ -266,7 +267,7 @@ states:
   attemptsHeldBack:
     type: final
     title: Say the account's password attempts are held back for a while
-    source: apps/account-console/src/components/sign-in-methods.tsx:425
+    source: apps/account-console/src/components/sign-in-methods.tsx:505
     response:
       body:
         outcome: 'throttled: above the button, that there were too many wrong passwords and to wait'
@@ -274,7 +275,7 @@ states:
   signedOut:
     type: final
     title: Say the person was signed out
-    source: apps/account-console/src/components/sign-in-methods.tsx:428
+    source: apps/account-console/src/components/sign-in-methods.tsx:510
     response:
       body:
         outcome: 'signedOut: above the button, that the person was signed out and signs in again to go on'
@@ -282,7 +283,7 @@ states:
   notChanged:
     type: final
     title: Say the password was not changed, with the refusal's code
-    source: apps/account-console/src/components/sign-in-methods.tsx:428
+    source: apps/account-console/src/components/sign-in-methods.tsx:510
     response:
       body:
         outcome: 'refused: above the button, that the change was not made, with its code'
@@ -293,7 +294,7 @@ states:
     description: >-
       Nothing answered the change after it may have reached the account. Saying it was not made would have the person
       change it again with a password that may be the old one, on the account's attempt ladder.
-    source: apps/account-console/src/components/account-action.tsx:350
+    source: apps/account-console/src/components/account-action.tsx:372
     response:
       body:
         outcome: 'undecided: above the button, that the change may have been made, with its code, and to reload the page and check it'
@@ -303,7 +304,7 @@ states:
   security_section.shown:
     type: final
     title: Show each way the person signs in, and the password change
-    source: apps/account-console/src/components/sign-in-methods.tsx:466
+    source: apps/account-console/src/components/sign-in-methods.tsx:552
     response:
       status: 200
       headers:
@@ -317,7 +318,7 @@ states:
   security_section.no_password:
     type: final
     title: Show each way a passkey-only account signs in, with no password block
-    source: apps/account-console/src/components/sign-in-methods.tsx:466
+    source: apps/account-console/src/components/sign-in-methods.tsx:552
     response:
       status: 200
       headers:
@@ -330,7 +331,7 @@ states:
   security_section.failed:
     type: final
     title: Say the sign-in methods could not be read
-    source: apps/account-console/src/routes/_signed-in/security.tsx:71
+    source: apps/account-console/src/routes/_signed-in/security.tsx:81
     response:
       status: 500
       headers:
@@ -352,4 +353,4 @@ assertions:
   - id: no-password-block-without-a-password
     never: "state == 'security_section.shown' and password == 'none'"
     say: 'A passkey-only account is shown no password entry and no password change'
-    source: apps/account-console/src/components/sign-in-methods.tsx:484
+    source: apps/account-console/src/components/sign-in-methods.tsx:570

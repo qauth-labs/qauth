@@ -60,11 +60,17 @@ const TRUST_EVERYTHING: TrustRegistry = { isTrusted: () => true };
 
 function malformed(): PresentedCredential[] {
   return [
-    { queryId: 'qauth_wallet_login', format: 'dc+sd-jwt', presentation: 'not-a-presentation' },
+    {
+      queryId: 'qauth_wallet_login',
+      format: 'dc+sd-jwt',
+      presentation: 'not-a-presentation',
+    },
   ];
 }
 
-function optionsOf(overrides: Partial<Parameters<typeof verifyWalletPresentations>[1]> = {}) {
+function optionsOf(
+  overrides: Partial<Parameters<typeof verifyWalletPresentations>[1]> = {}
+) {
   return {
     profile: PROFILE,
     clientId: 'redirect_uri:https://auth.example.com/oid4vp/response',
@@ -89,13 +95,16 @@ describe('verifyWalletPresentations — one refusal, always (#236)', () => {
   it('refuses an EMPTY batch rather than succeeding vacuously', async () => {
     // The classic way an "all credentials are trusted" loop authenticates
     // nobody's credential: `[].every(...)` is `true`.
-    await expect(verifyWalletPresentations([], optionsOf())).rejects.toBeInstanceOf(REFUSAL_CLASS);
+    await expect(
+      verifyWalletPresentations([], optionsOf())
+    ).rejects.toBeInstanceOf(REFUSAL_CLASS);
   });
 
   it('refuses a malformed presentation with the SAME error an untrusted issuer gets', async () => {
-    const malformedError = await verifyWalletPresentations(malformed(), optionsOf()).catch(
-      (error: unknown) => error
-    );
+    const malformedError = await verifyWalletPresentations(
+      malformed(),
+      optionsOf()
+    ).catch((error: unknown) => error);
     const untrustedError = await verifyWalletPresentations(
       malformed(),
       optionsOf({ trustRegistry: DENY_ALL_TRUST_REGISTRY })
@@ -103,17 +112,24 @@ describe('verifyWalletPresentations — one refusal, always (#236)', () => {
 
     expect(malformedError).toBeInstanceOf(REFUSAL_CLASS);
     expect(untrustedError).toBeInstanceOf(REFUSAL_CLASS);
-    expect((malformedError as Error).message).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
-    expect((untrustedError as Error).message).toBe((untrustedError as Error).message);
-    expect((malformedError as Error).message).toBe((untrustedError as Error).message);
+    expect((malformedError as Error).message).toBe(
+      ISSUER_TRUST_REJECTION_MESSAGE
+    );
+    expect((untrustedError as Error).message).toBe(
+      (untrustedError as Error).message
+    );
+    expect((malformedError as Error).message).toBe(
+      (untrustedError as Error).message
+    );
   });
 
   it('carries no reason, no issuer and no realm on the thrown error', async () => {
     // Anything attached here reaches the wire through the global error handler,
     // and a per-case detail is the membership oracle #236 exists to close.
-    const error = (await verifyWalletPresentations(malformed(), optionsOf()).catch(
-      (caught: unknown) => caught
-    )) as Error;
+    const error = (await verifyWalletPresentations(
+      malformed(),
+      optionsOf()
+    ).catch((caught: unknown) => caught)) as Error;
 
     expect(error.message).toBe(ISSUER_TRUST_REJECTION_MESSAGE);
     expect(JSON.stringify(error)).not.toContain('malformed');
@@ -159,7 +175,13 @@ describe('verifyWalletPresentations — one refusal, always (#236)', () => {
     // is consulted.
     await expect(
       verifyWalletPresentations(
-        [{ queryId: 'qauth_wallet_login', format: 'mso_mdoc', presentation: 'x' }],
+        [
+          {
+            queryId: 'qauth_wallet_login',
+            format: 'mso_mdoc',
+            presentation: 'x',
+          },
+        ],
         optionsOf()
       )
     ).rejects.toBeInstanceOf(REFUSAL_CLASS);
@@ -197,7 +219,9 @@ describe('verifyWalletPresentations — one refusal, always (#236)', () => {
 
 describe('createConfiguredIssuerKeyResolver (#234)', () => {
   it('resolves nothing for an issuer that is not configured', async () => {
-    const resolve = createConfiguredIssuerKeyResolver({ 'https://a.example': [P256_JWK] });
+    const resolve = createConfiguredIssuerKeyResolver({
+      'https://a.example': [P256_JWK],
+    });
 
     await expect(
       resolve({ issuer: 'https://b.example', algorithm: 'ES256' })
@@ -205,8 +229,13 @@ describe('createConfiguredIssuerKeyResolver (#234)', () => {
   });
 
   it('resolves a configured issuer’s single key', async () => {
-    const resolve = createConfiguredIssuerKeyResolver({ 'https://a.example': [P256_JWK] });
-    const resolved = await resolve({ issuer: 'https://a.example', algorithm: 'ES256' });
+    const resolve = createConfiguredIssuerKeyResolver({
+      'https://a.example': [P256_JWK],
+    });
+    const resolved = await resolve({
+      issuer: 'https://a.example',
+      algorithm: 'ES256',
+    });
 
     expect(resolved?.identifier).toBe('https://a.example');
     expect(resolved?.keyResolution).toBe('issuer-metadata');
@@ -235,7 +264,9 @@ describe('createConfiguredIssuerKeyResolver (#234)', () => {
   });
 
   it('throws at construction on a malformed entry — a mis-provisioned deployment', () => {
-    expect(() => createConfiguredIssuerKeyResolver({ 'not-a-url': [P256_JWK] })).toThrow();
+    expect(() =>
+      createConfiguredIssuerKeyResolver({ 'not-a-url': [P256_JWK] })
+    ).toThrow();
   });
 });
 
@@ -270,7 +301,9 @@ describe('verifyWalletPresentations — the seam authenticates nobody', () => {
   it('does not call the issuer key backend for a batch it refuses structurally', async () => {
     const resolveIssuerKey = vi.fn(async () => undefined);
 
-    await verifyWalletPresentations([], optionsOf({ resolveIssuerKey })).catch(() => undefined);
+    await verifyWalletPresentations([], optionsOf({ resolveIssuerKey })).catch(
+      () => undefined
+    );
 
     expect(resolveIssuerKey).not.toHaveBeenCalled();
   });

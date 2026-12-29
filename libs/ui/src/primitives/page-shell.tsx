@@ -25,10 +25,17 @@ export const PageShell = forwardRef<HTMLDivElement, PageShellProps>(
     return (
       <div
         ref={ref}
-        className={cn('bg-background text-foreground flex min-h-dvh flex-col', className)}
+        className={cn(
+          'bg-background text-foreground flex min-h-dvh flex-col',
+          className
+        )}
         {...props}
       >
-        {header ? <header className="mx-auto w-full max-w-md px-4 pt-6">{header}</header> : null}
+        {header ? (
+          <header className="mx-auto w-full max-w-md px-4 pt-6">
+            {header}
+          </header>
+        ) : null}
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 py-8 sm:py-12">
           {children}
         </main>

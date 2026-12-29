@@ -80,7 +80,8 @@ export async function admitNewCimdClient(
   } catch {
     return;
   }
-  if (clients > NEW_CIMD_CLIENTS_PER_DOMAIN) throw new CimdNewClientLimitError(domain);
+  if (clients > NEW_CIMD_CLIENTS_PER_DOMAIN)
+    throw new CimdNewClientLimitError(domain);
 }
 
 /**

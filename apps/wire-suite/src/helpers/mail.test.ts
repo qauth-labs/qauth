@@ -19,7 +19,9 @@ describe('the code in a mail', () => {
   });
 
   it('is no other number: one inside a sentence, a shorter one or a longer one', () => {
-    expect(mailedCodeIn('Order 12345678 is on its way.\n1234567\n123456789\n')).toBeUndefined();
+    expect(
+      mailedCodeIn('Order 12345678 is on its way.\n1234567\n123456789\n')
+    ).toBeUndefined();
   });
 });
 
@@ -36,10 +38,15 @@ describe('waiting for a mailed code', () => {
       };
       if (url.pathname === '/api/v1/search') {
         searches += 1;
-        const found = url.searchParams.get('query') === 'to:"a@example.com"' && searches > 1;
+        const found =
+          url.searchParams.get('query') === 'to:"a@example.com"' &&
+          searches > 1;
         return json({ messages: found ? [{ ID: 'm1' }] : [] });
       }
-      return json({ Text: MAIL_TEXT, HTML: '<p style="color:#12345678">x</p>' });
+      return json({
+        Text: MAIL_TEXT,
+        HTML: '<p style="color:#12345678">x</p>',
+      });
     });
   });
 
@@ -48,13 +55,15 @@ describe('waiting for a mailed code', () => {
   });
 
   it('asks again until the mail is there', async () => {
-    expect(await waitForMailedCode(server.url, 'a@example.com')).toBe('01234567');
+    expect(await waitForMailedCode(server.url, 'a@example.com')).toBe(
+      '01234567'
+    );
     expect(searches).toBe(2);
   });
 
   it('gives up and names the address', async () => {
-    await expect(waitForMailedCode(server.url, 'b@example.com', 0)).rejects.toThrow(
-      /no mail with a code for b@example\.com/
-    );
+    await expect(
+      waitForMailedCode(server.url, 'b@example.com', 0)
+    ).rejects.toThrow(/no mail with a code for b@example\.com/);
   });
 });

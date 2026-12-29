@@ -1,6 +1,9 @@
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { ladderCounterKey } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
+import {
+  type ProofOfWorkParams,
+  solveProofOfWork,
+} from '@qauth-labs/shared-interaction-client';
 import {
   ACCOUNT_STATUS_PATH,
   CEREMONY_PAGE_PREFIX,
@@ -123,11 +126,22 @@ async function spendRoute(app: FastifyInstance): Promise<void> {
   const { createEngineMailer } = await import('./helpers/engine-mail');
   const { requestRealm } = await import('./helpers/request-realm');
   const mailer = createEngineMailer(app);
-  app.post('/test/spend-send', { config: { surface: 'browser' } }, async (request, reply) => {
-    const { address, flow } = request.body as { address: string; flow: 'reset' | 'register' };
-    const outcome = await mailer.sendCode(request, { realm: requestRealm(request), address, flow });
-    return reply.code(outcome.kind === 'capped' ? 429 : 200).send({});
-  });
+  app.post(
+    '/test/spend-send',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      const { address, flow } = request.body as {
+        address: string;
+        flow: 'reset' | 'register';
+      };
+      const outcome = await mailer.sendCode(request, {
+        realm: requestRealm(request),
+        address,
+        flow,
+      });
+      return reply.code(outcome.kind === 'capped' ? 429 : 200).send({});
+    }
+  );
 }
 
 describe('the start a mailed pass carries, on the page its link opens (#637, real containers)', () => {
@@ -197,7 +211,8 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
   /** The realm's `accounts.allowSignUp` policy (#640). */
   async function realmAllowsSignUp(allowed: boolean): Promise<void> {
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await server().policyStore.update(
       realmId,
       { accounts: { allowSignUp: allowed } },
@@ -215,7 +230,11 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
   }
 
   /** The third party fills `address`'s ceiling, one send from each of 30 IPs. */
-  async function spend(address: string, flow: 'reset' | 'register', net: number): Promise<void> {
+  async function spend(
+    address: string,
+    flow: 'reset' | 'register',
+    net: number
+  ): Promise<void> {
     for (let i = 1; i <= CEILING; i++) {
       const response = await server().inject({
         method: 'POST',
@@ -232,7 +251,11 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     sent.filter((entry) => entry.to === to && entry.mail.template === template);
 
   /** Wait until `count` mails of `template` went to `to`, then a moment for any more. */
-  async function settle(to: string, template: EngineMail['template'], count: number) {
+  async function settle(
+    to: string,
+    template: EngineMail['template'],
+    count: number
+  ) {
     const deadline = Date.now() + 5_000;
     while (mailsTo(to, template).length < count && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -242,11 +265,15 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
   }
 
   /** The pass the send-ceiling notice to `to` carried, for `flow`. */
-  async function noticedPass(to: string, flow: 'reset' | 'register'): Promise<string> {
+  async function noticedPass(
+    to: string,
+    flow: 'reset' | 'register'
+  ): Promise<string> {
     const notices = await settle(to, 'send_ceiling', 1);
     expect(notices).toHaveLength(1);
     const [notice] = notices;
-    if (notice?.mail.template !== 'send_ceiling') throw new Error(`no notice went to ${to}`);
+    if (notice?.mail.template !== 'send_ceiling')
+      throw new Error(`no notice went to ${to}`);
     expect(notice.mail.flow).toBe(flow);
     return notice.mail.pass;
   }
@@ -263,7 +290,9 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The interaction id of a redirect to a ceremony page. */
@@ -276,12 +305,16 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
   }
 
   /** Open the notice's link in a browser. */
-  async function openLink(pass: string, jar = new CookieJar()): Promise<LightMyRequestResponse> {
+  async function openLink(
+    pass: string,
+    jar = new CookieJar()
+  ): Promise<LightMyRequestResponse> {
     const response = await server().inject({
       method: 'GET',
       url: `/auth/pass?pass=${pass}`,
       remoteAddress: OWNER_IP,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -309,7 +342,8 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
         state: 'mailed-pass-state',
       }).toString()}`,
       remoteAddress: OWNER_IP,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -326,14 +360,21 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
   }
 
   /** The browser's personal data of `step`, as the ceremony page reads it. */
-  async function personalOf(flow: Flow, step: string): Promise<Record<string, unknown>> {
+  async function personalOf(
+    flow: Flow,
+    step: string
+  ): Promise<Record<string, unknown>> {
     const response = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${flow.id}/personal`,
       headers: { cookie: flow.jar.header() ?? '' },
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ data: Record<string, Record<string, unknown>> }>().data[step] ?? {};
+    return (
+      response.json<{ data: Record<string, Record<string, unknown>> }>().data[
+        step
+      ] ?? {}
+    );
   }
 
   /** Answer the current step with a form post from the ceremony page. */
@@ -385,7 +426,8 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       "SELECT credential_data FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
       [email]
     );
-    if (row === undefined) throw new Error(`no password credential for ${email}`);
+    if (row === undefined)
+      throw new Error(`no password credential for ${email}`);
     return row.credential_data['password_hash'];
   }
 
@@ -419,12 +461,16 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       "SELECT disabled_at FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
       [email]
     );
-    if (row === undefined) throw new Error(`no password credential for ${email}`);
+    if (row === undefined)
+      throw new Error(`no password credential for ${email}`);
     return row.disabled_at;
   }
 
   /** The client each event of `type` for `userId` names. */
-  async function eventClientsOf(type: string, userId: string): Promise<(string | null)[]> {
+  async function eventClientsOf(
+    type: string,
+    userId: string
+  ): Promise<(string | null)[]> {
     const rows = await query<{ client_id: string | null }>(
       'SELECT client_id FROM events WHERE type = $1 AND subject_id = $2',
       [`urn:qauth:event:${type}:v1-rc.0`, userId]
@@ -441,7 +487,9 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     // quiet drop, and the notice with its pass.
     const jar = new CookieJar();
     const atSignIn: Flow = { jar, id: interactionIdOf(await authorize(jar)) };
-    expect((await answer(atSignIn, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
+    expect(
+      (await answer(atSignIn, IDENTIFIER, { login_hint: OWNER })).statusCode
+    ).toBe(303);
     expect((await read(atSignIn.id)).step).toBe(PASSWORD);
     const capped = await answerJson(atSignIn, PASSWORD_RESET);
     expect(capped.statusCode, capped.body).toBe(429);
@@ -476,7 +524,9 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       step: NEW_PASSWORD,
       params: { [NEW_PASSWORD]: { purpose: 'reset' } },
     });
-    const done = await answer(flow, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    const done = await answer(flow, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     const next: Flow = { jar: flow.jar, id: interactionIdOf(done) };
     expect(next.id).not.toBe(flow.id);
 
@@ -492,12 +542,22 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     // after the reset counts as older than it, so the sign-in waits it out,
     // as a person does.
     expect((await read(next.id)).step).toBe(IDENTIFIER);
-    expect(await personalOf(next, IDENTIFIER)).toMatchObject({ login_hint: OWNER });
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
-    expect((await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
+    expect(await personalOf(next, IDENTIFIER)).toMatchObject({
+      login_hint: OWNER,
+    });
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
+    expect(
+      (await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode
+    ).toBe(303);
     expect((await read(next.id)).step).toBe(PASSWORD);
-    const signedIn = await answer(next, PASSWORD, { password: NEW_PASSWORD_VALUE });
-    expect(locationOf(signedIn)).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
+    const signedIn = await answer(next, PASSWORD, {
+      password: NEW_PASSWORD_VALUE,
+    });
+    expect(locationOf(signedIn)).toBe(
+      `${ACCOUNT_STATUS_PATH}?result=signed_in`
+    );
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
 
     // The finished reset spent the pass: the link opens nothing now.
@@ -510,20 +570,34 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     // one: the next is the 100th.
     const counter = ladderCounterKey(
       realmId,
-      await createServerDigests(server()).identifierDigest({ realmId, identifier: OWNER }),
+      await createServerDigests(server()).identifierDigest({
+        realmId,
+        identifier: OWNER,
+      }),
       'password'
     );
-    await server().redis.hset(counter, { n: '99', until: '0', run: 'a-slow-campaign' });
+    await server().redis.hset(counter, {
+      n: '99',
+      until: '0',
+      run: 'a-slow-campaign',
+    });
 
     const jar = new CookieJar();
     const atSignIn: Flow = { jar, id: interactionIdOf(await authorize(jar)) };
     // Past its free failures, the account meets the bot challenge.
-    const identified = await answerPastChallenge(atSignIn, IDENTIFIER, { login_hint: OWNER });
+    const identified = await answerPastChallenge(atSignIn, IDENTIFIER, {
+      login_hint: OWNER,
+    });
     expect(identified.statusCode, identified.body).toBe(303);
     expect((await read(atSignIn.id)).step).toBe(PASSWORD);
-    const wrong = await answerPastChallenge(atSignIn, PASSWORD, { password: 'not-the-password' });
+    const wrong = await answerPastChallenge(atSignIn, PASSWORD, {
+      password: 'not-the-password',
+    });
     expect(wrong.statusCode, wrong.body).toBe(303);
-    expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+    expect(await read(atSignIn.id)).toMatchObject({
+      step: PASSWORD,
+      error: 'invalid_credentials',
+    });
 
     // The hard action: the password is disabled and the owner is mailed the
     // notice with its pass.
@@ -554,19 +628,28 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     // Past the wait, the right password is refused as a wrong one, and a
     // failure past the ceiling sends no second notice.
     await server().redis.hset(counter, { until: '0' });
-    const refused = await answerPastChallenge(atSignIn, PASSWORD, { password: E2E_PASSWORD });
+    const refused = await answerPastChallenge(atSignIn, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
     expect(refused.statusCode, refused.body).toBe(303);
-    expect(await read(atSignIn.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+    expect(await read(atSignIn.id)).toMatchObject({
+      step: PASSWORD,
+      error: 'invalid_credentials',
+    });
     expect(atSignIn.jar.header() ?? '').not.toContain('__Host-qauth_session=');
     expect(await settle(OWNER, 'password_disabled', 2)).toHaveLength(1);
 
     // The notice's link opens the reset, and the reset ends the disable.
     const flow = await openPass(pass);
     expect((await read(flow.id)).step).toBe(PASSWORD_RESET);
-    const started = await answerPastChallenge(flow, PASSWORD_RESET, { login_hint: OWNER });
+    const started = await answerPastChallenge(flow, PASSWORD_RESET, {
+      login_hint: OWNER,
+    });
     expect(started.statusCode, started.body).toBe(303);
     expect((await read(flow.id)).step).toBe(EMAIL_CODE);
-    const coded = await answer(flow, EMAIL_CODE, { otp: await codeTo(OWNER, 0) });
+    const coded = await answer(flow, EMAIL_CODE, {
+      otp: await codeTo(OWNER, 0),
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     expect((await read(flow.id)).step).toBe(NEW_PASSWORD);
     // The new password is a round on the account's run of failures too, so
@@ -576,17 +659,27 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     });
     const next: Flow = { jar: flow.jar, id: interactionIdOf(done) };
     if (next.id === flow.id) {
-      throw new Error(`the reset did not finish: ${JSON.stringify(await read(flow.id))}`);
+      throw new Error(
+        `the reset did not finish: ${JSON.stringify(await read(flow.id))}`
+      );
     }
     expect(await disabledAtOf(OWNER)).toBeNull();
     expect(await eventClientsOf('user.password_reset', userId)).toEqual([null]);
 
     // The new password signs in, once the reset's margin has passed.
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
-    expect((await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode).toBe(303);
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
+    expect(
+      (await answer(next, IDENTIFIER, { login_hint: OWNER })).statusCode
+    ).toBe(303);
     expect((await read(next.id)).step).toBe(PASSWORD);
-    const signedIn = await answer(next, PASSWORD, { password: NEW_PASSWORD_VALUE });
-    expect(locationOf(signedIn)).toBe(`${ACCOUNT_STATUS_PATH}?result=signed_in`);
+    const signedIn = await answer(next, PASSWORD, {
+      password: NEW_PASSWORD_VALUE,
+    });
+    expect(locationOf(signedIn)).toBe(
+      `${ACCOUNT_STATUS_PATH}?result=signed_in`
+    );
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
   }, 180_000);
 
@@ -648,10 +741,16 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
       payload: new URLSearchParams({ csrf }).toString(),
     });
-    expect(locationOf(cancelled)).toBe(`${ACCOUNT_STATUS_PATH}?result=cancelled`);
+    expect(locationOf(cancelled)).toBe(
+      `${ACCOUNT_STATUS_PATH}?result=cancelled`
+    );
     expect(
-      (await server().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${flow.id}` }))
-        .statusCode
+      (
+        await server().inject({
+          method: 'GET',
+          url: `${INTERACTION_API_PREFIX}/${flow.id}`,
+        })
+      ).statusCode
     ).toBe(410);
     // The pass is not spent: the link still opens the start.
     expect((await openLink(pass)).statusCode).toBe(303);
@@ -677,13 +776,19 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       const flow = await openPass(pass);
       expect((await read(flow.id)).step).toBe(IDENTIFIER);
 
-      const identified = await answer(flow, IDENTIFIER, { login_hint: NEWCOMER });
+      const identified = await answer(flow, IDENTIFIER, {
+        login_hint: NEWCOMER,
+      });
       expect(identified.statusCode, identified.body).toBe(303);
       expect((await read(flow.id)).step).toBe(EMAIL_CODE);
-      const coded = await answer(flow, EMAIL_CODE, { otp: await codeTo(NEWCOMER, 0) });
+      const coded = await answer(flow, EMAIL_CODE, {
+        otp: await codeTo(NEWCOMER, 0),
+      });
       expect(coded.statusCode, coded.body).toBe(303);
       expect((await read(flow.id)).step).toBe(NEW_PASSWORD);
-      const done = await answer(flow, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+      const done = await answer(flow, NEW_PASSWORD, {
+        new_password: NEW_PASSWORD_VALUE,
+      });
       const next: Flow = { jar: flow.jar, id: interactionIdOf(done) };
 
       // The account exists, registered for no client, and nobody signed in.
@@ -691,11 +796,16 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
         "SELECT user_id FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
         [NEWCOMER]
       );
-      if (account === undefined) throw new Error('the registration made no account');
-      expect(await eventClientsOf('user.registered', account.user_id)).toEqual([null]);
+      if (account === undefined)
+        throw new Error('the registration made no account');
+      expect(await eventClientsOf('user.registered', account.user_id)).toEqual([
+        null,
+      ]);
       expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
       expect((await read(next.id)).step).toBe(IDENTIFIER);
-      expect(await personalOf(next, IDENTIFIER)).toMatchObject({ login_hint: NEWCOMER });
+      expect(await personalOf(next, IDENTIFIER)).toMatchObject({
+        login_hint: NEWCOMER,
+      });
       // The finished registration spent the pass.
       expect((await openLink(pass)).statusCode).toBe(400);
     }, 180_000);
@@ -707,11 +817,16 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       const userId = await registerPasswordAccount(server(), NEWCOMER);
       const flow = await openPass(pass);
 
-      expect((await answer(flow, IDENTIFIER, { login_hint: NEWCOMER })).statusCode).toBe(303);
+      expect(
+        (await answer(flow, IDENTIFIER, { login_hint: NEWCOMER })).statusCode
+      ).toBe(303);
       expect((await read(flow.id)).step).toBe(EMAIL_CODE);
       // The code goes past the ceiling, with the notice that the account exists.
       const [exists] = await settle(NEWCOMER, 'account_exists', 1);
-      if (exists?.mail.template !== 'account_exists' || exists.mail.code === undefined) {
+      if (
+        exists?.mail.template !== 'account_exists' ||
+        exists.mail.code === undefined
+      ) {
         throw new Error('no account_exists mail with a code');
       }
 
@@ -721,7 +836,9 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       const next: Flow = { jar: flow.jar, id: interactionIdOf(proved) };
       expect(next.id).not.toBe(flow.id);
       expect((await read(next.id)).step).toBe(IDENTIFIER);
-      expect(await personalOf(next, IDENTIFIER)).toMatchObject({ login_hint: NEWCOMER });
+      expect(await personalOf(next, IDENTIFIER)).toMatchObject({
+        login_hint: NEWCOMER,
+      });
 
       // Nothing was created or changed, and nobody signed in.
       expect(
@@ -741,7 +858,9 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       const flow = await openPass(await registrationPass());
       await realmAllowsSignUp(false);
 
-      const refused = await answerJson(flow, IDENTIFIER, { login_hint: NEWCOMER });
+      const refused = await answerJson(flow, IDENTIFIER, {
+        login_hint: NEWCOMER,
+      });
       expect(refused.statusCode, refused.body).toBe(410);
       expect(refused.json()).toMatchObject({ code: 'interaction_expired' });
       expect(mailsTo(NEWCOMER, 'code')).toHaveLength(0);

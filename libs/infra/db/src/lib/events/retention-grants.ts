@@ -25,13 +25,14 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  * database user owns the tables and can delete rows; the hash chain and its
  * anchor show a removed admin row.
  */
-export const EVENT_RETENTION_GRANTS: Readonly<Record<string, readonly TablePrivilege[]>> =
-  Object.freeze({
-    events: Object.freeze(['SELECT', 'DELETE'] as const),
-    event_chain_anchors: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
-    event_deliveries: Object.freeze(['SELECT'] as const),
-    event_delivery_positions: Object.freeze(['SELECT'] as const),
-  });
+export const EVENT_RETENTION_GRANTS: Readonly<
+  Record<string, readonly TablePrivilege[]>
+> = Object.freeze({
+  events: Object.freeze(['SELECT', 'DELETE'] as const),
+  event_chain_anchors: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
+  event_deliveries: Object.freeze(['SELECT'] as const),
+  event_delivery_positions: Object.freeze(['SELECT'] as const),
+});
 
 /** The columns of `realms` the retention role may read: a realm's retention. */
 export const EVENT_RETENTION_REALM_COLUMNS: readonly string[] = Object.freeze([
@@ -51,12 +52,17 @@ export const EVENT_RETENTION_REALM_COLUMNS: readonly string[] = Object.freeze([
 export function eventRetentionGrantStatements(role: string): string[] {
   const grantee = quoteRoleName(role, 'eventRetentionGrantStatements');
   const tables = Object.entries(EVENT_RETENTION_GRANTS);
-  const columns = EVENT_RETENTION_REALM_COLUMNS.map((column) => `"${column}"`).join(', ');
+  const columns = EVENT_RETENTION_REALM_COLUMNS.map(
+    (column) => `"${column}"`
+  ).join(', ');
   return [
-    ...tables.map(([table]) => `REVOKE ALL ON TABLE "${table}" FROM ${grantee}`),
+    ...tables.map(
+      ([table]) => `REVOKE ALL ON TABLE "${table}" FROM ${grantee}`
+    ),
     `REVOKE ALL ON TABLE "realms" FROM ${grantee}`,
     ...tables.map(
-      ([table, privileges]) => `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
+      ([table, privileges]) =>
+        `GRANT ${privileges.join(', ')} ON TABLE "${table}" TO ${grantee}`
     ),
     `GRANT SELECT (${columns}) ON TABLE "realms" TO ${grantee}`,
   ];

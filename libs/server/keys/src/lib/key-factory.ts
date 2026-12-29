@@ -1,4 +1,9 @@
-import { createPrivateKey, createPublicKey, type KeyObject, randomUUID } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  type KeyObject,
+  randomUUID,
+} from 'node:crypto';
 
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -39,7 +44,12 @@ import {
   shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './key-purposes';
-import type { NewKeyStatus, NewStoredKey, RealmKeyStore, StoredKeySummary } from './key-store';
+import type {
+  NewKeyStatus,
+  NewStoredKey,
+  RealmKeyStore,
+  StoredKeySummary,
+} from './key-store';
 import { isRealmId } from './realm-id';
 import { isScopeId, MAX_SCOPE_ID_LENGTH } from './scope-id';
 import { formatWebhookSecret } from './webhook-signature';
@@ -396,7 +406,9 @@ interface PreparedKey {
  *   `SIGNING_ALGORITHM_MODE` does not enable ML-DSA-65. The config schema
  *   refuses that too; this keeps the factory closed on its own.
  */
-export function createKeyFactory<Tx>(options: KeyFactoryOptions<Tx>): KeyFactory<Tx> {
+export function createKeyFactory<Tx>(
+  options: KeyFactoryOptions<Tx>
+): KeyFactory<Tx> {
   return keyFactoryParts(options).factory;
 }
 
@@ -423,7 +435,8 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
   const hybridSigning = options.hybridSigning === true;
   const federationOperator = options.federationOperator === true;
   const now = options.now ?? Date.now;
-  const prepublishMs = options.prepublishMs ?? DEFAULT_KEY_PREPUBLISH_DAYS * DAY_MS;
+  const prepublishMs =
+    options.prepublishMs ?? DEFAULT_KEY_PREPUBLISH_DAYS * DAY_MS;
   const retiredRetentionMs =
     options.retiredRetentionMs ?? DEFAULT_KEY_RETIRED_RETENTION_DAYS * DAY_MS;
   for (const [name, value] of [
@@ -431,7 +444,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     ['retired-key retention', retiredRetentionMs],
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 0) {
-      throw new InvalidConfigurationError(`The key ${name} is a non-negative whole number of ms`);
+      throw new InvalidConfigurationError(
+        `The key ${name} is a non-negative whole number of ms`
+      );
     }
   }
 
@@ -461,7 +476,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
 
     // The mode names the default where the purpose has more than one lead
     // algorithm (#1245): ES384 under an ecdsa-p384 mode.
-    const algorithm = input.algorithm ?? defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
+    const algorithm =
+      input.algorithm ??
+      defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
     if (!definition.algorithms.includes(algorithm)) {
       throw new KeyCreationRefusedError(
         'ALGORITHM_NOT_ALLOWED',
@@ -483,7 +500,10 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     // Every classical key of a purpose that pairs its keys leads a set of its
     // own (ADR-022 §5, #1235): an RS256 token key as well as the realm's
     // EdDSA or ES384 key, and the event key.
-    const pairs = hybridSigning && companions.length > 0 && leadsHybridSet(definition, algorithm);
+    const pairs =
+      hybridSigning &&
+      companions.length > 0 &&
+      leadsHybridSet(definition, algorithm);
     const { companion, hashBased } = input;
     if (hashBased !== undefined && typeof hashBased !== 'boolean') {
       throw new TypeError('hashBased is true or false');
@@ -515,16 +535,22 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     }
     if (pairs) {
       // The mode names the default where the purpose has more than one (#1245).
-      const second = companion ?? defaultCompanionOf(definition, enabledSignatureAlgorithms);
+      const second =
+        companion ?? defaultCompanionOf(definition, enabledSignatureAlgorithms);
       if (second === undefined) {
-        throw new Error(`Key purpose '${purpose}' pairs its keys but names no companion`);
+        throw new Error(
+          `Key purpose '${purpose}' pairs its keys but names no companion`
+        );
       }
       assertAllowedBySigningMode(second, enabledSignatureAlgorithms);
       algorithms.push(second);
       // The hash-based third key (#1248): where the mode names it, unless the
       // caller says otherwise; a set never gets it later.
       const third = definition.hashBasedCompanion;
-      if (third !== undefined && (hashBased ?? namesHashBasedSet(enabledSignatureAlgorithms))) {
+      if (
+        third !== undefined &&
+        (hashBased ?? namesHashBasedSet(enabledSignatureAlgorithms))
+      ) {
         assertAllowedBySigningMode(third, enabledSignatureAlgorithms);
         algorithms.push(third);
       }
@@ -532,7 +558,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
 
     const status = input.status ?? 'active';
     if (status !== 'active' && status !== 'next') {
-      throw new TypeError(`A new key is 'active' or 'next', not '${String(status)}'`);
+      throw new TypeError(
+        `A new key is 'active' or 'next', not '${String(status)}'`
+      );
     }
 
     return { realmId, purpose, definition, scopeId, algorithms, status };
@@ -555,7 +583,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
 
     const prepared: PreparedKey[] = [];
     for (const algorithm of request.algorithms) {
-      const generated = await generateKeyMaterial(algorithm, { enabledSignatureAlgorithms });
+      const generated = await generateKeyMaterial(algorithm, {
+        enabledSignatureAlgorithms,
+      });
       try {
         const { kid } = generated;
         const sealed = await sealKeyMaterial(kekProvider, generated.material, {
@@ -600,7 +630,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
 
         if (definition.published) {
           if (generated.publicJwk === undefined || publishAt === null) {
-            throw new Error(`Key purpose '${purpose}' is published but '${algorithm}' has no JWK`);
+            throw new Error(
+              `Key purpose '${purpose}' is published but '${algorithm}' has no JWK`
+            );
           }
           const publicJwk = generated.publicJwk;
           prepared.push({
@@ -639,7 +671,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     for (const { created } of prepared) {
       if (seen.has(created.kid)) throw new KeyIdConflictError(created.kid);
       seen.add(created.kid);
-      if ((await store.findByKid(created.realmId, created.kid, tx)) !== undefined) {
+      if (
+        (await store.findByKid(created.realmId, created.kid, tx)) !== undefined
+      ) {
         throw new KeyIdConflictError(created.kid);
       }
       const definition: KeyPurposeDefinition = KEY_PURPOSES[created.purpose];
@@ -659,7 +693,8 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
         ).find(
           (key) =>
             (key.status === 'next' ||
-              (key.status === 'active' && !(plannedSwitch && created.status === 'next'))) &&
+              (key.status === 'active' &&
+                !(plannedSwitch && created.status === 'next'))) &&
             key.algorithm !== created.algorithm &&
             isLeadAlgorithm(definition, key.algorithm) &&
             isLeadAlgorithm(definition, created.algorithm)
@@ -693,10 +728,18 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       // and ES384 (#1245).
       const sameStatus = await store.listByRealm(
         created.realmId,
-        { purpose: created.purpose, scopeId: created.scopeId, status: created.status },
+        {
+          purpose: created.purpose,
+          scopeId: created.scopeId,
+          status: created.status,
+        },
         tx
       );
-      if (sameStatus.some((key) => shareKeyPlace(definition, key.algorithm, created.algorithm))) {
+      if (
+        sameStatus.some((key) =>
+          shareKeyPlace(definition, key.algorithm, created.algorithm)
+        )
+      ) {
         throw created.status === 'active'
           ? new ActiveKeyConflictError(created.purpose, created.algorithm)
           : new NextKeyConflictError(created.purpose, created.algorithm);
@@ -713,9 +756,14 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     activatesAt: number
   ): Promise<readonly CreatedKey[]> {
     if (!Number.isSafeInteger(activatesAt) || activatesAt < 0) {
-      throw new TypeError('A planned activation is a whole, non-negative number of epoch ms');
+      throw new TypeError(
+        'A planned activation is a whole, non-negative number of epoch ms'
+      );
     }
-    const prepared = await prepareKeys(resolveRequest({ ...input, status: 'next' }), activatesAt);
+    const prepared = await prepareKeys(
+      resolveRequest({ ...input, status: 'next' }),
+      activatesAt
+    );
     return store.transaction((tx) => writeKeys(prepared, tx, true), input.tx);
   }
 
@@ -760,7 +808,11 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
         );
       }
 
-      const { material, publicJwk } = importedKeyMaterial(algorithm, kid, input.privateKeyPem);
+      const { material, publicJwk } = importedKeyMaterial(
+        algorithm,
+        kid,
+        input.privateKeyPem
+      );
       try {
         const sealed = await sealKeyMaterial(kekProvider, material, {
           realmId,
@@ -776,7 +828,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
             { purpose, scopeId, status: 'active' },
             tx
           );
-          const status: NewKeyStatus = active.some((key) => key.algorithm === algorithm)
+          const status: NewKeyStatus = active.some(
+            (key) => key.algorithm === algorithm
+          )
             ? 'next'
             : 'active';
           const at = now();
@@ -802,7 +856,10 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           };
           const prepared: PreparedKey = definition.published
             ? {
-                stored: { key: { ...row, publishAt: at }, publicJwk: { ...publicJwk } },
+                stored: {
+                  key: { ...row, publishAt: at },
+                  publicJwk: { ...publicJwk },
+                },
                 created: Object.freeze({ ...base, publishAt: at, publicJwk }),
               }
             : {
@@ -863,7 +920,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
                 isLeadAlgorithm(definition, algorithm) ||
                 (pairs && isSetCompanion(definition, algorithm))
             );
-          const lead = present.some((algorithm) => isLeadAlgorithm(definition, algorithm));
+          const lead = present.some((algorithm) =>
+            isLeadAlgorithm(definition, algorithm)
+          );
           // A classical key whose set is not complete for the mode, or not
           // of the mode's algorithm, is not filled in: the realm moves to a
           // new set (#1195, `keyMoveOf`), which the key boot step and the
@@ -878,19 +937,25 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
                 `(active: ${present.join(', ')}; a ${third === undefined ? 'pair' : 'set'} is ` +
                 `${leadAlgorithmsOf(definition).join(' or ')} and ` +
                 `one of ${companions.join(', ')}` +
-                (third === undefined ? '' : `, and ${third}, which SIGNING_ALGORITHM_MODE names`) +
+                (third === undefined
+                  ? ''
+                  : `, and ${third}, which SIGNING_ALGORITHM_MODE names`) +
                 `). Rotate them to a new ${third === undefined ? 'pair' : 'set'}.`
             );
           }
 
-          const prepared = await prepareKeys(resolveRequest({ realmId, purpose }));
+          const prepared = await prepareKeys(
+            resolveRequest({ realmId, purpose })
+          );
           created.push(...(await writeKeys(prepared, tx)));
         }
         return created;
       }, provisionOptions.tx);
     },
 
-    async activateNextKey(input: ActivateNextKeyInput<Tx>): Promise<ActivatedKey> {
+    async activateNextKey(
+      input: ActivateNextKeyInput<Tx>
+    ): Promise<ActivatedKey> {
       const { realmId, purpose, definition, scopeId } = resolveScopedKey(input);
       const algorithm = input.algorithm ?? definition.defaultAlgorithm;
       if (!definition.algorithms.includes(algorithm)) {
@@ -901,9 +966,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       }
 
       return store.transaction(async (tx) => {
-        const keys = (await store.listByRealm(realmId, { purpose, scopeId }, tx)).filter(
-          (key) => key.algorithm === algorithm
-        );
+        const keys = (
+          await store.listByRealm(realmId, { purpose, scopeId }, tx)
+        ).filter((key) => key.algorithm === algorithm);
         const next = keys.filter((key) => key.status === 'next');
         const active = keys.filter((key) => key.status === 'active');
         const [incoming] = next;
@@ -924,7 +989,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           );
         }
 
-        const unpublishAt = definition.published ? at + retiredRetentionMs : null;
+        const unpublishAt = definition.published
+          ? at + retiredRetentionMs
+          : null;
         // Retire first: the one-active index allows no moment with two.
         for (const old of active) {
           const retired = await store.updateStatus(
@@ -952,7 +1019,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       }, input.tx);
     },
 
-    async deleteScopedKeys(input: ScopedKeyInput<Tx>): Promise<readonly string[]> {
+    async deleteScopedKeys(
+      input: ScopedKeyInput<Tx>
+    ): Promise<readonly string[]> {
       const { realmId, purpose, scopeId } = resolveScopedKey(input);
       return Object.freeze([
         ...(await store.transaction(
@@ -970,12 +1039,23 @@ const IMPORTED_KEY_TYPES: Readonly<
   Partial<
     Record<
       KeyAlgorithm,
-      { readonly keyType: string; readonly curve?: string; readonly label: string }
+      {
+        readonly keyType: string;
+        readonly curve?: string;
+        readonly label: string;
+      }
     >
   >
 > = Object.freeze({
-  ES256: { keyType: 'ec', curve: 'prime256v1', label: 'an EC private key on P-256' },
-  RS256: { keyType: 'rsa', label: `an RSA private key of at least ${MIN_RSA_MODULUS_BITS} bits` },
+  ES256: {
+    keyType: 'ec',
+    curve: 'prime256v1',
+    label: 'an EC private key on P-256',
+  },
+  RS256: {
+    keyType: 'rsa',
+    label: `an RSA private key of at least ${MIN_RSA_MODULUS_BITS} bits`,
+  },
   EdDSA: { keyType: 'ed25519', label: 'an Ed25519 private key' },
 });
 
@@ -990,7 +1070,10 @@ function importedKeyMaterial(
 ): { readonly material: Buffer; readonly publicJwk: JWK } {
   const wanted = IMPORTED_KEY_TYPES[algorithm];
   if (wanted === undefined) {
-    throw new KeyCreationRefusedError('NOT_IMPORTABLE', `A '${algorithm}' key is never imported`);
+    throw new KeyCreationRefusedError(
+      'NOT_IMPORTABLE',
+      `A '${algorithm}' key is never imported`
+    );
   }
   if (
     typeof privateKeyPem !== 'string' ||
@@ -1011,7 +1094,8 @@ function importedKeyMaterial(
   if (
     privateKey.asymmetricKeyType !== wanted.keyType ||
     (wanted.curve !== undefined && details?.namedCurve !== wanted.curve) ||
-    (wanted.keyType === 'rsa' && (details?.modulusLength ?? 0) < MIN_RSA_MODULUS_BITS)
+    (wanted.keyType === 'rsa' &&
+      (details?.modulusLength ?? 0) < MIN_RSA_MODULUS_BITS)
   ) {
     throw new KeyCreationRefusedError(
       'KEY_ALGORITHM_MISMATCH',
@@ -1062,7 +1146,10 @@ function resolveScopedKey(input: ScopedKeyInput<unknown>): {
   }
   const { purpose } = input;
   if (typeof purpose !== 'string' || !isKeyPurpose(purpose)) {
-    throw new KeyChangeRefusedError('UNKNOWN_PURPOSE', 'An unknown key purpose');
+    throw new KeyChangeRefusedError(
+      'UNKNOWN_PURPOSE',
+      'An unknown key purpose'
+    );
   }
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
   if (!definition.scoped) {
@@ -1077,7 +1164,12 @@ function resolveScopedKey(input: ScopedKeyInput<unknown>): {
       `A scope id is a non-empty, well-formed string of at most ${MAX_SCOPE_ID_LENGTH} characters`
     );
   }
-  return { realmId: input.realmId.toLowerCase(), purpose, definition, scopeId: input.scopeId };
+  return {
+    realmId: input.realmId.toLowerCase(),
+    purpose,
+    definition,
+    scopeId: input.scopeId,
+  };
 }
 
 /**
@@ -1088,7 +1180,10 @@ function resolveScopedKey(input: ScopedKeyInput<unknown>): {
  */
 function resolveRealmId(realmId: unknown): string {
   if (!isRealmId(realmId)) {
-    throw new KeyCreationRefusedError('INVALID_REALM_ID', 'A realm id is a UUID');
+    throw new KeyCreationRefusedError(
+      'INVALID_REALM_ID',
+      'A realm id is a UUID'
+    );
   }
   return realmId.toLowerCase();
 }

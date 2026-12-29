@@ -4,12 +4,19 @@ import { describe, expect, it } from 'vitest';
 import { INTERACTION_ID } from '../testing/render';
 import { CancelForm, StepForm } from './step-form';
 
-const interaction = { step: 'urn:qauth:ia:password:v1-rc.0', csrf: 'csrf"<value>' };
+const interaction = {
+  step: 'urn:qauth:ia:password:v1-rc.0',
+  csrf: 'csrf"<value>',
+};
 
 describe('a step’s form', () => {
   it('posts the answer to the auth server as a plain form, with the step and its CSRF value', () => {
     const html = renderToStaticMarkup(
-      <StepForm interactionId={INTERACTION_ID} interaction={interaction} aria-label="x">
+      <StepForm
+        interactionId={INTERACTION_ID}
+        interaction={interaction}
+        aria-label="x"
+      >
         <button type="submit" />
       </StepForm>
     );
@@ -29,7 +36,11 @@ describe('a step’s form', () => {
       target: '_blank',
     } as never;
     const html = renderToStaticMarkup(
-      <StepForm interactionId={INTERACTION_ID} interaction={interaction} {...(props as object)}>
+      <StepForm
+        interactionId={INTERACTION_ID}
+        interaction={interaction}
+        {...(props as object)}
+      >
         {null}
       </StepForm>
     );

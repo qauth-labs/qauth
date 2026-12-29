@@ -22,5 +22,8 @@ for (const artifact of artifacts) {
   mkdirSync(dirname(join(repoRoot, artifact.path)), { recursive: true });
   writeFileSync(join(repoRoot, artifact.path), artifact.content);
 }
-execFileSync('pnpm', ['exec', 'oxfmt', ACCOUNT_PAGE_PATH], { cwd: repoRoot, stdio: 'inherit' });
+execFileSync('pnpm', ['exec', 'oxfmt', ACCOUNT_PAGE_PATH], {
+  cwd: repoRoot,
+  stdio: 'inherit',
+});
 console.log(`shared-account-contract: wrote ${artifacts.length} files`);

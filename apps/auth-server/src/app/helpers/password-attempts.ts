@@ -57,7 +57,9 @@ declare module 'fastify' {
  * Every route that reserves a password attempt passes its request through
  * here, so none hands the ladder the constant.
  */
-export function ladderEndUserIp(request: ClientAddressSource): { readonly endUserIp?: string } {
+export function ladderEndUserIp(request: ClientAddressSource): {
+  readonly endUserIp?: string;
+} {
   const key = clientAddressKey(request);
   return key === UNKNOWN_CLIENT_ADDRESS ? {} : { endUserIp: key };
 }
@@ -92,7 +94,9 @@ export function createServerDigests(fastify: FastifyInstance): ServerDigests {
  * realm's cookie key as the identifier's: the sign-in transaction holds an
  * emailed code only as this keyed HMAC, under a label of its own.
  */
-export function createServerEmailCodeDigest(fastify: FastifyInstance): EmailCodeDigest {
+export function createServerEmailCodeDigest(
+  fastify: FastifyInstance
+): EmailCodeDigest {
   return createDerivedKeyEmailCodeDigest(cookieDerivedKeyRing(fastify));
 }
 
@@ -130,7 +134,9 @@ export interface ServerHardActionSources {
  * address the mailbox proved, which the reset by mail reaches
  * (`createPasswordHardAction`).
  */
-export function serverHardActionArming(sources: ServerHardActionSources): HardActionArmingSources {
+export function serverHardActionArming(
+  sources: ServerHardActionSources
+): HardActionArmingSources {
   return Object.freeze({ hostedReset: () => true, notices: sources.notices });
 }
 
@@ -157,7 +163,10 @@ export function realmPasswordLadderReader(
       throw new Error('the realm of the attempt has no policies to read');
     }
     const { maxAttempts, lockoutSeconds } = snapshot.policies.bruteForce;
-    return realmPasswordLadder({ freeFailures: maxAttempts, maxWaitMs: lockoutSeconds * 1_000 });
+    return realmPasswordLadder({
+      freeFailures: maxAttempts,
+      maxWaitMs: lockoutSeconds * 1_000,
+    });
   };
 }
 
@@ -186,7 +195,8 @@ export function createServerLadderParts(
     identifierDigest,
     ladder: createRedisFailureLadder(fastify.redis, {
       ipDigest,
-      realmLadderPolicyOf: (realmId) => realmPasswordLadderReader(fastify.policyStore)(realmId),
+      realmLadderPolicyOf: (realmId) =>
+        realmPasswordLadderReader(fastify.policyStore)(realmId),
     }),
     hardAction: createPasswordHardAction({
       credentials: {
@@ -229,5 +239,8 @@ export function createServerPasswordAttempts(
   fastify: FastifyInstance,
   sources: ServerHardActionSources
 ): PasswordAttempts {
-  return createPasswordAttempts({ ...createServerLadderParts(fastify, sources), log: fastify.log });
+  return createPasswordAttempts({
+    ...createServerLadderParts(fastify, sources),
+    log: fastify.log,
+  });
 }

@@ -99,7 +99,8 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     }
     await resetE2eState(booted.app);
     await withoutProfileFields(booted.app);
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
   });
@@ -161,7 +162,10 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
       act?: { sub: string };
     }
   ): Promise<string> {
-    const named = sid === undefined ? await signedInSession(app(), realmId, userId, claims) : sid;
+    const named =
+      sid === undefined
+        ? await signedInSession(app(), realmId, userId, claims)
+        : sid;
     return signTestAccessToken(
       app(),
       { id: realmId },
@@ -177,7 +181,10 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     );
   }
 
-  function call(id: CalledOperation, bearer: string): Promise<LightMyRequestResponse> {
+  function call(
+    id: CalledOperation,
+    bearer: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: contract.operationNamed(id).method.toUpperCase() as 'GET',
       url: urlOf(id),
@@ -187,14 +194,19 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
 
   /** The refusals recorded for `userId`, in order. */
   async function refusals(userId: string): Promise<Record<string, unknown>[]> {
-    const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
+    const { rows } = await app().dbPool.query<{
+      data: Record<string, unknown>;
+    }>(
       'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [REFUSED, userId]
     );
     return rows.map((row) => row.data);
   }
 
-  function expectChallenge(response: LightMyRequestResponse, maxAge: number): void {
+  function expectChallenge(
+    response: LightMyRequestResponse,
+    maxAge: number
+  ): void {
     expect(response.statusCode, response.body).toBe(401);
     expect(response.headers['www-authenticate']).toBe(
       `Bearer error="insufficient_user_authentication", max_age="${maxAge}"`
@@ -223,20 +235,33 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
 
   it('challenges a sign-in older than five minutes with max_age="300", and records it', async () => {
     const userId = await account({ passkey: true });
-    const stale = await token(userId, { authTime: signedInAgo(301), amr: ['pop', 'mfa'] });
+    const stale = await token(userId, {
+      authTime: signedInAgo(301),
+      amr: ['pop', 'mfa'],
+    });
 
     expectChallenge(await call('account.password.change', stale), 300);
     expect(await refusals(userId)).toEqual([
-      { operation: 'account.password.change', reason: 'authentication_too_old', maxAge: 300 },
+      {
+        operation: 'account.password.change',
+        reason: 'authentication_too_old',
+        maxAge: 300,
+      },
     ]);
 
     // A token that says nothing of its sign-in is as old as can be.
-    expectChallenge(await call('account.deletion.create', await token(userId, {})), 300);
+    expectChallenge(
+      await call('account.deletion.create', await token(userId, {})),
+      300
+    );
   });
 
   it('challenges a recent password-only sign-in at a passkey-bound account with max_age="0"', async () => {
     const userId = await account({ passkey: true });
-    const passwordOnly = await token(userId, { authTime: signedInAgo(10), amr: ['pwd'] });
+    const passwordOnly = await token(userId, {
+      authTime: signedInAgo(10),
+      amr: ['pwd'],
+    });
 
     expectChallenge(await call('account.password.change', passwordOnly), 0);
     expect(await refusals(userId)).toEqual([
@@ -262,10 +287,15 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
 
   it('lets a fresh passkey sign-in through', async () => {
     const userId = await account({ passkey: true });
-    const fresh = await token(userId, { authTime: signedInAgo(5), amr: ['pop', 'mfa'] });
+    const fresh = await token(userId, {
+      authTime: signedInAgo(5),
+      amr: ['pop', 'mfa'],
+    });
 
     expectBodyRefusedPastGuard(await call('account.deletion.create', fresh));
-    expectBodyRefusedPastGuard(await call('account.addressChange.create', fresh));
+    expectBodyRefusedPastGuard(
+      await call('account.addressChange.create', fresh)
+    );
     // The served regeneration (#1109): the passkey stands behind a set.
     const regenerated = await call('account.recoveryCodes.regenerate', fresh);
     expect(regenerated.statusCode, regenerated.body).toBe(200);
@@ -294,7 +324,9 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
     for (const id of refusedOn) {
       const response = await call(id, delegated);
       expect(response.statusCode, `${id}: ${response.body}`).toBe(403);
-      expect(response.json()).toMatchObject({ code: 'delegated_token_refused' });
+      expect(response.json()).toMatchObject({
+        code: 'delegated_token_refused',
+      });
       expect(response.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
     }
     expect(await refusals(userId)).toEqual(
@@ -333,7 +365,11 @@ describe('the account API’s fresh-authentication guard (#663, real containers)
       recoveryCodeUsed: true,
       expiresAt: Date.now() + 3_600_000,
     });
-    const recovered = await token(userId, { authTime, amr: ['pwd'], sid: session.id });
+    const recovered = await token(userId, {
+      authTime,
+      amr: ['pwd'],
+      sid: session.id,
+    });
 
     // The served enrolment (#1109) starts: the secret is answered once.
     const enrolment = await call('account.totp.enrollment.create', recovered);

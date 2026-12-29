@@ -36,8 +36,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { createInternalClient, type InternalClient } from './app/internal/client';
-import { generateJwtPem, type PemKeyPair, REQUIRED_TEST_ENVIRONMENT } from './testing/e2e-harness';
+import {
+  createInternalClient,
+  type InternalClient,
+} from './app/internal/client';
+import {
+  generateJwtPem,
+  type PemKeyPair,
+  REQUIRED_TEST_ENVIRONMENT,
+} from './testing/e2e-harness';
 import {
   createInternalPki,
   eventually,
@@ -50,7 +57,9 @@ import {
 } from './testing/internal-pki';
 
 const APP_ROOT = path.resolve(process.cwd(), 'apps/auth-server');
-const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve(
+  'tsx/cli'
+);
 const SIGNER_SAN = 'spiffe://qauth.test/signer';
 /** A path under the signer service's prefix; no route serves it until #497. */
 const SIGNER_PATH = '/internal/signer/v1-rc.0/sign';
@@ -226,7 +235,10 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
     server.lines().some((line) => line.msg.startsWith(prefix));
 
   /** A client of the server's internal listener, presenting `credentials`. */
-  function clientOf(server: StartedServer, credentials: { cert: string; key: string }) {
+  function clientOf(
+    server: StartedServer,
+    credentials: { cert: string; key: string }
+  ) {
     const client = createInternalClient({
       url: `https://127.0.0.1:${server.internalPort}`,
       ...credentials,
@@ -238,8 +250,15 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
   }
 
   it('serves mutual TLS on its own port on a split process holding the signer, reloads its files, and stops on SIGTERM', async (ctx) => {
-    const server = await startServer(ctx, { SERVICE_ROLES: 'api,signer', ...tlsSettings() });
-    await until(logged(server, 'Server listening on '), 'the server to listen', server);
+    const server = await startServer(ctx, {
+      SERVICE_ROLES: 'api,signer',
+      ...tlsSettings(),
+    });
+    await until(
+      logged(server, 'Server listening on '),
+      'the server to listen',
+      server
+    );
 
     // The internal listener bound first: a process that cannot serve it never
     // takes public traffic.
@@ -254,24 +273,39 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
 
     // A known peer reaches the listener; no signer route ships yet (#497).
     const web = pki.issue({ uris: ['spiffe://qauth.test/web'] });
-    const known = await clientOf(server, web).request({ method: 'POST', path: SIGNER_PATH });
+    const known = await clientOf(server, web).request({
+      method: 'POST',
+      path: SIGNER_PATH,
+    });
     expect(known.status).toBe(404);
-    expect(JSON.parse(known.body.toString())).toMatchObject({ code: 'not_found' });
+    expect(JSON.parse(known.body.toString())).toMatchObject({
+      code: 'not_found',
+    });
 
     // A certificate from the CA whose SAN INTERNAL_PEER_ROLES does not map.
     const stranger = pki.issue({ uris: ['spiffe://qauth.test/stranger'] });
-    const refused = await clientOf(server, stranger).request({ method: 'POST', path: SIGNER_PATH });
+    const refused = await clientOf(server, stranger).request({
+      method: 'POST',
+      path: SIGNER_PATH,
+    });
     expect(refused.status).toBe(403);
-    expect(JSON.parse(refused.body.toString())).toMatchObject({ code: 'forbidden' });
+    expect(JSON.parse(refused.body.toString())).toMatchObject({
+      code: 'forbidden',
+    });
 
     // No certificate: no HTTP answer at all.
     const target = { host: '127.0.0.1', port: server.internalPort };
-    expect((await tlsExchange(target, { ca: pki.caPem }, SIGNER_PATH)).received).toBe('');
+    expect(
+      (await tlsExchange(target, { ca: pki.caPem }, SIGNER_PATH)).received
+    ).toBe('');
 
     // The public listener serves no internal path.
-    const onPublic = await fetch(`http://127.0.0.1:${server.port}${SIGNER_PATH}`, {
-      method: 'POST',
-    });
+    const onPublic = await fetch(
+      `http://127.0.0.1:${server.port}${SIGNER_PATH}`,
+      {
+        method: 'POST',
+      }
+    );
     expect(onPublic.status).toBe(404);
 
     // A rotation on disk: the listener serves the new certificate, with no
@@ -280,11 +314,16 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
     tls.replace(rotated, pki.caPem);
     await eventually(
       async () =>
-        (await servedFingerprint(target, web, [pki.caPem])) === fingerprintOf(rotated.cert),
+        (await servedFingerprint(target, web, [pki.caPem])) ===
+        fingerprintOf(rotated.cert),
       20_000,
       250
     );
-    await until(logged(server, 'Reloaded the internal TLS files'), 'the reload log line', server);
+    await until(
+      logged(server, 'Reloaded the internal TLS files'),
+      'the reload log line',
+      server
+    );
     expect(server.child.exitCode).toBeNull();
 
     server.child.kill('SIGTERM');
@@ -322,7 +361,11 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
         'spiffe://qauth.test/prometheus': 'metrics',
       }),
     });
-    await until(logged(server, 'Server listening on '), 'the server to listen', server);
+    await until(
+      logged(server, 'Server listening on '),
+      'the server to listen',
+      server
+    );
     expect(
       logged(
         server,
@@ -346,32 +389,50 @@ describe('the internal listener of src/main.ts (#496, testcontainers)', () => {
       path: '/internal/metrics',
     });
     expect(refused.status).toBe(403);
-    const signer = await clientOf(server, web).request({ method: 'POST', path: SIGNER_PATH });
+    const signer = await clientOf(server, web).request({
+      method: 'POST',
+      path: SIGNER_PATH,
+    });
     expect(signer.status).toBe(404);
 
     // The public listener serves no metrics.
-    expect((await fetch(`http://127.0.0.1:${server.port}/metrics`)).status).toBe(404);
+    expect(
+      (await fetch(`http://127.0.0.1:${server.port}/metrics`)).status
+    ).toBe(404);
     server.child.kill('SIGTERM');
     expect(await server.exited).toBe(0);
   });
 
   it('serves a single process its metrics in plain HTTP on loopback without the TLS files, and nothing with METRICS_ENABLED=false (#500)', async (ctx) => {
     const plain = await startServer(ctx);
-    await until(logged(plain, 'Server listening on '), 'the server to listen', plain);
+    await until(
+      logged(plain, 'Server listening on '),
+      'the server to listen',
+      plain
+    );
     expect(
       logged(
         plain,
         `Internal listener listening on http://127.0.0.1:${plain.internalPort} (plain HTTP, loopback callers only)`
       )()
     ).toBe(true);
-    const metrics = await fetch(`http://127.0.0.1:${plain.internalPort}/internal/metrics`);
+    const metrics = await fetch(
+      `http://127.0.0.1:${plain.internalPort}/internal/metrics`
+    );
     expect(metrics.status).toBe(200);
     expect(await metrics.text()).toMatch(/^qauth_/m);
     plain.child.kill('SIGTERM');
     expect(await plain.exited).toBe(0);
 
-    const off = await startServer(ctx, { ...tlsSettings(), METRICS_ENABLED: 'false' });
-    await until(logged(off, 'Server listening on '), 'the server to listen', off);
+    const off = await startServer(ctx, {
+      ...tlsSettings(),
+      METRICS_ENABLED: 'false',
+    });
+    await until(
+      logged(off, 'Server listening on '),
+      'the server to listen',
+      off
+    );
     expect(logged(off, 'Internal listener listening')()).toBe(false);
     expect(await accepts(off.internalPort)).toBe(false);
     off.child.kill('SIGTERM');

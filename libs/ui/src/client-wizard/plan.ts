@@ -51,7 +51,12 @@ export const DETAILS_LIMITS = Object.freeze({
 });
 
 /** A field of the details step that can be wrong. */
-export type DetailsField = 'name' | 'description' | 'redirectUris' | 'scopes' | 'jwksUri';
+export type DetailsField =
+  | 'name'
+  | 'description'
+  | 'redirectUris'
+  | 'scopes'
+  | 'jwksUri';
 
 /** Why a field is wrong; each has a message of its own (`ui.client-wizard.problem.*`). */
 export type DetailsProblemCode =
@@ -108,7 +113,11 @@ export interface ClientPlan {
   readonly forTheAdmin: readonly AdminSetting[];
 }
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
 
 /** The entries of a list typed one per line, trimmed, empty lines and repeats dropped. */
 export function linesOf(raw: string): string[] {
@@ -143,7 +152,9 @@ export function detailsFor(type: AppType, host: AppHost): AppDetails {
 }
 
 /** The strictest of `environments`, production when none is listed (fail-safe, ADR-008). */
-function strictestOf(environments: readonly ClientEnvironment[]): ClientEnvironment {
+function strictestOf(
+  environments: readonly ClientEnvironment[]
+): ClientEnvironment {
   return environments.at(-1) ?? 'production';
 }
 
@@ -166,7 +177,8 @@ export function redirectUriProblem(
   environment: ClientEnvironment
 ): DetailsProblemCode | undefined {
   if (uri.length > DETAILS_LIMITS.redirectUri) return 'redirect-too-long';
-  if (/[\s]/.test(uri) || !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(uri)) return 'redirect-invalid';
+  if (/[\s]/.test(uri) || !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(uri))
+    return 'redirect-invalid';
   let url: URL;
   try {
     url = new URL(uri);
@@ -174,7 +186,8 @@ export function redirectUriProblem(
     return 'redirect-invalid';
   }
   if (uri.includes('#')) return 'redirect-fragment';
-  const loopback = url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
+  const loopback =
+    url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
   if (form === 'native') {
     if (url.protocol === 'https:' && url.hostname !== '') return undefined;
     if (loopback) return undefined;
@@ -183,7 +196,8 @@ export function redirectUriProblem(
     return url.protocol.includes('.') ? undefined : 'redirect-native';
   }
   if (url.protocol === 'https:' && url.hostname !== '') return undefined;
-  if (loopback) return environment === 'development' ? undefined : 'redirect-loopback';
+  if (loopback)
+    return environment === 'development' ? undefined : 'redirect-loopback';
   return 'redirect-https';
 }
 
@@ -197,7 +211,8 @@ export function detailsProblems(
   if (profile === null) return [];
   const problems: DetailsProblem[] = [];
   const name = details.name.trim();
-  if (name.length === 0) problems.push({ field: 'name', code: 'name-required' });
+  if (name.length === 0)
+    problems.push({ field: 'name', code: 'name-required' });
   else if (name.length > DETAILS_LIMITS.name)
     problems.push({ field: 'name', code: 'name-too-long' });
   if (details.description.trim().length > DETAILS_LIMITS.description) {
@@ -223,7 +238,10 @@ export function detailsProblems(
   }
 
   const scopes = scopesOf(details.scopes);
-  if (scopes.length === 0 && profile.grantTypes.includes('client_credentials')) {
+  if (
+    scopes.length === 0 &&
+    profile.grantTypes.includes('client_credentials')
+  ) {
     // A client credentials token carries only the client's own scopes, and the server issues
     // none without one (`scope_required`): a machine client with none could never get a token.
     problems.push({ field: 'scopes', code: 'scopes-required' });
@@ -244,7 +262,11 @@ export function detailsProblems(
     } catch {
       url = undefined;
     }
-    if (url === undefined || url.protocol !== 'https:' || jwksUri.includes('#')) {
+    if (
+      url === undefined ||
+      url.protocol !== 'https:' ||
+      jwksUri.includes('#')
+    ) {
       problems.push({ field: 'jwksUri', code: 'jwks-uri' });
     }
   }
@@ -252,13 +274,21 @@ export function detailsProblems(
 }
 
 /** The method the details name, or the answer's default when they name one it does not offer. */
-export function authMethodOf(type: AppType, details: AppDetails): TokenEndpointAuthMethod {
+export function authMethodOf(
+  type: AppType,
+  details: AppDetails
+): TokenEndpointAuthMethod {
   const methods = profileOf(type)?.authMethods ?? ['none'];
-  return methods.includes(details.authMethod) ? details.authMethod : (methods[0] ?? 'none');
+  return methods.includes(details.authMethod)
+    ? details.authMethod
+    : (methods[0] ?? 'none');
 }
 
 /** The environment the details name, or the strictest the host allows when they name another. */
-export function environmentOf(details: AppDetails, host: AppHost): ClientEnvironment {
+export function environmentOf(
+  details: AppDetails,
+  host: AppHost
+): ClientEnvironment {
   return host.environments.includes(details.environment)
     ? details.environment
     : strictestOf(host.environments);
@@ -268,7 +298,11 @@ export function environmentOf(details: AppDetails, host: AppHost): ClientEnviron
  * Whether the details step asks for a JWKS URL, and needs one: a `private_key_jwt` client on a
  * surface that registers keys.
  */
-export function keysAsked(type: AppType, details: AppDetails, host: AppHost): boolean {
+export function keysAsked(
+  type: AppType,
+  details: AppDetails,
+  host: AppHost
+): boolean {
   return host.setsKeys && authMethodOf(type, details) === 'private_key_jwt';
 }
 
@@ -276,7 +310,11 @@ export function keysAsked(type: AppType, details: AppDetails, host: AppHost): bo
  * The client the answer and its details make, or `undefined` for an answer that makes none (an
  * MCP server). Call it once {@link detailsProblems} is empty.
  */
-export function planOf(type: AppType, details: AppDetails, host: AppHost): ClientPlan | undefined {
+export function planOf(
+  type: AppType,
+  details: AppDetails,
+  host: AppHost
+): ClientPlan | undefined {
   const profile = profileOf(type);
   if (profile === null) return undefined;
   const method = authMethodOf(type, details);
@@ -290,21 +328,27 @@ export function planOf(type: AppType, details: AppDetails, host: AppHost): Clien
     type,
     name: details.name.trim(),
     description: description.length > 0 ? description : null,
-    redirectUris: profile.redirectForm === 'none' ? [] : linesOf(details.redirectUris),
+    redirectUris:
+      profile.redirectForm === 'none' ? [] : linesOf(details.redirectUris),
     scopes: scopesOf(details.scopes),
     grantTypes: [...profile.grantTypes],
-    responseTypes: profile.grantTypes.includes('authorization_code') ? ['code'] : [],
+    responseTypes: profile.grantTypes.includes('authorization_code')
+      ? ['code']
+      : [],
     tokenEndpointAuthMethod: method,
     requirePkce: true,
     dpopBoundAccessTokens: host.setsDpop && details.dpop,
     environment: environmentOf(details, host),
     isAgent: host.setsAgent && profile.agent,
-    jwksUri: keysAsked(type, details, host) && jwksUri.length > 0 ? jwksUri : null,
+    jwksUri:
+      keysAsked(type, details, host) && jwksUri.length > 0 ? jwksUri : null,
     forTheAdmin,
   };
 }
 
 /** Whether the created client's secret, when the server answers one, is the one it authenticates with. */
-export function showsSecret(plan: Pick<ClientPlan, 'tokenEndpointAuthMethod'>): boolean {
+export function showsSecret(
+  plan: Pick<ClientPlan, 'tokenEndpointAuthMethod'>
+): boolean {
   return isSecretMethod(plan.tokenEndpointAuthMethod);
 }

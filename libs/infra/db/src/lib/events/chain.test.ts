@@ -60,13 +60,19 @@ describe('eventChainHash', () => {
       .update(Buffer.from('0000000000000389', 'hex'))
       .update(canonical, 'utf8')
       .digest();
-    expect(eventChainHash(EVENT_CHAIN_GENESIS_HASH, XID, ENVELOPE)).toEqual(expected);
+    expect(eventChainHash(EVENT_CHAIN_GENESIS_HASH, XID, ENVELOPE)).toEqual(
+      expected
+    );
   });
 
   it('changes with the previous hash, the xid and any member of the envelope', () => {
     const base = eventChainHash(EVENT_CHAIN_GENESIS_HASH, XID, ENVELOPE);
-    expect(eventChainHash(Buffer.alloc(32, 1), XID, ENVELOPE)).not.toEqual(base);
-    expect(eventChainHash(EVENT_CHAIN_GENESIS_HASH, XID - 1n, ENVELOPE)).not.toEqual(base);
+    expect(eventChainHash(Buffer.alloc(32, 1), XID, ENVELOPE)).not.toEqual(
+      base
+    );
+    expect(
+      eventChainHash(EVENT_CHAIN_GENESIS_HASH, XID - 1n, ENVELOPE)
+    ).not.toEqual(base);
     expect(
       eventChainHash(EVENT_CHAIN_GENESIS_HASH, XID, {
         ...ENVELOPE,
@@ -82,10 +88,16 @@ describe('eventChainHash', () => {
   });
 
   it('takes every xid8, from 0 to 2^64 - 1, and nothing else', () => {
-    expect(eventChainHash(EVENT_CHAIN_GENESIS_HASH, 0n, ENVELOPE)).toHaveLength(32);
-    expect(eventChainHash(EVENT_CHAIN_GENESIS_HASH, (1n << 64n) - 1n, ENVELOPE)).toHaveLength(32);
+    expect(eventChainHash(EVENT_CHAIN_GENESIS_HASH, 0n, ENVELOPE)).toHaveLength(
+      32
+    );
+    expect(
+      eventChainHash(EVENT_CHAIN_GENESIS_HASH, (1n << 64n) - 1n, ENVELOPE)
+    ).toHaveLength(32);
     for (const xid of [-1n, 1n << 64n, 905 as unknown as bigint]) {
-      expect(() => eventChainHash(EVENT_CHAIN_GENESIS_HASH, xid, ENVELOPE)).toThrow(/xid8/);
+      expect(() =>
+        eventChainHash(EVENT_CHAIN_GENESIS_HASH, xid, ENVELOPE)
+      ).toThrow(/xid8/);
     }
   });
 
@@ -94,7 +106,9 @@ describe('eventChainHash', () => {
   });
 
   it('refuses a previous hash that is not a SHA-256 digest', () => {
-    expect(() => eventChainHash(Buffer.alloc(31), XID, ENVELOPE)).toThrow(TypeError);
+    expect(() => eventChainHash(Buffer.alloc(31), XID, ENVELOPE)).toThrow(
+      TypeError
+    );
   });
 });
 

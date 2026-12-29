@@ -15,7 +15,10 @@ import { createInteractionClient } from '@qauth-labs/shared-interaction-client';
 // On the ceremony app's server: the id alone reads the step (no personal data).
 const server = createInteractionClient({ baseUrl: 'https://auth.example.com' });
 const read = await server.interactionsGet({ interactionId });
-if (read.status === 200 && read.data.step.type === 'urn:qauth:ia:new_password:v1-rc.0') {
+if (
+  read.status === 200 &&
+  read.data.step.type === 'urn:qauth:ia:new_password:v1-rc.0'
+) {
   read.data.step.params.purpose; // 'register' | 'reset' | 'update_required'
 }
 

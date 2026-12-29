@@ -12,11 +12,15 @@ import {
 
 /** A pool client that answers each statement from `answers`, in order. */
 class FakeClient extends EventEmitter {
-  private readonly answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>;
+  private readonly answers: Array<
+    () => Promise<{ rows: Array<Record<string, unknown>> }>
+  >;
   readonly statements: Array<{ text: string; values: unknown[] }> = [];
   readonly release = vi.fn<(destroy?: Error | boolean) => void>();
 
-  constructor(answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>) {
+  constructor(
+    answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>
+  ) {
     super();
     this.answers = answers;
   }
@@ -31,9 +35,13 @@ class FakeClient extends EventEmitter {
 
 const row = (value: Record<string, unknown>) => async () => ({ rows: [value] });
 
-function setup(answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>) {
+function setup(
+  answers: Array<() => Promise<{ rows: Array<Record<string, unknown>> }>>
+) {
   const client = new FakeClient(answers);
-  const pool = { connect: vi.fn(async () => client as unknown as AdvisoryLockClient) };
+  const pool = {
+    connect: vi.fn(async () => client as unknown as AdvisoryLockClient),
+  };
   const log = { warn: vi.fn() } as unknown as FastifyBaseLogger & {
     warn: ReturnType<typeof vi.fn>;
   };
@@ -46,8 +54,12 @@ afterEach(() => {
 
 describe('advisoryLockKey', () => {
   it('is the same for one name on every node and differs between names', () => {
-    expect(advisoryLockKey('purge-expired')).toBe(advisoryLockKey('purge-expired'));
-    expect(advisoryLockKey('purge-expired')).not.toBe(advisoryLockKey('rotate-keys'));
+    expect(advisoryLockKey('purge-expired')).toBe(
+      advisoryLockKey('purge-expired')
+    );
+    expect(advisoryLockKey('purge-expired')).not.toBe(
+      advisoryLockKey('rotate-keys')
+    );
   });
 
   it('fits a Postgres bigint', () => {
@@ -106,7 +118,9 @@ describe('createAdvisoryJobLock', () => {
   it('marks the lease lost when its connection fails, and closes the connection on release', async () => {
     const { client, lock, log } = setup([row({ done: true })]);
     const lease = await lock.tryAcquire('purge-expired');
-    const failure = new Error('terminating connection due to administrator command');
+    const failure = new Error(
+      'terminating connection due to administrator command'
+    );
 
     client.emit('error', failure);
 
@@ -135,7 +149,10 @@ describe('createAdvisoryJobLock', () => {
 
   it('closes the connection when the unlock fails', async () => {
     const failure = new Error('connection reset');
-    const { client, lock, log } = setup([row({ done: true }), () => Promise.reject(failure)]);
+    const { client, lock, log } = setup([
+      row({ done: true }),
+      () => Promise.reject(failure),
+    ]);
     const lease = await lock.tryAcquire('purge-expired');
 
     await expect(lease?.release()).resolves.toBeUndefined();
@@ -158,7 +175,10 @@ describe('createAdvisoryJobLock', () => {
 
   it('closes the connection when the unlock does not answer in time', async () => {
     vi.useFakeTimers();
-    const { client, lock } = setup([row({ done: true }), () => new Promise(() => undefined)]);
+    const { client, lock } = setup([
+      row({ done: true }),
+      () => new Promise(() => undefined),
+    ]);
     const lease = await lock.tryAcquire('purge-expired');
 
     const releasing = lease?.release();
@@ -180,7 +200,9 @@ describe('createAdvisoryJobLock', () => {
   it('rethrows when no connection can be had', async () => {
     const failure = new Error('timeout exceeded when trying to connect');
     const pool = { connect: vi.fn(async () => Promise.reject(failure)) };
-    const lock = createAdvisoryJobLock(pool, { warn: vi.fn() } as unknown as FastifyBaseLogger);
+    const lock = createAdvisoryJobLock(pool, {
+      warn: vi.fn(),
+    } as unknown as FastifyBaseLogger);
 
     await expect(lock.tryAcquire('purge-expired')).rejects.toBe(failure);
   });
@@ -207,7 +229,11 @@ describe('createAdvisoryJobLock', () => {
               if (free) holders.set(key, client);
               return { rows: [{ done: free }] };
             }
-            return { rows: [{ done: holders.get(key) === client && holders.delete(key) }] };
+            return {
+              rows: [
+                { done: holders.get(key) === client && holders.delete(key) },
+              ],
+            };
           };
           clients.push(client);
           return client as unknown as AdvisoryLockClient;
@@ -248,7 +274,10 @@ describe('createAdvisoryJobLock', () => {
 
     it('marks every lease lost when the connection fails, and opens a new one', async () => {
       const { clients, pool, lock } = database();
-      const [one, two] = await Promise.all([lock.tryAcquire('job-1'), lock.tryAcquire('job-2')]);
+      const [one, two] = await Promise.all([
+        lock.tryAcquire('job-1'),
+        lock.tryAcquire('job-2'),
+      ]);
 
       clients[0]?.emit('error', new Error('terminated'));
 
@@ -267,7 +296,9 @@ describe('createAdvisoryJobLock', () => {
         ['job-1', 'job-2', 'job-3'].map((job) => lock.tryAcquire(job))
       );
       const failure = new Error('canceling statement due to statement timeout');
-      vi.spyOn(clients[0] as FakeClient, 'query').mockRejectedValueOnce(failure);
+      vi.spyOn(clients[0] as FakeClient, 'query').mockRejectedValueOnce(
+        failure
+      );
 
       await one?.release();
 
@@ -284,7 +315,9 @@ describe('createAdvisoryJobLock', () => {
 
     it('tries again after a failed connection', async () => {
       const { pool, lock } = database();
-      pool.connect.mockRejectedValueOnce(new Error('timeout exceeded when trying to connect'));
+      pool.connect.mockRejectedValueOnce(
+        new Error('timeout exceeded when trying to connect')
+      );
 
       const [one, two] = await Promise.allSettled([
         lock.tryAcquire('job-1'),

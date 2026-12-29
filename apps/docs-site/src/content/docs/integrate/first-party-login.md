@@ -229,7 +229,10 @@ response_type=code&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
 ```
 
 ```json
-{ "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ", "iss": "https://auth.example.com" }
+{
+  "authorization_code": "uY29tL2F1dGhvcml6YXRpb24tY29kZQ",
+  "iss": "https://auth.example.com"
+}
 ```
 
 **Registration and reset.** `prompt=create` starts a registration, if the realm

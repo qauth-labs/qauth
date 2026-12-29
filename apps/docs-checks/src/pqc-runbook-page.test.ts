@@ -51,8 +51,10 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   // The answers' hash-based member (#1248).
   pqc_hbs_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   // The signing pool's refusal: its log event and its error code (#1248).
-  pqc_hbs_signing_queue_full: 'libs/fastify/plugins/signer/src/lib/fastify-plugin-signer.ts',
-  temporarily_unavailable: 'libs/shared/errors/src/lib/common/temporarily-unavailable.error.ts',
+  pqc_hbs_signing_queue_full:
+    'libs/fastify/plugins/signer/src/lib/fastify-plugin-signer.ts',
+  temporarily_unavailable:
+    'libs/shared/errors/src/lib/common/temporarily-unavailable.error.ts',
   // Key purposes and the key store.
   token_signing: 'libs/server/keys/src/lib/key-purposes.ts',
   event_signing: 'libs/server/keys/src/lib/key-purposes.ts',
@@ -64,10 +66,12 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   // The guard's introspection cache option and a client's own introspection
   // budget in the admin API (#750).
   introspectionCacheTtlMs: 'libs/sdk/resource-guard/src/types.ts',
-  introspectionRateLimit: 'apps/auth-server/src/app/admin/clients/representation.ts',
+  introspectionRateLimit:
+    'apps/auth-server/src/app/admin/clients/representation.ts',
   // The body members beside a hybrid ID token and logout token (#1235).
   id_token_pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
-  logout_token_pqc_signature: 'libs/server/backchannel-logout/src/lib/constants.ts',
+  logout_token_pqc_signature:
+    'libs/server/backchannel-logout/src/lib/constants.ts',
   realm_keys: 'libs/infra/db/src/lib/schema/keys.ts',
   // Introspection: its member (a carrier name since #1199), its failure reasons.
   pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
@@ -75,16 +79,19 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   pqc_signature_endpoint: 'apps/auth-server/src/app/helpers/discovery.ts',
   // The discovery member that lists the carrier's versions (#1199, #1248).
   pqc_ver_values_supported: 'libs/core/crypto/src/lib/hybrid-constants.ts',
-  pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
+  pqc_signature_unavailable:
+    'apps/auth-server/src/app/routes/oauth/introspect.ts',
   token_invalid: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
   // The signature store outage's log event.
-  pqc_signature_store_unavailable: 'apps/auth-server/src/app/helpers/pqc-signature-store.ts',
+  pqc_signature_store_unavailable:
+    'apps/auth-server/src/app/helpers/pqc-signature-store.ts',
   // Error codes on the wire.
   server_error: 'apps/auth-server/src/app/plugins/error-handler.ts',
   invalid_token: 'libs/sdk/resource-guard/src/lib/errors.ts',
   error_description: 'libs/sdk/resource-guard/src/lib/errors.ts',
   // Metrics.
-  qauth_client_secret_checks_shed_total: 'apps/auth-server/src/app/plugins/metrics.ts',
+  qauth_client_secret_checks_shed_total:
+    'apps/auth-server/src/app/plugins/metrics.ts',
   qauth_ml_dsa_backend_info: 'apps/auth-server/src/app/plugins/metrics.ts',
   qauth_ml_dsa_signatures_total: 'apps/auth-server/src/app/plugins/metrics.ts',
   // The guard's option and request member, and the backend's log field.
@@ -117,69 +124,95 @@ const EXAMPLE_VARIABLES: ReadonlySet<string> = new Set([
  * Log lines and refusals the page quotes, each with the file that writes it:
  * `code` when the file builds the text from parts, the quoted text otherwise.
  */
-const QUOTED: readonly { readonly text: string; readonly file: string; readonly code?: string }[] =
-  [
-    { text: 'realm keys ready', file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts' },
-    // The signature store's key prefix.
-    { text: 'pqc-signature:', file: 'apps/auth-server/src/app/helpers/pqc-signature-store.ts' },
-    {
-      text: 'holds an active post-quantum token key without the classical (EdDSA or ES384) key of its set',
-      file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
-    },
-    // The move to the mode's key set (#1195): planned, held, refused.
-    {
-      text: 'the new keys are published now and sign from',
-      file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
-    },
-    { text: 'so the realm keeps it', file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts' },
-    {
-      text: 'has no ML-DSA partner, and hybrid signing is on',
-      file: 'libs/server/keys/src/lib/realm-key-boot.ts',
-    },
-    { text: 'no complete hybrid pair', file: 'libs/server/keys/src/lib/in-process-signer.ts' },
-    { text: 'already holds a next', file: 'libs/server/keys/src/lib/key-creation-errors.ts' },
-    { text: 'Error occurred', file: 'apps/auth-server/src/app/plugins/error-handler.ts' },
-    {
-      text: 'the ML-DSA-65 signature store cannot be read: tokens of this server are refused until it answers',
-      file: 'apps/auth-server/src/app/helpers/hybrid-token.ts',
-    },
-    {
-      text: 'token carries no post-quantum signature, which this resource requires',
-      file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
-    },
-    {
-      text: 'post-quantum signature unavailable',
-      file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
-    },
-    { text: 'no matching post-quantum key', file: 'libs/sdk/resource-guard/src/lib/pqc.ts' },
-    {
-      text: 'post-quantum signature verification failed',
-      file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
-    },
-    {
-      text: 'ML-DSA-65 backend: native',
-      file: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
-    },
-    {
-      text: 'ML-DSA-65 backend: typescript',
-      file: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
-    },
-    {
-      text: 'MlDsaBackendBootError',
-      file: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
-    },
-    {
-      text: 'TLS key exchange: hybrid post-quantum X25519MLKEM768',
-      file: 'apps/auth-server/src/app/tls-key-exchange.ts',
-      code: 'TLS key exchange: hybrid post-quantum ${HYBRID_TLS_GROUP}',
-    },
-  ];
+const QUOTED: readonly {
+  readonly text: string;
+  readonly file: string;
+  readonly code?: string;
+}[] = [
+  {
+    text: 'realm keys ready',
+    file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
+  },
+  // The signature store's key prefix.
+  {
+    text: 'pqc-signature:',
+    file: 'apps/auth-server/src/app/helpers/pqc-signature-store.ts',
+  },
+  {
+    text: 'holds an active post-quantum token key without the classical (EdDSA or ES384) key of its set',
+    file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
+  },
+  // The move to the mode's key set (#1195): planned, held, refused.
+  {
+    text: 'the new keys are published now and sign from',
+    file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
+  },
+  {
+    text: 'so the realm keeps it',
+    file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
+  },
+  {
+    text: 'has no ML-DSA partner, and hybrid signing is on',
+    file: 'libs/server/keys/src/lib/realm-key-boot.ts',
+  },
+  {
+    text: 'no complete hybrid pair',
+    file: 'libs/server/keys/src/lib/in-process-signer.ts',
+  },
+  {
+    text: 'already holds a next',
+    file: 'libs/server/keys/src/lib/key-creation-errors.ts',
+  },
+  {
+    text: 'Error occurred',
+    file: 'apps/auth-server/src/app/plugins/error-handler.ts',
+  },
+  {
+    text: 'the ML-DSA-65 signature store cannot be read: tokens of this server are refused until it answers',
+    file: 'apps/auth-server/src/app/helpers/hybrid-token.ts',
+  },
+  {
+    text: 'token carries no post-quantum signature, which this resource requires',
+    file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
+  },
+  {
+    text: 'post-quantum signature unavailable',
+    file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
+  },
+  {
+    text: 'no matching post-quantum key',
+    file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
+  },
+  {
+    text: 'post-quantum signature verification failed',
+    file: 'libs/sdk/resource-guard/src/lib/pqc.ts',
+  },
+  {
+    text: 'ML-DSA-65 backend: native',
+    file: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
+  },
+  {
+    text: 'ML-DSA-65 backend: typescript',
+    file: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
+  },
+  {
+    text: 'MlDsaBackendBootError',
+    file: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
+  },
+  {
+    text: 'TLS key exchange: hybrid post-quantum X25519MLKEM768',
+    file: 'apps/auth-server/src/app/tls-key-exchange.ts',
+    code: 'TLS key exchange: hybrid post-quantum ${HYBRID_TLS_GROUP}',
+  },
+];
 
 const page = readFileSync(join(REPO_ROOT, PAGE_PATH), 'utf8');
 /** The page's prose, fenced blocks left out and lines joined, as it renders. */
 const prose = page.replace(/^```[\s\S]*?^```/gm, ' ').replace(/\s+/g, ' ');
 /** The page's inline code spans. */
-const inlineCode = [...prose.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+const inlineCode = [...prose.matchAll(/`([^`]+)`/g)].map(
+  (match) => match[1] ?? ''
+);
 
 function source(path: string): string {
   return readFileSync(join(REPO_ROOT, path), 'utf8');
@@ -208,24 +241,36 @@ function identifiersOf(span: string): string[] {
 describe('the PQC operator runbook names only what exists', () => {
   it('names configuration keys of the registry, or codes defined in the code', () => {
     const keys = new Set(CONFIG_KEY_REGISTRY.map((key) => key.name));
-    const names = unique(page.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? []);
+    const names = unique(
+      page.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? []
+    );
     expect(names).toContain('HYBRID_SIGNING_ENABLED');
     expect(names).toContain('SIGNING_ALGORITHM_MODE');
 
     const unknown = names.filter(
-      (name) => !keys.has(name) && !(name in NAMED_IN_CODE) && !EXAMPLE_VARIABLES.has(name)
+      (name) =>
+        !keys.has(name) &&
+        !(name in NAMED_IN_CODE) &&
+        !EXAMPLE_VARIABLES.has(name)
     );
-    expect(unknown, 'neither a configuration key nor listed in NAMED_IN_CODE').toEqual([]);
+    expect(
+      unknown,
+      'neither a configuration key nor listed in NAMED_IN_CODE'
+    ).toEqual([]);
     // An example variable must never shadow a setting.
     expect([...EXAMPLE_VARIABLES].filter((name) => keys.has(name))).toEqual([]);
   });
 
   it('names event types of the registry', () => {
-    const registered = new Set<string>(EVENT_TYPES.map((definition) => definition.type));
+    const registered = new Set<string>(
+      EVENT_TYPES.map((definition) => definition.type)
+    );
     // The whole URN, up to the end of its code span or word: a version without
     // its rc suffix, or one with trailing characters, is not a registered type.
     const named = unique(
-      (page.match(/urn:qauth:event:[^\s`)\]'",]+/g) ?? []).map((urn) => urn.replace(/\.$/, ''))
+      (page.match(/urn:qauth:event:[^\s`)\]'",]+/g) ?? []).map((urn) =>
+        urn.replace(/\.$/, '')
+      )
     );
     expect(named.length).toBeGreaterThan(0);
     expect(named.filter((type) => !registered.has(type))).toEqual([]);
@@ -239,11 +284,17 @@ describe('the PQC operator runbook names only what exists', () => {
   });
 
   it("names only the guard's own pqc modes", () => {
-    const declared = /const PQC_MODES[^=]*=\s*\[([^\]]*)\]/.exec(source(GUARD_PQC_FILE));
+    const declared = /const PQC_MODES[^=]*=\s*\[([^\]]*)\]/.exec(
+      source(GUARD_PQC_FILE)
+    );
     expect(declared, `PQC_MODES in ${GUARD_PQC_FILE}`).not.toBeNull();
-    const modes = new Set([...(declared?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map((m) => m[1]));
+    const modes = new Set(
+      [...(declared?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map((m) => m[1])
+    );
     const named = unique(
-      inlineCode.flatMap((span) => /^(?:pqc: )?'([a-z]+)'$/.exec(span)?.[1] ?? [])
+      inlineCode.flatMap(
+        (span) => /^(?:pqc: )?'([a-z]+)'$/.exec(span)?.[1] ?? []
+      )
     );
     expect(named).toEqual(['accept', 'off', 'required']);
     expect(named.filter((mode) => !modes.has(mode))).toEqual([]);
@@ -257,9 +308,13 @@ describe('the PQC operator runbook names only what exists', () => {
   });
 
   it('quotes log lines and refusals as the code writes them', () => {
-    const notOnPage = QUOTED.filter(({ text }) => !prose.includes(text)).map(({ text }) => text);
+    const notOnPage = QUOTED.filter(({ text }) => !prose.includes(text)).map(
+      ({ text }) => text
+    );
     expect(notOnPage, 'listed but no longer quoted by the page').toEqual([]);
-    const notInCode = QUOTED.filter(({ text, file, code }) => !source(file).includes(code ?? text));
+    const notInCode = QUOTED.filter(
+      ({ text, file, code }) => !source(file).includes(code ?? text)
+    );
     expect(notInCode).toEqual([]);
   });
 });

@@ -47,7 +47,8 @@ function whereOf(name: string): string {
   const index = getTableConfig(realmKeys).indexes.find(
     (candidate) => candidate.config.name === name
   );
-  if (index?.config.where === undefined) throw new Error(`no partial index ${name}`);
+  if (index?.config.where === undefined)
+    throw new Error(`no partial index ${name}`);
   return new PgDialect().sqlToQuery(index.config.where).sql;
 }
 
@@ -55,9 +56,13 @@ describe('migration 0091 (one active set partner per set)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0090', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0090_realm_public_keys_pair_id');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0090_realm_public_keys_pair_id'
+    );
   });
 
   it('builds the partner index and the one-active index without the partners, in one run', () => {

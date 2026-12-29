@@ -5,7 +5,12 @@ import { MESSAGE_KEYS, type MessageKey } from './catalog';
 import { PSEUDO_LOCALE } from './locales';
 import { pseudoLocalize } from './pseudo';
 import { type Messages, resolveMessages } from './resolve-messages';
-import { createTranslator, type RichValues, type Translator, translatorFor } from './translator';
+import {
+  createTranslator,
+  type RichValues,
+  type Translator,
+  translatorFor,
+} from './translator';
 
 /** English, with `key` set to `message`. */
 const withMessage = (key: MessageKey, message: string): Messages => ({
@@ -15,13 +20,16 @@ const withMessage = (key: MessageKey, message: string): Messages => ({
 
 describe('a translator', () => {
   it('fills a message’s arguments', () => {
-    expect(translatorFor('en').t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
-      'Client ID copied'
-    );
+    expect(
+      translatorFor('en').t('ui.copy-field.copied-status', {
+        label: 'Client ID',
+      })
+    ).toBe('Client ID copied');
   });
 
   it('formats a plural by the locale’s rules', () => {
-    const plural = '{count, plural, =0 {no codes} one {# code} other {# codes}} left';
+    const plural =
+      '{count, plural, =0 {no codes} one {# code} other {# codes}} left';
     const en = createTranslator('en', withMessage('ceremony.title', plural));
     expect(en.t('ceremony.title', { count: 0 })).toBe('no codes left');
     expect(en.t('ceremony.title', { count: 1 })).toBe('1 code left');
@@ -41,19 +49,32 @@ describe('a translator', () => {
   it('formats dates and numbers with Intl in its locale', () => {
     const when = new Date(Date.UTC(2026, 11, 10, 9, 30));
     const options = { dateStyle: 'long', timeZone: 'UTC' } as const;
-    expect(translatorFor('en').formatDate(when, options)).toBe('December 10, 2026');
-    expect(createTranslator('de').formatDate(when, options)).toBe('10. Dezember 2026');
+    expect(translatorFor('en').formatDate(when, options)).toBe(
+      'December 10, 2026'
+    );
+    expect(createTranslator('de').formatDate(when, options)).toBe(
+      '10. Dezember 2026'
+    );
     expect(translatorFor('en').formatNumber(1234567.891)).toBe('1,234,567.891');
-    expect(createTranslator('de').formatNumber(1234567.891)).toBe('1.234.567,891');
-    expect(createTranslator('fr').formatNumber(0.25, { style: 'percent' })).toBe('25 %');
+    expect(createTranslator('de').formatNumber(1234567.891)).toBe(
+      '1.234.567,891'
+    );
+    expect(
+      createTranslator('fr').formatNumber(0.25, { style: 'percent' })
+    ).toBe('25 %');
     // A date or number argument of a message is formatted the same way.
-    const de = createTranslator('de', withMessage('ceremony.title', 'Bis {when, date, long}'));
+    const de = createTranslator(
+      'de',
+      withMessage('ceremony.title', 'Bis {when, date, long}')
+    );
     expect(de.t('ceremony.title', { when })).toBe('Bis 10. Dezember 2026');
   });
 
   it('keeps a message’s tags as text in t(), and renders them as elements in rich()', () => {
     const translator = translatorFor('en');
-    expect(translator.t('ui.secret-reveal.warning')).toContain('<strong>not</strong>');
+    expect(translator.t('ui.secret-reveal.warning')).toContain(
+      '<strong>not</strong>'
+    );
     const node = translator.rich('ui.secret-reveal.warning', {
       strong: (chunks) => <strong>{chunks}</strong>,
     });
@@ -79,13 +100,15 @@ describe('a translator', () => {
       'de',
       withMessage('ui.copy-field.copied-status', '{nicht} kopieren')
     );
-    expect(broken.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
-      'Client ID copied'
-    );
+    expect(
+      broken.t('ui.copy-field.copied-status', { label: 'Client ID' })
+    ).toBe('Client ID copied');
   });
 
   it('throws when the English message itself cannot take the values', () => {
-    expect(() => translatorFor('en').t('ui.copy-field.copied-status')).toThrow();
+    expect(() =>
+      translatorFor('en').t('ui.copy-field.copied-status')
+    ).toThrow();
   });
 
   it('names its locale and direction', () => {
@@ -114,25 +137,37 @@ describe('a realm’s override', () => {
   it.each([
     ['is no ICU MessageFormat', '{label copied'],
     ['names an argument the page does not pass', '{thing} copied'],
-    ['names an argument in a branch that is not taken', '{label, select, x {{thing}} other {y}}'],
+    [
+      'names an argument in a branch that is not taken',
+      '{label, select, x {{thing}} other {y}}',
+    ],
     ['names a member every object has', '{constructor} copied'],
     ['formats its argument as what it is not', '{label, date, long}'],
   ])('shows the catalog’s message when it %s', (_case, text) => {
-    expect(translatorFor('en', { [label]: text }).t(label, { label: 'Client ID' })).toBe(own);
+    expect(
+      translatorFor('en', { [label]: text }).t(label, { label: 'Client ID' })
+    ).toBe(own);
   });
 
   it('renders the tags of its message, and shows the catalog’s where one is missing', () => {
     const shown = (text: string) =>
       renderToStaticMarkup(
         <p>
-          {translatorFor('en', { 'ceremony.code.sent-to': text }).rich('ceremony.code.sent-to', {
-            account: (chunks) => <b data-personal="address">{chunks}</b>,
-          })}
+          {translatorFor('en', { 'ceremony.code.sent-to': text }).rich(
+            'ceremony.code.sent-to',
+            {
+              account: (chunks) => <b data-personal="address">{chunks}</b>,
+            }
+          )}
         </p>
       );
     const account = '<b data-personal="address"></b>';
-    expect(shown('We wrote to <account></account>.')).toBe(`<p>We wrote to ${account}.</p>`);
-    expect(shown('We <i>wrote</i> to <account></account>.')).toBe(`<p>We wrote to ${account}.</p>`);
+    expect(shown('We wrote to <account></account>.')).toBe(
+      `<p>We wrote to ${account}.</p>`
+    );
+    expect(shown('We <i>wrote</i> to <account></account>.')).toBe(
+      `<p>We wrote to ${account}.</p>`
+    );
     for (const text of ['We wrote to you.', 'To <account>', 'To {account}']) {
       expect(shown(text), text).toBe(`<p>Sent to ${account}</p>`);
     }
@@ -140,7 +175,9 @@ describe('a realm’s override', () => {
 
   it('gives way to the locale’s own message, not the English one', () => {
     const pseudo = translatorFor(PSEUDO_LOCALE, { [label]: '{broken' });
-    expect(pseudo.t(label, { label: 'Client ID' })).toBe('[Client ID çöþîéð öñé]');
+    expect(pseudo.t(label, { label: 'Client ID' })).toBe(
+      '[Client ID çöþîéð öñé]'
+    );
   });
 
   it('is never kept for a page without overrides', () => {
@@ -153,16 +190,20 @@ describe('the test locale', () => {
   const pseudo = translatorFor(PSEUDO_LOCALE);
 
   it('accents every letter and keeps the message’s shape', () => {
-    expect(pseudo.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
-      '[Client ID çöþîéð öñé]'
-    );
+    expect(
+      pseudo.t('ui.copy-field.copied-status', { label: 'Client ID' })
+    ).toBe('[Client ID çöþîéð öñé]');
     expect(pseudo.t('ceremony.title')).toBe('[Šîĝñ îñ öñé]');
   });
 
   it('maps each ASCII letter to one other character', () => {
-    const [literal] = pseudoLocalize('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    const [literal] = pseudoLocalize(
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    );
     const text = (
-      pseudoLocalize('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')[1] as {
+      pseudoLocalize(
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      )[1] as {
         value: string;
       }
     ).value;
@@ -346,7 +387,10 @@ describe('the test locale', () => {
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
-      renderToStaticMarkup(<>{translator.rich(key, values)}</>).replace(/&[^;]+;/g, '_');
+      renderToStaticMarkup(<>{translator.rich(key, values)}</>).replace(
+        /&[^;]+;/g,
+        '_'
+      );
     for (const key of MESSAGE_KEYS) {
       const english = shownText(translatorFor('en'), key);
       const accented = shownText(pseudo, key);

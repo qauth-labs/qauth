@@ -8,7 +8,10 @@ import type {
   SubjectResolutionStrategy,
   SubjectResolutionStrategyId,
 } from './subject-resolution.types';
-import type { AssertedLookupConfig, IssuerScopedClaimConfig } from './subject-resolution-config';
+import type {
+  AssertedLookupConfig,
+  IssuerScopedClaimConfig,
+} from './subject-resolution-config';
 
 /**
  * The shipped {@link SubjectResolutionStrategy} table and its factory
@@ -129,7 +132,10 @@ export const SUBJECT_RESOLUTION_STRATEGIES = Object.freeze({
     refusal:
       "'rp-pseudonym' is reserved, not implemented (ADR-009 §3). It is gated on all three of: a WebAuthn workstream in QAuth (not started), a published technical specification for relying-party-specific pseudonym generation (none exists — the obligation to write one is still forward-looking, and the act that named WebAuthn was deleted without a replacement), and wallet-side support surviving as more than a MAY. A gate counts as cleared only when a specification is PUBLISHED, never when the requirement to write one disappears.",
   }),
-} satisfies Record<SubjectResolutionStrategyId, SubjectResolutionStrategyDescriptor>);
+} satisfies Record<
+  SubjectResolutionStrategyId,
+  SubjectResolutionStrategyDescriptor
+>);
 
 /**
  * Every strategy id, for exhaustive iteration in tests and config validation.
@@ -179,11 +185,15 @@ export function parseSubjectResolutionStrategyId(
  * @throws InvalidConfigurationError carrying the descriptor's explanation when
  * the strategy is `linking` or `gated`.
  */
-export function assertSubjectResolutionStrategySelectable(id: SubjectResolutionStrategyId): void {
+export function assertSubjectResolutionStrategySelectable(
+  id: SubjectResolutionStrategyId
+): void {
   const descriptor = SUBJECT_RESOLUTION_STRATEGIES[id];
   if (descriptor.usage === 'login') return;
 
-  throw new InvalidConfigurationError(descriptor.refusal ?? '', { strategy: id });
+  throw new InvalidConfigurationError(descriptor.refusal ?? '', {
+    strategy: id,
+  });
 }
 
 /**
@@ -223,7 +233,11 @@ export function createSubjectResolutionStrategy(
     default:
       throw new InvalidConfigurationError(
         'Unknown subject-resolution strategy configuration (#300). Only the login strategies are built here; `session-binding` is constructed by the account-linking flow (#238) and the reserved strategies are not implemented.',
-        { strategy: String((config as { strategy?: unknown } | undefined)?.strategy) }
+        {
+          strategy: String(
+            (config as { strategy?: unknown } | undefined)?.strategy
+          ),
+        }
       );
   }
 }
@@ -248,7 +262,9 @@ export function createSubjectResolutionStrategy(
  * @returns the resolved `users.id`.
  * @throws InvalidCredentialsError for every other outcome, always the same one.
  */
-export function assertSubjectResolved(outcome: SubjectResolutionOutcome): string {
+export function assertSubjectResolved(
+  outcome: SubjectResolutionOutcome
+): string {
   if (outcome?.kind !== 'matched') throw issuerTrustRejection();
   if (typeof outcome.userId !== 'string' || outcome.userId.length === 0) {
     throw issuerTrustRejection();

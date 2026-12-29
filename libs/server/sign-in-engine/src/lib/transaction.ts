@@ -14,7 +14,10 @@ import {
   emailCodeLength,
   type HeldEmailCode,
 } from './email-code';
-import { PASSKEY_REGISTRATION_MAX_LENGTH, TOTP_SEALED_MAX_LENGTH } from './ports';
+import {
+  PASSKEY_REGISTRATION_MAX_LENGTH,
+  TOTP_SEALED_MAX_LENGTH,
+} from './ports';
 import type { SignInFlow } from './round';
 
 /**
@@ -232,7 +235,10 @@ export interface SignInTransaction {
 }
 
 /** The assurance levels a wallet's credential can establish above `low`. */
-export const WALLET_ASSURANCE_LEVELS = Object.freeze(['substantial', 'high'] as const);
+export const WALLET_ASSURANCE_LEVELS = Object.freeze([
+  'substantial',
+  'high',
+] as const);
 
 /** What a wallet's credential proved beside the account: see {@link SignInTransaction.wallet}. */
 export interface WalletSignIn {
@@ -257,7 +263,10 @@ export interface TotpEnrolment {
 }
 
 /** The steps whose params carry a WebAuthn ceremony (#651). */
-export const CEREMONY_STEPS = Object.freeze(['webauthn_get', 'webauthn_create'] as const);
+export const CEREMONY_STEPS = Object.freeze([
+  'webauthn_get',
+  'webauthn_create',
+] as const);
 export type CeremonyStep = (typeof CEREMONY_STEPS)[number];
 
 /** A WebAuthn ceremony a transaction holds: see {@link SignInTransaction.ceremony}. */
@@ -273,7 +282,10 @@ export interface HeldCeremony {
 }
 
 /** What a transaction holds of its passkey enrolment: see {@link SignInTransaction.passkeyEnrolment}. */
-export type PasskeyEnrolment = 'declined' | 'bound' | { readonly registration: string };
+export type PasskeyEnrolment =
+  | 'declined'
+  | 'bound'
+  | { readonly registration: string };
 
 /** The key of a held ceremony: 32 bytes, base64url without padding. */
 export const CEREMONY_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -287,7 +299,9 @@ export interface SignInTransactionBinding {
 }
 
 /** A transaction that holds nothing yet: the state before round 0. */
-export function newSignInTransaction(binding: SignInTransactionBinding): SignInTransaction {
+export function newSignInTransaction(
+  binding: SignInTransactionBinding
+): SignInTransaction {
   return Object.freeze({
     v: SIGN_IN_TRANSACTION_VERSION,
     realmId: binding.realmId,
@@ -302,11 +316,17 @@ const verifiedStepSchema = z
   .strictObject({ step: z.string().max(64), params: z.unknown() })
   .superRefine((value, context) => {
     if (!isStepName(value.step)) {
-      context.addIssue({ code: 'custom', message: 'not a step of the grammar' });
+      context.addIssue({
+        code: 'custom',
+        message: 'not a step of the grammar',
+      });
       return;
     }
     if (!grammarStep(value.step).params.safeParse(value.params).success) {
-      context.addIssue({ code: 'custom', message: 'params outside the step’s schema' });
+      context.addIssue({
+        code: 'custom',
+        message: 'params outside the step’s schema',
+      });
     }
   })
   .transform((value) => value as OfferedStep);
@@ -391,7 +411,10 @@ export const signInTransactionSchema = z.strictObject({
     .superRefine((held, context) => {
       const step = grammarStep(held.step);
       if (!step.params.safeParse(held.params).success) {
-        context.addIssue({ code: 'custom', message: 'params outside the step’s schema' });
+        context.addIssue({
+          code: 'custom',
+          message: 'params outside the step’s schema',
+        });
       }
       // The personal data of a registration is what it was offered with; an
       // assertion's comes from the round.
@@ -400,7 +423,10 @@ export const signInTransactionSchema = z.strictObject({
           ? !step.personal.safeParse(held.personal).success
           : held.personal !== undefined
       ) {
-        context.addIssue({ code: 'custom', message: 'personal data outside the step’s schema' });
+        context.addIssue({
+          code: 'custom',
+          message: 'personal data outside the step’s schema',
+        });
       }
     })
     .transform((held) => held as HeldCeremony)
@@ -421,8 +447,14 @@ export const signInTransactionSchema = z.strictObject({
     })
     .optional(),
   passkeyCredential: z.string().min(1).max(64).optional(),
-  newCredentials: z.array(z.string().min(1).max(64)).min(1).max(MAX_NEW_CREDENTIALS).optional(),
-  unclaimedProved: z.strictObject({ userId: z.string().min(1).max(64) }).optional(),
+  newCredentials: z
+    .array(z.string().min(1).max(64))
+    .min(1)
+    .max(MAX_NEW_CREDENTIALS)
+    .optional(),
+  unclaimedProved: z
+    .strictObject({ userId: z.string().min(1).max(64) })
+    .optional(),
   newAccount: z.literal(true).optional(),
 });
 
@@ -430,7 +462,9 @@ export const signInTransactionSchema = z.strictObject({
  * Parse a stored transaction; `null` when it is not well formed. A well-formed
  * one is not thereby one the engine wrote: see the module doc.
  */
-export function readSignInTransaction(value: unknown): SignInTransaction | null {
+export function readSignInTransaction(
+  value: unknown
+): SignInTransaction | null {
   const parsed = signInTransactionSchema.safeParse(value);
   if (!parsed.success) return null;
   const {
@@ -504,7 +538,8 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   }
   // A reset names its account by the address it proves, and never goes out
   // to an upstream provider (#642).
-  if (flow === 'reset' && identifier === undefined && subject !== undefined) return null;
+  if (flow === 'reset' && identifier === undefined && subject !== undefined)
+    return null;
   if (flow === 'reset' && upstream !== undefined) return null;
   // Only a password that proved the subject is checked against a breach list.
   if (breachedPassword === true && subject === undefined) return null;
@@ -512,7 +547,10 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   if (updatePasswordRequired === true && subject === undefined) return null;
   if (ownPasswordChange !== undefined && subject === undefined) return null;
   // The provider's address is kept only once its callback fixed the subject.
-  if ((upstream?.address !== undefined || upstream?.fresh === true) && subject === undefined) {
+  if (
+    (upstream?.address !== undefined || upstream?.fresh === true) &&
+    subject === undefined
+  ) {
     return null;
   }
   // A wallet's credential signs in, and proves the account by itself: no
@@ -538,7 +576,10 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   }
   // A passkey is offered for enrolment only to the account a factor proved
   // (#651), and so is its registration ceremony.
-  if (passkeyEnrolment !== undefined && (subject === undefined || authTime === undefined)) {
+  if (
+    passkeyEnrolment !== undefined &&
+    (subject === undefined || authTime === undefined)
+  ) {
     return null;
   }
   // A registration's own ceremony (#655) comes before its account: no
@@ -553,7 +594,10 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     return null;
   }
   // A TOTP is set up only for the account a factor proved (#653).
-  if (totpEnrolment !== undefined && (subject === undefined || authTime === undefined)) {
+  if (
+    totpEnrolment !== undefined &&
+    (subject === undefined || authTime === undefined)
+  ) {
     return null;
   }
   // A passkey names its credential only once it proved the subject, and a
@@ -596,7 +640,9 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
       : {
           upstream: {
             provider: upstream.provider,
-            ...(upstream.address === undefined ? {} : { address: upstream.address }),
+            ...(upstream.address === undefined
+              ? {}
+              : { address: upstream.address }),
             ...(upstream.fresh === true ? { fresh: true as const } : {}),
           },
         }),
@@ -621,7 +667,9 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
       : {
           totpEnrolment: {
             sealed: totpEnrolment.sealed,
-            ...(totpEnrolment.step === undefined ? {} : { step: totpEnrolment.step }),
+            ...(totpEnrolment.step === undefined
+              ? {}
+              : { step: totpEnrolment.step }),
           },
         }),
     ...(passkeyCredential === undefined ? {} : { passkeyCredential }),
@@ -638,7 +686,9 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
  * to `undefined` (an email code consumed) is left out, so the stored form has
  * no key the schema refuses.
  */
-export function freezeTransaction(transaction: SignInTransaction): SignInTransaction {
+export function freezeTransaction(
+  transaction: SignInTransaction
+): SignInTransaction {
   const {
     emailCode,
     upstream,
@@ -656,11 +706,19 @@ export function freezeTransaction(transaction: SignInTransaction): SignInTransac
   } = transaction;
   return Object.freeze({
     ...rest,
-    verified: Object.freeze(transaction.verified.map((step) => Object.freeze({ ...step }))),
-    ...(emailCode === undefined ? {} : { emailCode: Object.freeze({ ...emailCode }) }),
-    ...(upstream === undefined ? {} : { upstream: Object.freeze({ ...upstream }) }),
+    verified: Object.freeze(
+      transaction.verified.map((step) => Object.freeze({ ...step }))
+    ),
+    ...(emailCode === undefined
+      ? {}
+      : { emailCode: Object.freeze({ ...emailCode }) }),
+    ...(upstream === undefined
+      ? {}
+      : { upstream: Object.freeze({ ...upstream }) }),
     ...(wallet === undefined ? {} : { wallet: Object.freeze({ ...wallet }) }),
-    ...(captcha === undefined ? {} : { captcha: Object.freeze({ ...captcha }) }),
+    ...(captcha === undefined
+      ? {}
+      : { captcha: Object.freeze({ ...captcha }) }),
     ...(captchaPassed === undefined ? {} : { captchaPassed }),
     ...(recoveryCodesShown === undefined ? {} : { recoveryCodesShown }),
     ...(ceremony === undefined
@@ -681,9 +739,13 @@ export function freezeTransaction(transaction: SignInTransaction): SignInTransac
               ? passkeyEnrolment
               : Object.freeze({ ...passkeyEnrolment }),
         }),
-    ...(totpEnrolment === undefined ? {} : { totpEnrolment: Object.freeze({ ...totpEnrolment }) }),
+    ...(totpEnrolment === undefined
+      ? {}
+      : { totpEnrolment: Object.freeze({ ...totpEnrolment }) }),
     ...(passkeyCredential === undefined ? {} : { passkeyCredential }),
-    ...(newCredentials === undefined ? {} : { newCredentials: Object.freeze([...newCredentials]) }),
+    ...(newCredentials === undefined
+      ? {}
+      : { newCredentials: Object.freeze([...newCredentials]) }),
     ...(unclaimedProved === undefined
       ? {}
       : { unclaimedProved: Object.freeze({ ...unclaimedProved }) }),

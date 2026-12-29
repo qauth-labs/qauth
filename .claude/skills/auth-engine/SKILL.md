@@ -69,10 +69,11 @@ belongs only in the provider registry, not in service routes.
 ```typescript
 // Claim resolution order by source trust level
 // wallet > oidc_* > self_reported
-const emailAttr = await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
-  userId,
-  'email'
-);
+const emailAttr =
+  await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
+    userId,
+    'email'
+  );
 // Returns undefined if no verified email → omit claim from token
 ```
 

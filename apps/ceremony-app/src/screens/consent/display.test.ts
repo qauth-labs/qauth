@@ -56,13 +56,16 @@ describe('hostParts', () => {
 });
 
 describe('durationText', () => {
-  const format = (locale: string) => (value: number, options: Intl.NumberFormatOptions) =>
-    new Intl.NumberFormat(locale, options).format(value);
+  const format =
+    (locale: string) => (value: number, options: Intl.NumberFormatOptions) =>
+      new Intl.NumberFormat(locale, options).format(value);
 
   it('names every unit the duration holds, in the locale’s words', () => {
     expect(durationText(3_600, 'en', format('en'))).toBe('1 hour');
     expect(durationText(93_600, 'en', format('en'))).toBe('1 day and 2 hours');
-    expect(durationText(2_592_061, 'en', format('en'))).toBe('30 days, 1 minute, and 1 second');
+    expect(durationText(2_592_061, 'en', format('en'))).toBe(
+      '30 days, 1 minute, and 1 second'
+    );
     expect(durationText(7_200, 'de', format('de'))).toBe('2 Stunden');
   });
 

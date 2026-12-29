@@ -105,14 +105,24 @@ any other reference, a mistyped `from` included, keeps it false.
 ## Usage
 
 ```typescript
-import { loadKekProvider, openKeyMaterial, sealKeyMaterial } from '@qauth-labs/server-keys/custody';
+import {
+  loadKekProvider,
+  openKeyMaterial,
+  sealKeyMaterial,
+} from '@qauth-labs/server-keys/custody';
 
 const provider = await loadKekProvider({
   env: process.env,
   warn: ({ variable, message }) => log.warn({ variable }, message),
 });
 
-const identity = { realmId, purpose: 'token_signing', scopeId: null, kid, algorithm: 'EdDSA' };
+const identity = {
+  realmId,
+  purpose: 'token_signing',
+  scopeId: null,
+  kid,
+  algorithm: 'EdDSA',
+};
 const sealed = await sealKeyMaterial(provider, pkcs8, identity);
 // Store sealed.ciphertext, sealed.iv, sealed.wrappedDek, sealed.kekRef and sealed.aadVersion.
 
@@ -261,7 +271,11 @@ A webhook subscription's secrets and an upstream provider's client-assertion key
 to the events and upstream-login work; this library creates, rotates and deletes their keys.
 
 ```typescript
-const scope = { realmId, purpose: 'webhook_signing', scopeId: subscriptionId } as const;
+const scope = {
+  realmId,
+  purpose: 'webhook_signing',
+  scopeId: subscriptionId,
+} as const;
 
 const [current] = await keys.createKey(scope); // current.secret, shown once
 const [next] = await keys.createKey({ ...scope, status: 'next' }); // next.secret, shown once

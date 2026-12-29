@@ -68,7 +68,12 @@ const JAVASCRIPT_TYPES = new Set([
 function runs(type: string | undefined): boolean {
   if (type === undefined) return true;
   const value = type.trim().toLowerCase();
-  return value === '' || value === 'module' || value === 'importmap' || JAVASCRIPT_TYPES.has(value);
+  return (
+    value === '' ||
+    value === 'module' ||
+    value === 'importmap' ||
+    JAVASCRIPT_TYPES.has(value)
+  );
 }
 
 /** The attributes that hold one URL. */
@@ -94,7 +99,10 @@ const NOT_A_FILE = /^\s*(?:data|blob|javascript):/i;
 interface Node {
   readonly nodeName: string;
   readonly tagName?: string;
-  readonly attrs?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+  readonly attrs?: ReadonlyArray<{
+    readonly name: string;
+    readonly value: string;
+  }>;
   readonly childNodes?: readonly Node[];
   readonly content?: Node;
   readonly value?: string;
@@ -105,7 +113,11 @@ const textOf = (node: Node): string =>
     .map((child) => (child.nodeName === '#text' ? (child.value ?? '') : ''))
     .join('');
 
-const entry = (kind: InlineCode['kind'], at: string, code: string): InlineCode => ({
+const entry = (
+  kind: InlineCode['kind'],
+  at: string,
+  code: string
+): InlineCode => ({
   kind,
   at,
   snippet: code.slice(0, 80),
@@ -123,8 +135,10 @@ export function readPage(html: string): PageCode {
       const attrs = node.attrs ?? [];
       const attr = (name: string) => attrs.find((a) => a.name === name)?.value;
       for (const { name, value } of attrs) {
-        if (/^on/i.test(name)) scripts.push(entry('event-handler', `${tag}[${name}]`, value));
-        else if (name === 'style') styles.push(entry('style-attribute', `${tag}[style]`, value));
+        if (/^on/i.test(name))
+          scripts.push(entry('event-handler', `${tag}[${name}]`, value));
+        else if (name === 'style')
+          styles.push(entry('style-attribute', `${tag}[style]`, value));
         if (URL_ATTRIBUTES.has(name)) {
           urls.push({ at: `${tag}[${name}]`, url: value });
           if (/^\s*javascript:/i.test(value)) {
@@ -139,15 +153,20 @@ export function readPage(html: string): PageCode {
       }
       // `<meta http-equiv="refresh" content="0; url=…">` loads its URL too.
       if (tag === 'meta' && attr('http-equiv')?.toLowerCase() === 'refresh') {
-        const url = /url\s*=\s*['"]?([^'";]+)/i.exec(attr('content') ?? '')?.[1];
+        const url = /url\s*=\s*['"]?([^'";]+)/i.exec(
+          attr('content') ?? ''
+        )?.[1];
         if (url) urls.push({ at: 'meta[http-equiv=refresh]', url: url.trim() });
       }
       if (tag === 'script' && runs(attr('type'))) {
         const src = attr('src');
-        if (src === undefined) scripts.push(entry('inline-script', 'script', textOf(node)));
-        else if (NOT_A_FILE.test(src)) scripts.push(entry('script-url', 'script[src]', src));
+        if (src === undefined)
+          scripts.push(entry('inline-script', 'script', textOf(node)));
+        else if (NOT_A_FILE.test(src))
+          scripts.push(entry('script-url', 'script[src]', src));
       }
-      if (tag === 'style') styles.push(entry('style-element', 'style', textOf(node)));
+      if (tag === 'style')
+        styles.push(entry('style-element', 'style', textOf(node)));
     }
     for (const child of node.childNodes ?? []) visit(child);
     if (node.content) visit(node.content);

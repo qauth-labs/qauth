@@ -62,13 +62,21 @@ type JsonbMembers = Readonly<Record<string, readonly string[]>>;
 type DeclaredMembers<T> = T extends readonly unknown[]
   ? never
   : T extends object
-    ? Extract<keyof { [K in keyof T as string extends K ? never : K]: T[K] }, string>
+    ? Extract<
+        keyof { [K in keyof T as string extends K ? never : K]: T[K] },
+        string
+      >
     : never;
 
 /** Every column name of the realm tables, and every declared `jsonb` member as `column.member`. */
-function realmFieldNames(members: JsonbMembers = REALM_JSONB_MEMBERS): string[] {
+function realmFieldNames(
+  members: JsonbMembers = REALM_JSONB_MEMBERS
+): string[] {
   const columns = REALM_TABLES.flatMap((table) =>
-    Object.entries(getTableColumns(table)).flatMap(([key, column]) => [key, column.name])
+    Object.entries(getTableColumns(table)).flatMap(([key, column]) => [
+      key,
+      column.name,
+    ])
   );
   const paths = Object.entries(members).flatMap(([column, names]) =>
     names.map((member) => `${column}.${member}`)
@@ -82,8 +90,13 @@ describe('admin events are always on', () => {
   });
 
   it('scans every column of the realm tables', () => {
-    expect(REALM_TABLES.map((table) => getTableName(table))).toEqual(['realms', 'realm_hosts']);
-    expect(realmFieldNames()).toEqual(expect.arrayContaining(['passwordPolicy', 'enabled']));
+    expect(REALM_TABLES.map((table) => getTableName(table))).toEqual([
+      'realms',
+      'realm_hosts',
+    ]);
+    expect(realmFieldNames()).toEqual(
+      expect.arrayContaining(['passwordPolicy', 'enabled'])
+    );
   });
 
   it('scans the members of every jsonb column, as their types declare them', () => {
@@ -92,16 +105,25 @@ describe('admin events are always on', () => {
         .filter(([, column]) => column.getSQLType() === 'jsonb')
         .map(([key]) => key)
     );
-    expect(Object.keys(REALM_JSONB_MEMBERS).sort()).toEqual(jsonbColumns.sort());
+    expect(Object.keys(REALM_JSONB_MEMBERS).sort()).toEqual(
+      jsonbColumns.sort()
+    );
     expect(realmFieldNames()).toEqual(
-      expect.arrayContaining(['passwordPolicy.minLength', 'passwordPolicy.preventReuse'])
+      expect.arrayContaining([
+        'passwordPolicy.minLength',
+        'passwordPolicy.preventReuse',
+      ])
     );
 
     type Listed = {
-      [C in keyof typeof REALM_JSONB_MEMBERS]: (typeof REALM_JSONB_MEMBERS)[C][number];
+      [
+        C in keyof typeof REALM_JSONB_MEMBERS
+      ]: (typeof REALM_JSONB_MEMBERS)[C][number];
     };
     type Declared = {
-      [C in keyof typeof REALM_JSONB_MEMBERS]: DeclaredMembers<NonNullable<RealmRow[C]>>;
+      [C in keyof typeof REALM_JSONB_MEMBERS]: DeclaredMembers<
+        NonNullable<RealmRow[C]>
+      >;
     };
     expectTypeOf<Listed>().toEqualTypeOf<Declared>();
   });
@@ -110,6 +132,8 @@ describe('admin events are always on', () => {
   // jsonb column fails the test, like a column would.
   it('fails on a jsonb member such as metadata.auditEnabled', () => {
     const members = { ...REALM_JSONB_MEMBERS, metadata: ['auditEnabled'] };
-    expect(findEventNames(realmFieldNames(members), ALLOWED)).toEqual(['metadata.auditEnabled']);
+    expect(findEventNames(realmFieldNames(members), ALLOWED)).toEqual([
+      'metadata.auditEnabled',
+    ]);
   });
 });

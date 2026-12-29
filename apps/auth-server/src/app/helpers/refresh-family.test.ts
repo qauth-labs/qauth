@@ -25,62 +25,79 @@ describe('refreshFamilyEnd (#552)', () => {
 
   it('ends with the browser session that started it when that comes first', () => {
     // A silent re-authorization one minute before the session's end.
-    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE)).toBe(START + MINUTE);
+    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE)).toBe(
+      START + MINUTE
+    );
   });
 
   it('keeps its start plus the limit when the session ends later', () => {
-    expect(refreshFamilyEnd(START, ONE_HOUR, START + 90 * MINUTE)).toBe(START + 60 * MINUTE);
+    expect(refreshFamilyEnd(START, ONE_HOUR, START + 90 * MINUTE)).toBe(
+      START + 60 * MINUTE
+    );
   });
 
   it('reads a family whose basis is user as before (#958)', () => {
     expect(refreshFamilyEnd(START, null, START + MINUTE, 'user')).toBeNull();
-    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'user')).toBe(START + MINUTE);
+    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'user')).toBe(
+      START + MINUTE
+    );
   });
 });
 
 describe('refreshFamilyEnd of an administrative family (#958)', () => {
   it('ends with its browser session when the realm sets no sso_max_lifespan', () => {
-    expect(refreshFamilyEnd(START, null, START + 90 * MINUTE, 'administrative')).toBe(
-      START + 90 * MINUTE
-    );
+    expect(
+      refreshFamilyEnd(START, null, START + 90 * MINUTE, 'administrative')
+    ).toBe(START + 90 * MINUTE);
   });
 
   it('ends at the earlier of the session end and its start plus the limit', () => {
-    expect(refreshFamilyEnd(START, ONE_HOUR, START + 90 * MINUTE, 'administrative')).toBe(
-      START + 60 * MINUTE
-    );
-    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'administrative')).toBe(
-      START + MINUTE
-    );
+    expect(
+      refreshFamilyEnd(START, ONE_HOUR, START + 90 * MINUTE, 'administrative')
+    ).toBe(START + 60 * MINUTE);
+    expect(
+      refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'administrative')
+    ).toBe(START + MINUTE);
   });
 
   it('has ended at its start when no session end is recorded (fail-closed)', () => {
     expect(refreshFamilyEnd(START, null, null, 'administrative')).toBe(START);
-    expect(refreshFamilyEnded(refreshFamilyEnd(START, null, null, 'administrative'), START)).toBe(
-      true
+    expect(
+      refreshFamilyEnded(
+        refreshFamilyEnd(START, null, null, 'administrative'),
+        START
+      )
+    ).toBe(true);
+    expect(refreshFamilyEnd(START, ONE_HOUR, null, 'administrative')).toBe(
+      START
     );
-    expect(refreshFamilyEnd(START, ONE_HOUR, null, 'administrative')).toBe(START);
   });
 });
 
 describe('refreshTokenExpiresAt (#552)', () => {
   it('gives the refresh lifespan from now while the family ends later', () => {
     const now = START + 5 * MINUTE;
-    expect(refreshTokenExpiresAt(now, ONE_HOUR, START + 7 * 24 * 60 * MINUTE)).toBe(
-      now + 60 * MINUTE
-    );
+    expect(
+      refreshTokenExpiresAt(now, ONE_HOUR, START + 7 * 24 * 60 * MINUTE)
+    ).toBe(now + 60 * MINUTE);
   });
 
   it('never runs past the end of the family', () => {
     const now = START + 59 * MINUTE;
-    expect(refreshTokenExpiresAt(now, ONE_WEEK, refreshFamilyEnd(START, ONE_HOUR, null))).toBe(
-      START + 60 * MINUTE
-    );
+    expect(
+      refreshTokenExpiresAt(
+        now,
+        ONE_WEEK,
+        refreshFamilyEnd(START, ONE_HOUR, null)
+      )
+    ).toBe(START + 60 * MINUTE);
   });
 
   it('slides as before when the family has no end', () => {
     const now = START + 59 * MINUTE;
-    expect(refreshTokenExpiresAt(now, ONE_WEEK, null)).toBe(now + ONE_WEEK * 1000);
+    expect(refreshTokenExpiresAt(now, ONE_WEEK, null)).toBe(
+      now + ONE_WEEK * 1000
+    );
   });
 });
 
@@ -90,9 +107,12 @@ describe('isBrowserBasedClient (RFC 10017, #928)', () => {
   const privateUse = 'com.example.app:/callback';
 
   it('is a public client with a web redirect URI', () => {
-    expect(isBrowserBasedClient({ tokenEndpointAuthMethod: 'none', redirectUris: [web] })).toBe(
-      true
-    );
+    expect(
+      isBrowserBasedClient({
+        tokenEndpointAuthMethod: 'none',
+        redirectUris: [web],
+      })
+    ).toBe(true);
   });
 
   it('is a public client with a web redirect URI beside native ones', () => {
@@ -105,13 +125,26 @@ describe('isBrowserBasedClient (RFC 10017, #928)', () => {
   });
 
   it('is a public client with no redirect URI at all', () => {
-    expect(isBrowserBasedClient({ tokenEndpointAuthMethod: 'none', redirectUris: [] })).toBe(true);
-    expect(isBrowserBasedClient({ tokenEndpointAuthMethod: 'none' })).toBe(true);
+    expect(
+      isBrowserBasedClient({
+        tokenEndpointAuthMethod: 'none',
+        redirectUris: [],
+      })
+    ).toBe(true);
+    expect(isBrowserBasedClient({ tokenEndpointAuthMethod: 'none' })).toBe(
+      true
+    );
   });
 
   it('is not a public client whose every redirect URI is a native app’s', () => {
-    for (const redirectUris of [[loopback], [privateUse], [loopback, privateUse]]) {
-      expect(isBrowserBasedClient({ tokenEndpointAuthMethod: 'none', redirectUris })).toBe(false);
+    for (const redirectUris of [
+      [loopback],
+      [privateUse],
+      [loopback, privateUse],
+    ]) {
+      expect(
+        isBrowserBasedClient({ tokenEndpointAuthMethod: 'none', redirectUris })
+      ).toBe(false);
     }
   });
 
@@ -122,7 +155,9 @@ describe('isBrowserBasedClient (RFC 10017, #928)', () => {
       'private_key_jwt',
       undefined,
     ]) {
-      expect(isBrowserBasedClient({ tokenEndpointAuthMethod, redirectUris: [web] })).toBe(false);
+      expect(
+        isBrowserBasedClient({ tokenEndpointAuthMethod, redirectUris: [web] })
+      ).toBe(false);
     }
   });
 });
@@ -132,32 +167,34 @@ describe('rotatedRefreshTokenExpiresAt (#928)', () => {
 
   it('holds a browser-based client’s token at the expiry of the one it replaces', () => {
     const now = START + 3 * 24 * 60 * MINUTE;
-    expect(rotatedRefreshTokenExpiresAt(now, ONE_WEEK, null, firstExpiry, true)).toBe(firstExpiry);
+    expect(
+      rotatedRefreshTokenExpiresAt(now, ONE_WEEK, null, firstExpiry, true)
+    ).toBe(firstExpiry);
   });
 
   it('slides for every other client, as refreshTokenExpiresAt does', () => {
     const now = START + 3 * 24 * 60 * MINUTE;
-    expect(rotatedRefreshTokenExpiresAt(now, ONE_WEEK, null, firstExpiry, false)).toBe(
-      now + ONE_WEEK * 1000
-    );
+    expect(
+      rotatedRefreshTokenExpiresAt(now, ONE_WEEK, null, firstExpiry, false)
+    ).toBe(now + ONE_WEEK * 1000);
   });
 
   it('is not lengthened by a realm that raised its refresh lifetime since', () => {
     const now = START + MINUTE;
-    expect(rotatedRefreshTokenExpiresAt(now, 4 * ONE_WEEK, null, firstExpiry, true)).toBe(
-      firstExpiry
-    );
+    expect(
+      rotatedRefreshTokenExpiresAt(now, 4 * ONE_WEEK, null, firstExpiry, true)
+    ).toBe(firstExpiry);
   });
 
   it('is shortened by a realm that lowered its refresh lifetime or ends the family sooner', () => {
     const now = START + MINUTE;
-    expect(rotatedRefreshTokenExpiresAt(now, ONE_HOUR, null, firstExpiry, true)).toBe(
-      now + 60 * MINUTE
-    );
+    expect(
+      rotatedRefreshTokenExpiresAt(now, ONE_HOUR, null, firstExpiry, true)
+    ).toBe(now + 60 * MINUTE);
     const familyEnd = refreshFamilyEnd(START, ONE_HOUR, null);
-    expect(rotatedRefreshTokenExpiresAt(now, ONE_WEEK, familyEnd, firstExpiry, true)).toBe(
-      START + 60 * MINUTE
-    );
+    expect(
+      rotatedRefreshTokenExpiresAt(now, ONE_WEEK, familyEnd, firstExpiry, true)
+    ).toBe(START + 60 * MINUTE);
   });
 });
 
@@ -175,6 +212,8 @@ describe('refreshFamilyEnded (#552)', () => {
   });
 
   it('never ends without a limit', () => {
-    expect(refreshFamilyEnded(null, START + 10 * 365 * 24 * 60 * MINUTE)).toBe(false);
+    expect(refreshFamilyEnded(null, START + 10 * 365 * 24 * 60 * MINUTE)).toBe(
+      false
+    );
   });
 });

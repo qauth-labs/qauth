@@ -79,12 +79,15 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
   }> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -146,7 +149,9 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
       `SELECT data_type, is_nullable, column_default FROM information_schema.columns
        WHERE table_name = 'refresh_tokens' AND column_name = 'authorization_code_id'`
     );
-    expect(rows).toEqual([{ data_type: 'uuid', is_nullable: 'YES', column_default: null }]);
+    expect(rows).toEqual([
+      { data_type: 'uuid', is_nullable: 'YES', column_default: null },
+    ]);
   });
 
   it('refuses a link to a code that does not exist', async () => {
@@ -154,10 +159,15 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
     await migrate();
 
     await expect(
-      insertLinked(seeded, 'b'.repeat(64), '0192f1c4-0000-7000-8000-000000000000')
+      insertLinked(
+        seeded,
+        'b'.repeat(64),
+        '0192f1c4-0000-7000-8000-000000000000'
+      )
     ).rejects.toMatchObject({
       code: '23503',
-      constraint: 'refresh_tokens_authorization_code_id_authorization_codes_id_fk',
+      constraint:
+        'refresh_tokens_authorization_code_id_authorization_codes_id_fk',
     });
   });
 
@@ -166,7 +176,9 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
     await migrate();
 
     await insertLinked(seeded, 'b'.repeat(64), seeded.codeId);
-    await expect(insertLinked(seeded, 'c'.repeat(64), seeded.codeId)).rejects.toMatchObject({
+    await expect(
+      insertLinked(seeded, 'c'.repeat(64), seeded.codeId)
+    ).rejects.toMatchObject({
       code: '23505',
       constraint: 'idx_refresh_tokens_authorization_code_id',
     });
@@ -186,7 +198,8 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
          WHERE datname = current_database() AND wait_event_type = 'Lock'`
       );
       if ((rows[0]?.waiting ?? 0) >= count) return;
-      if (Date.now() > deadline) throw new Error(`fewer than ${count} sessions wait on a lock`);
+      if (Date.now() > deadline)
+        throw new Error(`fewer than ${count} sessions wait on a lock`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
@@ -209,8 +222,12 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
        VALUES ('code-2', $1, $2, 'https://app.example.com/cb', 'challenge', $3) RETURNING id`,
       [seeded.clientId, seeded.userId, Date.now() + 60_000]
     );
-    const rotation = new Client({ connectionString: container.connectionString });
-    const redemption = new Client({ connectionString: container.connectionString });
+    const rotation = new Client({
+      connectionString: container.connectionString,
+    });
+    const redemption = new Client({
+      connectionString: container.connectionString,
+    });
     await rotation.connect();
     await redemption.connect();
     try {
@@ -248,7 +265,8 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
         outcomes.map((outcome) =>
           outcome.status === 'fulfilled'
             ? 'committed'
-            : ((outcome.reason as { code?: string }).code ?? String(outcome.reason))
+            : ((outcome.reason as { code?: string }).code ??
+              String(outcome.reason))
         )
       ).toEqual(['committed', 'committed']);
     } finally {
@@ -272,7 +290,9 @@ describe('migration 0041 — refresh family to authorization code link (seed-the
     await migrate();
     await insertLinked(seeded, 'b'.repeat(64), seeded.codeId);
 
-    await db().query('DELETE FROM authorization_codes WHERE id = $1', [seeded.codeId]);
+    await db().query('DELETE FROM authorization_codes WHERE id = $1', [
+      seeded.codeId,
+    ]);
 
     const { rows } = await db().query(
       `SELECT authorization_code_id FROM refresh_tokens WHERE token_hash = repeat('b', 64)`

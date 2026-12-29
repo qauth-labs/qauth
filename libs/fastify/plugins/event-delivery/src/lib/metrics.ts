@@ -17,7 +17,10 @@ export const DELIVERY_METRIC_NAMES = Object.freeze({
 
 /** What {@link registerDeliveryMetrics} reads and where it logs a failed read. */
 export interface DeliveryMetricsSources {
-  readonly store: Pick<EventDeliveriesRepository, 'pendingByKind' | 'deliveryLagSeconds'>;
+  readonly store: Pick<
+    EventDeliveriesRepository,
+    'pendingByKind' | 'deliveryLagSeconds'
+  >;
   /** The route kinds this node delivers: each has a pending series, 0 when nothing waits. */
   readonly kinds: readonly string[];
   /** The role's clock, in epoch milliseconds. */
@@ -60,10 +63,15 @@ export function registerDeliveryMetrics(
       this.reset();
       try {
         const pending = await sources.store.pendingByKind();
-        for (const kind of sources.kinds) this.set({ kind }, pending[kind] ?? 0);
-        for (const [kind, count] of Object.entries(pending)) this.set({ kind }, count);
+        for (const kind of sources.kinds)
+          this.set({ kind }, pending[kind] ?? 0);
+        for (const [kind, count] of Object.entries(pending))
+          this.set({ kind }, count);
       } catch (error) {
-        sources.warn(error, 'Could not read the pending event deliveries for /metrics');
+        sources.warn(
+          error,
+          'Could not read the pending event deliveries for /metrics'
+        );
         for (const kind of sources.kinds) this.set({ kind }, Number.NaN);
       }
     },
@@ -77,7 +85,10 @@ export function registerDeliveryMetrics(
       try {
         this.set(await sources.store.deliveryLagSeconds(sources.now()));
       } catch (error) {
-        sources.warn(error, 'Could not read the event delivery lag for /metrics');
+        sources.warn(
+          error,
+          'Could not read the event delivery lag for /metrics'
+        );
         this.set(Number.NaN);
       }
     },

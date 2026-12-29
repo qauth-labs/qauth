@@ -80,7 +80,11 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
   }
 
   /** The default realm as the previous release leaves it: issuer, host, operator flag, settings. */
-  async function seedPreviousRelease(): Promise<{ master: string; other: string; user: string }> {
+  async function seedPreviousRelease(): Promise<{
+    master: string;
+    other: string;
+    user: string;
+  }> {
     const {
       rows: [master],
     } = await db().query<{ id: string }>(
@@ -96,14 +100,20 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     );
     const {
       rows: [other],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('other') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('other') RETURNING id`
+    );
     const {
       rows: [user],
     } = await db().query<{ id: string }>(
       `INSERT INTO users (realm_id, enabled) VALUES ($1, true) RETURNING id`,
       [defined(master).id]
     );
-    return { master: defined(master).id, other: defined(other).id, user: defined(user).id };
+    return {
+      master: defined(master).id,
+      other: defined(other).id,
+      user: defined(user).id,
+    };
   }
 
   async function policyColumns(realmId: string): Promise<PolicyColumns> {
@@ -139,7 +149,8 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     const {
       rows: [afterRow],
     } = await db().query(`SELECT * FROM realms WHERE id = $1`, [seeded.master]);
-    const { policies, policy_schema_version, policies_version, ...kept } = afterRow;
+    const { policies, policy_schema_version, policies_version, ...kept } =
+      afterRow;
     expect(kept).toEqual(beforeRow);
     expect({ policies, policy_schema_version, policies_version }).toEqual({
       policies: {},
@@ -183,22 +194,32 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     await migrate();
     await givePolicies(master);
 
-    await db().query(`UPDATE realms SET max_environment_laxity = 'staging' WHERE id = $1`, [
-      master,
-    ]);
+    await db().query(
+      `UPDATE realms SET max_environment_laxity = 'staging' WHERE id = $1`,
+      [master]
+    );
     expect((await policyColumns(master)).policies_version).toBe(2);
 
     await db().query(
       `UPDATE realms SET dynamic_registration_allowed_scopes = '["openid"]'::jsonb WHERE id = $1`,
       [master]
     );
-    await db().query(`UPDATE realms SET access_token_lifespan = 300 WHERE id = $1`, [master]);
-    await db().query(`UPDATE realms SET refresh_token_lifespan = 3600 WHERE id = $1`, [master]);
+    await db().query(
+      `UPDATE realms SET access_token_lifespan = 300 WHERE id = $1`,
+      [master]
+    );
+    await db().query(
+      `UPDATE realms SET refresh_token_lifespan = 3600 WHERE id = $1`,
+      [master]
+    );
     await db().query(
       `UPDATE realms SET policies = '{"password": {"minScore": 3}}'::jsonb WHERE id = $1`,
       [master]
     );
-    await db().query(`UPDATE realms SET policy_schema_version = '1-rc.1' WHERE id = $1`, [master]);
+    await db().query(
+      `UPDATE realms SET policy_schema_version = '1-rc.1' WHERE id = $1`,
+      [master]
+    );
     expect((await policyColumns(master)).policies_version).toBe(7);
   });
 
@@ -215,10 +236,14 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     expect((await policyColumns(master)).policies_version).toBe(2);
 
     // The same values again, and a column that is no policy.
-    await db().query(`UPDATE realms SET access_token_lifespan = 300 WHERE id = $1`, [master]);
-    await db().query(`UPDATE realms SET sso_max_lifespan = 3600, updated_at = 5 WHERE id = $1`, [
-      master,
-    ]);
+    await db().query(
+      `UPDATE realms SET access_token_lifespan = 300 WHERE id = $1`,
+      [master]
+    );
+    await db().query(
+      `UPDATE realms SET sso_max_lifespan = 3600, updated_at = 5 WHERE id = $1`,
+      [master]
+    );
     expect((await policyColumns(master)).policies_version).toBe(2);
   });
 
@@ -226,9 +251,10 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     const { master } = await seedPreviousRelease();
     await migrate();
 
-    await db().query(`UPDATE realms SET max_environment_laxity = 'production' WHERE id = $1`, [
-      master,
-    ]);
+    await db().query(
+      `UPDATE realms SET max_environment_laxity = 'production' WHERE id = $1`,
+      [master]
+    );
 
     expect((await policyColumns(master)).policies_version).toBe(0);
   });
@@ -239,8 +265,13 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     await givePolicies(master);
 
     await expect(
-      db().query(`UPDATE realms SET policies_version = 0 WHERE id = $1`, [master])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policies_version_forward_only' });
+      db().query(`UPDATE realms SET policies_version = 0 WHERE id = $1`, [
+        master,
+      ])
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_policies_version_forward_only',
+    });
     expect((await policyColumns(master)).policies_version).toBe(1);
   });
 
@@ -249,34 +280,56 @@ describe('migration 0046 — realm policies (seed-then-migrate)', () => {
     await migrate();
 
     await expect(
-      db().query(`UPDATE realms SET policies_version = 1 WHERE id = $1`, [master])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policies_complete' });
+      db().query(`UPDATE realms SET policies_version = 1 WHERE id = $1`, [
+        master,
+      ])
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_policies_complete',
+    });
     await expect(
       db().query(
         `UPDATE realms SET policies_version = 1, policy_schema_version = '1-rc.0',
                            access_token_lifespan = NULL WHERE id = $1`,
         [master]
       )
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policies_complete' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_policies_complete',
+    });
     await expect(
-      db().query(`UPDATE realms SET policies = '[]'::jsonb WHERE id = $1`, [master])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policies_object' });
+      db().query(`UPDATE realms SET policies = '[]'::jsonb WHERE id = $1`, [
+        master,
+      ])
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_policies_object',
+    });
     for (const version of ['v1', '1-rc', '1-rc.01', '0', '1.0']) {
       await expect(
-        db().query(`UPDATE realms SET policy_schema_version = $2 WHERE id = $1`, [other, version])
-      ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policy_schema_version_format' });
+        db().query(
+          `UPDATE realms SET policy_schema_version = $2 WHERE id = $1`,
+          [other, version]
+        )
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'realms_policy_schema_version_format',
+      });
     }
     await expect(
       db().query(
         `INSERT INTO realms (name, policies_version, policy_schema_version)
          VALUES ('negative', -1, '1-rc.0')`
       )
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_policies_version_not_negative' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_policies_version_not_negative',
+    });
     for (const version of ['1-rc.0', '1-rc.12', '1', '2']) {
-      await db().query(`UPDATE realms SET policy_schema_version = $2 WHERE id = $1`, [
-        other,
-        version,
-      ]);
+      await db().query(
+        `UPDATE realms SET policy_schema_version = $2 WHERE id = $1`,
+        [other, version]
+      );
     }
   });
 });

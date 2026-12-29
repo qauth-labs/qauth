@@ -7,7 +7,11 @@
  */
 import type { FastifyInstance } from 'fastify';
 
-import { BUILT_IN_ROLE_NAMES, BUILT_IN_ROLES, type BuiltInRoleName } from './admin-roles';
+import {
+  BUILT_IN_ROLE_NAMES,
+  BUILT_IN_ROLES,
+  type BuiltInRoleName,
+} from './admin-roles';
 import type { RealmRow } from './request-realm';
 
 /** The live grants of an account, as the grants repository lists them. */
@@ -44,11 +48,13 @@ export function grantFitsRealmRule(
   accountRealm: Pick<RealmRow, 'id' | 'isOperator'>
 ): boolean {
   const { targetRealmId } = live.grant;
-  if (!accountRealm.isOperator && targetRealmId !== accountRealm.id) return false;
+  if (!accountRealm.isOperator && targetRealmId !== accountRealm.id)
+    return false;
   if (live.grant.roleId !== null) {
     const role = live.role;
     if (role === null || role.disabledAt !== null) return false;
-    if (role.realmId !== accountRealm.id && role.realmId !== targetRealmId) return false;
+    if (role.realmId !== accountRealm.id && role.realmId !== targetRealmId)
+      return false;
   }
   return true;
 }

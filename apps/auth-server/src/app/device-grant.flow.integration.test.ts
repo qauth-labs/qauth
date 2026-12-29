@@ -7,9 +7,21 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -24,10 +36,18 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { before, failOnce, failTransactionOnce, keyHolds } from '../testing/flow-faults';
+import {
+  before,
+  failOnce,
+  failTransactionOnce,
+  keyHolds,
+} from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { REDIS_KEYS } from './constants/redis-keys';
-import { findDeviceAuthorization, spendDeviceAuthorization } from './helpers/device-authorization';
+import {
+  findDeviceAuthorization,
+  spendDeviceAuthorization,
+} from './helpers/device-authorization';
 
 /**
  * The walks of `core.device-grant` (graphs/flows/core/device-grant, RFC 8628, #659, #660) on the real
@@ -82,15 +102,27 @@ const APPROVED: Given = { decision: 'approved' };
 const LINK: Given = { brought: 'userCode' };
 
 /** `count` effects that end well before the event after them. */
-const done = (count: number): WalkEvent[] => Array.from({ length: count }, () => 'DONE');
+const done = (count: number): WalkEvent[] =>
+  Array.from({ length: count }, () => 'DONE');
 
 /** The effects of an event, in order, by the state each belongs to. */
 const OPENS_LINK = ['session', 'limits', 'lookup', 'client', 'confirmation'];
-const TYPES_CODE = ['turn', 'limits', 'lookup', 'finish', 'client', 'confirmation'];
+const TYPES_CODE = [
+  'turn',
+  'limits',
+  'lookup',
+  'finish',
+  'client',
+  'confirmation',
+];
 const CONFIRMS = ['turn', 'finish', 'reread', 'client', 'session', 'consent'];
 const DENIES = ['turn', 'finish', 'reread', 'denial'];
 const ALLOWS = ['turn', 'finish', 'reread', 'client', 'session', 'approval'];
-const failsAt = (effects: readonly string[], effect: string, event = 'FAIL.server') => {
+const failsAt = (
+  effects: readonly string[],
+  effect: string,
+  event = 'FAIL.server'
+) => {
   expect(effects).toContain(effect);
   return [...done(effects.indexOf(effect)), event];
 };
@@ -140,7 +172,9 @@ describe(`${flowId}, on the real server`, () => {
       TOKEN_RATE_LIMIT: '10000',
     });
     app = server.app;
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
     somebody = await newPerson();
   }, 240_000);
 
@@ -157,7 +191,8 @@ describe(`${flowId}, on the real server`, () => {
     vi.restoreAllMocks();
   });
 
-  const sql = (text: string, values: unknown[] = []) => app.dbPool.query(text, values);
+  const sql = (text: string, values: unknown[] = []) =>
+    app.dbPool.query(text, values);
 
   // --- The realm, its clients and its people -------------------------------------------------------
 
@@ -201,7 +236,9 @@ describe(`${flowId}, on the real server`, () => {
   });
   const disable = (clientId: string) => change(clientId, 'enabled = false');
 
-  async function newResource(settings: { status?: 'pending'; algorithm?: 'RS256' } = {}) {
+  async function newResource(
+    settings: { status?: 'pending'; algorithm?: 'RS256' } = {}
+  ) {
     const resource = `https://${randomUUID()}.example.com/mcp`;
     await app.repositories.protectedResources.create(realmId, resource, {
       scopes: [],
@@ -215,10 +252,18 @@ describe(`${flowId}, on the real server`, () => {
 
   /** The person signs out, such as from another tab. */
   async function signOut({ userId }: Pick<Person, 'userId'>): Promise<void> {
-    const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [userId]);
+    const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [
+      userId,
+    ]);
     const actor = { type: 'user', id: userId } as const;
     for (const { id: sid } of rows as { id: string }[]) {
-      await app.sessionService.revoke({ realmId, sid, userId, reason: 'sign_out', actor });
+      await app.sessionService.revoke({
+        realmId,
+        sid,
+        userId,
+        reason: 'sign_out',
+        actor,
+      });
     }
   }
 
@@ -263,7 +308,11 @@ describe(`${flowId}, on the real server`, () => {
       payload: new URLSearchParams(fields).toString(),
     });
 
-  const ask = (clientId: string, scope = 'openid email', resources: readonly string[] = []) =>
+  const ask = (
+    clientId: string,
+    scope = 'openid email',
+    resources: readonly string[] = []
+  ) =>
     form('/oauth/device_authorization', [
       ['client_id', clientId],
       ['scope', scope],
@@ -285,14 +334,18 @@ describe(`${flowId}, on the real server`, () => {
     return { ...asked.json<Device>(), clientId };
   }
 
-  const poll = ({ device_code: code, clientId }: Pick<Device, 'device_code' | 'clientId'>) =>
+  const poll = ({
+    device_code: code,
+    clientId,
+  }: Pick<Device, 'device_code' | 'clientId'>) =>
     form('/oauth/token', [
       ['grant_type', GRANT],
       ['device_code', code],
       ['client_id', clientId],
     ]);
 
-  const hashOf = ({ device_code: code }: Device) => createHash('sha256').update(code).digest('hex');
+  const hashOf = ({ device_code: code }: Device) =>
+    createHash('sha256').update(code).digest('hex');
   const foundBy = async ({ device_code: code }: Device) =>
     defined(await findDeviceAuthorization(app.redis, realmId, code));
 
@@ -317,7 +370,9 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   /** The reasons of the events a client's requests left. */
-  async function reasonsOf({ clientId }: Pick<Device, 'clientId'>): Promise<unknown[]> {
+  async function reasonsOf({
+    clientId,
+  }: Pick<Device, 'clientId'>): Promise<unknown[]> {
     const { rows } = await sql(
       `SELECT data->>'reason' AS reason FROM events WHERE client_id = $1`,
       [clientId]
@@ -338,16 +393,27 @@ describe(`${flowId}, on the real server`, () => {
     return cookie === undefined ? {} : { cookie };
   };
 
-  async function get(jar: CookieJar, url: string): Promise<LightMyRequestResponse> {
-    const response = await app.inject({ method: 'GET', url, headers: cookieOf(jar) });
+  async function get(
+    jar: CookieJar,
+    url: string
+  ): Promise<LightMyRequestResponse> {
+    const response = await app.inject({
+      method: 'GET',
+      url,
+      headers: cookieOf(jar),
+    });
     jar.absorb(response.headers['set-cookie']);
     return response;
   }
-  const linkOf = ({ user_code: code }: Pick<Device, 'user_code'>) => `/device?user_code=${code}`;
+  const linkOf = ({ user_code: code }: Pick<Device, 'user_code'>) =>
+    `/device?user_code=${code}`;
 
   function pageOf(jar: CookieJar, response: LightMyRequestResponse): AtPage {
     const { pathname } = new URL(String(response.headers['location']), ORIGIN);
-    expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), response.body || pathname).toBe(true);
+    expect(
+      pathname.startsWith(CEREMONY_PAGE_PREFIX),
+      response.body || pathname
+    ).toBe(true);
     return { jar, id: pathname.slice(CEREMONY_PAGE_PREFIX.length), response };
   }
 
@@ -359,13 +425,21 @@ describe(`${flowId}, on the real server`, () => {
   const read = (id: string) =>
     app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
   const stepOf = async ({ id }: AtPage) => (await read(id)).json<Step>();
-  const personalOf = ({ jar, id }: AtPage) => get(jar, `${INTERACTION_API_PREFIX}/${id}/personal`);
+  const personalOf = ({ jar, id }: AtPage) =>
+    get(jar, `${INTERACTION_API_PREFIX}/${id}/personal`);
   const detailsOf = ({ jar, id }: AtPage) =>
     get(jar, `${INTERACTION_API_PREFIX}/${id}/device-details`);
 
   /** Opens `/device`, with a device's code or none, which leads to a page at `step`. */
-  async function open(step: string, device?: Device, jar = browserOf(somebody)): Promise<AtPage> {
-    const at = pageOf(jar, await get(jar, device === undefined ? '/device' : linkOf(device)));
+  async function open(
+    step: string,
+    device?: Device,
+    jar = browserOf(somebody)
+  ): Promise<AtPage> {
+    const at = pageOf(
+      jar,
+      await get(jar, device === undefined ? '/device' : linkOf(device))
+    );
     expect((await stepOf(at)).step).toBe(stepUrn(step as 'consent'));
     return at;
   }
@@ -384,7 +458,9 @@ describe(`${flowId}, on the real server`, () => {
         ...FROM_THE_PAGE,
         ...cookieOf(jar),
       },
-      payload: json ? JSON.stringify(fields) : new URLSearchParams({ ...fields }).toString(),
+      payload: json
+        ? JSON.stringify(fields)
+        : new URLSearchParams({ ...fields }).toString(),
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -400,7 +476,10 @@ describe(`${flowId}, on the real server`, () => {
     await meanwhile?.();
     return post(at, 'answer', { type: step, csrf, ...fields }, json);
   }
-  async function cancel(at: AtPage, meanwhile?: () => unknown): Promise<LightMyRequestResponse> {
+  async function cancel(
+    at: AtPage,
+    meanwhile?: () => unknown
+  ): Promise<LightMyRequestResponse> {
     const { csrf } = await stepOf(at);
     await meanwhile?.();
     return post(at, 'cancel', { csrf });
@@ -411,7 +490,10 @@ describe(`${flowId}, on the real server`, () => {
   const DENY = { decision: 'deny' };
 
   /** The consent step of a device, confirmed in a person's browser. */
-  async function consentFor(device: Device, person = somebody): Promise<AtPage> {
+  async function consentFor(
+    device: Device,
+    person = somebody
+  ): Promise<AtPage> {
     const at = await open('device_confirm', device, browserOf(person));
     const consent = pageOf(at.jar, await answer(at, CONFIRM));
     expect((await stepOf(consent)).step).toBe(stepUrn('consent'));
@@ -420,7 +502,10 @@ describe(`${flowId}, on the real server`, () => {
 
   /** The person approves the device. */
   async function approve(device: Device, person = somebody): Promise<Device> {
-    expectEnd(await answer(await consentFor(device, person), ALLOW), 'approved');
+    expectEnd(
+      await answer(await consentFor(device, person), ALLOW),
+      'approved'
+    );
     return device;
   }
 
@@ -430,8 +515,14 @@ describe(`${flowId}, on the real server`, () => {
       `${ORIGIN}/device/status?result=${result}`
     );
   }
-  async function expectAt(jar: CookieJar, response: LightMyRequestResponse, step: string) {
-    expect((await stepOf(pageOf(jar, response))).step).toBe(stepUrn(step as 'consent'));
+  async function expectAt(
+    jar: CookieJar,
+    response: LightMyRequestResponse,
+    step: string
+  ) {
+    expect((await stepOf(pageOf(jar, response))).step).toBe(
+      stepUrn(step as 'consent')
+    );
   }
 
   /** A step as it is read. The graph's `error` is there only after a refused code. */
@@ -446,7 +537,10 @@ describe(`${flowId}, on the real server`, () => {
     events: readonly WalkEvent[],
     ends: string,
     run: () => Promise<LightMyRequestResponse>
-  ) => walk({ given: { ...PLAIN, ...given }, events, ends }, async () => httpAnswer(await run()));
+  ) =>
+    walk({ given: { ...PLAIN, ...given }, events, ends }, async () =>
+      httpAnswer(await run())
+    );
 
   /** One walk to a store that fails: `run` is given what makes it fail, to do when the walk is there. */
   const breaks = (
@@ -475,27 +569,44 @@ describe(`${flowId}, on the real server`, () => {
       ends: string,
       run: () => Promise<LightMyRequestResponse>,
       events: readonly WalkEvent[] = ['START']
-    ) => answers({ endpoint: 'deviceAuthorization', ...given }, events, ends, run);
+    ) =>
+      answers({ endpoint: 'deviceAuthorization', ...given }, events, ends, run);
 
     it('gets them', async () => {
       await asks({}, 'codes_issued', async () => ask(await newClient()));
     });
 
     it('is refused what its client may not ask for', async () => {
-      await asks({ grant: 'missing' }, 'unauthorized_client.device_authorization', async () =>
-        ask(await newClient({ grantTypes: ['refresh_token'] }))
+      await asks(
+        { grant: 'missing' },
+        'unauthorized_client.device_authorization',
+        async () => ask(await newClient({ grantTypes: ['refresh_token'] }))
       );
-      await asks({ scopeMode: 'beyond' }, 'invalid_scope.agent_scope_mode', async () =>
-        ask(await newClient(agent), 'openid agent:exec')
+      await asks(
+        { scopeMode: 'beyond' },
+        'invalid_scope.agent_scope_mode',
+        async () => ask(await newClient(agent), 'openid agent:exec')
       );
-      await asks({ target: 'audienceUnlisted' }, 'invalid_target.resources', async () =>
-        ask(await newClient(), 'openid', [ADMIN_API])
+      await asks(
+        { target: 'audienceUnlisted' },
+        'invalid_target.resources',
+        async () => ask(await newClient(), 'openid', [ADMIN_API])
       );
-      await asks({ target: 'algorithmsRefused' }, 'invalid_target.resources', async () =>
-        ask(await newClient(), 'openid', [await newResource({ algorithm: 'RS256' })])
+      await asks(
+        { target: 'algorithmsRefused' },
+        'invalid_target.resources',
+        async () =>
+          ask(await newClient(), 'openid', [
+            await newResource({ algorithm: 'RS256' }),
+          ])
       );
-      await asks({ resourceStatus: 'withheld' }, 'invalid_target.resource_not_approved', async () =>
-        ask(await newClient(), 'openid', [await newResource({ status: 'pending' })])
+      await asks(
+        { resourceStatus: 'withheld' },
+        'invalid_target.resource_not_approved',
+        async () =>
+          ask(await newClient(), 'openid', [
+            await newResource({ status: 'pending' }),
+          ])
       );
     });
 
@@ -523,11 +634,15 @@ describe(`${flowId}, on the real server`, () => {
     ) => answers(given, events, ends, run);
 
     it('gets its tokens once the person approved', async () => {
-      await polls(APPROVED, 'tokens_issued', async () => poll(await approve(await newDevice())));
+      await polls(APPROVED, 'tokens_issued', async () =>
+        poll(await approve(await newDevice()))
+      );
     });
 
     it('waits while the person has not decided, and is told to slow down', async () => {
-      await polls({}, 'authorization_pending.undecided', async () => poll(await newDevice()));
+      await polls({}, 'authorization_pending.undecided', async () =>
+        poll(await newDevice())
+      );
       await polls({ pace: 'tooSoon' }, 'slow_down.interval', async () => {
         const device = await newDevice();
         await poll(device);
@@ -536,11 +651,18 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is told that the person denied, and that its codes expired', async () => {
-      await polls({ decision: 'denied' }, 'access_denied.user_denied', async () => {
-        const device = await newDevice();
-        expectEnd(await answer(await open('device_confirm', device), DENY), 'denied');
-        return poll(device);
-      });
+      await polls(
+        { decision: 'denied' },
+        'access_denied.user_denied',
+        async () => {
+          const device = await newDevice();
+          expectEnd(
+            await answer(await open('device_confirm', device), DENY),
+            'denied'
+          );
+          return poll(device);
+        }
+      );
       await polls({ expiry: 'expired' }, 'expired_token.lifetime', async () => {
         const device = await newDevice();
         await expire(device);
@@ -549,22 +671,38 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is refused without the grant, and with a code that is not its own', async () => {
-      await polls({ grant: 'missing' }, 'unauthorized_client.token', async () => {
-        const device = await newDevice();
-        await change(device.clientId, `grant_types = '["refresh_token"]'`);
-        return poll(device);
-      });
-      await polls({ code: 'unknown' }, 'invalid_grant.unknown_code', async () =>
-        poll({ clientId: await newClient(), device_code: randomBytes(32).toString('base64url') })
+      await polls(
+        { grant: 'missing' },
+        'unauthorized_client.token',
+        async () => {
+          const device = await newDevice();
+          await change(device.clientId, `grant_types = '["refresh_token"]'`);
+          return poll(device);
+        }
       );
-      await polls({ code: 'otherClient' }, 'invalid_grant.client_mismatch', async () => {
-        const { device_code } = await newDevice();
-        return poll({ device_code, clientId: await newClient() });
-      });
+      await polls({ code: 'unknown' }, 'invalid_grant.unknown_code', async () =>
+        poll({
+          clientId: await newClient(),
+          device_code: randomBytes(32).toString('base64url'),
+        })
+      );
+      await polls(
+        { code: 'otherClient' },
+        'invalid_grant.client_mismatch',
+        async () => {
+          const { device_code } = await newDevice();
+          return poll({ device_code, clientId: await newClient() });
+        }
+      );
     });
 
     it('gets nothing for an approval that no longer stands, and the code is spent', async () => {
-      const spends = (given: Given, ends: string, reason: string, run: () => Promise<Device>) =>
+      const spends = (
+        given: Given,
+        ends: string,
+        reason: string,
+        run: () => Promise<Device>
+      ) =>
         polls({ ...APPROVED, ...given }, ends, async () => {
           const device = await run();
           const refused = await poll(device);
@@ -619,7 +757,10 @@ describe(`${flowId}, on the real server`, () => {
       const resource = await newResource();
       const device = await approve(await newDevice({}, [resource]));
       const status = (to: string) =>
-        sql('UPDATE protected_resources SET status = $2 WHERE resource = $1', [resource, to]);
+        sql('UPDATE protected_resources SET status = $2 WHERE resource = $1', [
+          resource,
+          to,
+        ]);
       await status('rejected');
       await polls(
         { ...APPROVED, resourceStatus: 'withheld' },
@@ -631,7 +772,10 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('loses its tokens when the code is presented again', async () => {
-      const revokes = (given: Given, run: (device: Device) => Promise<LightMyRequestResponse>) =>
+      const revokes = (
+        given: Given,
+        run: (device: Device) => Promise<LightMyRequestResponse>
+      ) =>
         polls({ ...APPROVED, ...given }, 'invalid_grant.replay', async () => {
           const device = await approve(await newDevice());
           const refused = await run(device);
@@ -661,13 +805,17 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('gets nothing when another request spent the code first', async () => {
-      await polls({ ...APPROVED, race: 'secondSpent' }, 'invalid_grant.spent', async () => {
-        const device = await approve(await newDevice());
-        before(app.repositories.users, 'findById', async () =>
-          spendDeviceAuthorization(app.redis, await foundBy(device))
-        );
-        return poll(device);
-      });
+      await polls(
+        { ...APPROVED, race: 'secondSpent' },
+        'invalid_grant.spent',
+        async () => {
+          const device = await approve(await newDevice());
+          before(app.repositories.users, 'findById', async () =>
+            spendDeviceAuthorization(app.redis, await foundBy(device))
+          );
+          return poll(device);
+        }
+      );
     });
 
     it('gets nothing when the realm is signed out while its tokens are made', async () => {
@@ -710,7 +858,12 @@ describe(`${flowId}, on the real server`, () => {
           }
         );
       const { authorizationCodes, refreshTokens } = app.repositories;
-      await fails({}, 0, 'code_read', redisFails('get', 'device-authorization:'));
+      await fails(
+        {},
+        0,
+        'code_read',
+        redisFails('get', 'device-authorization:')
+      );
       await fails(
         { decision: 'none' },
         1,
@@ -719,7 +872,9 @@ describe(`${flowId}, on the real server`, () => {
         newDevice
       );
       await fails({}, 1, 'redeem', redisFails('set', 'device-redemption:'));
-      await fails({}, 2, 'issue', () => failOnce(authorizationCodes, 'markUsed'));
+      await fails({}, 2, 'issue', () =>
+        failOnce(authorizationCodes, 'markUsed')
+      );
       await fails({}, 3, 'replay_mark', redisFails('get', 'device-replay:'));
       await fails(
         { redeemed: 'issued' },
@@ -741,11 +896,17 @@ describe(`${flowId}, on the real server`, () => {
         );
         return device;
       });
-      await fails({ account: 'agentModeLowered' }, 1, 'burn', burns, async () => {
-        const device = await approve(await newDevice(agent));
-        await change(device.clientId, `max_agent_mode = 'readonly'`);
-        return device;
-      });
+      await fails(
+        { account: 'agentModeLowered' },
+        1,
+        'burn',
+        burns,
+        async () => {
+          const device = await approve(await newDevice(agent));
+          await change(device.clientId, `max_agent_mode = 'readonly'`);
+          return device;
+        }
+      );
     });
   });
 
@@ -759,8 +920,9 @@ describe(`${flowId}, on the real server`, () => {
         const { response } = await open('device_code');
         return response;
       });
-      await walk({ given: PLAIN, events: AT_CODE, ends: 'showingCodeStep' }, async () =>
-        stepAnswer(await open('device_code'))
+      await walk(
+        { given: PLAIN, events: AT_CODE, ends: 'showingCodeStep' },
+        async () => stepAnswer(await open('device_code'))
       );
     });
 
@@ -772,18 +934,31 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('types a code the address carries in vain', async () => {
-      await answers({ ...LINK, userCode: 'nothing' }, ['OPEN'], 'atCodeStep', async () => {
-        const jar = browserOf(somebody);
-        const response = await opens(jar, wrong);
-        expect(await stepOf(pageOf(jar, response))).toMatchObject({ error: 'invalid_user_code' });
-        return response;
-      });
-      await answers({ ...LINK, entryLimit: 'spent' }, ['OPEN'], 'atCodeStep', async () => {
-        const device = await newDevice();
-        for (let entry = 0; entry < 5; entry += 1) await open('device_confirm', device);
-        const { response } = await open('device_code', device);
-        return response;
-      });
+      await answers(
+        { ...LINK, userCode: 'nothing' },
+        ['OPEN'],
+        'atCodeStep',
+        async () => {
+          const jar = browserOf(somebody);
+          const response = await opens(jar, wrong);
+          expect(await stepOf(pageOf(jar, response))).toMatchObject({
+            error: 'invalid_user_code',
+          });
+          return response;
+        }
+      );
+      await answers(
+        { ...LINK, entryLimit: 'spent' },
+        ['OPEN'],
+        'atCodeStep',
+        async () => {
+          const device = await newDevice();
+          for (let entry = 0; entry < 5; entry += 1)
+            await open('device_confirm', device);
+          const { response } = await open('device_code', device);
+          return response;
+        }
+      );
     });
 
     it('is refused a client that may no longer be approved', async () => {
@@ -809,24 +984,42 @@ describe(`${flowId}, on the real server`, () => {
         meanwhile?: () => unknown
       ) => {
         expect((await answer(at, { login_hint: email })).statusCode).toBe(303);
-        return answer(at, { password: E2E_PASSWORD }, meanwhile === undefined ? {} : { meanwhile });
+        return answer(
+          at,
+          { password: E2E_PASSWORD },
+          meanwhile === undefined ? {} : { meanwhile }
+        );
       };
       const signsOut = () => open('identifier', undefined, new CookieJar());
 
       it('signs in first, and goes on with the code', async () => {
-        await answers(OUT, ['OPEN'], 'atSignIn', async () => (await signsOut()).response);
+        await answers(
+          OUT,
+          ['OPEN'],
+          'atSignIn',
+          async () => (await signsOut()).response
+        );
         await answers(OUT, ['OPEN', 'SIGNED_IN'], 'atCodeStep', async () => {
           const at = await signsOut();
           const response = await signIn(at, somebody);
           await expectAt(at.jar, response, 'device_code');
           return response;
         });
-        await answers({ ...OUT, ...LINK }, ['OPEN', 'SIGNED_IN'], 'atConfirmStep', async () => {
-          const at = await open('identifier', await newDevice(), new CookieJar());
-          const response = await signIn(at, somebody);
-          await expectAt(at.jar, response, 'device_confirm');
-          return response;
-        });
+        await answers(
+          { ...OUT, ...LINK },
+          ['OPEN', 'SIGNED_IN'],
+          'atConfirmStep',
+          async () => {
+            const at = await open(
+              'identifier',
+              await newDevice(),
+              new CookieJar()
+            );
+            const response = await signIn(at, somebody);
+            await expectAt(at.jar, response, 'device_confirm');
+            return response;
+          }
+        );
       });
 
       it('cancels the sign-in', async () => {
@@ -875,17 +1068,31 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is answered an error while a store fails', async () => {
-      const fails = (given: Given, outcome: WalkEvent[], ends: string, fault: Fault) =>
+      const fails = (
+        given: Given,
+        outcome: WalkEvent[],
+        ends: string,
+        fault: Fault
+      ) =>
         breaks(given, ['OPEN', ...outcome], ends, fault, async (fail) => {
           const device = await newDevice();
           fail();
-          return opens(browserOf(somebody), given === LINK ? device.user_code : undefined);
+          return opens(
+            browserOf(somebody),
+            given === LINK ? device.user_code : undefined
+          );
         });
       const link = (effect: string, ends: string, fault: Fault) =>
         fails(LINK, failsAt(OPENS_LINK, effect), ends, fault);
-      await link('session', 'session_store', () => failOnce(app.sessionService, 'get'));
+      await link('session', 'session_store', () =>
+        failOnce(app.sessionService, 'get')
+      );
       await link('limits', 'entry_count', () => failOnce(app.redis, 'incr'));
-      await link('lookup', 'code_lookup', redisFails('get', 'device-user-code:'));
+      await link(
+        'lookup',
+        'code_lookup',
+        redisFails('get', 'device-user-code:')
+      );
       await link('client', 'client_read', () =>
         failOnce(app.repositories.oauthClients, 'findById')
       );
@@ -909,7 +1116,9 @@ describe(`${flowId}, on the real server`, () => {
 
     it('is asked to confirm the device', async () => {
       await typing({}, [], 'atConfirmStep', async (at, { user_code }) => {
-        const response = await answer(at, { user_code: user_code.toLowerCase().replace('-', ' ') });
+        const response = await answer(at, {
+          user_code: user_code.toLowerCase().replace('-', ' '),
+        });
         await expectAt(at.jar, response, 'device_confirm');
         return response;
       });
@@ -925,9 +1134,15 @@ describe(`${flowId}, on the real server`, () => {
         return refused;
       });
       await walk(
-        { given: { ...PLAIN, ...given }, events: [...TYPED, 'READ'], ends: 'showingCodeStep' },
+        {
+          given: { ...PLAIN, ...given },
+          events: [...TYPED, 'READ'],
+          ends: 'showingCodeStep',
+        },
         async () => {
-          expect(await stepOf(defined(refusedAt))).toMatchObject({ error: 'invalid_user_code' });
+          expect(await stepOf(defined(refusedAt))).toMatchObject({
+            error: 'invalid_user_code',
+          });
           return stepAnswer(defined(refusedAt));
         }
       );
@@ -939,7 +1154,8 @@ describe(`${flowId}, on the real server`, () => {
         [],
         'too_many_requests.code_entry',
         async (at, device) => {
-          for (let entry = 0; entry < 5; entry += 1) await open('device_confirm', device);
+          for (let entry = 0; entry < 5; entry += 1)
+            await open('device_confirm', device);
           return answer(at, { user_code: device.user_code }, { json: true });
         }
       );
@@ -970,12 +1186,26 @@ describe(`${flowId}, on the real server`, () => {
 
     it('is answered an error while a store fails', async () => {
       const fails = (effect: string, ends: string, fault: Fault) =>
-        breaks({}, [...TYPED, ...failsAt(TYPES_CODE, effect)], ends, fault, async (fail) => {
-          const { user_code } = await newDevice();
-          return answer(await open('device_code'), { user_code }, { meanwhile: fail });
-        });
-      await fails('turn', 'interaction_store_at_answer', () => failOnce(app.redis, 'getdel'));
-      await fails('finish', 'interaction_store_at_answer', () => failTransactionOnce(app.redis));
+        breaks(
+          {},
+          [...TYPED, ...failsAt(TYPES_CODE, effect)],
+          ends,
+          fault,
+          async (fail) => {
+            const { user_code } = await newDevice();
+            return answer(
+              await open('device_code'),
+              { user_code },
+              { meanwhile: fail }
+            );
+          }
+        );
+      await fails('turn', 'interaction_store_at_answer', () =>
+        failOnce(app.redis, 'getdel')
+      );
+      await fails('finish', 'interaction_store_at_answer', () =>
+        failTransactionOnce(app.redis)
+      );
     });
   });
 
@@ -987,15 +1217,31 @@ describe(`${flowId}, on the real server`, () => {
       outcome: readonly WalkEvent[] = [],
       settings?: ClientSettings
     ) =>
-      answers(LINK, [...AT_CONFIRM, { event: 'ANSWER', then }, ...outcome], ends, async () => {
-        const device = await newDevice(settings);
-        return run(await open('device_confirm', device), device);
-      });
+      answers(
+        LINK,
+        [...AT_CONFIRM, { event: 'ANSWER', then }, ...outcome],
+        ends,
+        async () => {
+          const device = await newDevice(settings);
+          return run(await open('device_confirm', device), device);
+        }
+      );
 
     it('reads what the page shows of it', async () => {
       const at = await open('device_confirm', await newDevice());
-      const shows = (events: WalkEvent[], ends: string, run: () => Promise<unknown>) =>
-        walk({ given: { ...PLAIN, ...LINK }, events: [...AT_CONFIRM, ...events], ends }, run);
+      const shows = (
+        events: WalkEvent[],
+        ends: string,
+        run: () => Promise<unknown>
+      ) =>
+        walk(
+          {
+            given: { ...PLAIN, ...LINK },
+            events: [...AT_CONFIRM, ...events],
+            ends,
+          },
+          run
+        );
       const step = () => stepAnswer(at);
       await shows([], 'showingConfirmStep', step);
       await shows(['READ'], 'showingConfirmStep', step);
@@ -1015,11 +1261,16 @@ describe(`${flowId}, on the real server`, () => {
         await expectAt(at.jar, response, 'consent');
         return response;
       });
-      await answers(LINK, [...AT_CONFIRM, 'READ_PERSONAL', 'ANSWER'], 'atConsentStep', async () => {
-        const at = await open('device_confirm', await newDevice());
-        await personalOf(at);
-        return answer(at, CONFIRM);
-      });
+      await answers(
+        LINK,
+        [...AT_CONFIRM, 'READ_PERSONAL', 'ANSWER'],
+        'atConsentStep',
+        async () => {
+          const at = await open('device_confirm', await newDevice());
+          await personalOf(at);
+          return answer(at, CONFIRM);
+        }
+      );
     });
 
     it('denies it', async () => {
@@ -1045,12 +1296,16 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('comes too late', async () => {
-      await confirming({ stillPending: 'no' }, 'expired.ended', async (at, device) => {
-        await expire(device);
-        const late = await answer(at, CONFIRM);
-        expectEnd(late, 'expired');
-        return late;
-      });
+      await confirming(
+        { stillPending: 'no' },
+        'expired.ended',
+        async (at, device) => {
+          await expire(device);
+          const late = await answer(at, CONFIRM);
+          expectEnd(late, 'expired');
+          return late;
+        }
+      );
       await confirming(
         { verdict: 'deny', decisionWrite: 'second' },
         'expired.decided_first',
@@ -1101,7 +1356,9 @@ describe(`${flowId}, on the real server`, () => {
             const person = await newPerson();
             const device = await newDevice();
             const at = await open('device_confirm', device, browserOf(person));
-            const response = await answer(at, CONFIRM, { meanwhile: () => end(person, device) });
+            const response = await answer(at, CONFIRM, {
+              meanwhile: () => end(person, device),
+            });
             await expectAt(at.jar, response, 'identifier');
             return response;
           }
@@ -1116,7 +1373,8 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is refused when the interaction expired', async () => {
-      const later = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
+      const later = () =>
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
       try {
         await confirming(
           {},
@@ -1129,7 +1387,8 @@ describe(`${flowId}, on the real server`, () => {
           LINK,
           [...AT_CONFIRM, 'CANCEL', 'FAIL.expired'],
           'interaction_expired.cancelled_late',
-          async () => cancel(await open('device_confirm', await newDevice()), later)
+          async () =>
+            cancel(await open('device_confirm', await newDevice()), later)
         );
       } finally {
         vi.useRealTimers();
@@ -1137,18 +1396,35 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is answered an error while a store fails', async () => {
-      const fails = (effect: string, ends: string, fault: Fault, deny = false) =>
+      const fails = (
+        effect: string,
+        ends: string,
+        fault: Fault,
+        deny = false
+      ) =>
         breaks(
           { ...LINK, ...(deny ? { verdict: 'deny' } : {}) },
-          [...AT_CONFIRM, 'ANSWER', ...failsAt(deny ? DENIES : CONFIRMS, effect)],
+          [
+            ...AT_CONFIRM,
+            'ANSWER',
+            ...failsAt(deny ? DENIES : CONFIRMS, effect),
+          ],
           ends,
           fault,
           async (fail) =>
-            answer(await open('device_confirm', await newDevice()), deny ? DENY : CONFIRM, {
-              meanwhile: fail,
-            })
+            answer(
+              await open('device_confirm', await newDevice()),
+              deny ? DENY : CONFIRM,
+              {
+                meanwhile: fail,
+              }
+            )
         );
-      await fails('reread', 'decision_read', redisFails('get', 'device-authorization:'));
+      await fails(
+        'reread',
+        'decision_read',
+        redisFails('get', 'device-authorization:')
+      );
       await fails('client', 'client_read', () =>
         failOnce(app.repositories.oauthClients, 'findById')
       );
@@ -1160,13 +1436,19 @@ describe(`${flowId}, on the real server`, () => {
       await fails('consent', 'interaction_store', () =>
         failTransactionOnce(app.redis, { after: 1 })
       );
-      await fails('denial', 'decision_write', redisFails('set', 'device-decision:'), true);
+      await fails(
+        'denial',
+        'decision_write',
+        redisFails('set', 'device-decision:'),
+        true
+      );
       await breaks(
         LINK,
         [...AT_CONFIRM, 'CANCEL', 'FAIL.server'],
         'interaction_store_at_cancel',
         () => failTransactionOnce(app.redis),
-        async (fail) => cancel(await open('device_confirm', await newDevice()), fail)
+        async (fail) =>
+          cancel(await open('device_confirm', await newDevice()), fail)
       );
     });
   });
@@ -1188,14 +1470,23 @@ describe(`${flowId}, on the real server`, () => {
       run: (at: AtPage, device: Device) => Promise<LightMyRequestResponse>,
       settings?: ClientSettings
     ) =>
-      answers(LINK, [...AT_CONSENT, { event: 'ANSWER', then }], ends, async () => {
-        const device = await newDevice(settings);
-        return run(await consentFor(device), device);
-      });
+      answers(
+        LINK,
+        [...AT_CONSENT, { event: 'ANSWER', then }],
+        ends,
+        async () => {
+          const device = await newDevice(settings);
+          return run(await consentFor(device), device);
+        }
+      );
 
     it('reads what the device asks for', async () => {
       await walk(
-        { given: { ...PLAIN, ...LINK }, events: AT_CONSENT, ends: 'showingConsentStep' },
+        {
+          given: { ...PLAIN, ...LINK },
+          events: AT_CONSENT,
+          ends: 'showingConsentStep',
+        },
         async () => stepAnswer(await consentFor(await newDevice()))
       );
     });
@@ -1217,12 +1508,16 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('comes after another answer', async () => {
-      await consenting({ decisionWrite: 'second' }, 'expired.decided_first', async (at, device) => {
-        await claim(device);
-        const late = await answer(at, ALLOW);
-        expectEnd(late, 'expired');
-        return late;
-      });
+      await consenting(
+        { decisionWrite: 'second' },
+        'expired.decided_first',
+        async (at, device) => {
+          await claim(device);
+          const late = await answer(at, ALLOW);
+          expectEnd(late, 'expired');
+          return late;
+        }
+      );
     });
 
     it('is refused what the client may no longer be granted', async () => {
@@ -1246,10 +1541,12 @@ describe(`${flowId}, on the real server`, () => {
         'atSignIn',
         async () => {
           const at = await consentFor(await newDevice(agent), person);
-          await sql(`UPDATE sessions SET auth_time = auth_time - 3600000 WHERE user_id = $1`, [
-            person.userId,
-          ]);
-          for (const key of await app.redis.keys('browser-session:*')) await app.redis.del(key);
+          await sql(
+            `UPDATE sessions SET auth_time = auth_time - 3600000 WHERE user_id = $1`,
+            [person.userId]
+          );
+          for (const key of await app.redis.keys('browser-session:*'))
+            await app.redis.del(key);
           const response = await answer(at, ALLOW);
           await expectAt(at.jar, response, 'identifier');
           return response;
@@ -1263,7 +1560,10 @@ describe(`${flowId}, on the real server`, () => {
         [...AT_CONSENT, 'ANSWER', ...failsAt(ALLOWS, 'approval')],
         'decision_write',
         () => failOnce(app.repositories.authorizationCodes, 'create'),
-        async (fail) => answer(await consentFor(await newDevice()), ALLOW, { meanwhile: fail })
+        async (fail) =>
+          answer(await consentFor(await newDevice()), ALLOW, {
+            meanwhile: fail,
+          })
       );
     });
   });
@@ -1272,7 +1572,9 @@ describe(`${flowId}, on the real server`, () => {
     const status = (result?: string) =>
       get(
         new CookieJar(),
-        result === undefined ? '/device/status' : `/device/status?result=${result}`
+        result === undefined
+          ? '/device/status'
+          : `/device/status?result=${result}`
       );
 
     it('says what its result names, and claims nothing for another', async () => {
@@ -1289,11 +1591,18 @@ describe(`${flowId}, on the real server`, () => {
           return page;
         });
       }
-      await answers({ result: 'other' }, ['STATUS'], 'status.not_a_result', async () => {
-        const page = await status('anything');
-        expect(page.body).toContain('<h1>This code can no longer be used</h1>');
-        return page;
-      });
+      await answers(
+        { result: 'other' },
+        ['STATUS'],
+        'status.not_a_result',
+        async () => {
+          const page = await status('anything');
+          expect(page.body).toContain(
+            '<h1>This code can no longer be used</h1>'
+          );
+          return page;
+        }
+      );
     });
 
     it("is the realm's own where it names one", async () => {
@@ -1304,7 +1613,10 @@ describe(`${flowId}, on the real server`, () => {
           'status.error_page',
           async () => {
             const sent = await status('approved');
-            const { pathname, searchParams } = new URL(String(sent.headers['location']), ORIGIN);
+            const { pathname, searchParams } = new URL(
+              String(sent.headers['location']),
+              ORIGIN
+            );
             expect(pathname).toBe(ERROR_PAGE);
             expect(Object.fromEntries(searchParams)).toMatchObject({
               code: 'device_finished',

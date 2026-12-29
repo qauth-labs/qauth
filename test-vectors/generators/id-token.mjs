@@ -9,23 +9,43 @@
 // HMAC signatures carry no randomness, so a re-run writes the same bytes. Only
 // public keys go into the file.
 import { execFileSync } from 'node:child_process';
-import { createHash, createHmac, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  createPrivateKey,
+  createPublicKey,
+  sign,
+} from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 
 const OUT = 'test-vectors/client/id-token.json';
 
 /** An Ed25519 key whose 32-byte seed is SHA-256 of a label that says it is a test key. */
 function throwawayKey(label) {
-  const seed = createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
-  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]);
-  const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
-  return { privateKey, jwk: createPublicKey(privateKey).export({ format: 'jwk' }) };
+  const seed = createHash('sha256')
+    .update(`qauth test-vectors throwaway ${label}`)
+    .digest();
+  const pkcs8 = Buffer.concat([
+    Buffer.from('302e020100300506032b657004220420', 'hex'),
+    seed,
+  ]);
+  const privateKey = createPrivateKey({
+    key: pkcs8,
+    format: 'der',
+    type: 'pkcs8',
+  });
+  return {
+    privateKey,
+    jwk: createPublicKey(privateKey).export({ format: 'jwk' }),
+  };
 }
 
 const KID = 'throwaway-test-id-token-ed25519-1';
 const signingKey = throwawayKey('id-token ed25519 key 1');
 const otherKey = throwawayKey('id-token ed25519 key 2');
-const JWKS = { keys: [{ ...signingKey.jwk, kid: KID, alg: 'EdDSA', use: 'sig' }] };
+const JWKS = {
+  keys: [{ ...signingKey.jwk, kid: KID, alg: 'EdDSA', use: 'sig' }],
+};
 
 const NOW = 1767225600; // 2026-01-01T00:00:00Z
 const ISSUER = 'https://as.example.com';
@@ -33,7 +53,8 @@ const CLIENT_ID = 's6BhdRkqt3';
 const NONCE = 'n-0S6_WzA2Mj';
 const ALGORITHMS = ['EdDSA'];
 
-const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const b64url = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** The claims of a good ID token; `claims` overrides or, with `undefined`, removes members. */
 function claimsWith(claims = {}) {
@@ -62,10 +83,16 @@ function idToken({ header = {}, claims = {}, key = signingKey } = {}) {
   let signature;
   if (fullHeader.alg === 'none') signature = '';
   else if (fullHeader.alg === 'HS256') {
-    signature = createHmac('sha256', 'qauth throwaway test id-token hmac secret')
+    signature = createHmac(
+      'sha256',
+      'qauth throwaway test id-token hmac secret'
+    )
       .update(input)
       .digest('base64url');
-  } else signature = sign(null, Buffer.from(input), key.privateKey).toString('base64url');
+  } else
+    signature = sign(null, Buffer.from(input), key.privateKey).toString(
+      'base64url'
+    );
   return { token: `${input}.${signature}`, payload };
 }
 
@@ -75,7 +102,8 @@ const cases = [
     id: 'valid',
     token: good.token,
     expected: { valid: true, claims: good.payload },
-    notes: 'Passes every check. claims is the whole verified payload, sid included.',
+    notes:
+      'Passes every check. claims is the whole verified payload, sid included.',
   },
   (() => {
     const token = idToken({ claims: { aud: [CLIENT_ID] } });
@@ -160,11 +188,13 @@ const cases = [
     id: 'bad-signature',
     token: idToken({ key: otherKey }).token,
     expected: { valid: false, reason: 'signature' },
-    notes: 'Signed by another key under the same kid, so the JWKS key does not verify it.',
+    notes:
+      'Signed by another key under the same kid, so the JWKS key does not verify it.',
   },
   {
     id: 'unknown-kid',
-    token: idToken({ header: { kid: 'throwaway-test-id-token-unknown' } }).token,
+    token: idToken({ header: { kid: 'throwaway-test-id-token-unknown' } })
+      .token,
     expected: { valid: false, reason: 'signature' },
     notes: 'The JWKS has no key of this kid.',
   },
@@ -184,13 +214,17 @@ const cases = [
     id: 'wrong-audience',
     token: idToken({ claims: { aud: 'another-client' } }).token,
     expected: { valid: false, reason: 'aud' },
-    notes: 'OpenID Connect Core §3.1.3.7 step 3: the client is not an audience.',
+    notes:
+      'OpenID Connect Core §3.1.3.7 step 3: the client is not an audience.',
   },
   {
     id: 'untrusted-extra-audience',
-    token: idToken({ claims: { aud: [CLIENT_ID, 'another-client'], azp: CLIENT_ID } }).token,
+    token: idToken({
+      claims: { aud: [CLIENT_ID, 'another-client'], azp: CLIENT_ID },
+    }).token,
     expected: { valid: false, reason: 'aud' },
-    notes: 'OpenID Connect Core §3.1.3.7 step 3: an audience the client does not trust.',
+    notes:
+      'OpenID Connect Core §3.1.3.7 step 3: an audience the client does not trust.',
   },
   {
     id: 'azp-mismatch',
@@ -202,7 +236,8 @@ const cases = [
     id: 'expired',
     token: idToken({ claims: { iat: NOW - 1500, exp: NOW - 600 } }).token,
     expected: { valid: false, reason: 'exp' },
-    notes: 'OpenID Connect Core §3.1.3.7 step 9: expired ten minutes before now.',
+    notes:
+      'OpenID Connect Core §3.1.3.7 step 9: expired ten minutes before now.',
   },
   {
     id: 'exp-missing',
@@ -239,7 +274,8 @@ const cases = [
     token: idToken({ claims: { auth_time: undefined } }).token,
     max_age: 3600,
     expected: { valid: false, reason: 'auth_time' },
-    notes: 'max_age was sent, so auth_time must be present (OpenID Connect Core §3.1.2.1).',
+    notes:
+      'max_age was sent, so auth_time must be present (OpenID Connect Core §3.1.2.1).',
   },
   {
     id: 'max-age-exceeded',

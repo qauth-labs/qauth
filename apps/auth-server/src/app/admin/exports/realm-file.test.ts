@@ -14,7 +14,11 @@ import { describe, expect, it } from 'vitest';
 import { IMPORT_SECTIONS, planImport } from '../imports/plan';
 import { POLICIES_SECTION } from '../imports/policies-section';
 import type { ImportState } from '../imports/section';
-import { exportRealmFile, realmFileDisposition, RealmFileExportError } from './realm-file';
+import {
+  exportRealmFile,
+  realmFileDisposition,
+  RealmFileExportError,
+} from './realm-file';
 
 /**
  * The export of a realm as a realm file (#530), without a listener: a
@@ -31,7 +35,9 @@ const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 type Document = Record<string, Record<string, unknown>>;
 
 /** The policies of an empty environment, edited. */
-function policiesOf(edit: (document: Document) => void = () => undefined): Document {
+function policiesOf(
+  edit: (document: Document) => void = () => undefined
+): Document {
   const document = structuredClone(defaultsFromEnv({})) as unknown as Document;
   edit(document);
   return document;
@@ -44,7 +50,10 @@ const APP = {
   client_id: 'app',
   name: 'App',
   grant_types: ['refresh_token', 'authorization_code'],
-  redirect_uris: ['https://b.example.com/callback', 'https://a.example.com/callback'],
+  redirect_uris: [
+    'https://b.example.com/callback',
+    'https://a.example.com/callback',
+  ],
   scopes: ['profile', 'openid', 'email'],
   environment: 'staging',
 };
@@ -58,7 +67,12 @@ const WORKER = {
   token_endpoint_auth_method: 'private_key_jwt',
   jwks: {
     keys: [
-      { kty: 'OKP', crv: 'Ed25519', x: 'l8tFrhx-34tV3hRICRDY9zCkDlpBhF42UQUfWVAWBFs', kid: 'k1' },
+      {
+        kty: 'OKP',
+        crv: 'Ed25519',
+        x: 'l8tFrhx-34tV3hRICRDY9zCkDlpBhF42UQUfWVAWBFs',
+        kid: 'k1',
+      },
     ],
   },
 };
@@ -87,7 +101,8 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
   };
 }
 
-const textOf = (state: ImportState): string => serializeRealmFile(exportRealmFile(state));
+const textOf = (state: ImportState): string =>
+  serializeRealmFile(exportRealmFile(state));
 
 describe('exportRealmFile (#530)', () => {
   it('writes format, realm, the whole policy document and the operator clients by client_id', () => {
@@ -108,9 +123,13 @@ describe('exportRealmFile (#530)', () => {
     expect(file.realm).toBe('acme');
     // Every field, each at its default here, every set sorted.
     expect(file.policies).toEqual(
-      canonicalRealmFile(parseRealmFile({ realm: 'acme', policies: {} })).policies
+      canonicalRealmFile(parseRealmFile({ realm: 'acme', policies: {} }))
+        .policies
     );
-    expect(file.clients?.map((entry) => entry.client_id)).toEqual(['app', 'worker']);
+    expect(file.clients?.map((entry) => entry.client_id)).toEqual([
+      'app',
+      'worker',
+    ]);
     const app = file.clients?.[0];
     expect(app?.redirect_uris).toEqual([
       'https://a.example.com/callback',
@@ -132,7 +151,9 @@ describe('exportRealmFile (#530)', () => {
       ],
       policies: policiesOf((document) => {
         // The same groups, members written in another order.
-        const reversed = Object.fromEntries(Object.entries(defined(document['tokens'])).reverse());
+        const reversed = Object.fromEntries(
+          Object.entries(defined(document['tokens'])).reverse()
+        );
         document['tokens'] = reversed;
       }),
     });
@@ -161,7 +182,11 @@ describe('exportRealmFile (#530)', () => {
     const file = exportRealmFile(state);
     expect(file.clients).toEqual([]);
     // Imported with prune, an empty list deletes what the target holds.
-    const plan = planImport(stateOf(), parseRealmFile(JSON.parse(textOf(state))), { prune: true });
+    const plan = planImport(
+      stateOf(),
+      parseRealmFile(JSON.parse(textOf(state))),
+      { prune: true }
+    );
     expect(plan.changes.map(({ key, op }) => ({ key, op }))).toEqual([
       { key: 'app', op: 'delete' },
       { key: 'worker', op: 'delete' },
@@ -187,11 +212,19 @@ describe('exportRealmFile (#530)', () => {
     const text = textOf(state);
     expect(text).not.toContain('hunter2-not-exported');
     expect(text).not.toMatch(/passwordSet|apiKey/);
-    const smtp = defined((JSON.parse(text) as { policies: Document }).policies['mail'])['smtp'];
-    expect(smtp).toMatchObject({ host: 'smtp.example.com', port: 587, user: 'mailer' });
+    const smtp = defined(
+      (JSON.parse(text) as { policies: Document }).policies['mail']
+    )['smtp'];
+    expect(smtp).toMatchObject({
+      host: 'smtp.example.com',
+      port: 587,
+      user: 'mailer',
+    });
     expect(Object.keys(smtp as object)).not.toContain('password');
     // The import names the secret the target lacks; the file only selects smtp.
-    const plan = planImport(stateOf(), parseRealmFile(JSON.parse(text)), { prune: false });
+    const plan = planImport(stateOf(), parseRealmFile(JSON.parse(text)), {
+      prune: false,
+    });
     expect(plan.secretsToSet).toEqual(['mail.smtp.password']);
   });
 
@@ -209,7 +242,9 @@ describe('exportRealmFile (#530)', () => {
       ],
     });
     const file = exportRealmFile(state);
-    expect(file.policies?.['posture']).toMatchObject({ maxEnvironmentLaxity: 'staging' });
+    expect(file.policies?.['posture']).toMatchObject({
+      maxEnvironmentLaxity: 'staging',
+    });
     expect(file.clients?.[0]).toMatchObject({
       environment: 'development',
       redirect_uris: ['http://localhost:8080/callback'],
@@ -243,7 +278,9 @@ describe('exportRealmFile (#530)', () => {
     expect(issues).toEqual([
       expect.objectContaining({
         pointer: '/clients/1/jwks_uri',
-        message: expect.stringContaining('the clients entry of client_id "worker", at jwks_uri'),
+        message: expect.stringContaining(
+          'the clients entry of client_id "worker", at jwks_uri'
+        ),
       }),
     ]);
     expect(JSON.stringify(issues)).not.toContain('s3cret-pass');
@@ -260,17 +297,17 @@ describe('exportRealmFile (#530)', () => {
     expect(written.map((name) => order.indexOf(name))).toEqual(
       [...written.map((name) => order.indexOf(name))].sort((a, b) => a - b)
     );
-    expect(Object.keys(exportRealmFile(stateOf(), [POLICIES_SECTION]))).toEqual([
-      'format',
-      'realm',
-      'policies',
-    ]);
+    expect(Object.keys(exportRealmFile(stateOf(), [POLICIES_SECTION]))).toEqual(
+      ['format', 'realm', 'policies']
+    );
   });
 });
 
 describe('realmFileDisposition (#530)', () => {
   it('names the file <realm>.realm.json', () => {
-    expect(realmFileDisposition('acme')).toBe('attachment; filename="acme.realm.json"');
+    expect(realmFileDisposition('acme')).toBe(
+      'attachment; filename="acme.realm.json"'
+    );
     expect(realmFileDisposition('acme-prod_2.eu')).toBe(
       'attachment; filename="acme-prod_2.eu.realm.json"'
     );
@@ -284,8 +321,14 @@ describe('realmFileDisposition (#530)', () => {
     // oxlint-disable-next-line no-control-regex
     expect(forged).not.toMatch(/[\u0000-\u001f\u007f\\]/);
     expect(forged.split('"')).toHaveLength(3);
-    expect(realmFileDisposition('')).toBe('attachment; filename="realm.realm.json"');
-    expect(realmFileDisposition('..')).toBe('attachment; filename="realm.realm.json"');
-    expect(realmFileDisposition("o'neil")).toContain("filename*=UTF-8''o%27neil.realm.json");
+    expect(realmFileDisposition('')).toBe(
+      'attachment; filename="realm.realm.json"'
+    );
+    expect(realmFileDisposition('..')).toBe(
+      'attachment; filename="realm.realm.json"'
+    );
+    expect(realmFileDisposition("o'neil")).toContain(
+      "filename*=UTF-8''o%27neil.realm.json"
+    );
   });
 });

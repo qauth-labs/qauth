@@ -25,7 +25,10 @@ import { UPSTREAM_LINK_STEP } from './steps';
  * belong to. Without JavaScript that line stays hidden, and
  * the one under it still says to cancel when the account is not theirs.
  */
-export function UpstreamLinkScreen({ interactionId, interaction }: ScreenProps) {
+export function UpstreamLinkScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t, rich } = useTranslator();
   const params = interaction.params[UPSTREAM_LINK_STEP];
   // The registry shows no screen for a read without the step's params.
@@ -34,13 +37,17 @@ export function UpstreamLinkScreen({ interactionId, interaction }: ScreenProps) 
   if (interaction.error !== undefined) {
     return (
       <div className="flex flex-col gap-6">
-        <Heading level={1}>{t('ceremony.upstream.link.refused.heading')}</Heading>
+        <Heading level={1}>
+          {t('ceremony.upstream.link.refused.heading')}
+        </Heading>
         <StepError
           id="upstream-link-error"
           interaction={interaction}
           text={refusalText(t, interaction.error, provider)}
         />
-        <Text tone="muted">{t('ceremony.upstream.link.refused.unchanged')}</Text>
+        <Text tone="muted">
+          {t('ceremony.upstream.link.refused.unchanged')}
+        </Text>
         <CancelForm interactionId={interactionId} interaction={interaction}>
           <Button type="submit" className="w-full">
             {t('ceremony.upstream.link.refused.leave')}
@@ -65,7 +72,9 @@ export function UpstreamLinkScreen({ interactionId, interaction }: ScreenProps) 
         <Text data-personal-line="" hidden>
           {rich('ceremony.upstream.link.account', {
             provider,
-            account: () => <strong className="wrap-anywhere" data-personal="account" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="account" />
+            ),
           })}
         </Text>
         <Text>{t('ceremony.upstream.link.not-yours', { provider })}</Text>
@@ -88,7 +97,13 @@ export function UpstreamLinkScreen({ interactionId, interaction }: ScreenProps) 
           {t('ceremony.upstream.link.existing.hint', { provider })}
         </Text>
         {params.create ? (
-          <Button type="submit" name="decision" value="create" variant="outline" className="w-full">
+          <Button
+            type="submit"
+            name="decision"
+            value="create"
+            variant="outline"
+            className="w-full"
+          >
             {t('ceremony.upstream.link.create')}
           </Button>
         ) : null}

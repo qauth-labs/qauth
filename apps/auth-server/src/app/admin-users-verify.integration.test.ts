@@ -1,5 +1,8 @@
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -68,7 +71,10 @@ afterAll(async () => {
 interface AuditRow {
   operation_id: string;
   outcome: string;
-  masked_diff: { before: Record<string, unknown>; after: Record<string, unknown> } | null;
+  masked_diff: {
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+  } | null;
 }
 
 interface EventRow {
@@ -104,7 +110,8 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -127,10 +134,16 @@ describe('users.verify and the host command (#1052, real containers)', () => {
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -144,23 +157,32 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** A password account whose address is unconfirmed. */
   function unconfirmedAccount(email: string): Promise<string> {
-    return registerPasswordAccount(app(), email, undefined, { emailVerified: false });
+    return registerPasswordAccount(app(), email, undefined, {
+      emailVerified: false,
+    });
   }
 
   /** Whether the account's address is confirmed, as its password credential records it. */
   async function addressConfirmed(email: string): Promise<boolean> {
     const { id } = await defaultRealm();
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      id,
-      'password',
-      email
-    );
-    const data = credential?.credentialData as { email_verified?: boolean } | undefined;
+    const credential =
+      await app().repositories.userCredentials.findByRealmProviderSub(
+        id,
+        'password',
+        email
+      );
+    const data = credential?.credentialData as
+      | { email_verified?: boolean }
+      | undefined;
     return data?.email_verified === true;
   }
 
@@ -172,7 +194,10 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const jar = new CookieJar();
     const opened = await app().inject({ method: 'GET', url: '/device' });
     jar.absorb(opened.headers['set-cookie']);
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
     const answered = await answerPasswordSignIn(app(), browser, email);
     expect(answered.statusCode, answered.body).toBe(200);
     const answer = answered.json<InteractionAnswerResult>();
@@ -183,7 +208,10 @@ describe('users.verify and the host command (#1052, real containers)', () => {
   async function ownerDecision(userId: string) {
     // Imported after the boot, which resets the modules.
     const { checkVerifiedOwner } = await import('./helpers/verified-owner');
-    return checkVerifiedOwner(app(), { realmId: (await defaultRealm()).id, userId });
+    return checkVerifiedOwner(app(), {
+      realmId: (await defaultRealm()).id,
+      userId,
+    });
   }
 
   const verificationPath = (realmId: string, userId: string) =>
@@ -201,7 +229,9 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -212,10 +242,20 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     by: Admin,
     headers: Record<string, string> = {}
   ) =>
-    send('POST', verificationPath(realmId, userId), by.token, {}, { 'if-match': '*', ...headers });
+    send(
+      'POST',
+      verificationPath(realmId, userId),
+      by.token,
+      {},
+      { 'if-match': '*', ...headers }
+    );
 
   /** File an approval for the verification of `userId` and approve it with the test factor. */
-  async function fileAndApprove(realmId: string, userId: string, requester: Admin) {
+  async function fileAndApprove(
+    realmId: string,
+    userId: string,
+    requester: Admin
+  ) {
     const filed = await send(
       'POST',
       `/admin/v1-rc.0/realms/${realmId}/approvals`,
@@ -237,7 +277,11 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -268,7 +312,10 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const { rows } = await app().dbPool.query<{
       operator_verified_at: string | null;
       operator_verified_by: string | null;
-    }>('SELECT operator_verified_at, operator_verified_by FROM users WHERE id = $1', [userId]);
+    }>(
+      'SELECT operator_verified_at, operator_verified_by FROM users WHERE id = $1',
+      [userId]
+    );
     return rows[0];
   }
 
@@ -278,11 +325,17 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const realm = await defaultRealm();
     // Security to file and run the verification, read to see the approval;
     // never qauth:admin:write.
-    const requester = await adminWith('security-admin', 'qauth:admin:read qauth:admin:security');
+    const requester = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:security'
+    );
 
     // Before: the gate asks for the mailed code, and it owns nothing.
     expect(await signIn(email)).toBe(EMAIL_CODE);
-    expect(await ownerDecision(userId)).toMatchObject({ verified: false, identity: 'password' });
+    expect(await ownerDecision(userId)).toMatchObject({
+      verified: false,
+      identity: 'password',
+    });
 
     const approvalId = await fileAndApprove(realm.id, userId, requester);
     // The approver was shown the account, that it is unclaimed, and its
@@ -306,9 +359,13 @@ describe('users.verify and the host command (#1052, real containers)', () => {
         ]),
       },
     });
-    expect(JSON.stringify(shown.json())).toContain('the account is unclaimed and this claims it');
+    expect(JSON.stringify(shown.json())).toContain(
+      'the account is unclaimed and this claims it'
+    );
 
-    const done = await verify(realm.id, userId, requester, { 'qauth-approval': approvalId });
+    const done = await verify(realm.id, userId, requester, {
+      'qauth-approval': approvalId,
+    });
     expect(done.statusCode, done.body).toBe(200);
     expect(done.json()).toEqual({
       userId,
@@ -337,7 +394,11 @@ describe('users.verify and the host command (#1052, real containers)', () => {
         operation_id: 'users.verify',
         outcome: 'succeeded',
         masked_diff: {
-          before: { userId, operatorVerifiedAt: null, operatorVerifiedBy: null },
+          before: {
+            userId,
+            operatorVerifiedAt: null,
+            operatorVerifiedBy: null,
+          },
           after: {
             userId,
             operatorVerifiedAt: done.json<{ verifiedAt: string }>().verifiedAt,
@@ -356,7 +417,9 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     });
 
     // The approval was used; a second verification is refused.
-    const again = await verify(realm.id, userId, requester, { 'qauth-approval': approvalId });
+    const again = await verify(realm.id, userId, requester, {
+      'qauth-approval': approvalId,
+    });
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({ code: 'conflict' });
   });
@@ -367,7 +430,10 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     const realm = await defaultRealm();
 
     // An editor's write scope reaches no security operation.
-    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const byEditor = await verify(realm.id, userId, editor);
     expect(byEditor.statusCode).toBe(403);
     expect(byEditor.json()).toMatchObject({ code: 'forbidden' });
@@ -396,14 +462,21 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     expect(await signIn(email)).toBe(EMAIL_CODE);
     const audited = await auditRows(realm.id);
     expect(audited.length).toBeGreaterThanOrEqual(2);
-    expect(audited.every((row) => row.outcome === 'denied' && row.masked_diff === null)).toBe(true);
+    expect(
+      audited.every(
+        (row) => row.outcome === 'denied' && row.masked_diff === null
+      )
+    ).toBe(true);
   });
 
   it('refuses to file or run the verification of a disabled account, with 409', async () => {
     const userId = await unconfirmedAccount('verify-disabled@example.com');
     const realm = await defaultRealm();
     await app().repositories.users.update(realm.id, userId, { enabled: false });
-    const requester = await adminWith('security-admin', 'qauth:admin:read qauth:admin:security');
+    const requester = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:security'
+    );
 
     const filed = await send(
       'POST',
@@ -418,13 +491,18 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     expect(filed.statusCode).toBe(409);
     const run = await verify(realm.id, userId, requester);
     expect(run.statusCode).toBe(409);
-    expect(await operatorVerification(userId)).toMatchObject({ operator_verified_at: null });
+    expect(await operatorVerification(userId)).toMatchObject({
+      operator_verified_at: null,
+    });
   });
 
   it('refuses an approved verification when the account changed after it was filed', async () => {
     const userId = await unconfirmedAccount('verify-moved@example.com');
     const realm = await defaultRealm();
-    const requester = await adminWith('security-admin', 'qauth:admin:read qauth:admin:security');
+    const requester = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:security'
+    );
     const approvalId = await fileAndApprove(realm.id, userId, requester);
 
     // A credential the approver never saw.
@@ -433,10 +511,14 @@ describe('users.verify and the host command (#1052, real containers)', () => {
       realmId: realm.id,
       ...testPrimaryCredential(),
     });
-    const done = await verify(realm.id, userId, requester, { 'qauth-approval': approvalId });
+    const done = await verify(realm.id, userId, requester, {
+      'qauth-approval': approvalId,
+    });
     expect(done.statusCode).toBe(403);
     expect(done.json()).toMatchObject({ code: 'approval_required' });
-    expect(await operatorVerification(userId)).toMatchObject({ operator_verified_at: null });
+    expect(await operatorVerification(userId)).toMatchObject({
+      operator_verified_at: null,
+    });
   });
 
   it("lets the account the host's command verified sign in and own an agent, with its address unconfirmed", async () => {

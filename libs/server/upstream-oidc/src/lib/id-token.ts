@@ -76,7 +76,9 @@ export interface IdTokenVerifiedKey {
  * every other check passed, with the key that verified its classical
  * signature.
  */
-export type IdTokenPostQuantumCheck = (verified: IdTokenVerifiedKey) => Promise<void>;
+export type IdTokenPostQuantumCheck = (
+  verified: IdTokenVerifiedKey
+) => Promise<void>;
 
 /** The keys that may verify a token of `algorithm` with `kid`. */
 export type IdTokenKeys = (
@@ -116,7 +118,11 @@ export async function validateIdToken(
   keys: IdTokenKeys,
   postQuantum?: IdTokenPostQuantumCheck
 ): Promise<Record<string, unknown>> {
-  if (typeof token !== 'string' || token.length === 0 || token.length > MAX_ID_TOKEN_LENGTH) {
+  if (
+    typeof token !== 'string' ||
+    token.length === 0 ||
+    token.length > MAX_ID_TOKEN_LENGTH
+  ) {
     throw invalidResponse('id_token: missing, or longer than the client reads');
   }
   let header: ProtectedHeaderParameters;
@@ -134,7 +140,9 @@ export async function validateIdToken(
     !(UPSTREAM_ID_TOKEN_ALGORITHMS as readonly string[]).includes(algorithm) ||
     !(expected.algorithms as readonly string[]).includes(algorithm)
   ) {
-    throw invalidResponse('id_token: signed with an algorithm the config does not allow');
+    throw invalidResponse(
+      'id_token: signed with an algorithm the config does not allow'
+    );
   }
   const kid = header.kid;
   if (kid !== undefined && typeof kid !== 'string') {
@@ -160,7 +168,9 @@ export async function validateIdToken(
       const verified = await jwtVerify(token, key, {
         algorithms: [algorithm],
         // A template's issuer is checked below, against the token's tenant.
-        ...(typeof expected.issuer === 'string' ? { issuer: expected.issuer } : {}),
+        ...(typeof expected.issuer === 'string'
+          ? { issuer: expected.issuer }
+          : {}),
         audience: expected.clientId,
         clockTolerance: ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
         maxTokenAge: ID_TOKEN_MAX_AGE_SECONDS,
@@ -173,11 +183,15 @@ export async function validateIdToken(
     } catch (error) {
       // Another key of the set may have signed it; any other failure is final.
       if (error instanceof joseErrors.JWSSignatureVerificationFailed) continue;
-      throw invalidResponse(`id_token: ${claimProblem(error)}`, { cause: error });
+      throw invalidResponse(`id_token: ${claimProblem(error)}`, {
+        cause: error,
+      });
     }
   }
   if (payload === undefined) {
-    throw invalidResponse("id_token: the signature does not verify under the provider's keys");
+    throw invalidResponse(
+      "id_token: the signature does not verify under the provider's keys"
+    );
   }
 
   if (typeof expected.issuer !== 'string') {
@@ -197,7 +211,9 @@ export async function validateIdToken(
     CONTROL_CHARACTER.test(sub) ||
     !isWellFormed(sub)
   ) {
-    throw invalidResponse('id_token: the sub is not 1 to 255 characters of plain text');
+    throw invalidResponse(
+      'id_token: the sub is not 1 to 255 characters of plain text'
+    );
   }
   if (Array.isArray(aud) && aud.length > 1 && azp === undefined) {
     throw invalidResponse('id_token: more than one audience and no azp');
@@ -206,7 +222,9 @@ export async function validateIdToken(
     throw invalidResponse('id_token: the azp is not the client id');
   }
   if (typeof nonce !== 'string' || !sameText(nonce, expected.nonce)) {
-    throw invalidResponse("id_token: the nonce is not the authorization request's");
+    throw invalidResponse(
+      "id_token: the nonce is not the authorization request's"
+    );
   }
   if (postQuantum !== undefined && verifiedWith !== undefined) {
     await postQuantum({
@@ -230,7 +248,8 @@ export function tenantIssuerOf(
   const tenant = Object.hasOwn(claims, template.tenantClaim)
     ? claims[template.tenantClaim]
     : undefined;
-  if (typeof tenant !== 'string' || !UPSTREAM_TENANT_ID_PATTERN.test(tenant)) return undefined;
+  if (typeof tenant !== 'string' || !UPSTREAM_TENANT_ID_PATTERN.test(tenant))
+    return undefined;
   return template.template.replace(UPSTREAM_TENANT_PLACEHOLDER, tenant);
 }
 
@@ -238,10 +257,15 @@ export function tenantIssuerOf(
  * Whether `issuer` is `template` with some tenant id in place: the check of
  * an authorization response's `iss` (RFC 9207), which names no tenant claim.
  */
-export function isTenantIssuer(template: UpstreamTenantIssuer, issuer: string): boolean {
+export function isTenantIssuer(
+  template: UpstreamTenantIssuer,
+  issuer: string
+): boolean {
   const at = template.template.indexOf(UPSTREAM_TENANT_PLACEHOLDER);
   const prefix = template.template.slice(0, at);
-  const suffix = template.template.slice(at + UPSTREAM_TENANT_PLACEHOLDER.length);
+  const suffix = template.template.slice(
+    at + UPSTREAM_TENANT_PLACEHOLDER.length
+  );
   if (issuer.length <= prefix.length + suffix.length) return false;
   if (!issuer.startsWith(prefix) || !issuer.endsWith(suffix)) return false;
   return UPSTREAM_TENANT_ID_PATTERN.test(
@@ -251,7 +275,8 @@ export function isTenantIssuer(template: UpstreamTenantIssuer, issuer: string): 
 
 /** Which check a jose error failed, without the token's content. */
 function claimProblem(error: unknown): string {
-  if (error instanceof joseErrors.JWTExpired) return `the ${error.claim} check failed (expired)`;
+  if (error instanceof joseErrors.JWTExpired)
+    return `the ${error.claim} check failed (expired)`;
   if (error instanceof joseErrors.JWTClaimValidationFailed) {
     return `the ${error.claim} check failed`;
   }
@@ -268,7 +293,7 @@ export function sameText(presented: string, expected: string): boolean {
 
 /** `String.prototype.isWellFormed` (ES2024; the workspace's lib is ES2022). */
 function isWellFormed(value: string): boolean {
-  return (String.prototype as unknown as { isWellFormed(this: string): boolean }).isWellFormed.call(
-    value
-  );
+  return (
+    String.prototype as unknown as { isWellFormed(this: string): boolean }
+  ).isWellFormed.call(value);
 }

@@ -19,11 +19,18 @@ const WEIGHT = /^[Qq]=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
  * out, as are `*` and anything that is not a language range. Only the first 1,024 characters and
  * 32 ranges are read, so a long header costs no more than a short one.
  */
-export function parseAcceptLanguage(header: string | null | undefined): string[] {
+export function parseAcceptLanguage(
+  header: string | null | undefined
+): string[] {
   if (header === null || header === undefined) return [];
   const ranges: { tag: string; weight: number; order: number }[] = [];
-  for (const part of header.slice(0, MAX_HEADER_LENGTH).split(',').slice(0, MAX_RANGES)) {
-    const [range = '', ...parameters] = part.split(';').map((piece) => piece.trim());
+  for (const part of header
+    .slice(0, MAX_HEADER_LENGTH)
+    .split(',')
+    .slice(0, MAX_RANGES)) {
+    const [range = '', ...parameters] = part
+      .split(';')
+      .map((piece) => piece.trim());
     if (range === '*' || !LANGUAGE_RANGE.test(range)) continue;
     let weight = 1;
     let valid = true;
@@ -35,9 +42,12 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
       }
       weight = Number(match[1]);
     }
-    if (valid && weight > 0) ranges.push({ tag: range, weight, order: ranges.length });
+    if (valid && weight > 0)
+      ranges.push({ tag: range, weight, order: ranges.length });
   }
-  return ranges.sort((a, b) => b.weight - a.weight || a.order - b.order).map((range) => range.tag);
+  return ranges
+    .sort((a, b) => b.weight - a.weight || a.order - b.order)
+    .map((range) => range.tag);
 }
 
 /**
@@ -45,8 +55,13 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
  * the tag with its last subtag cut off, and so on (`de-CH-1996`, `de-CH`, `de`), compared without
  * regard to case. None when no prefix is installed.
  */
-export function lookupLocale(tag: string, installed: readonly string[]): string | undefined {
-  const byLowerCase = new Map(installed.map((locale) => [locale.toLowerCase(), locale]));
+export function lookupLocale(
+  tag: string,
+  installed: readonly string[]
+): string | undefined {
+  const byLowerCase = new Map(
+    installed.map((locale) => [locale.toLowerCase(), locale])
+  );
   const subtags = tag.toLowerCase().split('-');
   while (subtags.length > 0) {
     const found = byLowerCase.get(subtags.join('-'));
@@ -97,5 +112,7 @@ export function resolveLocale(request: LocaleRequest = {}): string {
     const locale = lookupLocale(realmDefault, installed);
     if (locale !== undefined) return locale;
   }
-  return lookupLocale(SOURCE_LOCALE, installed) ?? installed[0] ?? SOURCE_LOCALE;
+  return (
+    lookupLocale(SOURCE_LOCALE, installed) ?? installed[0] ?? SOURCE_LOCALE
+  );
 }

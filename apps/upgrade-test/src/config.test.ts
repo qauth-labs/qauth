@@ -43,11 +43,15 @@ describe('upgrade-test configuration', () => {
     ])('when it is %s', (_label, value) => {
       const env = { ...COMPLETE, QAUTH_UPGRADE_ALLOW_WRITES: value };
       expect(() => readUpgradeConfig(env)).toThrow(UpgradeConfigError);
-      expect(() => readUpgradeConfig(env)).toThrow(/QAUTH_UPGRADE_ALLOW_WRITES=1/);
+      expect(() => readUpgradeConfig(env)).toThrow(
+        /QAUTH_UPGRADE_ALLOW_WRITES=1/
+      );
     });
 
     it('before it reads anything else', () => {
-      expect(() => readUpgradeConfig({})).toThrow(/QAUTH_UPGRADE_ALLOW_WRITES=1/);
+      expect(() => readUpgradeConfig({})).toThrow(
+        /QAUTH_UPGRADE_ALLOW_WRITES=1/
+      );
     });
 
     it('as a whole run: the upgrade config exits non-zero and runs no step', () => {
@@ -55,10 +59,17 @@ describe('upgrade-test configuration', () => {
       // a closed port, so without the guard the steps would still fail, but on
       // connection errors from tests that ran; the assertions tell them apart.
       const require = createRequire(import.meta.url);
-      const vitest = join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs');
-      const env: NodeJS.ProcessEnv = { ...process.env, ...without('QAUTH_UPGRADE_ALLOW_WRITES') };
+      const vitest = join(
+        dirname(require.resolve('vitest/package.json')),
+        'vitest.mjs'
+      );
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        ...without('QAUTH_UPGRADE_ALLOW_WRITES'),
+      };
       env['QAUTH_BASE_URL'] = 'http://127.0.0.1:9';
-      env['QAUTH_UPGRADE_DATABASE_URL'] = 'postgresql://qauth:x@127.0.0.1:9/qauth';
+      env['QAUTH_UPGRADE_DATABASE_URL'] =
+        'postgresql://qauth:x@127.0.0.1:9/qauth';
       env['QAUTH_UPGRADE_MAIL_URL'] = 'http://127.0.0.1:9';
       delete env['QAUTH_UPGRADE_ALLOW_WRITES'];
       delete env['VITEST'];
@@ -67,7 +78,14 @@ describe('upgrade-test configuration', () => {
 
       const run = spawnSync(
         process.execPath,
-        [vitest, 'run', '--config', 'vitest.upgrade.config.mts', '--project', 'smoke'],
+        [
+          vitest,
+          'run',
+          '--config',
+          'vitest.upgrade.config.mts',
+          '--project',
+          'smoke',
+        ],
         { cwd: PROJECT_ROOT, env, encoding: 'utf8', timeout: 60_000 }
       );
       const output = `${run.stdout}\n${run.stderr}`;
@@ -84,7 +102,9 @@ describe('upgrade-test configuration', () => {
     'QAUTH_UPGRADE_STATE',
     'QAUTH_UPGRADE_MAIL_URL',
   ] as const)('refuses to start without %s', (name) => {
-    expect(() => readUpgradeConfig(without(name))).toThrow(`${name} is not set`);
+    expect(() => readUpgradeConfig(without(name))).toThrow(
+      `${name} is not set`
+    );
   });
 
   it.each([
@@ -93,31 +113,43 @@ describe('upgrade-test configuration', () => {
     ['a query', 'http://localhost:3000?tenant=a'],
     ['a fragment', 'http://localhost:3000#top'],
   ])('refuses a base URL with %s', (_label, value) => {
-    expect(() => readUpgradeConfig({ ...COMPLETE, QAUTH_BASE_URL: value })).toThrow(
-      UpgradeConfigError
-    );
+    expect(() =>
+      readUpgradeConfig({ ...COMPLETE, QAUTH_BASE_URL: value })
+    ).toThrow(UpgradeConfigError);
   });
 
   it('refuses a database URL that is not postgresql://', () => {
     expect(() =>
-      readUpgradeConfig({ ...COMPLETE, QAUTH_UPGRADE_DATABASE_URL: 'mysql://localhost/qauth' })
+      readUpgradeConfig({
+        ...COMPLETE,
+        QAUTH_UPGRADE_DATABASE_URL: 'mysql://localhost/qauth',
+      })
     ).toThrow(/postgresql:\/\//);
   });
 
   it('refuses a mail URL that is not http(s)', () => {
     expect(() =>
-      readUpgradeConfig({ ...COMPLETE, QAUTH_UPGRADE_MAIL_URL: 'smtp://mail:1025' })
+      readUpgradeConfig({
+        ...COMPLETE,
+        QAUTH_UPGRADE_MAIL_URL: 'smtp://mail:1025',
+      })
     ).toThrow(/QAUTH_UPGRADE_MAIL_URL/);
   });
 });
 
 describe('serverPath', () => {
   it('appends a path to a base with or without a terminating slash', () => {
-    expect(serverPath('http://localhost:3000', '/health')).toBe('http://localhost:3000/health');
-    expect(serverPath('http://localhost:3000/', '/health')).toBe('http://localhost:3000/health');
+    expect(serverPath('http://localhost:3000', '/health')).toBe(
+      'http://localhost:3000/health'
+    );
+    expect(serverPath('http://localhost:3000/', '/health')).toBe(
+      'http://localhost:3000/health'
+    );
   });
 
   it('refuses a relative path', () => {
-    expect(() => serverPath('http://localhost:3000', 'health')).toThrow(/absolute path/);
+    expect(() => serverPath('http://localhost:3000', 'health')).toThrow(
+      /absolute path/
+    );
   });
 });

@@ -11,7 +11,10 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -26,8 +29,14 @@ import {
 } from './admin-approvals.repository';
 import { createAdminAuditLogRepository } from './admin-audit-log.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
-import { createRealmsRepository, type RealmsRepository } from './realms.repository';
-import { createUsersRepository, type UsersRepository } from './users.repository';
+import {
+  createRealmsRepository,
+  type RealmsRepository,
+} from './realms.repository';
+import {
+  createUsersRepository,
+  type UsersRepository,
+} from './users.repository';
 
 /** Far ahead of the database's clock, which no read here checks. 2100-01-01. */
 const NOW = 4_102_444_800_000;
@@ -73,9 +82,18 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
   /** A realm, a user of it, its admin, and an approval of `status` in it. */
   async function fixture(status: 'approved' | 'consumed' = 'consumed') {
     const name = `realm-${randomBytes(4).toString('hex')}`;
-    const realm = await realms.create({ name, issuer: `https://${name}.example.test` });
-    const user = await users.create({ realmId: realm.id }, testPrimaryCredential());
-    const admin = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const realm = await realms.create({
+      name,
+      issuer: `https://${name}.example.test`,
+    });
+    const user = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
+    const admin = await users.create(
+      { realmId: realm.id },
+      testPrimaryCredential()
+    );
     const opHash = sha256('operation');
     const approval = await approvals.create({
       realmId: realm.id,
@@ -117,7 +135,12 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
     });
     if (status === 'consumed') {
       await db().transaction((tx) =>
-        approvals.consume(realm.id, approval.id, { opHash, now: NOW + 2_000 }, tx)
+        approvals.consume(
+          realm.id,
+          approval.id,
+          { opHash, now: NOW + 2_000 },
+          tx
+        )
       );
     }
     return {
@@ -152,7 +175,9 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
 
   it('writes a row and reads it live while unexpired and its approval consumed, in its realm only', async () => {
     const at = await fixture();
-    const written = await db().transaction((tx) => sessions.create(tx, session(at)));
+    const written = await db().transaction((tx) =>
+      sessions.create(tx, session(at))
+    );
     expect(written).toMatchObject({
       realmId: at.realmId,
       userId: at.userId,
@@ -162,20 +187,28 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
       permissionIds: ['users.security'],
     });
 
-    expect(await sessions.findLive(at.realmId, written.tokenJti, NOW + 3_000)).toEqual(written);
+    expect(
+      await sessions.findLive(at.realmId, written.tokenJti, NOW + 3_000)
+    ).toEqual(written);
     // Expired: refused from its `exp` on.
     expect(
       await sessions.findLive(at.realmId, written.tokenJti, written.expiresAt)
     ).toBeUndefined();
     // Another realm's token id names nothing here.
     const other = await fixture();
-    expect(await sessions.findLive(other.realmId, written.tokenJti, NOW + 3_000)).toBeUndefined();
-    expect(await sessions.findLive('not-a-uuid', written.tokenJti, NOW)).toBeUndefined();
+    expect(
+      await sessions.findLive(other.realmId, written.tokenJti, NOW + 3_000)
+    ).toBeUndefined();
+    expect(
+      await sessions.findLive('not-a-uuid', written.tokenJti, NOW)
+    ).toBeUndefined();
   });
 
   it('refuses a token whose approval is not consumed, or names no approval of its realm', async () => {
     const pending = await fixture('approved');
-    const unconsumed = await db().transaction((tx) => sessions.create(tx, session(pending)));
+    const unconsumed = await db().transaction((tx) =>
+      sessions.create(tx, session(pending))
+    );
     expect(
       await sessions.findLive(pending.realmId, unconsumed.tokenJti, NOW + 3_000)
     ).toBeUndefined();
@@ -186,23 +219,36 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
     const foreign = await db().transaction((tx) =>
       sessions.create(tx, session(at, { approvalId: other.approvalId }))
     );
-    expect(await sessions.findLive(at.realmId, foreign.tokenJti, NOW + 3_000)).toBeUndefined();
+    expect(
+      await sessions.findLive(at.realmId, foreign.tokenJti, NOW + 3_000)
+    ).toBeUndefined();
   });
 
   it('lists a user rows newest first, in the realm only, and never another user', async () => {
     const at = await fixture();
-    const first = await db().transaction((tx) => sessions.create(tx, session(at)));
-    const second = await db().transaction((tx) =>
-      sessions.create(tx, session(at, { createdAt: NOW + 5_000, expiresAt: NOW + 6_000 }))
+    const first = await db().transaction((tx) =>
+      sessions.create(tx, session(at))
     );
-    const stranger = await users.create({ realmId: at.realmId }, testPrimaryCredential());
-    await db().transaction((tx) => sessions.create(tx, session(at, { userId: stranger.id })));
+    const second = await db().transaction((tx) =>
+      sessions.create(
+        tx,
+        session(at, { createdAt: NOW + 5_000, expiresAt: NOW + 6_000 })
+      )
+    );
+    const stranger = await users.create(
+      { realmId: at.realmId },
+      testPrimaryCredential()
+    );
+    await db().transaction((tx) =>
+      sessions.create(tx, session(at, { userId: stranger.id }))
+    );
 
-    expect((await sessions.listForUser(at.realmId, at.userId)).map((row) => row.id)).toEqual([
-      second.id,
-      first.id,
-    ]);
-    expect(await sessions.listForUser(at.realmId, at.userId, { limit: 1 })).toHaveLength(1);
+    expect(
+      (await sessions.listForUser(at.realmId, at.userId)).map((row) => row.id)
+    ).toEqual([second.id, first.id]);
+    expect(
+      await sessions.listForUser(at.realmId, at.userId, { limit: 1 })
+    ).toHaveLength(1);
     const other = await fixture();
     expect(await sessions.listForUser(other.realmId, at.userId)).toEqual([]);
   });
@@ -211,7 +257,10 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
     const at = await fixture();
     await expect(
       db().transaction((tx) =>
-        sessions.create(tx, session(at, { expiresAt: NOW + 2_000 + TEN_MINUTES + 1 }))
+        sessions.create(
+          tx,
+          session(at, { expiresAt: NOW + 2_000 + TEN_MINUTES + 1 })
+        )
       )
     ).rejects.toThrow(RangeError);
     await expect(
@@ -227,30 +276,53 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
           ${at.approvalId}, 'users.actChainTokens.create', '["users.security"]'::jsonb,
           ${randomUUID()}, '["qauth:account:read"]'::jsonb, ${NOW}, ${NOW + TEN_MINUTES + 1})
       `)
-    ).rejects.toMatchObject({ cause: { constraint: 'admin_act_sessions_lifetime' } });
+    ).rejects.toMatchObject({
+      cause: { constraint: 'admin_act_sessions_lifetime' },
+    });
     // A user of another realm is no user of the row's realm.
     const other = await fixture();
     await expect(
-      db().transaction((tx) => sessions.create(tx, session(at, { userId: other.userId })))
-    ).rejects.toMatchObject({ cause: { constraint: 'admin_act_sessions_user_realm_fk' } });
+      db().transaction((tx) =>
+        sessions.create(tx, session(at, { userId: other.userId }))
+      )
+    ).rejects.toMatchObject({
+      cause: { constraint: 'admin_act_sessions_user_realm_fk' },
+    });
   });
 
   it('finds a row by its token id whether it is live or not, in its realm only', async () => {
     const pending = await fixture('approved');
     const written = await db().transaction((tx) =>
-      sessions.create(tx, session(pending, { createdAt: NOW - TEN_MINUTES, expiresAt: NOW - 1 }))
+      sessions.create(
+        tx,
+        session(pending, { createdAt: NOW - TEN_MINUTES, expiresAt: NOW - 1 })
+      )
     );
-    expect(await sessions.findLive(pending.realmId, written.tokenJti, NOW)).toBeUndefined();
-    expect(await sessions.findByJti(pending.realmId, written.tokenJti)).toEqual(written);
+    expect(
+      await sessions.findLive(pending.realmId, written.tokenJti, NOW)
+    ).toBeUndefined();
+    expect(await sessions.findByJti(pending.realmId, written.tokenJti)).toEqual(
+      written
+    );
     const other = await fixture();
-    expect(await sessions.findByJti(other.realmId, written.tokenJti)).toBeUndefined();
-    expect(await sessions.findByJti('not-a-uuid', written.tokenJti)).toBeUndefined();
+    expect(
+      await sessions.findByJti(other.realmId, written.tokenJti)
+    ).toBeUndefined();
+    expect(
+      await sessions.findByJti('not-a-uuid', written.tokenJti)
+    ).toBeUndefined();
   });
 
   describe('the audit row of a call made with the token (migration 0082)', () => {
     /** A token issued a moment ago: the database dates the row now. */
-    function issuedNow(at: Awaited<ReturnType<typeof fixture>>, startedAt = Date.now() - 1_000) {
-      return session(at, { createdAt: startedAt, expiresAt: startedAt + TEN_MINUTES });
+    function issuedNow(
+      at: Awaited<ReturnType<typeof fixture>>,
+      startedAt = Date.now() - 1_000
+    ) {
+      return session(at, {
+        createdAt: startedAt,
+        expiresAt: startedAt + TEN_MINUTES,
+      });
     }
 
     function call(
@@ -277,7 +349,9 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
 
     it("appends the row through the functions, with its token's actor and act chain, and the chain verifies", async () => {
       const at = await fixture();
-      const written = await db().transaction((tx) => sessions.create(tx, issuedNow(at)));
+      const written = await db().transaction((tx) =>
+        sessions.create(tx, issuedNow(at))
+      );
       const audit = createAdminAuditLogRepository(db());
       const first = await db().transaction((tx) =>
         audit.appendActChainCall(tx, call(at, written.tokenJti))
@@ -285,7 +359,10 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
       const second = await db().transaction((tx) =>
         audit.appendActChainCall(
           tx,
-          call(at, written.tokenJti, { operationId: 'account.consents.delete', outcome: 'denied' })
+          call(at, written.tokenJti, {
+            operationId: 'account.consents.delete',
+            outcome: 'denied',
+          })
         )
       );
       expect(Math.abs(first.createdAt - Date.now())).toBeLessThan(60_000);
@@ -307,23 +384,32 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
       expect(second.prevHash.equals(first.rowHash)).toBe(true);
       // A call admitted just before its token ended may finish after it.
       const ended = await db().transaction((tx) =>
-        sessions.create(tx, issuedNow(at, Date.now() - TEN_MINUTES - 5 * 60_000))
+        sessions.create(
+          tx,
+          issuedNow(at, Date.now() - TEN_MINUTES - 5 * 60_000)
+        )
       );
       const late = await db().transaction((tx) =>
         audit.appendActChainCall(tx, call(at, ended.tokenJti))
       );
       expect(late.seq).toBe(3);
-      expect(await audit.verifyAdminAuditChain(at.realmId)).toMatchObject({ ok: true });
+      expect(await audit.verifyAdminAuditChain(at.realmId)).toMatchObject({
+        ok: true,
+      });
     });
 
     it('writes no row for an unknown token, an act chain or actor other than its row, or another API', async () => {
       const at = await fixture();
-      const written = await db().transaction((tx) => sessions.create(tx, issuedNow(at)));
+      const written = await db().transaction((tx) =>
+        sessions.create(tx, issuedNow(at))
+      );
       const audit = createAdminAuditLogRepository(db());
       const refused = (entry: ReturnType<typeof call>) =>
         db().transaction((tx) => audit.appendActChainCall(tx, entry));
 
-      await expect(refused(call(at, randomUUID()))).rejects.toThrow(/wrote no row/);
+      await expect(refused(call(at, randomUUID()))).rejects.toThrow(
+        /wrote no row/
+      );
       await expect(
         refused(
           call(at, written.tokenJti, {
@@ -340,23 +426,30 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
       ).rejects.toThrow(/wrote no row/);
       // The actor is the row's: another one is stored as the row's, so the
       // caller's hash does not match what was stored and nothing commits.
-      const stranger = await users.create({ realmId: at.realmId }, testPrimaryCredential());
-      await expect(refused(call(at, written.tokenJti, { actorId: stranger.id }))).rejects.toThrow(
-        /does not hash/
+      const stranger = await users.create(
+        { realmId: at.realmId },
+        testPrimaryCredential()
       );
+      await expect(
+        refused(call(at, written.tokenJti, { actorId: stranger.id }))
+      ).rejects.toThrow(/does not hash/);
       await expect(
         refused(call(at, written.tokenJti, { operationId: 'users.delete' }))
       ).rejects.toThrow(TypeError);
       // The other realm's token is not this realm's.
       const other = await fixture();
-      await expect(refused(call(other, written.tokenJti))).rejects.toThrow(/wrote no row/);
+      await expect(refused(call(other, written.tokenJti))).rejects.toThrow(
+        /wrote no row/
+      );
       // No row lands for a token that ended an hour ago, or one the clock
       // has not reached.
       for (const startedAt of [Date.now() - 70 * 60_000, NOW]) {
         const outside = await db().transaction((tx) =>
           sessions.create(tx, issuedNow(at, startedAt))
         );
-        await expect(refused(call(at, outside.tokenJti))).rejects.toThrow(/wrote no row/);
+        await expect(refused(call(at, outside.tokenJti))).rejects.toThrow(
+          /wrote no row/
+        );
       }
 
       const { rows } = await db().execute<{ n: number }>(
@@ -368,15 +461,22 @@ describe('act-chain tokens issued to admins (real Postgres, #523)', () => {
 
   it('goes with the user, and stays when the admin account is deleted', async () => {
     const at = await fixture();
-    const written = await db().transaction((tx) => sessions.create(tx, session(at)));
-    const neighbour = await users.create({ realmId: at.realmId }, testPrimaryCredential());
+    const written = await db().transaction((tx) =>
+      sessions.create(tx, session(at))
+    );
+    const neighbour = await users.create(
+      { realmId: at.realmId },
+      testPrimaryCredential()
+    );
     const kept = await db().transaction((tx) =>
       sessions.create(tx, session(at, { userId: neighbour.id }))
     );
     await db().execute(sql`DELETE FROM users WHERE id = ${at.adminId}`);
     expect(await sessions.listForUser(at.realmId, kept.userId)).toHaveLength(1);
     await db().execute(sql`DELETE FROM users WHERE id = ${at.userId}`);
-    expect(await sessions.findLive(at.realmId, written.tokenJti, NOW + 3_000)).toBeUndefined();
+    expect(
+      await sessions.findLive(at.realmId, written.tokenJti, NOW + 3_000)
+    ).toBeUndefined();
     expect(await sessions.listForUser(at.realmId, at.userId)).toEqual([]);
   });
 });

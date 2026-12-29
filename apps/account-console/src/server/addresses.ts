@@ -70,7 +70,9 @@ async function readAddresses(api: AccountApi): Promise<ConsoleAddresses> {
   const { data } = await api.call('GET', '/addresses');
   const addresses = addressesOf(data);
   if (addresses === undefined) {
-    throw new Error('the account API answered addresses the console cannot read');
+    throw new Error(
+      'the account API answered addresses the console cannot read'
+    );
   }
   return addresses;
 }
@@ -86,7 +88,9 @@ export async function loadAddresses(): Promise<ConsoleAddresses> {
   const { settings } = currentRequest();
   if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
   try {
-    return await readAddresses(accountApiOf(person.session, settings.accountApiUrl));
+    return await readAddresses(
+      accountApiOf(person.session, settings.accountApiUrl)
+    );
   } catch (error) {
     if (error instanceof SessionError) throw redirect({ to: SIGNED_OUT_PATH });
     if (error instanceof AccountApiError && error.status === 401) {
@@ -119,11 +123,16 @@ export const ADDRESS_CHANGE_START: AccountAction = {
       throw new FreshSignInNeeded(ADDRESS_CHANGE_SIGN_IN_SECONDS);
     }
     const use = addressUseOf(await readAddresses(api));
-    const { data } = await api.call('POST', '/address-change', { use, address });
+    const { data } = await api.call('POST', '/address-change', {
+      use,
+      address,
+    });
     const answered = typeof data === 'object' && data !== null ? data : {};
     const started = addressChangeStartedOf({ ...answered, address });
     if (started === undefined) {
-      throw new Error('the account API answered an address change the console cannot read');
+      throw new Error(
+        'the account API answered an address change the console cannot read'
+      );
     }
     return started;
   },
@@ -139,10 +148,14 @@ export const ADDRESS_CHANGE_CONFIRM: AccountAction = {
   input: addressConfirmInputOf,
   async run(api, input) {
     const { code } = input as { readonly code: string };
-    const { data } = await api.call('POST', '/address-change/confirm', { code });
+    const { data } = await api.call('POST', '/address-change/confirm', {
+      code,
+    });
     const addresses = addressesOf(data);
     if (addresses === undefined) {
-      throw new Error('the account API answered addresses the console cannot read');
+      throw new Error(
+        'the account API answered addresses the console cannot read'
+      );
     }
     return addresses;
   },

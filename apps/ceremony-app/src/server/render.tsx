@@ -20,21 +20,26 @@ import { currentRequest } from './request-context';
  * logged. Every page is `no-store`: it may carry a step's CSRF value later,
  * and the proxy sends `no-store` on it anyway (ADR-019 Decision 5).
  */
-export const renderServerOnly = defineHandlerCallback(({ request, router, responseHeaders }) => {
-  const html = renderToString(<RouterServer router={router} />);
-  const context = currentRequest();
-  const status = context.status ?? getSsrStatus(router);
-  if (status >= 500 && context.status === undefined) {
-    context.log('error', 'a page failed to render', {
-      traceId: context.traceId,
+export const renderServerOnly = defineHandlerCallback(
+  ({ request, router, responseHeaders }) => {
+    const html = renderToString(<RouterServer router={router} />);
+    const context = currentRequest();
+    const status = context.status ?? getSsrStatus(router);
+    if (status >= 500 && context.status === undefined) {
+      context.log('error', 'a page failed to render', {
+        traceId: context.traceId,
+        status,
+        route: routeOf(new URL(request.url).pathname),
+      });
+    }
+    for (const [name, value] of Object.entries(context.headers ?? {})) {
+      responseHeaders.set(name, value);
+    }
+    responseHeaders.set('content-type', 'text/html; charset=utf-8');
+    responseHeaders.set('cache-control', 'no-store');
+    return new Response(`<!DOCTYPE html>${html}`, {
       status,
-      route: routeOf(new URL(request.url).pathname),
+      headers: responseHeaders,
     });
   }
-  for (const [name, value] of Object.entries(context.headers ?? {})) {
-    responseHeaders.set(name, value);
-  }
-  responseHeaders.set('content-type', 'text/html; charset=utf-8');
-  responseHeaders.set('cache-control', 'no-store');
-  return new Response(`<!DOCTYPE html>${html}`, { status, headers: responseHeaders });
-});
+);

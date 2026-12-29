@@ -24,8 +24,14 @@ import {
   SUBJECT_KEY_MAX,
   verificationRequestSchema,
 } from '@qauth-labs/fastify-plugin-ssf';
-import { ForbiddenError, TooManyRequestsError } from '@qauth-labs/shared-errors';
-import { scanValues, ssfStreamVerificationRequested } from '@qauth-labs/shared-events';
+import {
+  ForbiddenError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
+import {
+  scanValues,
+  ssfStreamVerificationRequested,
+} from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -36,7 +42,10 @@ import { PUBLIC_DOCUMENT_RATE_LIMIT } from '../../helpers/realm-rate-limit';
 import { realmIssuer } from '../../helpers/realm-url';
 import { answerRouteNotFound } from '../../helpers/request-bounds';
 import { requestRealm } from '../../helpers/request-realm';
-import { SsfNotFoundError, SsfStreamExistsError } from '../../helpers/ssf-errors';
+import {
+  SsfNotFoundError,
+  SsfStreamExistsError,
+} from '../../helpers/ssf-errors';
 import {
   createRequireSsfReceiver,
   realmRunsTransmitter,
@@ -147,7 +156,12 @@ export default async function (fastify: FastifyInstance) {
   const configurationOf = (
     receiver: SsfReceiver,
     stream: Parameters<typeof streamConfiguration>[0]
-  ) => streamConfiguration(stream, issuerOf(receiver), transmitterOf(fastify).eventsSupported);
+  ) =>
+    streamConfiguration(
+      stream,
+      issuerOf(receiver),
+      transmitterOf(fastify).eventsSupported
+    );
 
   /**
    * Check a requested delivery and encrypt its header for `streamId`: the
@@ -165,7 +179,9 @@ export default async function (fastify: FastifyInstance) {
         ? null
         : await fastify.signer.encrypt('api', {
             realmId: receiver.realm.id,
-            plaintext: new TextEncoder().encode(checkedDelivery.authorizationHeader),
+            plaintext: new TextEncoder().encode(
+              checkedDelivery.authorizationHeader
+            ),
             context: authorizationHeaderContext(streamId),
           });
     return {
@@ -207,7 +223,11 @@ export default async function (fastify: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      const jwks = await fastify.signer.getJwks('api', requestRealm(request).id, 'event_signing');
+      const jwks = await fastify.signer.getJwks(
+        'api',
+        requestRealm(request).id,
+        'event_signing'
+      );
       reply
         .header('Cache-Control', JWKS_CACHE_CONTROL)
         .header('Content-Type', 'application/jwk-set+json; charset=utf-8');
@@ -256,8 +276,15 @@ export default async function (fastify: FastifyInstance) {
           'Read the receiver’s stream (SSF 1.0 §8.1.1.2), or, without `stream_id`, list the streams it has in this realm.',
         ...streamSchema,
         'x-qauth-errors': STREAM_ERRORS,
-        querystring: z.object({ stream_id: z.string().min(1).max(255).optional() }),
-        response: { 200: z.union([streamConfigurationSchema, z.array(streamConfigurationSchema)]) },
+        querystring: z.object({
+          stream_id: z.string().min(1).max(255).optional(),
+        }),
+        response: {
+          200: z.union([
+            streamConfigurationSchema,
+            z.array(streamConfigurationSchema),
+          ]),
+        },
       },
     },
     async (request, reply) => {
@@ -266,9 +293,13 @@ export default async function (fastify: FastifyInstance) {
       const streamId = request.query.stream_id;
       if (streamId === undefined) {
         const all = await streams.list(receiver.realm.id, receiver.client.id);
-        return reply.send(all.map((stream) => configurationOf(receiver, stream)));
+        return reply.send(
+          all.map((stream) => configurationOf(receiver, stream))
+        );
       }
-      return reply.send(configurationOf(receiver, await ownStream(receiver, streamId)));
+      return reply.send(
+        configurationOf(receiver, await ownStream(receiver, streamId))
+      );
     }
   );
 
@@ -276,7 +307,8 @@ export default async function (fastify: FastifyInstance) {
   async function changeStream(request: FastifyRequest, replace: boolean) {
     const receiver = ssfReceiverOf(request);
     const body = request.body as StreamConfigRequest;
-    if (body.stream_id === undefined) throw new SsfRequestError('stream_id is required');
+    if (body.stream_id === undefined)
+      throw new SsfRequestError('stream_id is required');
     const current = await ownStream(receiver, body.stream_id);
     assertTransmitterMembers(body, configurationOf(receiver, current));
     let delivery =
@@ -294,7 +326,10 @@ export default async function (fastify: FastifyInstance) {
       'endpointUrl' in delivery &&
       delivery.endpointUrl === current.endpointUrl
     ) {
-      delivery = { ...delivery, authorizationHeader: current.authorizationHeader };
+      delivery = {
+        ...delivery,
+        authorizationHeader: current.authorizationHeader,
+      };
     }
     const updated = await streams.update(
       keyOf(receiver, current.id),
@@ -375,7 +410,11 @@ export default async function (fastify: FastifyInstance) {
   );
 
   /** The status document of a stream, with its deliveries beside it. */
-  async function statusOf(stream: { id: string; status: string; statusReason: string | null }) {
+  async function statusOf(stream: {
+    id: string;
+    status: string;
+    statusReason: string | null;
+  }) {
     const deliveries = await streams.deliveryStatus(stream.id, Date.now());
     const failure = deliveries.lastFailure;
     return {
@@ -390,14 +429,20 @@ export default async function (fastify: FastifyInstance) {
               last_failure: {
                 event_id: failure.eventId,
                 attempts: failure.attempts,
-                ...(failure.statusCode === null ? {} : { status_code: failure.statusCode }),
+                ...(failure.statusCode === null
+                  ? {}
+                  : { status_code: failure.statusCode }),
                 // Coarser than what the history keeps: see receiverErrorClass.
                 error: receiverErrorClass(failure.errorClass),
                 time: new Date(failure.at).toISOString(),
                 state: failure.state,
                 ...(failure.nextAttemptAt === undefined
                   ? {}
-                  : { next_attempt_at: new Date(failure.nextAttemptAt).toISOString() }),
+                  : {
+                      next_attempt_at: new Date(
+                        failure.nextAttemptAt
+                      ).toISOString(),
+                    }),
               },
             }),
       },
@@ -470,7 +515,11 @@ export default async function (fastify: FastifyInstance) {
     if (Buffer.byteLength(subjectKey) > SUBJECT_KEY_MAX) {
       throw new SsfRequestError('The subject is too long');
     }
-    return { subject, subjectKey, eventSubject: eventSubjectOf(subject, issuer) };
+    return {
+      subject,
+      subjectKey,
+      eventSubject: eventSubjectOf(subject, issuer),
+    };
   }
 
   routes.post(
@@ -483,13 +532,18 @@ export default async function (fastify: FastifyInstance) {
         ...streamSchema,
         'x-qauth-errors': STREAM_ERRORS,
         body: addSubjectRequestSchema,
-        response: { 200: z.void().describe('An empty body (SSF 1.0 §8.1.3.2).') },
+        response: {
+          200: z.void().describe('An empty body (SSF 1.0 §8.1.3.2).'),
+        },
       },
     },
     async (request, reply) => {
       const receiver = ssfReceiverOf(request);
       const stream = await ownStream(receiver, request.body.stream_id);
-      const { subject, subjectKey, eventSubject } = subjectRow(receiver, request.body.subject);
+      const { subject, subjectKey, eventSubject } = subjectRow(
+        receiver,
+        request.body.subject
+      );
       // A receiver learns only of the users related to it (#540): one who
       // consented to its client or holds a live refresh token its client was
       // issued (decided 2026-10-26), or a live refresh token for it as a
@@ -522,7 +576,9 @@ export default async function (fastify: FastifyInstance) {
       // The receiver deleted the stream meanwhile.
       if (added === 'missing') throw new SsfNotFoundError('Stream not found');
       if (added === 'full') {
-        throw new SsfRequestError(`A stream holds at most ${SSF_STREAM_SUBJECTS_MAX} subjects`);
+        throw new SsfRequestError(
+          `A stream holds at most ${SSF_STREAM_SUBJECTS_MAX} subjects`
+        );
       }
       return reply.code(200).send();
     }
@@ -544,7 +600,10 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       const receiver = ssfReceiverOf(request);
       const stream = await ownStream(receiver, request.body.stream_id);
-      await streams.removeSubject(stream.id, subjectRow(receiver, request.body.subject).subjectKey);
+      await streams.removeSubject(
+        stream.id,
+        subjectRow(receiver, request.body.subject).subjectKey
+      );
       reply.code(204);
       return reply.send(null);
     }
@@ -570,11 +629,16 @@ export default async function (fastify: FastifyInstance) {
       // The event store refuses a value shaped like a token or a key; refuse
       // it here with a 400 rather than fail the request with a 500.
       if (state !== undefined && scanValues(state).length > 0) {
-        throw new SsfRequestError('state must not be shaped like a token or a key');
+        throw new SsfRequestError(
+          'state must not be shaped like a token or a key'
+        );
       }
       // Per receiver, not per stream: deleting the stream and creating
       // another does not reset the interval.
-      const limitKey = REDIS_KEYS.SSF_VERIFICATION(receiver.realm.id, receiver.client.id);
+      const limitKey = REDIS_KEYS.SSF_VERIFICATION(
+        receiver.realm.id,
+        receiver.client.id
+      );
       const allowed = await fastify.redis.set(
         limitKey,
         '1',
@@ -584,7 +648,9 @@ export default async function (fastify: FastifyInstance) {
       );
       if (allowed !== 'OK') {
         reply.header('Retry-After', String(SSF_MIN_VERIFICATION_INTERVAL));
-        throw new TooManyRequestsError('Verification was requested too recently');
+        throw new TooManyRequestsError(
+          'Verification was requested too recently'
+        );
       }
       // A request that recorded nothing does not count against the interval.
       const release = (error: unknown) =>

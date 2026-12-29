@@ -48,20 +48,29 @@ describe('migration 0110 (the logout-only session of an app sign-in)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0109', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0109_authorization_code_issued_via');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0109_authorization_code_issued_via'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -71,11 +80,18 @@ describe('migration 0110 (the logout-only session of an app sign-in)', () => {
       `ALTER TABLE "sessions" DROP CONSTRAINT "sessions_kind_valid";`,
       `ALTER TABLE "sessions" ADD CONSTRAINT "sessions_kind_valid" CHECK ("sessions"."kind" IN ('browser', 'registration', 'reset', 'app_sign_in')) NOT VALID;`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(UPDATE|DELETE|INSERT|RENAME)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(UPDATE|DELETE|INSERT|RENAME)\b/
+    );
   });
 
   it('is what the schema declares', () => {
-    expect(SESSION_KINDS).toEqual(['browser', 'registration', 'reset', 'app_sign_in']);
+    expect(SESSION_KINDS).toEqual([
+      'browser',
+      'registration',
+      'reset',
+      'app_sign_in',
+    ]);
     const check = getTableConfig(sessions).checks.find(
       (candidate) => candidate.name === 'sessions_kind_valid'
     );

@@ -28,7 +28,9 @@ describe('resolveAcrValue (ADR-010 eIDAS LoA → acr mapping, #237)', () => {
   });
 
   it('emits the eIDAS LoA URI by default', () => {
-    expect(resolveAcrValue('substantial')).toBe('http://eidas.europa.eu/LoA/substantial');
+    expect(resolveAcrValue('substantial')).toBe(
+      'http://eidas.europa.eu/LoA/substantial'
+    );
     expect(resolveAcrValue('high')).toBe('http://eidas.europa.eu/LoA/high');
   });
 
@@ -64,11 +66,16 @@ describe('resolveAcrValue (ADR-010 eIDAS LoA → acr mapping, #237)', () => {
     ['a boolean', true],
     ['a number', 3],
     ['an object', { level: 'high' }],
-  ] as const)('emits no acr value for %s smuggled past the type', (_label, value) => {
-    // An ALLOWLIST of the two bearing levels, not a `!== 'low'` check: a cast
-    // anywhere upstream must not be able to conjure an assurance claim.
-    expect(resolveAcrValue(value as unknown as AssuranceLevel)).toBeUndefined();
-  });
+  ] as const)(
+    'emits no acr value for %s smuggled past the type',
+    (_label, value) => {
+      // An ALLOWLIST of the two bearing levels, not a `!== 'low'` check: a cast
+      // anywhere upstream must not be able to conjure an assurance claim.
+      expect(
+        resolveAcrValue(value as unknown as AssuranceLevel)
+      ).toBeUndefined();
+    }
+  );
 });
 
 describe('parseAcrValueStyle (#237)', () => {
@@ -83,9 +90,12 @@ describe('parseAcrValueStyle (#237)', () => {
     ['undefined', undefined],
     ['null', null],
     ['a number', 1],
-  ] as const)('refuses %s rather than guessing a vocabulary', (_label, value) => {
-    expect(parseAcrValueStyle(value)).toBeUndefined();
-  });
+  ] as const)(
+    'refuses %s rather than guessing a vocabulary',
+    (_label, value) => {
+      expect(parseAcrValueStyle(value)).toBeUndefined();
+    }
+  );
 });
 
 describe('supportedAcrValues (#237)', () => {
@@ -103,7 +113,9 @@ describe('supportedAcrValues (#237)', () => {
   it('never advertises a value for low assurance', () => {
     for (const style of ['eidas-uri', 'loa-name'] as const) {
       expect(supportedAcrValues(style)).not.toContain('low');
-      expect(supportedAcrValues(style)).not.toContain('http://eidas.europa.eu/LoA/low');
+      expect(supportedAcrValues(style)).not.toContain(
+        'http://eidas.europa.eu/LoA/low'
+      );
     }
   });
 });

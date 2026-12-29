@@ -90,7 +90,8 @@ scenarios:
       consentGuards: pass
       decisionWrite: first
       result: other
-    vars: { device: '/device?user_code=WDJB-MJHT', typed: wdjb mjht, press: Deny }
+    vars:
+      { device: '/device?user_code=WDJB-MJHT', typed: wdjb mjht, press: Deny }
     signIn: false
     open: '{ceremonyApp}/'
   # The stub answers this code as a spent limit does.
@@ -141,11 +142,17 @@ events:
 
 states:
   showingCodeStep:
-    { url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI' }
+    {
+      url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI',
+    }
   showingConfirmStep:
-    { url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q' }
+    {
+      url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q',
+    }
   showingConsentStep:
-    { url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvbnNlbnQtaW50ZXJhY3Rpb24tb2YtMzI' }
+    {
+      url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvbnNlbnQtaW50ZXJhY3Rpb24tb2YtMzI',
+    }
 
 nodes:
   codePage: { role: main }
@@ -155,9 +162,19 @@ nodes:
     before:
       - fill: { role: textbox, name: Code, value: '{typed}' }
   # The walk checks the page once "Continue" can be pressed, which is after the request's details came.
-  loadingLine: { skip: 'gone once the page has read where the request came from, before the check' }
+  loadingLine:
+    {
+      skip: 'gone once the page has read where the request came from, before the check',
+    }
   failedAlert: { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
-  failedDetail: { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
+  failedDetail:
+    { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
   retryLink: { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
-  checkLine: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
-  detailsLink: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
+  checkLine:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  detailsLink:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }

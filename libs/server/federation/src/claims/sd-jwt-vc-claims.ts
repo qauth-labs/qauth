@@ -78,22 +78,23 @@ import type {
  *   use). Named here rather than invented per deployment, and extending the
  *   table is a one-line change reviewed like any other.
  */
-export const SD_JWT_VC_ATTRIBUTE_CLAIMS: Readonly<Record<string, string>> = Object.freeze({
-  // Contact
-  email: EMAIL_ATTR_KEY,
-  phone_number: 'phone_number',
-  // Identity
-  given_name: 'given_name',
-  family_name: 'family_name',
-  name: 'name',
-  birthdate: 'birthdate',
-  nationality: 'nationality',
-  locale: 'locale',
-  // Professional attestations (EAA)
-  title: 'title',
-  organization: 'organization',
-  employee_number: 'employee_number',
-});
+export const SD_JWT_VC_ATTRIBUTE_CLAIMS: Readonly<Record<string, string>> =
+  Object.freeze({
+    // Contact
+    email: EMAIL_ATTR_KEY,
+    phone_number: 'phone_number',
+    // Identity
+    given_name: 'given_name',
+    family_name: 'family_name',
+    name: 'name',
+    birthdate: 'birthdate',
+    nationality: 'nationality',
+    locale: 'locale',
+    // Professional attestations (EAA)
+    title: 'title',
+    organization: 'organization',
+    employee_number: 'employee_number',
+  });
 
 /**
  * Claims an SD-JWT VC credential may carry that are DELIBERATELY not mapped,
@@ -104,27 +105,29 @@ export const SD_JWT_VC_ATTRIBUTE_CLAIMS: Readonly<Record<string, string>> = Obje
  * {@link SD_JWT_VC_ATTRIBUTE_CLAIMS} has to delete its entry here, which is a
  * visible act rather than an oversight.
  */
-export const SD_JWT_VC_UNMAPPED_CLAIMS: Readonly<Record<string, string>> = Object.freeze({
-  nationalities:
-    "an ARRAY in the PID Rulebook's SD-JWT VC encoding; `user_attributes` holds one text value per key, and joining members would ship a list where a downstream reader expects a scalar",
-  address:
-    'a structured claim (OIDC Core §5.1 Address); JSON-encoding it into a text column would make every reader parse a shape nothing declares',
-  place_of_birth: 'structured, for the same reason as `address`',
-  age_equal_or_over:
-    'a nested object of age assertions in the PID Rulebook; each member would need its own key and its own decision about what asserting it downstream means',
-  sex: 'ISO/IEC 5218 numeric codes, a different value space from the OIDC `gender` string; mapping one onto the other would silently reinterpret the value',
-  portrait:
-    'a biometric, and a large binary; recording it as an attribute serves no claim QAuth emits',
-  picture: 'as `portrait`',
-  email_verified:
-    'a verification FLAG, not an attribute. It is not a row of its own: `extractWalletAttributes` reads it to decide whether the EMAIL row is verified. Only a disclosed `email_verified: true` (or an issuer listed in OID4VP_EMAIL_VERIFYING_ISSUERS) verifies it, and a disclosed `false` always leaves it unverified',
-  issuing_authority:
-    'metadata about the ATTESTATION rather than an assertion about the person; it belongs in `user_credentials.credential_data`, which is where `buildWalletCredentialData` records it',
-  issuing_country: 'as `issuing_authority`',
-  document_number: 'as `issuing_authority`; ADR-009 Finding 4 also rules it out as an account key',
-  expiry_date:
-    "the credential's own validity, already carried by `ValidatedCredential.validity` and applied as every row's `expiresAt`",
-});
+export const SD_JWT_VC_UNMAPPED_CLAIMS: Readonly<Record<string, string>> =
+  Object.freeze({
+    nationalities:
+      "an ARRAY in the PID Rulebook's SD-JWT VC encoding; `user_attributes` holds one text value per key, and joining members would ship a list where a downstream reader expects a scalar",
+    address:
+      'a structured claim (OIDC Core §5.1 Address); JSON-encoding it into a text column would make every reader parse a shape nothing declares',
+    place_of_birth: 'structured, for the same reason as `address`',
+    age_equal_or_over:
+      'a nested object of age assertions in the PID Rulebook; each member would need its own key and its own decision about what asserting it downstream means',
+    sex: 'ISO/IEC 5218 numeric codes, a different value space from the OIDC `gender` string; mapping one onto the other would silently reinterpret the value',
+    portrait:
+      'a biometric, and a large binary; recording it as an attribute serves no claim QAuth emits',
+    picture: 'as `portrait`',
+    email_verified:
+      'a verification FLAG, not an attribute. It is not a row of its own: `extractWalletAttributes` reads it to decide whether the EMAIL row is verified. Only a disclosed `email_verified: true` (or an issuer listed in OID4VP_EMAIL_VERIFYING_ISSUERS) verifies it, and a disclosed `false` always leaves it unverified',
+    issuing_authority:
+      'metadata about the ATTESTATION rather than an assertion about the person; it belongs in `user_credentials.credential_data`, which is where `buildWalletCredentialData` records it',
+    issuing_country: 'as `issuing_authority`',
+    document_number:
+      'as `issuing_authority`; ADR-009 Finding 4 also rules it out as an account key',
+    expiry_date:
+      "the credential's own validity, already carried by `ValidatedCredential.validity` and applied as every row's `expiresAt`",
+  });
 
 /** Whether a mapped value is usable as `user_attributes.attr_value` (`text NOT NULL`). */
 function usableValue(value: string): boolean {
@@ -144,7 +147,10 @@ function usableValue(value: string): boolean {
  * assertions; case-folding a family name or reformatting a date would replace
  * what the issuer said with QAuth's opinion of it.
  */
-function attributeValue(attrKey: string, value: string | number | boolean): string | undefined {
+function attributeValue(
+  attrKey: string,
+  value: string | number | boolean
+): string | undefined {
   if (attrKey === EMAIL_ATTR_KEY) {
     if (typeof value !== 'string') return undefined;
     const normalized = normalizeEmail(value);
@@ -169,20 +175,27 @@ function attributeValue(attrKey: string, value: string | number | boolean): stri
 export const sdJwtVcClaimAdapter: CredentialClaimAdapter = {
   format: SD_JWT_VC_FORMAT,
 
-  normalizeClaims(claimSet: CredentialClaimSet): readonly NormalizedCredentialClaim[] {
+  normalizeClaims(
+    claimSet: CredentialClaimSet
+  ): readonly NormalizedCredentialClaim[] {
     const claims: unknown = claimSet?.claims;
     if (claims === null || typeof claims !== 'object') return [];
 
     const normalized: NormalizedCredentialClaim[] = [];
 
-    for (const [claimName, attrKey] of Object.entries(SD_JWT_VC_ATTRIBUTE_CLAIMS)) {
+    for (const [claimName, attrKey] of Object.entries(
+      SD_JWT_VC_ATTRIBUTE_CLAIMS
+    )) {
       // `readBindingClaim` is reused rather than re-implemented: it already does
       // the `Object.hasOwn` read that keeps a `__proto__` claim name from
       // reaching the prototype (the defence #234's `defineClaim` sets up and a
       // careless consumer undoes), refuses a number `JSON.parse` may have
       // rounded (the row would state a value the issuer never signed), and
       // applies the shared value-length bound.
-      const value = readBindingClaim(claims as Readonly<Record<string, unknown>>, claimName);
+      const value = readBindingClaim(
+        claims as Readonly<Record<string, unknown>>,
+        claimName
+      );
       if (value === undefined) continue;
 
       const attrValue = attributeValue(attrKey, value);

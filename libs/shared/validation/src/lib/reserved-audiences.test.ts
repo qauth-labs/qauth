@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { isReservedAudience, RESERVED_AUDIENCE_PREFIX } from './reserved-audiences';
+import {
+  isReservedAudience,
+  RESERVED_AUDIENCE_PREFIX,
+} from './reserved-audiences';
 
 describe('the reserved urn:qauth:aud: namespace (#509)', () => {
   it('is the urn:qauth:aud: prefix', () => {

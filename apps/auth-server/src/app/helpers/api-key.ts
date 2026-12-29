@@ -65,7 +65,9 @@ export interface GeneratedApiKey {
  * @param fastify - decorated instance providing the shared argon2id hasher
  * @returns the one-time plaintext key plus the storable hash / display handles
  */
-export async function generateApiKey(fastify: FastifyInstance): Promise<GeneratedApiKey> {
+export async function generateApiKey(
+  fastify: FastifyInstance
+): Promise<GeneratedApiKey> {
   const keyId = randomBytes(KEY_ID_BYTES).toString('hex');
   const secret = randomBytes(KEY_SECRET_BYTES).toString('hex');
   const prefix = `${API_KEY_SCHEME}_${keyId}`;
@@ -109,8 +111,13 @@ export function assertStaticApiKeysAllowed(
  * audience changed authenticates nothing. A malformed `audience` lists
  * nothing.
  */
-export function clientMayGetAdminAudience(client: { readonly audience?: unknown }): boolean {
-  return Array.isArray(client.audience) && client.audience.includes(ADMIN_API_AUDIENCE);
+export function clientMayGetAdminAudience(client: {
+  readonly audience?: unknown;
+}): boolean {
+  return (
+    Array.isArray(client.audience) &&
+    client.audience.includes(ADMIN_API_AUDIENCE)
+  );
 }
 
 /**
@@ -119,7 +126,9 @@ export function clientMayGetAdminAudience(client: { readonly audience?: unknown 
  *
  * @throws ForbiddenError when the client lists the admin API's audience
  */
-export function assertNoAdminAudience(client: { readonly audience?: unknown }): void {
+export function assertNoAdminAudience(client: {
+  readonly audience?: unknown;
+}): void {
   if (clientMayGetAdminAudience(client)) {
     throw new ForbiddenError(
       "Static API keys are never issued for a client that may get the admin API's audience: it authenticates with private_key_jwt and a DPoP proof."
@@ -136,7 +145,9 @@ export function assertNoAdminAudience(client: { readonly audience?: unknown }): 
  * caller can fall through to other authentication schemes without leaking which
  * branch failed.
  */
-export function parseApiKeyPrefix(presented: string | undefined): string | null {
+export function parseApiKeyPrefix(
+  presented: string | undefined
+): string | null {
   if (!presented) {
     return null;
   }
@@ -210,12 +221,18 @@ async function resolveApiKey(
   }
 
   // A key of another realm is an unknown key (#489).
-  const apiKey = await fastify.repositories.apiKeys.findByPrefix(realm.id, prefix);
+  const apiKey = await fastify.repositories.apiKeys.findByPrefix(
+    realm.id,
+    prefix
+  );
   if (!apiKey) {
     return null;
   }
 
-  const valid = await fastify.passwordHasher.verifyPassword(apiKey.keyHash, raw);
+  const valid = await fastify.passwordHasher.verifyPassword(
+    apiKey.keyHash,
+    raw
+  );
   if (!valid) {
     return null;
   }
@@ -229,7 +246,10 @@ async function resolveApiKey(
   // Re-apply the environment gate on every use. The owning client may have been
   // promoted out of `development` (directly, or via its realm ceiling) since the
   // key was minted; a key must not outlive its client's eligibility.
-  const client = await fastify.repositories.oauthClients.findById(realm.id, apiKey.clientId);
+  const client = await fastify.repositories.oauthClients.findById(
+    realm.id,
+    apiKey.clientId
+  );
   // A disabled or operator-suspended client (ANT-2026-DR5XI3LV) authenticates
   // nothing, through its API keys either.
   if (!client || !isClientUsable(client)) {
@@ -240,7 +260,9 @@ async function resolveApiKey(
   if (clientMayGetAdminAudience(client)) {
     return null;
   }
-  const clientRealm = await fastify.repositories.realms.findById(client.realmId);
+  const clientRealm = await fastify.repositories.realms.findById(
+    client.realmId
+  );
   const policy = resolveEnvironmentPolicy(client, clientRealm ?? null);
   if (!policy.staticApiKeysAllowed) {
     return null;
@@ -251,7 +273,10 @@ async function resolveApiKey(
   try {
     await fastify.repositories.apiKeys.touchLastUsed(apiKey.id);
   } catch (err) {
-    fastify.log.warn({ err, apiKeyId: apiKey.id }, 'Failed to touch api_key.last_used_at');
+    fastify.log.warn(
+      { err, apiKeyId: apiKey.id },
+      'Failed to touch api_key.last_used_at'
+    );
   }
 
   return {

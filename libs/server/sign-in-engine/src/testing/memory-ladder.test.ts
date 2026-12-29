@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import type { LadderReservation, LadderSettlement, LadderVerdict } from '../lib/hooks';
-import { KNOWN_IP_SKIP_WINDOW_MS, ladderWaitMs, PASSWORD_LADDER_POLICY } from '../lib/ladder';
+import type {
+  LadderReservation,
+  LadderSettlement,
+  LadderVerdict,
+} from '../lib/hooks';
+import {
+  KNOWN_IP_SKIP_WINDOW_MS,
+  ladderWaitMs,
+  PASSWORD_LADDER_POLICY,
+} from '../lib/ladder';
 import { createMemoryLadder } from './memory-ladder';
 
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
@@ -25,12 +33,14 @@ function setup() {
     });
   const reserved = async (endUserIp?: string): Promise<LadderReservation> => {
     const verdict = await attempt(endUserIp);
-    if (verdict.kind !== 'reserved') throw new Error(`expected a reservation, got ${verdict.kind}`);
+    if (verdict.kind !== 'reserved')
+      throw new Error(`expected a reservation, got ${verdict.kind}`);
     return verdict;
   };
   /** `times` wrong passwords from `endUserIp`, on a clock that stands still. */
   const fail = async (times: number, endUserIp?: string) => {
-    for (let i = 0; i < times; i += 1) await (await reserved(endUserIp)).settle('failure');
+    for (let i = 0; i < times; i += 1)
+      await (await reserved(endUserIp)).settle('failure');
   };
   const failures = () => ladder.counter(REALM, HMAC, 'password')?.failures;
   return {
@@ -43,7 +53,8 @@ function setup() {
       clock += ms;
     },
     /** The owner signs in from `endUserIp`, which makes it known. */
-    signIn: async (endUserIp: string) => (await reserved(endUserIp)).settle('success'),
+    signIn: async (endUserIp: string) =>
+      (await reserved(endUserIp)).settle('success'),
   };
 }
 
@@ -65,12 +76,18 @@ describe('the in-memory ladder’s known-IP bound (#968, ADR-017 Decision 7)', (
     for (let n = BOUND; n < BOUND + 5; n += 1) {
       const wait = ladderWaitMs(n, PASSWORD_LADDER_POLICY);
       const fromKnown = await attempt(KNOWN);
-      expect(fromKnown).toEqual({ kind: 'wait', retryAfterSeconds: wait / 1000 });
+      expect(fromKnown).toEqual({
+        kind: 'wait',
+        retryAfterSeconds: wait / 1000,
+      });
       expect(await attempt(OTHER)).toEqual(fromKnown);
       // Refused, so not counted; the wait ends for both at once.
       expect(failures()).toBe(n);
       advance(wait - 1);
-      expect(await attempt(KNOWN)).toMatchObject({ kind: 'wait', retryAfterSeconds: 1 });
+      expect(await attempt(KNOWN)).toMatchObject({
+        kind: 'wait',
+        retryAfterSeconds: 1,
+      });
       advance(1);
       await fail(1, KNOWN);
     }
@@ -92,11 +109,14 @@ describe('the in-memory ladder’s known-IP bound (#968, ADR-017 Decision 7)', (
       settled.push(await verdict.settle('failure'));
     }
     expect(failures()).toBe(CEILING);
-    expect(settled.slice(0, CEILING - 1).every((result) => !result.ceilingReached)).toBe(true);
+    expect(
+      settled.slice(0, CEILING - 1).every((result) => !result.ceilingReached)
+    ).toBe(true);
     expect(settled[CEILING - 1]).toEqual({ ceilingReached: true });
     // Every wait from the bound's failure to the ceiling's, 15 minutes each at the defaults: 20 hours.
     let expected = 0;
-    for (let n = BOUND; n < CEILING; n += 1) expected += ladderWaitMs(n, PASSWORD_LADDER_POLICY);
+    for (let n = BOUND; n < CEILING; n += 1)
+      expected += ladderWaitMs(n, PASSWORD_LADDER_POLICY);
     expect(waited).toBe(expected);
     expect(waited).toBe((CEILING - BOUND) * PASSWORD_LADDER_POLICY.maxWaitMs);
   });
@@ -104,8 +124,12 @@ describe('the in-memory ladder’s known-IP bound (#968, ADR-017 Decision 7)', (
   it('counts parallel attempts from a known IP one at a time: past the bound every one waits', async () => {
     const { attempt, signIn, failures } = setup();
     await signIn(KNOWN);
-    const verdicts = await Promise.all(Array.from({ length: 50 }, () => attempt(KNOWN)));
-    expect(verdicts.filter((verdict) => verdict.kind === 'reserved')).toHaveLength(BOUND);
+    const verdicts = await Promise.all(
+      Array.from({ length: 50 }, () => attempt(KNOWN))
+    );
+    expect(
+      verdicts.filter((verdict) => verdict.kind === 'reserved')
+    ).toHaveLength(BOUND);
     expect(failures()).toBe(BOUND);
   });
 
@@ -187,8 +211,11 @@ describe('the in-memory ladder’s known-IP bound (#968, ADR-017 Decision 7)', (
     };
     const held = await kinds(HMAC);
     expect(held).not.toContain('wait');
-    for (const other of ['nobody', 'third', 'fourth']) expect(await kinds(other)).toEqual(held);
+    for (const other of ['nobody', 'third', 'fourth'])
+      expect(await kinds(other)).toEqual(held);
     // 4 × 5 waits skipped: the day's 20 are gone.
-    expect((await kinds('fifth')).slice(5)).toEqual(Array.from({ length: 5 }, () => 'wait'));
+    expect((await kinds('fifth')).slice(5)).toEqual(
+      Array.from({ length: 5 }, () => 'wait')
+    );
   });
 });

@@ -1,7 +1,19 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -119,9 +131,15 @@ describe('the logo of a client (#1511, real containers)', () => {
   }
 
   /** An admin of the default realm with `role` on it. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -152,12 +170,17 @@ describe('the logo of a client (#1511, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
   /** A client of the default realm, stored as another path stores it. */
-  async function storedClient(id: string, overrides: Record<string, unknown> = {}) {
+  async function storedClient(
+    id: string,
+    overrides: Record<string, unknown> = {}
+  ) {
     const row = await app().repositories.oauthClients.create({
       realmId: realm.id,
       clientId: id,
@@ -168,17 +191,23 @@ describe('the logo of a client (#1511, real containers)', () => {
       grantTypes: ['authorization_code'],
       enabled: true,
       ...overrides,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     return row.id;
   }
 
-  const logoPath = (client = clientId) => `${realmPath()}/clients/${client}/logo`;
+  const logoPath = (client = clientId) =>
+    `${realmPath()}/clients/${client}/logo`;
 
   /** Upload `bytes` as the client's logo, replacing what `ifMatch` names. */
   const upload = (
     token: string,
     bytes: Buffer,
-    { client = clientId, ifMatch = '"none"' }: { client?: string; ifMatch?: string } = {}
+    {
+      client = clientId,
+      ifMatch = '"none"',
+    }: { client?: string; ifMatch?: string } = {}
   ) =>
     send(
       'PUT',
@@ -224,14 +253,24 @@ describe('the logo of a client (#1511, real containers)', () => {
     expect(response.statusCode, response.body).toBe(200);
     const [row] = await storedLogos();
     assert.isDefined(row);
-    expect(row).toMatchObject({ oauth_client_id: clientId, width: 40, height: 24 });
+    expect(row).toMatchObject({
+      oauth_client_id: clientId,
+      width: 40,
+      height: 24,
+    });
     expect(row.image.equals(sent)).toBe(false);
     expect(chunkTypes(row.image)).toEqual(['IHDR', 'IDAT', 'IEND']);
     expect(row.image.includes(Buffer.from(MARKER, 'latin1'))).toBe(false);
     const logo = response.json<LogoBody>();
-    expect(logo).toMatchObject({ mediaType: 'image/png', width: 40, height: 24 });
+    expect(logo).toMatchObject({
+      mediaType: 'image/png',
+      width: 40,
+      height: 24,
+    });
     expect(response.headers['etag']).toBe(`"${row.sha256}"`);
-    expect(logo.path).toBe(`/interaction/v1-rc.0/client/${clientId}/logo/${row.sha256}`);
+    expect(logo.path).toBe(
+      `/interaction/v1-rc.0/client/${clientId}/logo/${row.sha256}`
+    );
 
     const read = await send('GET', logoPath(), viewer.token);
     expect(read.statusCode, read.body).toBe(200);
@@ -245,15 +284,22 @@ describe('the logo of a client (#1511, real containers)', () => {
       'content-type': 'image/png',
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+      'content-security-policy':
+        "default-src 'none'; frame-ancestors 'none'; sandbox",
     });
 
     // Another realm's origin does not.
     await app().repositories.realms.createWithPrimaryHost(
-      { name: 'elsewhere', issuer: 'https://elsewhere.example.com', enabled: true },
+      {
+        name: 'elsewhere',
+        issuer: 'https://elsewhere.example.com',
+        enabled: true,
+      },
       'elsewhere.example.com'
     );
-    expect((await served(logo.path, 'elsewhere.example.com')).statusCode).toBe(404);
+    expect((await served(logo.path, 'elsewhere.example.com')).statusCode).toBe(
+      404
+    );
   });
 
   // Acceptance criterion of #1511: a logo of the wrong type is refused.
@@ -276,7 +322,10 @@ describe('the logo of a client (#1511, real containers)', () => {
   it('refuses a logo over 256 KiB with 413, and one over 1024 pixels a side with 422, and stores nothing', async () => {
     const editor = await adminWith('editor');
     const small = rgbaPng(8, 8);
-    const padded = Buffer.concat([small, Buffer.alloc(256 * 1024 + 1 - small.length)]);
+    const padded = Buffer.concat([
+      small,
+      Buffer.alloc(256 * 1024 + 1 - small.length),
+    ]);
     // The first is over the image's limit, the second over the body's.
     for (const bytes of [padded, Buffer.alloc(400 * 1024, 1)]) {
       const refused = await upload(editor.token, bytes);
@@ -312,7 +361,9 @@ describe('the logo of a client (#1511, real containers)', () => {
     const deleted = await send('DELETE', logoPath(), editor.token);
     expect(deleted.statusCode, deleted.body).toBe(204);
     expect((await served(second.json<LogoBody>().path)).statusCode).toBe(404);
-    expect((await send('DELETE', logoPath(), editor.token)).statusCode).toBe(404);
+    expect((await send('DELETE', logoPath(), editor.token)).statusCode).toBe(
+      404
+    );
     expect(await storedLogos()).toEqual([]);
   });
 
@@ -324,7 +375,9 @@ describe('the logo of a client (#1511, real containers)', () => {
       expect((await upload(caller.token, rgbaPng(4, 4))).statusCode).toBe(403);
     }
     const document = 'https://app.example.com/oauth/client.json';
-    const cimd = await storedClient(document, { metadata: { registrationType: 'cimd' } });
+    const cimd = await storedClient(document, {
+      metadata: { registrationType: 'cimd' },
+    });
     const editor = await adminWith('editor');
     const refused = await upload(editor.token, rgbaPng(4, 4), { client: cimd });
     expect(refused.statusCode, refused.body).toBe(409);
@@ -337,7 +390,10 @@ describe('the logo of a client (#1511, real containers)', () => {
     expect((await upload(editor.token, rgbaPng(12, 10))).statusCode).toBe(200);
     const [row] = await storedLogos();
     assert.isDefined(row);
-    const { rows } = await app().dbPool.query<{ operation_class: string; masked_diff: unknown }>(
+    const { rows } = await app().dbPool.query<{
+      operation_class: string;
+      masked_diff: unknown;
+    }>(
       `SELECT operation_class, masked_diff FROM admin_audit_log
         WHERE realm_id = $1 AND operation_id = 'clients.logo.put'`,
       [realm.id]
@@ -347,11 +403,17 @@ describe('the logo of a client (#1511, real containers)', () => {
         operation_class: 'write',
         masked_diff: expect.objectContaining({
           after: expect.objectContaining({
-            logo: expect.objectContaining({ width: 12, height: 10, sha256: row.sha256 }),
+            logo: expect.objectContaining({
+              width: 12,
+              height: 10,
+              sha256: row.sha256,
+            }),
           }),
         }),
       },
     ]);
-    expect(JSON.stringify(rows)).not.toContain(row.image.toString('base64').slice(0, 40));
+    expect(JSON.stringify(rows)).not.toContain(
+      row.image.toString('base64').slice(0, 40)
+    );
   });
 });

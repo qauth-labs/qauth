@@ -2,14 +2,24 @@ import { createHash, generateKeyPairSync, sign as nodeSign } from 'node:crypto';
 
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import Fastify from 'fastify';
-import { base64url, type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  base64url,
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { FetchLike, ResourceGuardConfig } from '../types';
 import { ResourceGuard } from './core';
 import { InvalidTokenError, ResourceGuardConfigError } from './errors';
 import { resourceGuardPlugin } from './fastify-plugin';
-import { KEY_EMERGENCY_RETIRED_EVENT, SecurityEventError } from './security-events';
+import {
+  KEY_EMERGENCY_RETIRED_EVENT,
+  SecurityEventError,
+} from './security-events';
 
 /**
  * Receiving QAuth's key-retirement Security Event Token (#668): a SET whose
@@ -23,7 +33,8 @@ const RECEIVER = 'notes-mcp';
 const TOKEN_JWKS = `${ISSUER}/.well-known/jwks.json`;
 const SSF_JWKS = `${ISSUER}/ssf/jwks.json`;
 const SECRET = 'Bearer a-long-random-receiver-secret-0123456789';
-const VERIFICATION_EVENT = 'https://schemas.openid.net/secevent/ssf/event-type/verification';
+const VERIFICATION_EVENT =
+  'https://schemas.openid.net/secevent/ssf/event-type/verification';
 
 interface SigningKey {
   readonly kid: string;
@@ -32,7 +43,10 @@ interface SigningKey {
   readonly jwk: JWK;
 }
 
-async function signingKey(kid: string, alg: SigningKey['alg'] = 'EdDSA'): Promise<SigningKey> {
+async function signingKey(
+  kid: string,
+  alg: SigningKey['alg'] = 'EdDSA'
+): Promise<SigningKey> {
   const pair = await generateKeyPair(alg, { extractable: true });
   return {
     kid,
@@ -58,7 +72,9 @@ beforeAll(async () => {
  * one's fetches. The realm's keys are `tokenKey` and `eventKey` unless `keys`
  * names others.
  */
-function authorizationServer(keys: { token?: SigningKey; event?: SigningKey } = {}) {
+function authorizationServer(
+  keys: { token?: SigningKey; event?: SigningKey } = {}
+) {
   const as = {
     fetches: { [TOKEN_JWKS]: 0, [SSF_JWKS]: 0 } as Record<string, number>,
     ssfDown: false,
@@ -98,7 +114,11 @@ function guardFor(
 }
 
 async function accessToken(key = tokenKey): Promise<string> {
-  return new SignJWT({ sub: 'user-1', client_id: 'client-1', scope: 'mcp:read' })
+  return new SignJWT({
+    sub: 'user-1',
+    client_id: 'client-1',
+    scope: 'mcp:read',
+  })
     .setProtectedHeader({ alg: key.alg, typ: 'at+jwt', kid: key.kid })
     .setIssuer(ISSUER)
     .setAudience(RESOURCE)
@@ -119,7 +139,10 @@ interface SetOptions {
 }
 
 /** A SET as QAuth's transmitter signs it, retiring `kid` unless `events` says otherwise. */
-async function securityEventToken(kid: string, options: SetOptions = {}): Promise<string> {
+async function securityEventToken(
+  kid: string,
+  options: SetOptions = {}
+): Promise<string> {
   const key = options.key ?? eventKey;
   return new SignJWT({
     jti: '0199f2b4-2b3c-7d4e-9f5a-6b7c8d9e0f1a',
@@ -146,7 +169,9 @@ async function securityEventToken(kid: string, options: SetOptions = {}): Promis
     .sign(key.privateKey);
 }
 
-async function refusalOf(promise: Promise<unknown>): Promise<SecurityEventError> {
+async function refusalOf(
+  promise: Promise<unknown>
+): Promise<SecurityEventError> {
   const error = await promise.then(
     () => undefined,
     (caught: unknown) => caught
@@ -161,7 +186,9 @@ describe('a realm that signs with ES384 (#1245)', () => {
     const event = await signingKey('ec-event-1', 'ES384');
     const guard = guardFor(authorizationServer({ token, event }));
     const accessed = await accessToken(token);
-    await expect(guard.authenticate(`Bearer ${accessed}`)).resolves.toMatchObject({
+    await expect(
+      guard.authenticate(`Bearer ${accessed}`)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
 
@@ -184,7 +211,9 @@ describe('a realm that signs with ES384 (#1245)', () => {
     });
 
     await refusalOf(
-      guard.receiveSecurityEvent(await securityEventToken(tokenKey.kid, { key: event }))
+      guard.receiveSecurityEvent(
+        await securityEventToken(tokenKey.kid, { key: event })
+      )
     );
     expect(guard.deniedKids()).toEqual([]);
   });
@@ -197,7 +226,9 @@ describe('a key-retirement security event', () => {
     const token = await accessToken();
     await guard.authenticate(`Bearer ${token}`);
 
-    const received = await guard.receiveSecurityEvent(await securityEventToken(tokenKey.kid));
+    const received = await guard.receiveSecurityEvent(
+      await securityEventToken(tokenKey.kid)
+    );
     expect(received).toEqual({
       jti: '0199f2b4-2b3c-7d4e-9f5a-6b7c8d9e0f1a',
       events: [KEY_EMERGENCY_RETIRED_EVENT],
@@ -206,7 +237,9 @@ describe('a key-retirement security event', () => {
     expect(guard.isKidDenied(tokenKey.kid)).toBe(true);
 
     // Refused at once, though the cached JWKS still lists the key: no refetch.
-    const refused = await guard.authenticate(`Bearer ${token}`).catch((e: unknown) => e);
+    const refused = await guard
+      .authenticate(`Bearer ${token}`)
+      .catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(InvalidTokenError);
     expect((refused as InvalidTokenError).reason).toBe('signing key is denied');
     expect(as.fetches[TOKEN_JWKS]).toBe(1);
@@ -218,17 +251,23 @@ describe('a key-retirement security event', () => {
     const token = await accessToken();
 
     const error = await refusalOf(
-      guard.receiveSecurityEvent(await securityEventToken(tokenKey.kid, { key: attackerKey }))
+      guard.receiveSecurityEvent(
+        await securityEventToken(tokenKey.kid, { key: attackerKey })
+      )
     );
     expect(error.err).toBe('invalid_key');
     expect(guard.deniedKids()).toEqual([]);
-    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({ sub: 'user-1' });
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
   });
 
   it('is ignored when signed with a token key, as a token minted at the AS would be', async () => {
     const guard = guardFor(authorizationServer());
     const error = await refusalOf(
-      guard.receiveSecurityEvent(await securityEventToken(tokenKey.kid, { key: tokenKey }))
+      guard.receiveSecurityEvent(
+        await securityEventToken(tokenKey.kid, { key: tokenKey })
+      )
     );
     expect(error.err).toBe('invalid_key');
     expect(guard.deniedKids()).toEqual([]);
@@ -238,22 +277,38 @@ describe('a key-retirement security event', () => {
     ['another issuer', { iss: 'https://evil.example.com' }, 'invalid_issuer'],
     ['another receiver', { aud: 'another-receiver' }, 'invalid_audience'],
     ['a typ that is not secevent+jwt', { typ: 'at+jwt' }, 'invalid_request'],
-    ['an expired SET', { exp: Math.floor(Date.now() / 1000) - 60 }, 'invalid_request'],
-  ] as const)('is refused from %s, and denies nothing', async (_case, options, err) => {
-    const guard = guardFor(authorizationServer());
-    const error = await refusalOf(
-      guard.receiveSecurityEvent(await securityEventToken(tokenKey.kid, options))
-    );
-    expect(error.err).toBe(err);
-    expect(guard.deniedKids()).toEqual([]);
-  });
+    [
+      'an expired SET',
+      { exp: Math.floor(Date.now() / 1000) - 60 },
+      'invalid_request',
+    ],
+  ] as const)(
+    'is refused from %s, and denies nothing',
+    async (_case, options, err) => {
+      const guard = guardFor(authorizationServer());
+      const error = await refusalOf(
+        guard.receiveSecurityEvent(
+          await securityEventToken(tokenKey.kid, options)
+        )
+      );
+      expect(error.err).toBe(err);
+      expect(guard.deniedKids()).toEqual([]);
+    }
+  );
 
   it('is refused when it names no kid', async () => {
     const guard = guardFor(authorizationServer());
     const set = await securityEventToken(tokenKey.kid, {
-      events: { [KEY_EMERGENCY_RETIRED_EVENT]: { event_timestamp: 1, purpose: 'token_signing' } },
+      events: {
+        [KEY_EMERGENCY_RETIRED_EVENT]: {
+          event_timestamp: 1,
+          purpose: 'token_signing',
+        },
+      },
     });
-    expect((await refusalOf(guard.receiveSecurityEvent(set))).err).toBe('invalid_request');
+    expect((await refusalOf(guard.receiveSecurityEvent(set))).err).toBe(
+      'invalid_request'
+    );
     expect(guard.deniedKids()).toEqual([]);
   });
 
@@ -272,13 +327,19 @@ describe('a key-retirement security event', () => {
   it('is refused when it is not a SET at all', async () => {
     const guard = guardFor(authorizationServer());
     for (const body of ['', 'not-a-jws', 'a.b.c']) {
-      expect((await refusalOf(guard.receiveSecurityEvent(body))).err).toBe('invalid_request');
+      expect((await refusalOf(guard.receiveSecurityEvent(body))).err).toBe(
+        'invalid_request'
+      );
     }
   });
 });
 
 describe('the push handler (RFC 8935)', () => {
-  async function push(guard: ResourceGuard, set: string, headers: Record<string, string> = {}) {
+  async function push(
+    guard: ResourceGuard,
+    set: string,
+    headers: Record<string, string> = {}
+  ) {
     return guard.handleSecurityEventPush({
       body: set,
       contentType: 'application/secevent+jwt',
@@ -289,7 +350,9 @@ describe('the push handler (RFC 8935)', () => {
 
   it('answers 202 and denies the kid', async () => {
     const guard = guardFor(authorizationServer());
-    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({ statusCode: 202 });
+    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({
+      statusCode: 202,
+    });
     expect(guard.deniedKids()).toEqual([tokenKey.kid]);
   });
 
@@ -305,8 +368,14 @@ describe('the push handler (RFC 8935)', () => {
       });
     }
     expect(
-      await guard.handleSecurityEventPush({ body: set, contentType: 'application/secevent+jwt' })
-    ).toMatchObject({ statusCode: 400, body: { err: 'authentication_failed' } });
+      await guard.handleSecurityEventPush({
+        body: set,
+        contentType: 'application/secevent+jwt',
+      })
+    ).toMatchObject({
+      statusCode: 400,
+      body: { err: 'authentication_failed' },
+    });
     expect(as.fetches[SSF_JWKS]).toBe(0);
     expect(guard.deniedKids()).toEqual([]);
   });
@@ -316,19 +385,26 @@ describe('the push handler (RFC 8935)', () => {
     const answer = await push(guard, await securityEventToken(tokenKey.kid), {
       contentType: 'application/json',
     });
-    expect(answer).toMatchObject({ statusCode: 400, body: { err: 'invalid_request' } });
+    expect(answer).toMatchObject({
+      statusCode: 400,
+      body: { err: 'invalid_request' },
+    });
   });
 
   it('answers 503 when the transmitter JWKS is out of reach, so the AS retries', async () => {
     const as = authorizationServer();
     as.ssfDown = true;
     const guard = guardFor(as);
-    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({ statusCode: 503 });
+    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({
+      statusCode: 503,
+    });
     expect(guard.deniedKids()).toEqual([]);
   });
 
   it('needs no Authorization header when none is configured', async () => {
-    const guard = guardFor(authorizationServer(), { securityEvents: { audience: RECEIVER } });
+    const guard = guardFor(authorizationServer(), {
+      securityEvents: { audience: RECEIVER },
+    });
     const answer = await guard.handleSecurityEventPush({
       body: await securityEventToken(tokenKey.kid),
       contentType: 'application/secevent+jwt; charset=utf-8',
@@ -370,15 +446,20 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
   /** The detached ML-DSA-65 signature of a SET, as the transmitter keeps it. */
   function detachedSignature(set: string): string {
     return base64url.encode(
-      ml_dsa65.sign(new TextEncoder().encode(signingInputOf(set)), mlDsa.secretKey)
+      ml_dsa65.sign(
+        new TextEncoder().encode(signingInputOf(set)),
+        mlDsa.secretKey
+      )
     );
   }
 
   /** The detached SLH-DSA-SHA2-128f signature of a SET, as the transmitter keeps it (#1249). */
   function hashBasedSignature(set: string): string {
-    return nodeSign(null, Buffer.from(signingInputOf(set), 'ascii'), slh.privateKey).toString(
-      'base64url'
-    );
+    return nodeSign(
+      null,
+      Buffer.from(signingInputOf(set), 'ascii'),
+      slh.privateKey
+    ).toString('base64url');
   }
 
   /**
@@ -386,7 +467,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
    * (unless `akp` is false), and whose reference endpoint hands out the
    * signatures it keeps, by the digest of the SET's signing input.
    */
-  function transmitter(options: { akp?: boolean; slh?: boolean; referenceStatus?: number } = {}) {
+  function transmitter(
+    options: { akp?: boolean; slh?: boolean; referenceStatus?: number } = {}
+  ) {
     const signatures = new Map<string, string>();
     const hbsSignatures = new Map<string, string>();
     const calls: string[] = [];
@@ -402,18 +485,25 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
           keys:
             options.akp === false
               ? [eventKey.jwk]
-              : [eventKey.jwk, eventAkp, ...(options.slh === true ? [eventSlh] : [])],
+              : [
+                  eventKey.jwk,
+                  eventAkp,
+                  ...(options.slh === true ? [eventSlh] : []),
+                ],
         };
       } else if (href.startsWith(`${REFERENCE}?`)) {
         const digest = new URL(href).searchParams.get('digest');
         const set = [...signatures.keys()].find(
           (candidate) =>
-            createHash('sha256').update(signingInputOf(candidate), 'ascii').digest('base64url') ===
-            digest
+            createHash('sha256')
+              .update(signingInputOf(candidate), 'ascii')
+              .digest('base64url') === digest
         );
         const signature = set === undefined ? undefined : signatures.get(set);
-        const hbsSignature = set === undefined ? undefined : hbsSignatures.get(set);
-        status = options.referenceStatus ?? (signature === undefined ? 404 : 200);
+        const hbsSignature =
+          set === undefined ? undefined : hbsSignatures.get(set);
+        status =
+          options.referenceStatus ?? (signature === undefined ? 404 : 200);
         body =
           signature === undefined
             ? {}
@@ -422,7 +512,10 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
                 pqc_alg: 'ML-DSA-65',
                 ...(hbsSignature === undefined
                   ? {}
-                  : { pqc_hbs_signature: hbsSignature, pqc_hbs_alg: 'SLH-DSA-SHA2-128f' }),
+                  : {
+                      pqc_hbs_signature: hbsSignature,
+                      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+                    }),
               };
       } else {
         status = 404;
@@ -439,11 +532,15 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
       fetch,
       signatures,
       hbsSignatures,
-      references: () => calls.filter((href) => href.startsWith(`${REFERENCE}?`)).length,
+      references: () =>
+        calls.filter((href) => href.startsWith(`${REFERENCE}?`)).length,
     };
   }
 
-  function receiver(as: { fetch: FetchLike }, config: Partial<ResourceGuardConfig> = {}) {
+  function receiver(
+    as: { fetch: FetchLike },
+    config: Partial<ResourceGuardConfig> = {}
+  ) {
     return new ResourceGuard({
       resource: RESOURCE,
       authorizationServer: ISSUER,
@@ -454,12 +551,17 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
   }
 
   async function push(guard: ResourceGuard, set: string) {
-    return guard.handleSecurityEventPush({ body: set, contentType: 'application/secevent+jwt' });
+    return guard.handleSecurityEventPush({
+      body: set,
+      contentType: 'application/secevent+jwt',
+    });
   }
 
   it('accepts a SET whose signature verifies by reference, and acts on it', async () => {
     const as = transmitter();
-    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    const set = await securityEventToken(tokenKey.kid, {
+      header: HYBRID_HEADER,
+    });
     as.signatures.set(set, detachedSignature(set));
     const guard = receiver(as);
     expect(await push(guard, set)).toEqual({ statusCode: 202 });
@@ -470,7 +572,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
   it('refuses a SET whose signature is missing, and denies nothing', async () => {
     const as = transmitter();
     const guard = receiver(as);
-    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    const set = await securityEventToken(tokenKey.kid, {
+      header: HYBRID_HEADER,
+    });
     expect(await push(guard, set)).toEqual({
       statusCode: 400,
       contentType: 'application/json',
@@ -485,8 +589,12 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
 
   it('refuses a SET whose signature does not verify', async () => {
     const as = transmitter();
-    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
-    const other = await securityEventToken('another-kid', { header: HYBRID_HEADER });
+    const set = await securityEventToken(tokenKey.kid, {
+      header: HYBRID_HEADER,
+    });
+    const other = await securityEventToken('another-kid', {
+      header: HYBRID_HEADER,
+    });
     as.signatures.set(set, detachedSignature(other));
     const guard = receiver(as);
     expect(await push(guard, set)).toMatchObject({
@@ -504,7 +612,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
     for (const pqc of [undefined, 'off', 'accept'] as const) {
       const as = transmitter();
       const guard = receiver(as, { pqc });
-      expect(await push(guard, await securityEventToken(tokenKey.kid))).toMatchObject({
+      expect(
+        await push(guard, await securityEventToken(tokenKey.kid))
+      ).toMatchObject({
         statusCode: 400,
         body: { err: 'invalid_key' },
       });
@@ -516,8 +626,15 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
   it('checks no post-quantum half while the transmitter JWKS publishes no ML-DSA key', async () => {
     const as = transmitter({ akp: false });
     const guard = receiver(as);
-    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({ statusCode: 202 });
-    expect(await push(guard, await securityEventToken('k2', { header: HYBRID_HEADER }))).toEqual({
+    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({
+      statusCode: 202,
+    });
+    expect(
+      await push(
+        guard,
+        await securityEventToken('k2', { header: HYBRID_HEADER })
+      )
+    ).toEqual({
       statusCode: 202,
     });
     expect(as.references()).toBe(0);
@@ -533,7 +650,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
 
     it('accepts a SET whose three signatures verify, both detached ones by reference', async () => {
       const as = transmitter({ slh: true });
-      const set = await securityEventToken(tokenKey.kid, { header: HBS_HEADER });
+      const set = await securityEventToken(tokenKey.kid, {
+        header: HBS_HEADER,
+      });
       as.signatures.set(set, detachedSignature(set));
       as.hbsSignatures.set(set, hashBasedSignature(set));
       const guard = receiver(as);
@@ -544,7 +663,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
 
     it('refuses a SET whose hash-based signature is missing or does not verify', async () => {
       const as = transmitter({ slh: true });
-      const missing = await securityEventToken(tokenKey.kid, { header: HBS_HEADER });
+      const missing = await securityEventToken(tokenKey.kid, {
+        header: HBS_HEADER,
+      });
       as.signatures.set(missing, detachedSignature(missing));
       const wrong = await securityEventToken('k2', { header: HBS_HEADER });
       as.signatures.set(wrong, detachedSignature(wrong));
@@ -572,7 +693,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
     it("refuses a SET without it once the transmitter's JWKS publishes an SLH-DSA key, whatever pqc says", async () => {
       for (const pqc of [undefined, 'off', 'accept'] as const) {
         const as = transmitter({ slh: true });
-        const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+        const set = await securityEventToken(tokenKey.kid, {
+          header: HYBRID_HEADER,
+        });
         as.signatures.set(set, detachedSignature(set));
         const guard = receiver(as, { pqc });
         expect(await push(guard, set)).toMatchObject({
@@ -589,7 +712,9 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
 
     it('accepts a v1-rc.0 SET while the transmitter publishes no SLH-DSA key', async () => {
       const as = transmitter();
-      const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+      const set = await securityEventToken(tokenKey.kid, {
+        header: HYBRID_HEADER,
+      });
       as.signatures.set(set, detachedSignature(set));
       expect(await push(receiver(as), set)).toEqual({ statusCode: 202 });
     });
@@ -597,12 +722,16 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
 
   it('answers 503 when the reference endpoint is out of reach, so the AS retries', async () => {
     const as = transmitter({ referenceStatus: 503 });
-    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    const set = await securityEventToken(tokenKey.kid, {
+      header: HYBRID_HEADER,
+    });
     as.signatures.set(set, detachedSignature(set));
     const guard = receiver(as);
     expect(await push(guard, set)).toEqual({ statusCode: 503 });
     expect(guard.deniedKids()).toEqual([]);
-    const refused = await guard.receiveSecurityEvent(set).catch((error: unknown) => error);
+    const refused = await guard
+      .receiveSecurityEvent(set)
+      .catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(SecurityEventError);
     expect((refused as SecurityEventError).message).toBe(
       'the SET post-quantum signature is unavailable'
@@ -612,9 +741,14 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
 
 describe('the security-event configuration', () => {
   it('is off unless configured', async () => {
-    const guard = new ResourceGuard({ resource: RESOURCE, authorizationServer: ISSUER });
+    const guard = new ResourceGuard({
+      resource: RESOURCE,
+      authorizationServer: ISSUER,
+    });
     expect(guard.acceptsSecurityEvents).toBe(false);
-    expect(() => guard.receiveSecurityEvent('a.b.c')).toThrow(ResourceGuardConfigError);
+    expect(() => guard.receiveSecurityEvent('a.b.c')).toThrow(
+      ResourceGuardConfigError
+    );
   });
 
   it('requires the receiver’s client_id as the audience', () => {
@@ -649,7 +783,9 @@ describe('the Fastify route', () => {
       securityEventsPath: '/ssf/events',
       ...config,
     });
-    fastify.get('/notes', { preHandler: fastify.requireBearer }, async () => ({ ok: true }));
+    fastify.get('/notes', { preHandler: fastify.requireBearer }, async () => ({
+      ok: true,
+    }));
     fastify.post('/echo', async (request) => ({ body: request.body }));
     await fastify.ready();
     return fastify;
@@ -668,7 +804,10 @@ describe('the Fastify route', () => {
     const pushed = await fastify.inject({
       method: 'POST',
       url: '/ssf/events',
-      headers: { 'content-type': 'application/secevent+jwt', authorization: SECRET },
+      headers: {
+        'content-type': 'application/secevent+jwt',
+        authorization: SECRET,
+      },
       payload: await securityEventToken(tokenKey.kid),
     });
     expect(pushed.statusCode).toBe(202);
@@ -680,7 +819,9 @@ describe('the Fastify route', () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(after.statusCode).toBe(401);
-    expect(after.headers['www-authenticate']).toContain('error="invalid_token"');
+    expect(after.headers['www-authenticate']).toContain(
+      'error="invalid_token"'
+    );
     await fastify.close();
   });
 
@@ -689,12 +830,18 @@ describe('the Fastify route', () => {
     const pushed = await fastify.inject({
       method: 'POST',
       url: '/ssf/events',
-      headers: { 'content-type': 'application/secevent+jwt', authorization: SECRET },
+      headers: {
+        'content-type': 'application/secevent+jwt',
+        authorization: SECRET,
+      },
       payload: await securityEventToken(tokenKey.kid, { key: attackerKey }),
     });
     expect(pushed.statusCode).toBe(400);
     expect(pushed.headers['content-type']).toMatch(/^application\/json/);
-    expect(pushed.json()).toEqual({ err: 'invalid_key', description: expect.any(String) });
+    expect(pushed.json()).toEqual({
+      err: 'invalid_key',
+      description: expect.any(String),
+    });
     expect(fastify.resourceGuard.deniedKids()).toEqual([]);
     await fastify.close();
   });

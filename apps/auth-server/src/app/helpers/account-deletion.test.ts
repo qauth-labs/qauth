@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test', SESSION_COOKIE_TTL: 86_400 } }));
+vi.mock('../../config/env', () => ({
+  env: { NODE_ENV: 'test', SESSION_COOKIE_TTL: 86_400 },
+}));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
@@ -89,11 +91,16 @@ function harness(
     },
     oauthConsents: { countActiveForUser: vi.fn(async () => counts) },
     oauthClients: {
-      listByDeveloper: vi.fn(async () => [{ id: OWNED, realmId: REALM, clientId: 'my-app' }]),
+      listByDeveloper: vi.fn(async () => [
+        { id: OWNED, realmId: REALM, clientId: 'my-app' },
+      ]),
       countByDeveloper: vi.fn(async () => counts),
     },
     apiKeys: { countActiveByDeveloper: vi.fn(async () => counts) },
-    events: { emit: vi.fn(async () => 'event-id'), emitInOwnTransaction: vi.fn() },
+    events: {
+      emit: vi.fn(async () => 'event-id'),
+      emitInOwnTransaction: vi.fn(),
+    },
   };
   const redis = {
     del: vi.fn(async () => 1),
@@ -108,8 +115,15 @@ function harness(
     redis,
     log,
     metrics: { securityNotices },
-    db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
-    policyStore: testPolicyStore({}, { accounts: { allowSelfDeletion: options.policy ?? true } }),
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
+        work(TX)
+      ),
+    },
+    policyStore: testPolicyStore(
+      {},
+      { accounts: { allowSelfDeletion: options.policy ?? true } }
+    ),
   } as unknown as FastifyInstance;
   const request = {
     server: fastify,
@@ -137,7 +151,13 @@ function harness(
     mailer,
     securityNotices,
     clearPasswordFailures,
-    delete: () => deleteOwnAccount(fastify, request, { mailer, clearPasswordFailures }, owner),
+    delete: () =>
+      deleteOwnAccount(
+        fastify,
+        request,
+        { mailer, clearPasswordFailures },
+        owner
+      ),
   };
 }
 
@@ -196,10 +216,19 @@ describe('deleteOwnAccount (#692)', () => {
       'urn:qauth:event:user.deleted:v1-rc.0',
     ]);
     for (const event of events) {
-      expect(event).toMatchObject({ tx: TX, realm: REALM, actor: { type: 'user', id: USER } });
+      expect(event).toMatchObject({
+        tx: TX,
+        realm: REALM,
+        actor: { type: 'user', id: USER },
+      });
     }
-    expect(events[0]).toMatchObject({ subject: { type: 'user', id: USER }, data: {} });
-    expect(events[1]).toMatchObject({ subject: { type: 'client', id: 'my-app' } });
+    expect(events[0]).toMatchObject({
+      subject: { type: 'user', id: USER },
+      data: {},
+    });
+    expect(events[1]).toMatchObject({
+      subject: { type: 'client', id: 'my-app' },
+    });
     expect(events[2]).toMatchObject({
       subject: { type: 'user', id: USER },
       client: { id: 'account-console' },
@@ -254,11 +283,31 @@ describe('deleteOwnAccount (#692)', () => {
     ['the realm keeps deletions for an admin', { policy: false }, 'blocked'],
     ['only an admin deletes the account', { allowed: false }, 'conflict'],
     ['the account is gone already', { locks: false }, 'absent'],
-    ['the token names no session, as a refreshed one', { sessionId: null }, 'signed_out'],
-    ['the session behind the token is not stored', { session: null }, 'signed_out'],
-    ['the session behind the token was ended', { session: { revokedAt: 1 } }, 'signed_out'],
-    ['the session behind the token ran out', { session: { expiresAt: 1 } }, 'signed_out'],
-    ['the token names another person’s session', { session: { userId: OTHER_USER } }, 'signed_out'],
+    [
+      'the token names no session, as a refreshed one',
+      { sessionId: null },
+      'signed_out',
+    ],
+    [
+      'the session behind the token is not stored',
+      { session: null },
+      'signed_out',
+    ],
+    [
+      'the session behind the token was ended',
+      { session: { revokedAt: 1 } },
+      'signed_out',
+    ],
+    [
+      'the session behind the token ran out',
+      { session: { expiresAt: 1 } },
+      'signed_out',
+    ],
+    [
+      'the token names another person’s session',
+      { session: { userId: OTHER_USER } },
+      'signed_out',
+    ],
   ] as const)('changes and sends nothing when %s', async (_, options, kind) => {
     const h = harness(options);
     expect(await h.delete()).toEqual({ kind });
@@ -312,7 +361,9 @@ describe('previewAccountDeletion (#692)', () => {
         { id: 'c3', externalSub: 'b', ...passkey },
       ],
     });
-    expect(await previewAccountDeletion(h.fastify, h.realm, USER, 1_000)).toEqual({
+    expect(
+      await previewAccountDeletion(h.fastify, h.realm, USER, 1_000)
+    ).toEqual({
       allowed: true,
       sessions: 2,
       consents: 2,
@@ -321,22 +372,31 @@ describe('previewAccountDeletion (#692)', () => {
       clients: 2,
       apiKeys: 2,
     });
-    expect(h.repositories.sessions.countLiveForUser).toHaveBeenCalledWith(REALM, USER, {
-      now: 1_000,
-      defaultMaxLifespanMs: 86_400_000,
-    });
+    expect(h.repositories.sessions.countLiveForUser).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      {
+        now: 1_000,
+        defaultMaxLifespanMs: 86_400_000,
+      }
+    );
   });
 
   it.each([
     ['the realm keeps deletions for an admin', { policy: false }],
     ['only an admin deletes the account', { allowed: false }],
-  ])('says the person may not when %s, and still counts', async (_, options) => {
-    const h = harness(options);
-    expect(await previewAccountDeletion(h.fastify, h.realm, USER)).toMatchObject({
-      allowed: false,
-      sessions: 2,
-    });
-  });
+  ])(
+    'says the person may not when %s, and still counts',
+    async (_, options) => {
+      const h = harness(options);
+      expect(
+        await previewAccountDeletion(h.fastify, h.realm, USER)
+      ).toMatchObject({
+        allowed: false,
+        sessions: 2,
+      });
+    }
+  );
 
   it('says the person may not when the account signs in only through a provider or a wallet: no fresh sign-in proves a factor', async () => {
     const upstream = {
@@ -344,10 +404,16 @@ describe('previewAccountDeletion (#692)', () => {
       realmId: REALM,
       providerType: 'oidc_acme',
       externalSub: 'at-acme',
-      credentialData: { kind: 'upstream', iss: 'https://idp.acme.example', verified: true },
+      credentialData: {
+        kind: 'upstream',
+        iss: 'https://idp.acme.example',
+        verified: true,
+      },
     };
     const only = harness({ credentials: [upstream] });
-    expect(await previewAccountDeletion(only.fastify, only.realm, USER)).toMatchObject({
+    expect(
+      await previewAccountDeletion(only.fastify, only.realm, USER)
+    ).toMatchObject({
       allowed: false,
     });
 
@@ -362,7 +428,9 @@ describe('previewAccountDeletion (#692)', () => {
 
   it('answers no more than the contract’s bounds', async () => {
     const h = harness({ counts: 20_000 });
-    expect(await previewAccountDeletion(h.fastify, h.realm, USER)).toMatchObject({
+    expect(
+      await previewAccountDeletion(h.fastify, h.realm, USER)
+    ).toMatchObject({
       sessions: DELETION_PREVIEW_MAXIMA.sessions,
       consents: DELETION_PREVIEW_MAXIMA.consents,
       clients: DELETION_PREVIEW_MAXIMA.clients,

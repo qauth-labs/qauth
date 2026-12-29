@@ -18,7 +18,10 @@ import {
 } from './logger';
 
 type EnvSubset = Parameters<typeof buildLoggerOptions>[0];
-type LoggerOptions = Exclude<ReturnType<typeof buildLoggerOptions>, boolean | undefined>;
+type LoggerOptions = Exclude<
+  ReturnType<typeof buildLoggerOptions>,
+  boolean | undefined
+>;
 
 const baseEnv: EnvSubset = {
   LOG_LEVEL: 'info',
@@ -28,7 +31,10 @@ const baseEnv: EnvSubset = {
 
 describe('buildLoggerOptions', () => {
   it('honours LOG_LEVEL', () => {
-    const options = buildLoggerOptions({ ...baseEnv, LOG_LEVEL: 'warn' }) as LoggerOptions;
+    const options = buildLoggerOptions({
+      ...baseEnv,
+      LOG_LEVEL: 'warn',
+    }) as LoggerOptions;
     expect(options.level).toBe('warn');
   });
 
@@ -47,7 +53,9 @@ describe('buildLoggerOptions', () => {
       LOG_PRETTY: true,
       NODE_ENV: 'development',
     }) as LoggerOptions;
-    expect(options.stream).toEqual(expect.objectContaining({ write: expect.any(Function) }));
+    expect(options.stream).toEqual(
+      expect.objectContaining({ write: expect.any(Function) })
+    );
     // A pino transport would need files beside the bundle (#1549).
     expect(options).not.toHaveProperty('transport');
   });
@@ -101,7 +109,8 @@ describe('buildLoggerOptions', () => {
       new_password: 'staple-new-password',
       otp: '48291377',
       captcha_token: 'pow-solution-1234',
-      webauthn_response: '{"id":"cred-id-leak","response":{"signature":"sig-leak"}}',
+      webauthn_response:
+        '{"id":"cred-id-leak","response":{"signature":"sig-leak"}}',
     };
     // As a handler would log it whole, and as an error line logs the body.
     app.log.info(round, 'a round');
@@ -124,7 +133,9 @@ describe('buildLoggerOptions', () => {
     for (const leak of ['cred-id-leak', 'sig-leak']) {
       expect(serialized).not.toContain(leak);
     }
-    expect(serialized).toContain(`/oauth/authorize-challenge?auth_session=${LOG_REDACT_CENSOR}`);
+    expect(serialized).toContain(
+      `/oauth/authorize-challenge?auth_session=${LOG_REDACT_CENSOR}`
+    );
   });
 
   it('redacts passwords, tokens, secrets, authorization headers and cookies in log output', async () => {
@@ -149,7 +160,11 @@ describe('buildLoggerOptions', () => {
         refresh_token: 'rt-leak',
         code_verifier: 'pkce-verifier',
         otp: '480213',
-        nested: { password: 'nested-secret', token: 'nested-token', otp: '731904' },
+        nested: {
+          password: 'nested-secret',
+          token: 'nested-token',
+          otp: '731904',
+        },
         req: {
           headers: {
             authorization: 'Bearer leaked-jwt',
@@ -217,7 +232,9 @@ describe('buildLoggerOptions', () => {
     );
 
     // Everything Fastify's default serializer carried is still there.
-    const parsed = JSON.parse(requestLine ?? '{}') as { req?: Record<string, unknown> };
+    const parsed = JSON.parse(requestLine ?? '{}') as {
+      req?: Record<string, unknown>;
+    };
     expect(parsed.req).toMatchObject({
       method: 'GET',
       url: `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}&next=1`,
@@ -228,7 +245,14 @@ describe('buildLoggerOptions', () => {
     // ...and nothing that was not: the six fields of the pino-http shape Fastify
     // inlined (`remotePort` is undefined under `inject`, so JSON drops it).
     for (const key of Object.keys(parsed.req ?? {})) {
-      expect(['method', 'url', 'version', 'host', 'remoteAddress', 'remotePort']).toContain(key);
+      expect([
+        'method',
+        'url',
+        'version',
+        'host',
+        'remoteAddress',
+        'remotePort',
+      ]).toContain(key);
     }
   });
 
@@ -288,8 +312,14 @@ describe('buildLoggerOptions', () => {
     app.setNotFoundHandler(answerRouteNotFound);
 
     const token = '0123456789abcdef'.repeat(4);
-    const page = await app.inject({ method: 'GET', url: `/auth/verify?token=${token}` });
-    const missing = await app.inject({ method: 'GET', url: `/auth/verifyy?token=${token}` });
+    const page = await app.inject({
+      method: 'GET',
+      url: `/auth/verify?token=${token}`,
+    });
+    const missing = await app.inject({
+      method: 'GET',
+      url: `/auth/verifyy?token=${token}`,
+    });
     await app.close();
 
     expect(page.statusCode).toBe(200);
@@ -297,7 +327,9 @@ describe('buildLoggerOptions', () => {
     const serialized = captured.join('');
     expect(serialized).not.toContain(token);
     expect(serialized).toContain(`/auth/verify?token=${LOG_REDACT_CENSOR}`);
-    expect(serialized).toContain(`/auth/verifyy?token=${LOG_REDACT_CENSOR} not found`);
+    expect(serialized).toContain(
+      `/auth/verifyy?token=${LOG_REDACT_CENSOR} not found`
+    );
   });
 });
 
@@ -361,11 +393,15 @@ describe('redactLoggedUrl on a URL that repeats an Interaction API prefix', () =
   }
 
   /** A target of about `bytes` bytes made of `unit` repeated. */
-  const repeated = (unit: string, bytes: number) => unit.repeat(Math.floor(bytes / unit.length));
+  const repeated = (unit: string, bytes: number) =>
+    unit.repeat(Math.floor(bytes / unit.length));
 
   it.each([
     ['the reserved wallet prefix', '/ui/interaction/wallet'],
-    ['the reserved wallet prefix, after empty segments', `/ui/interaction/${'/'.repeat(30)}wallet`],
+    [
+      'the reserved wallet prefix, after empty segments',
+      `/ui/interaction/${'/'.repeat(30)}wallet`,
+    ],
     ['the document path', '/interaction/v1-rc.0/openapi.json'],
     ['the wallet prefix encoded', '%2Fui%2Finteraction%2Fwallet'],
     ['the wallet prefix encoded twice', '%252Fui%252Finteraction%252Fwallet'],
@@ -418,7 +454,9 @@ describe('redactLoggedUrl on a URL that repeats an Interaction API prefix', () =
     // for a plain URL of the same length. Measured against that URL, so a
     // slow machine slows both.
     expect(prefixed.elapsed).toBeLessThan(3 * plain.elapsed + 40);
-    expect(captured.join('')).toContain('/ui/interaction/wallet/ui/interaction/wallet');
+    expect(captured.join('')).toContain(
+      '/ui/interaction/wallet/ui/interaction/wallet'
+    );
   });
 });
 
@@ -468,13 +506,19 @@ describe('redactLoggedUrl', () => {
   });
 
   it('censors the attribute value an admin filters accounts by, in every spelling', async () => {
-    for (const name of ['attributeValue', 'attribute%56alue', '%61ttributeValue']) {
+    for (const name of [
+      'attributeValue',
+      'attribute%56alue',
+      '%61ttributeValue',
+    ]) {
       expect(
         redactLoggedUrl(
           `/admin/v1-rc.0/realms/r/users?attribute=email&${name}=ada%40example.com&limit=5`
         ),
         name
-      ).toBe(`/admin/v1-rc.0/realms/r/users?attribute=email&${name}=${LOG_REDACT_CENSOR}&limit=5`);
+      ).toBe(
+        `/admin/v1-rc.0/realms/r/users?attribute=email&${name}=${LOG_REDACT_CENSOR}&limit=5`
+      );
     }
   });
 
@@ -488,8 +532,12 @@ describe('redactLoggedUrl', () => {
     );
     // As a wallet deep link carries it, inside a query value.
     expect(
-      redactLoggedUrl(`/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${handle}`)
-    ).toBe(`/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${LOG_REDACT_CENSOR}`);
+      redactLoggedUrl(
+        `/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${handle}`
+      )
+    ).toBe(
+      `/x?request_uri=https%3A%2F%2Fa.example%2Foid4vp%2frequest%2F${LOG_REDACT_CENSOR}`
+    );
     for (const url of [
       `/oid4vp/%72equest/${handle}`,
       `/oid4vp/request/%2E/${handle}`,
@@ -503,12 +551,14 @@ describe('redactLoggedUrl', () => {
 
   it('censors the search query, a token pasted into it included, and leaves its limit (#607)', () => {
     const token = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2ln';
-    expect(redactLoggedUrl(`/developer/v1-rc.1/search?q=${token}&limit=5`)).toBe(
-      `/developer/v1-rc.1/search?q=${LOG_REDACT_CENSOR}&limit=5`
-    );
-    expect(redactLoggedUrl('/admin/v1-rc.0/realms/r/search?limit=5&%71=ada%40example.com')).toBe(
-      `/admin/v1-rc.0/realms/r/search?limit=5&%71=${LOG_REDACT_CENSOR}`
-    );
+    expect(
+      redactLoggedUrl(`/developer/v1-rc.1/search?q=${token}&limit=5`)
+    ).toBe(`/developer/v1-rc.1/search?q=${LOG_REDACT_CENSOR}&limit=5`);
+    expect(
+      redactLoggedUrl(
+        '/admin/v1-rc.0/realms/r/search?limit=5&%71=ada%40example.com'
+      )
+    ).toBe(`/admin/v1-rc.0/realms/r/search?limit=5&%71=${LOG_REDACT_CENSOR}`);
   });
 
   // #671: the response members of the presets the boot loaded, which their
@@ -531,7 +581,9 @@ describe('redactLoggedUrl', () => {
   });
 
   it('refuses a name it cannot spell tolerantly, and adds none of the names it was given', () => {
-    expect(() => censorLoggedQueryParameters(['other_member', 'a b'])).toThrow(TypeError);
+    expect(() => censorLoggedQueryParameters(['other_member', 'a b'])).toThrow(
+      TypeError
+    );
     expect(redactLoggedUrl('/x?other_member=v')).toBe('/x?other_member=v');
   });
 
@@ -552,20 +604,29 @@ describe('redactLoggedUrl', () => {
 
   it('censors the login_hint of an authorization request (#628)', () => {
     expect(
-      redactLoggedUrl('/oauth/authorize?client_id=c&login_hint=alice%40example.com&state=s')
-    ).toBe(`/oauth/authorize?client_id=c&login_hint=${LOG_REDACT_CENSOR}&state=s`);
+      redactLoggedUrl(
+        '/oauth/authorize?client_id=c&login_hint=alice%40example.com&state=s'
+      )
+    ).toBe(
+      `/oauth/authorize?client_id=c&login_hint=${LOG_REDACT_CENSOR}&state=s`
+    );
   });
 
   it('censors the interaction id of the ceremony page path (#628)', () => {
     const id = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
-    expect(redactLoggedUrl(`/ui/interaction/${id}`)).toBe(`/ui/interaction/${LOG_REDACT_CENSOR}`);
+    expect(redactLoggedUrl(`/ui/interaction/${id}`)).toBe(
+      `/ui/interaction/${LOG_REDACT_CENSOR}`
+    );
     expect(redactLoggedUrl(`/ui/interaction/${id}?x=1`)).toBe(
       `/ui/interaction/${LOG_REDACT_CENSOR}?x=1`
     );
     expect(redactLoggedUrl(`/ui/x?next=%2Fui%2Finteraction%2F${id}`)).toBe(
       `/ui/x?next=%2Fui%2Finteraction%2F${LOG_REDACT_CENSOR}`
     );
-    for (const url of [`/ui/interaction/%2E/${id}`, `/ui/%69nteraction/${id}`]) {
+    for (const url of [
+      `/ui/interaction/%2E/${id}`,
+      `/ui/%69nteraction/${id}`,
+    ]) {
       expect(redactLoggedUrl(url), url).not.toContain(id);
     }
   });
@@ -578,21 +639,25 @@ describe('redactLoggedUrl', () => {
     ).toBe(
       `/upstream/oidc_corp/callback?state=xyz&id_token=${LOG_REDACT_CENSOR}&access_token=${LOG_REDACT_CENSOR}`
     );
-    expect(redactLoggedUrl('/upstream/oidc_corp/callback?access%5Ftoken=at-2')).toBe(
-      `/upstream/oidc_corp/callback?access%5Ftoken=${LOG_REDACT_CENSOR}`
-    );
+    expect(
+      redactLoggedUrl('/upstream/oidc_corp/callback?access%5Ftoken=at-2')
+    ).toBe(`/upstream/oidc_corp/callback?access%5Ftoken=${LOG_REDACT_CENSOR}`);
   });
 
   it("censors an upstream provider's code at an AuthMethod callback, and leaves other names alone (#599)", () => {
     expect(
-      redactLoggedUrl('/upstream/oidc_corp/callback?code=SplxlOBeZQQYbYS6WxSbIA&state=xyz')
+      redactLoggedUrl(
+        '/upstream/oidc_corp/callback?code=SplxlOBeZQQYbYS6WxSbIA&state=xyz'
+      )
     ).toBe(`/upstream/oidc_corp/callback?code=${LOG_REDACT_CENSOR}&state=xyz`);
-    expect(redactLoggedUrl('/upstream/oidc_corp/callback?state=xyz&%63ode=abc')).toBe(
+    expect(
+      redactLoggedUrl('/upstream/oidc_corp/callback?state=xyz&%63ode=abc')
+    ).toBe(
       `/upstream/oidc_corp/callback?state=xyz&%63ode=${LOG_REDACT_CENSOR}`
     );
-    expect(redactLoggedUrl('/device?user_code=WDJB-MJHT&code_challenge=abc')).toBe(
-      `/device?user_code=${LOG_REDACT_CENSOR}&code_challenge=abc`
-    );
+    expect(
+      redactLoggedUrl('/device?user_code=WDJB-MJHT&code_challenge=abc')
+    ).toBe(`/device?user_code=${LOG_REDACT_CENSOR}&code_challenge=abc`);
   });
 
   it('censors the verification token of a mailed link, on any path (#490)', () => {
@@ -618,7 +683,11 @@ describe('redactLoggedUrl', () => {
   });
 
   it('censors the value and keeps the rest of the URL byte-for-byte', () => {
-    expect(redactLoggedUrl('/interaction/v1-rc.0/wallet/return?response_code=abc-_XYZ')).toBe(
+    expect(
+      redactLoggedUrl(
+        '/interaction/v1-rc.0/wallet/return?response_code=abc-_XYZ'
+      )
+    ).toBe(
       `/interaction/v1-rc.0/wallet/return?response_code=${LOG_REDACT_CENSOR}`
     );
     expect(redactLoggedUrl('/r?a=1&response_code=abc&b=%2F')).toBe(
@@ -638,9 +707,9 @@ describe('redactLoggedUrl', () => {
       '%72%65%73%70%6F%6E%73%65%5F%63%6F%64%65',
       'response_%63ode',
     ]) {
-      expect(redactLoggedUrl(`/interaction/v1-rc.0/wallet/return?${name}=abc-_XYZ`)).toBe(
-        `/interaction/v1-rc.0/wallet/return?${name}=${LOG_REDACT_CENSOR}`
-      );
+      expect(
+        redactLoggedUrl(`/interaction/v1-rc.0/wallet/return?${name}=abc-_XYZ`)
+      ).toBe(`/interaction/v1-rc.0/wallet/return?${name}=${LOG_REDACT_CENSOR}`);
       expect(redactLoggedUrl(`/r?a=1&${name}=abc&b=%2F`)).toBe(
         `/r?a=1&${name}=${LOG_REDACT_CENSOR}&b=%2F`
       );
@@ -688,7 +757,11 @@ describe('redactLoggedUrl', () => {
       `/interaction/v1-rc.0/${LOG_REDACT_CENSOR}/cancel`
     );
     // Percent-encoded, as a `return_to` value carries it, in either case.
-    expect(redactLoggedUrl(`/ui/x?return_to=%2Finteraction%2Fv1-rc.0%2F${id}%2Fanswer&y=2`)).toBe(
+    expect(
+      redactLoggedUrl(
+        `/ui/x?return_to=%2Finteraction%2Fv1-rc.0%2F${id}%2Fanswer&y=2`
+      )
+    ).toBe(
       `/ui/x?return_to=%2Finteraction%2Fv1-rc.0%2F${LOG_REDACT_CENSOR}%2Fanswer&y=2`
     );
     expect(redactLoggedUrl(`/x?r=%2finteraction%2fv1-rc.0%2f${id}`)).toBe(
@@ -706,7 +779,9 @@ describe('redactLoggedUrl', () => {
     }
     // Empty and dot segments before the id.
     for (const spacer of ['/', './', '/./', '././/']) {
-      const redacted = redactLoggedUrl(`/interaction/v1-rc.0/${spacer}${id}/personal`);
+      const redacted = redactLoggedUrl(
+        `/interaction/v1-rc.0/${spacer}${id}/personal`
+      );
       expect(redacted, spacer).not.toContain(id);
       expect(redacted, spacer).toContain(LOG_REDACT_CENSOR);
     }
@@ -799,7 +874,9 @@ describe('serializeRequestForLog', () => {
 
   it('survives a hand-built partial req object, as the default serializer does', () => {
     expect(() =>
-      serializeRequestForLog({} as unknown as Parameters<typeof serializeRequestForLog>[0])
+      serializeRequestForLog(
+        {} as unknown as Parameters<typeof serializeRequestForLog>[0]
+      )
     ).not.toThrow();
     expect(
       serializeRequestForLog({
@@ -836,13 +913,19 @@ describe('serializeErrorForLog', () => {
       new Error(
         'duplicate key value violates unique constraint "idx_user_credentials_realm_provider_sub_unique"'
       ),
-      { code: '23505', constraint: 'idx_user_credentials_realm_provider_sub_unique' }
+      {
+        code: '23505',
+        constraint: 'idx_user_credentials_realm_provider_sub_unique',
+      }
     );
-    return Object.assign(new Error(`Failed query: ${query}\nparams: ${String(params)}`), {
-      query,
-      params,
-      cause: pgError,
-    });
+    return Object.assign(
+      new Error(`Failed query: ${query}\nparams: ${String(params)}`),
+      {
+        query,
+        params,
+        cause: pgError,
+      }
+    );
   }
 
   async function logThroughFastify(err: unknown): Promise<string> {
@@ -862,7 +945,10 @@ describe('serializeErrorForLog', () => {
 
   it('keeps the bound parameters of a failed query out of the line when it is the cause of a 409', async () => {
     const serialized = await logThroughFastify(
-      new UniqueConstraintError('idx_user_credentials_realm_provider_sub_unique', failedQuery())
+      new UniqueConstraintError(
+        'idx_user_credentials_realm_provider_sub_unique',
+        failedQuery()
+      )
     );
 
     expect(serialized).not.toContain('$argon2id$');
@@ -879,9 +965,15 @@ describe('serializeErrorForLog', () => {
       code: 'ALREADY_EXISTS',
       statusCode: 409,
     });
-    expect(parsed.err['stack']).toContain('UniqueConstraintError: Unique constraint violated');
-    expect(parsed.err['stack']).toContain(`caused by: Error: Failed query: ${query}\n    at `);
-    expect(parsed.err['stack']).toContain('caused by: Error: duplicate key value');
+    expect(parsed.err['stack']).toContain(
+      'UniqueConstraintError: Unique constraint violated'
+    );
+    expect(parsed.err['stack']).toContain(
+      `caused by: Error: Failed query: ${query}\n    at `
+    );
+    expect(parsed.err['stack']).toContain(
+      'caused by: Error: duplicate key value'
+    );
     expect(parsed.err).not.toHaveProperty('cause');
   });
 
@@ -906,11 +998,14 @@ describe('serializeErrorForLog', () => {
     const rawPacket = Buffer.from(
       'GET / HTTP/1.1\r\nCookie: __Host-qauth_session=s3cr3t-session\r\nAuthorization: Bearer s3cr3t-token\r\nX: \x00\r\n'
     );
-    const parserError = Object.assign(new Error('Parse Error: Invalid header value char'), {
-      code: 'HPE_INVALID_HEADER_TOKEN',
-      bytesParsed: 42,
-      rawPacket,
-    });
+    const parserError = Object.assign(
+      new Error('Parse Error: Invalid header value char'),
+      {
+        code: 'HPE_INVALID_HEADER_TOKEN',
+        bytesParsed: 42,
+        rawPacket,
+      }
+    );
 
     const serialized = await logThroughFastify(parserError);
 
@@ -925,7 +1020,9 @@ describe('serializeErrorForLog', () => {
 
   it('serializes an ordinary error as pino does', () => {
     const cause = new Error('inner');
-    const error = Object.assign(new Error('outer', { cause }), { code: 'E_OUTER' });
+    const error = Object.assign(new Error('outer', { cause }), {
+      code: 'E_OUTER',
+    });
 
     expect(serializeErrorForLog(error)).toEqual({
       type: 'Error',
@@ -936,8 +1033,13 @@ describe('serializeErrorForLog', () => {
   });
 
   it('strips a failed query nested in an AggregateError or an error-valued field', async () => {
-    const aggregate = new AggregateError([failedQuery()], 'several inserts failed');
-    const wrapped = Object.assign(new Error('wrapper'), { original: failedQuery() });
+    const aggregate = new AggregateError(
+      [failedQuery()],
+      'several inserts failed'
+    );
+    const wrapped = Object.assign(new Error('wrapper'), {
+      original: failedQuery(),
+    });
 
     for (const err of [aggregate, wrapped]) {
       const serialized = await logThroughFastify(err);
@@ -948,7 +1050,10 @@ describe('serializeErrorForLog', () => {
     const serializedAggregate = serializeErrorForLog(aggregate);
     expect(serializedAggregate).not.toHaveProperty('errors');
     expect(serializedAggregate['aggregateErrors']).toEqual([
-      expect.objectContaining({ query, message: expect.stringContaining('Failed query') }),
+      expect.objectContaining({
+        query,
+        message: expect.stringContaining('Failed query'),
+      }),
     ]);
     expect(serializeErrorForLog(wrapped)['original']).toMatchObject({ query });
   });
@@ -963,15 +1068,26 @@ describe('serializeErrorForLog', () => {
     }
     const record = JSON.stringify({
       personal: { accounts: ['alice@example.com'] },
-      request: { login_hint: 'alice@example.com', state: 'af0ifjsldkj', nonce: 'n-0S6_WzA2Mj' },
+      request: {
+        login_hint: 'alice@example.com',
+        state: 'af0ifjsldkj',
+        nonce: 'n-0S6_WzA2Mj',
+      },
       transaction: { sid: '44444444-4444-4444-8444-444444444444' },
     });
     const key = 'interaction:22222222-2222-4222-8222-222222222222:abc';
 
-    function failedSet(): ReplyError & { command: { name: string; args: unknown[] } } {
+    function failedSet(): ReplyError & {
+      command: { name: string; args: unknown[] };
+    } {
       return Object.assign(
         new ReplyError('OOM command not allowed when used memory > maxmemory.'),
-        { command: { name: 'set', args: [key, record, 'PXAT', 1_900_000_000_000, 'XX'] } }
+        {
+          command: {
+            name: 'set',
+            args: [key, record, 'PXAT', 1_900_000_000_000, 'XX'],
+          },
+        }
       );
     }
 
@@ -992,8 +1108,13 @@ describe('serializeErrorForLog', () => {
 
     it('serializes the previous errors of an EXECABORT the same way', async () => {
       const execAbort = Object.assign(
-        new ReplyError('EXECABORT Transaction discarded because of previous errors.'),
-        { command: { name: 'exec', args: [] }, previousErrors: [failedSet(), failedSet()] }
+        new ReplyError(
+          'EXECABORT Transaction discarded because of previous errors.'
+        ),
+        {
+          command: { name: 'exec', args: [] },
+          previousErrors: [failedSet(), failedSet()],
+        }
       );
 
       const serialized = await logThroughFastify(execAbort);
@@ -1007,8 +1128,16 @@ describe('serializeErrorForLog', () => {
         message: 'EXECABORT Transaction discarded because of previous errors.',
         command: { name: 'exec' },
         previousErrors: [
-          { type: 'ReplyError', command: { name: 'set' }, message: expect.stringContaining('OOM') },
-          { type: 'ReplyError', command: { name: 'set' }, message: expect.stringContaining('OOM') },
+          {
+            type: 'ReplyError',
+            command: { name: 'set' },
+            message: expect.stringContaining('OOM'),
+          },
+          {
+            type: 'ReplyError',
+            command: { name: 'set' },
+            message: expect.stringContaining('OOM'),
+          },
         ],
       });
     });
@@ -1031,7 +1160,10 @@ describe('serializeErrorForLog', () => {
     const b = Object.assign(new Error('b'), { peer: a });
     a.peer = b;
 
-    expect(serializeErrorForLog(a)).toMatchObject({ message: 'a', peer: { message: 'b' } });
+    expect(serializeErrorForLog(a)).toMatchObject({
+      message: 'a',
+      peer: { message: 'b' },
+    });
   });
 
   it('ends a cyclic cause chain and passes a non-error through', () => {
@@ -1040,7 +1172,9 @@ describe('serializeErrorForLog', () => {
     a.cause = b;
 
     expect(serializeErrorForLog(a)).toMatchObject({ message: 'a: b' });
-    expect(serializeErrorForLog('not an error' as unknown as Error)).toBe('not an error');
+    expect(serializeErrorForLog('not an error' as unknown as Error)).toBe(
+      'not an error'
+    );
     expect(serializeErrorForLog(undefined as unknown as Error)).toBeUndefined();
   });
 });

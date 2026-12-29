@@ -33,22 +33,39 @@ interface CapturedQuery {
  * for `returning()` (every column), an ARRAY for a projected
  * `returning({ ... })`, which drizzle issues with `rowMode: 'array'`.
  */
-function createRecordingDb(rows: (Record<string, unknown> | readonly unknown[])[] = []): {
+function createRecordingDb(
+  rows: (Record<string, unknown> | readonly unknown[])[] = []
+): {
   db: DbClient;
   queries: CapturedQuery[];
 } {
   const queries: CapturedQuery[] = [];
 
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
+      return Promise.resolve({
+        rows,
+        rowCount: rows.length,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
 
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 /** The realm the request was resolved to (#489). */
@@ -57,13 +74,20 @@ const STATE_HASH = 'a'.repeat(64);
 const CODE_HASH = 'c'.repeat(64);
 const CODE_EXPIRES_AT = 1_800_000_180_000;
 /** The Response Code as the repository receives it (#405): digest + deadline, never the code. */
-const RESPONSE_CODE = { codeHash: CODE_HASH, codeExpiresAt: CODE_EXPIRES_AT } as const;
+const RESPONSE_CODE = {
+  codeHash: CODE_HASH,
+  codeExpiresAt: CODE_EXPIRES_AT,
+} as const;
 
 describe('createOid4vpRequestStatesRepository.redeem', () => {
   it('issues exactly ONE statement — never a select followed by an update', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
+    await createOid4vpRequestStatesRepository(db).redeem(
+      REALM_ID,
+      STATE_HASH,
+      RESPONSE_CODE
+    );
 
     expect(queries).toHaveLength(1);
     expect(defined(queries[0]).text.toLowerCase()).not.toContain('select');
@@ -72,7 +96,11 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
   it('(OID4VP 1.0 §14.3.2) guards the update on unredeemed AND unexpired, and returns the row', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
+    await createOid4vpRequestStatesRepository(db).redeem(
+      REALM_ID,
+      STATE_HASH,
+      RESPONSE_CODE
+    );
 
     const sql = defined(queries[0]).text.toLowerCase();
 
@@ -90,7 +118,11 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
     const { db } = createRecordingDb([]);
 
     await expect(
-      createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE)
+      createOid4vpRequestStatesRepository(db).redeem(
+        REALM_ID,
+        STATE_HASH,
+        RESPONSE_CODE
+      )
     ).resolves.toBeUndefined();
   });
 
@@ -98,7 +130,11 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
     const { db } = createRecordingDb([{ id: 'row-1', state_hash: STATE_HASH }]);
 
     await expect(
-      createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE)
+      createOid4vpRequestStatesRepository(db).redeem(
+        REALM_ID,
+        STATE_HASH,
+        RESPONSE_CODE
+      )
     ).resolves.toBeDefined();
   });
 
@@ -108,7 +144,11 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
     // a consumed row must not keep a key (#377 Phase C review, F1).
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
+    await createOid4vpRequestStatesRepository(db).redeem(
+      REALM_ID,
+      STATE_HASH,
+      RESPONSE_CODE
+    );
 
     const sql = defined(queries[0]).text.toLowerCase();
     const setClause = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
@@ -128,7 +168,11 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
   it('writes the Response Code digest and deadline in the SAME statement, alongside the erasure', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeem(REALM_ID, STATE_HASH, RESPONSE_CODE);
+    await createOid4vpRequestStatesRepository(db).redeem(
+      REALM_ID,
+      STATE_HASH,
+      RESPONSE_CODE
+    );
 
     expect(queries).toHaveLength(1);
     const sql = defined(queries[0]).text.toLowerCase();
@@ -142,7 +186,10 @@ describe('createOid4vpRequestStatesRepository.redeem', () => {
     expect(queries[0]?.values).toContain(CODE_EXPIRES_AT);
     expect(defined(queries[0]).text).not.toContain(CODE_HASH);
     // The guard is untouched by the new columns.
-    const whereClause = sql.slice(sql.indexOf(' where '), sql.indexOf('returning'));
+    const whereClause = sql.slice(
+      sql.indexOf(' where '),
+      sql.indexOf('returning')
+    );
     expect(whereClause).not.toContain('"response_code');
     expect(whereClause).not.toContain('"same_device"');
   });
@@ -203,7 +250,9 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     expect(sql).toContain('"response_encryption_kid" =');
     // NOT the state digest: the encrypted path has no cleartext state to hash.
     // (`returning *` lists the column; the WHERE clause must not read it.)
-    expect(sql.slice(sql.indexOf('where'), sql.indexOf('returning'))).not.toContain('"state_hash"');
+    expect(
+      sql.slice(sql.indexOf('where'), sql.indexOf('returning'))
+    ).not.toContain('"state_hash"');
     expect(sql).toContain('"redeemed_at" is null');
     expect(sql).toContain('"expires_at" >');
     expect(sql).toContain('returning');
@@ -226,15 +275,25 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     const { db } = createRecordingDb([]);
 
     await expect(
-      createOid4vpRequestStatesRepository(db).redeemByEncryptionKid(REALM_ID, KID, RESPONSE_CODE)
+      createOid4vpRequestStatesRepository(db).redeemByEncryptionKid(
+        REALM_ID,
+        KID,
+        RESPONSE_CODE
+      )
     ).resolves.toBeUndefined();
   });
 
   it('returns the row when the guarded update matched', async () => {
-    const { db } = createRecordingDb([{ id: 'row-1', response_encryption_kid: KID }]);
+    const { db } = createRecordingDb([
+      { id: 'row-1', response_encryption_kid: KID },
+    ]);
 
     await expect(
-      createOid4vpRequestStatesRepository(db).redeemByEncryptionKid(REALM_ID, KID, RESPONSE_CODE)
+      createOid4vpRequestStatesRepository(db).redeemByEncryptionKid(
+        REALM_ID,
+        KID,
+        RESPONSE_CODE
+      )
     ).resolves.toBeDefined();
   });
 
@@ -286,9 +345,13 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     // as just written.
     expect(returning).toContain('"before"."response_encryption_kid"');
     expect(returning).toContain('"before"."response_encryption_private_jwk"');
-    expect(returning).toContain('"before"."response_encryption_key_protection"');
+    expect(returning).toContain(
+      '"before"."response_encryption_key_protection"'
+    );
     expect(returning).toContain('"before"."response_encryption_sealing_kid"');
-    expect(returning).not.toContain('"oid4vp_request_states"."response_encryption_private_jwk"');
+    expect(returning).not.toContain(
+      '"oid4vp_request_states"."response_encryption_private_jwk"'
+    );
     // Everything else is the row as it now stands, `redeemed_at` included.
     expect(returning).toContain('"oid4vp_request_states"."redeemed_at"');
     expect(returning).toContain('"oid4vp_request_states"."state_hash"');
@@ -321,7 +384,10 @@ describe('createOid4vpRequestStatesRepository.redeemByEncryptionKid', () => {
     // from the `before` image, and the guard does not read the new columns.
     const returning = sql.slice(sql.indexOf('returning'));
     expect(returning).not.toContain('"before"."response_code');
-    const whereClause = sql.slice(sql.indexOf(' where '), sql.indexOf('returning'));
+    const whereClause = sql.slice(
+      sql.indexOf(' where '),
+      sql.indexOf('returning')
+    );
     expect(whereClause).not.toContain('"response_code');
     expect(whereClause).not.toContain('"same_device"');
   });
@@ -337,7 +403,10 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
   it('issues exactly ONE statement — never a select followed by an update', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
+    await createOid4vpRequestStatesRepository(db).redeemResponseCode(
+      REALM_ID,
+      CODE_HASH
+    );
 
     expect(queries).toHaveLength(1);
     expect(defined(queries[0]).text.toLowerCase()).not.toContain('select');
@@ -346,10 +415,16 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
   it('guards on all five predicates: digest, code unredeemed, code unexpired, row redeemed, same-device', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
+    await createOid4vpRequestStatesRepository(db).redeemResponseCode(
+      REALM_ID,
+      CODE_HASH
+    );
 
     const sql = defined(queries[0]).text.toLowerCase();
-    const whereClause = sql.slice(sql.indexOf(' where '), sql.indexOf('returning'));
+    const whereClause = sql.slice(
+      sql.indexOf(' where '),
+      sql.indexOf('returning')
+    );
 
     expect(sql).toContain('update "oid4vp_request_states"');
     expect(sql).toContain('set "response_code_redeemed_at" =');
@@ -372,7 +447,10 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
   it('binds the digest as a parameter, never interpolated', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
+    await createOid4vpRequestStatesRepository(db).redeemResponseCode(
+      REALM_ID,
+      CODE_HASH
+    );
 
     expect(queries[0]?.values).toContain(CODE_HASH);
     expect(defined(queries[0]).text).not.toContain(CODE_HASH);
@@ -385,7 +463,10 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
     // DCQL query.
     const { db, queries } = createRecordingDb();
 
-    await createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH);
+    await createOid4vpRequestStatesRepository(db).redeemResponseCode(
+      REALM_ID,
+      CODE_HASH
+    );
 
     const sql = defined(queries[0]).text.toLowerCase();
     const returning = sql.slice(sql.indexOf('returning'));
@@ -404,7 +485,10 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
     const { db } = createRecordingDb([]);
 
     await expect(
-      createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH)
+      createOid4vpRequestStatesRepository(db).redeemResponseCode(
+        REALM_ID,
+        CODE_HASH
+      )
     ).resolves.toBeUndefined();
   });
 
@@ -412,7 +496,10 @@ describe('createOid4vpRequestStatesRepository.redeemResponseCode', () => {
     const { db } = createRecordingDb([[STATE_HASH]]);
 
     await expect(
-      createOid4vpRequestStatesRepository(db).redeemResponseCode(REALM_ID, CODE_HASH)
+      createOid4vpRequestStatesRepository(db).redeemResponseCode(
+        REALM_ID,
+        CODE_HASH
+      )
     ).resolves.toEqual({ stateHash: STATE_HASH });
   });
 });

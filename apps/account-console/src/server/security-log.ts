@@ -55,7 +55,11 @@ export async function loadSecurityLog(
     if (error instanceof AccountApiError && error.status === 401) {
       throw redirect({ to: SIGNED_OUT_PATH });
     }
-    if (error instanceof AccountApiError && error.status === 400 && cursor !== undefined) {
+    if (
+      error instanceof AccountApiError &&
+      error.status === 400 &&
+      cursor !== undefined
+    ) {
       throw redirect({
         to: '/security-log',
         search: kind === undefined ? {} : { kind },
@@ -65,9 +69,15 @@ export async function loadSecurityLog(
   }
   const log = securityLogOf(data);
   if (log === undefined) {
-    throw new Error('the account API answered a security log the console cannot read');
+    throw new Error(
+      'the account API answered a security log the console cannot read'
+    );
   }
-  return { log, ...(kind === undefined ? {} : { kind }), older: cursor !== undefined };
+  return {
+    log,
+    ...(kind === undefined ? {} : { kind }),
+    older: cursor !== undefined,
+  };
 }
 
 /**

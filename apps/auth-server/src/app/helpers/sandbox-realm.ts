@@ -126,12 +126,17 @@ export async function createSandboxRealm(
       primaryHost,
       tx
     );
-    const policies = await deps.policies.update(created.realm.id, SANDBOX_POLICY_PATCH, {
-      expectedVersion: created.realm.policiesVersion,
-      tx,
-    });
+    const policies = await deps.policies.update(
+      created.realm.id,
+      SANDBOX_POLICY_PATCH,
+      {
+        expectedVersion: created.realm.policiesVersion,
+        tx,
+      }
+    );
     await deps.provisionKeys(created.realm, tx);
-    const realm = (await deps.realms.findById(created.realm.id, tx)) ?? created.realm;
+    const realm =
+      (await deps.realms.findById(created.realm.id, tx)) ?? created.realm;
     return { realm, host: created.host.host, policies };
   });
 }
@@ -180,7 +185,9 @@ const FLOW_TEST_LIVE_ENVIRONMENTS: readonly Environment[] = Object.freeze([
   'staging',
 ] as const);
 
-const FLOW_TEST_SANDBOX_ENVIRONMENTS: readonly Environment[] = Object.freeze([...ENVIRONMENTS]);
+const FLOW_TEST_SANDBOX_ENVIRONMENTS: readonly Environment[] = Object.freeze([
+  ...ENVIRONMENTS,
+]);
 
 /**
  * The effective environments (ADR-008) whose clients the developer portal's

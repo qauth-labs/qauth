@@ -48,15 +48,19 @@ export class SmtpConnectionTransport implements Transport<SMTPSentMessageInfo> {
   ): void {
     this.deliver(mail).then(
       (info) => callback(null, info),
-      (error: unknown) => callback(error instanceof Error ? error : new Error('SMTP send failed'))
+      (error: unknown) =>
+        callback(error instanceof Error ? error : new Error('SMTP send failed'))
     );
   }
 
-  private async deliver(mail: MailMessage<SMTPSentMessageInfo>): Promise<SMTPSentMessageInfo> {
+  private async deliver(
+    mail: MailMessage<SMTPSentMessageInfo>
+  ): Promise<SMTPSentMessageInfo> {
     const { from, to } = mail.message.getEnvelope();
     const messageId = mail.message.messageId();
     const chunks: Buffer[] = [];
-    for await (const chunk of mail.message.createReadStream()) chunks.push(Buffer.from(chunk));
+    for await (const chunk of mail.message.createReadStream())
+      chunks.push(Buffer.from(chunk));
     const { auth, ...options } = this.options;
     await this.process.send(
       {

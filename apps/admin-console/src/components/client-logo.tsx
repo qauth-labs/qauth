@@ -3,7 +3,10 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { useId } from 'react';
 
 import type { ClientLogo, ClientLogoView } from '../server/client-logo';
-import { CLIENT_LOGO_ACTION_PATH, clientLogoImageHref } from '../server/client-logo-path';
+import {
+  CLIENT_LOGO_ACTION_PATH,
+  clientLogoImageHref,
+} from '../server/client-logo-path';
 import { ListFailureNotice } from './administration';
 import { LogoField, postLogoChange } from './logo-field';
 
@@ -18,7 +21,8 @@ import { LogoField, postLogoChange } from './logo-field';
  */
 
 /** Where docs.qauth.dev explains a client's logo. */
-export const CLIENT_LOGO_DOCS = 'https://docs.qauth.dev/operate/clients/#a-clients-logo';
+export const CLIENT_LOGO_DOCS =
+  'https://docs.qauth.dev/operate/clients/#a-clients-logo';
 
 export function ClientLogoSection({
   csrf,
@@ -63,7 +67,9 @@ export function ClientLogoSection({
           }}
           docs={CLIENT_LOGO_DOCS}
           saved={logo.logo}
-          imageHref={(sha256) => clientLogoImageHref(clientId, sha256, realmQuery)}
+          imageHref={(sha256) =>
+            clientLogoImageHref(clientId, sha256, realmQuery)
+          }
           backdrop="light"
           locked={locked}
           send={(change) =>
@@ -76,7 +82,10 @@ export function ClientLogoSection({
           }
         />
       ) : (
-        <ListFailureNotice failure={logo} refused={t('admin.clients.logo.refused-read')} />
+        <ListFailureNotice
+          failure={logo}
+          refused={t('admin.clients.logo.refused-read')}
+        />
       )}
     </section>
   );

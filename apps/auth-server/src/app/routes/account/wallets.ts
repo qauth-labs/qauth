@@ -3,7 +3,11 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
-import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
+import {
+  type PageQuery,
+  pageQuerySchema,
+  pageSchema,
+} from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { LastCredentialError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';

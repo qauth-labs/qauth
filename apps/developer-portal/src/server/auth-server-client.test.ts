@@ -16,7 +16,11 @@ const authServerClient = new AuthServerClient(() => ({
   AUTH_SERVER_URL: 'http://auth-server:3001',
 }));
 
-function mockFetch(status: number, body: unknown, contentType = 'application/json') {
+function mockFetch(
+  status: number,
+  body: unknown,
+  contentType = 'application/json'
+) {
   global.fetch = vi.fn().mockResolvedValue(
     new Response(body === null ? null : JSON.stringify(body), {
       status,
@@ -29,7 +33,11 @@ function mockFetch(status: number, body: unknown, contentType = 'application/jso
  * An RFC 9457 problem document, as every auth-server route but the OAuth
  * protocol endpoints answers an error (#513). Fastify appends the charset.
  */
-function mockProblem(status: number, code: string, extra: Record<string, unknown> = {}) {
+function mockProblem(
+  status: number,
+  code: string,
+  extra: Record<string, unknown> = {}
+) {
   mockFetch(
     status,
     {
@@ -48,14 +56,19 @@ function mockProblem(status: number, code: string, extra: Record<string, unknown
 
 /** An OAuth error body (RFC 6749 §5.2), as userinfo answers an error. */
 function mockOAuthError(status: number, error: string, description?: string) {
-  mockFetch(status, { error, ...(description ? { error_description: description } : {}) });
+  mockFetch(status, {
+    error,
+    ...(description ? { error_description: description } : {}),
+  });
 }
 
 /** An answer whose body is not JSON, as a proxy in front of the auth-server may send. */
 function mockText(status: number, text: string) {
   global.fetch = vi
     .fn()
-    .mockResolvedValue(new Response(text, { status, headers: { 'content-type': 'text/html' } }));
+    .mockResolvedValue(
+      new Response(text, { status, headers: { 'content-type': 'text/html' } })
+    );
 }
 
 afterEach(() => {
@@ -69,10 +82,8 @@ afterEach(() => {
 // TCP peer unless PORTAL_TRUST_PROXY lists it; see trust-proxy.test.ts).
 describe('client address forwarding (X-Forwarded-For)', () => {
   function sentHeaders(): Record<string, string> {
-    const [, init] = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      string,
-      RequestInit,
-    ];
+    const [, init] = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [string, RequestInit];
     return (init.headers ?? {}) as Record<string, string>;
   }
 
@@ -87,7 +98,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     receivedForwardedFor(undefined);
     mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('203.0.113.9');
     // No option that would make h3 read the X-Forwarded-For header itself.
@@ -99,7 +113,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     receivedForwardedFor('203.0.113.9, 192.0.2.1');
     mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('198.51.100.20');
   });
@@ -109,7 +126,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     receivedForwardedFor(undefined);
     mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('203.0.113.9');
   });
@@ -119,7 +139,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     receivedForwardedFor(undefined);
     mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('2001:db8::7');
   });
@@ -129,7 +152,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     receivedForwardedFor('203.0.113.9');
     mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
 
     expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
   });
@@ -141,7 +167,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
       receivedForwardedFor(undefined);
       mockFetch(200, { valid: true, findings: [] });
 
-      await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+      await authServerClient.validateCimd(
+        't',
+        'https://app.example.com/client.json'
+      );
 
       expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
     }
@@ -165,7 +194,10 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     });
     mockFetch(200, { valid: true, findings: [] });
 
-    await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
 
     expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
   });
@@ -201,7 +233,10 @@ describe('error mapping', () => {
 
   it('maps an already_exists conflict to a generic CONFLICT', async () => {
     mockProblem(409, 'already_exists');
-    const result = await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    const result = await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('CONFLICT');
@@ -211,14 +246,20 @@ describe('error mapping', () => {
 
   it('returns RATE_LIMITED on 429', async () => {
     mockProblem(429, 'too_many_requests');
-    const result = await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    const result = await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('RATE_LIMITED');
   });
 
   it('returns NETWORK_ERROR when fetch throws', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'));
-    const result = await authServerClient.validateCimd('t', 'https://app.example.com/client.json');
+    const result = await authServerClient.validateCimd(
+      't',
+      'https://app.example.com/client.json'
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('NETWORK_ERROR');
@@ -233,10 +274,8 @@ describe('authServerClient.userinfo', () => {
 
     await authServerClient.userinfo('valid-access-token');
 
-    const [url, init] = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      string,
-      RequestInit,
-    ];
+    const [url, init] = (global.fetch as unknown as ReturnType<typeof vi.fn>)
+      .mock.calls[0] as [string, RequestInit];
     expect(url).toBe('http://auth-server:3001/oauth/userinfo');
     expect(init.method).toBe('GET');
     expect((init.headers as Record<string, string>)['Authorization']).toBe(
@@ -245,7 +284,11 @@ describe('authServerClient.userinfo', () => {
   });
 
   it('returns ok result with user claims', async () => {
-    mockFetch(200, { sub: 'user-id', email: 'test@example.com', email_verified: true });
+    mockFetch(200, {
+      sub: 'user-id',
+      email: 'test@example.com',
+      email_verified: true,
+    });
     const result = await authServerClient.userinfo('valid-access-token');
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -331,7 +374,11 @@ const sampleView = {
 
 /** Answer each fetch in turn, with the headers given. */
 function mockFetches(
-  ...answers: Array<{ status: number; body: unknown; headers?: Record<string, string> }>
+  ...answers: Array<{
+    status: number;
+    body: unknown;
+    headers?: Record<string, string>;
+  }>
 ) {
   const fetchMock = vi.fn();
   for (const answer of answers) {
@@ -348,17 +395,19 @@ function mockFetches(
 
 /** The URL and init of the n-th fetch. */
 function fetchCall(n = 0): [string, RequestInit] {
-  return (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[n] as [
-    string,
-    RequestInit,
-  ];
+  return (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[
+    n
+  ] as [string, RequestInit];
 }
 
 describe('authServerClient.listClients', () => {
   it('reads the developer API, one page at a time, and maps each client', async () => {
     const fetchMock = mockFetches(
       { status: 200, body: { items: [sampleClient], nextCursor: 'page-2' } },
-      { status: 200, body: { items: [{ ...sampleClient, id: 'row-2' }], nextCursor: null } }
+      {
+        status: 200,
+        body: { items: [{ ...sampleClient, id: 'row-2' }], nextCursor: null },
+      }
     );
 
     const result = await authServerClient.listClients('at');
@@ -368,11 +417,15 @@ describe('authServerClient.listClients', () => {
       data: { clients: [sampleView, { ...sampleView, id: 'row-2' }] },
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchCall(0)[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients?limit=200');
+    expect(fetchCall(0)[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/clients?limit=200'
+    );
     expect(fetchCall(1)[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/clients?limit=200&cursor=page-2'
     );
-    expect(fetchCall(0)[1].headers).toMatchObject({ Authorization: 'Bearer at' });
+    expect(fetchCall(0)[1].headers).toMatchObject({
+      Authorization: 'Bearer at',
+    });
   });
 
   it('stops at a list that never ends rather than following it forever', async () => {
@@ -385,7 +438,9 @@ describe('authServerClient.listClients', () => {
     );
     const result = await authServerClient.listClients('at');
     expect(result.ok).toBe(false);
-    expect((global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(50);
+    expect(
+      (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length
+    ).toBe(50);
   });
 
   it('maps 401 to UNAUTHENTICATED', async () => {
@@ -445,7 +500,9 @@ describe('authServerClient.getClient', () => {
     mockFetches({ status: 200, body: sampleClient, headers: { etag: '"v1"' } });
     const result = await authServerClient.getClient('at', 'row-1');
     expect(result).toEqual({ ok: true, data: { ...sampleView, etag: '"v1"' } });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1'
+    );
   });
 
   it('maps 404 to NOT_FOUND (not owned / missing)', async () => {
@@ -458,7 +515,10 @@ describe('authServerClient.getClient', () => {
 
 describe('authServerClient.createClient', () => {
   it('sends the developer API names and returns the client with a one-time secret on 201', async () => {
-    mockFetches({ status: 201, body: { ...sampleClient, client_secret: 'a'.repeat(64) } });
+    mockFetches({
+      status: 201,
+      body: { ...sampleClient, client_secret: 'a'.repeat(64) },
+    });
     const result = await authServerClient.createClient('at', {
       name: 'My App',
       redirectUris: ['https://app.example.com/cb'],
@@ -486,15 +546,17 @@ describe('authServerClient.createClient', () => {
     }
   });
 
-  it.each(['validation_error', 'invalid_redirect_uri', 'invalid_client_metadata', 'invalid_scope'])(
-    'maps %s to VALIDATION_ERROR',
-    async (code) => {
-      mockProblem(400, code);
-      const result = await authServerClient.createClient('at', { name: 'x' });
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.error.code).toBe('VALIDATION_ERROR');
-    }
-  );
+  it.each([
+    'validation_error',
+    'invalid_redirect_uri',
+    'invalid_client_metadata',
+    'invalid_scope',
+  ])('maps %s to VALIDATION_ERROR', async (code) => {
+    mockProblem(400, code);
+    const result = await authServerClient.createClient('at', { name: 'x' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('VALIDATION_ERROR');
+  });
 
   it('maps 429 to RATE_LIMITED', async () => {
     mockProblem(429, 'too_many_requests');
@@ -528,15 +590,24 @@ describe('authServerClient.updateClient', () => {
       'Content-Type': 'application/merge-patch+json',
       'If-Match': '"v1"',
     });
-    expect(JSON.parse(init.body as string)).toEqual({ client_name: 'Renamed', description: null });
+    expect(JSON.parse(init.body as string)).toEqual({
+      client_name: 'Renamed',
+      description: null,
+    });
   });
 
   it('reads the current version first when it was given none', async () => {
     const fetchMock = mockFetches(
       { status: 200, body: sampleClient, headers: { etag: '"v7"' } },
-      { status: 200, body: { ...sampleClient, enabled: false }, headers: { etag: '"v8"' } }
+      {
+        status: 200,
+        body: { ...sampleClient, enabled: false },
+        headers: { etag: '"v8"' },
+      }
     );
-    const result = await authServerClient.updateClient('at', 'row-1', { enabled: false });
+    const result = await authServerClient.updateClient('at', 'row-1', {
+      enabled: false,
+    });
     expect(result.ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchCall(0)[1].method).toBe('GET');
@@ -545,7 +616,12 @@ describe('authServerClient.updateClient', () => {
 
   it('maps a client changed since it was read (412) to CONFLICT', async () => {
     mockProblem(412, 'precondition_failed');
-    const result = await authServerClient.updateClient('at', 'row-1', { name: 'x' }, '"old"');
+    const result = await authServerClient.updateClient(
+      'at',
+      'row-1',
+      { name: 'x' },
+      '"old"'
+    );
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('CONFLICT');
@@ -557,14 +633,18 @@ describe('authServerClient.updateClient', () => {
 describe('authServerClient.deleteClient', () => {
   it('returns ok with null data on 204 without parsing a body', async () => {
     const jsonSpy = vi.fn(() => Promise.reject(new Error('no body')));
-    global.fetch = vi
-      .fn()
-      .mockResolvedValue({ ok: true, status: 204, json: jsonSpy } as unknown as Response);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204,
+      json: jsonSpy,
+    } as unknown as Response);
     const result = await authServerClient.deleteClient('at', 'row-1');
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.data).toBeNull();
     expect(jsonSpy).not.toHaveBeenCalled();
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1'
+    );
   });
 
   it('maps 404 to NOT_FOUND', async () => {
@@ -604,7 +684,10 @@ describe('authServerClient client secrets (#606)', () => {
   };
 
   it('lists the secrets, one page at a time, and maps each', async () => {
-    mockFetches({ status: 200, body: { items: [wireSecret], nextCursor: null } });
+    mockFetches({
+      status: 200,
+      body: { items: [wireSecret], nextCursor: null },
+    });
     const result = await authServerClient.listClientSecrets('at', 'row-1');
     expect(result).toEqual({
       ok: true,
@@ -625,17 +708,29 @@ describe('authServerClient client secrets (#606)', () => {
   });
 
   it('adds one with its label and carries the one-time value', async () => {
-    mockFetches({ status: 201, body: { ...wireSecret, client_secret: 'b'.repeat(64) } });
-    const result = await authServerClient.addClientSecret('at', 'row-1', { label: 'Rotation' });
+    mockFetches({
+      status: 201,
+      body: { ...wireSecret, client_secret: 'b'.repeat(64) },
+    });
+    const result = await authServerClient.addClientSecret('at', 'row-1', {
+      label: 'Rotation',
+    });
     expect(result.ok && result.data.clientSecret).toBe('b'.repeat(64));
     expect(result.ok && result.data.id).toBe('secret-1');
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/clients/row-1/secrets');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/clients/row-1/secrets'
+    );
     expect(fetchCall()[1].method).toBe('POST');
-    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ label: 'Rotation' });
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({
+      label: 'Rotation',
+    });
   });
 
   it('adds one with no label as an empty object, which the server names', async () => {
-    mockFetches({ status: 201, body: { ...wireSecret, client_secret: 'b'.repeat(64) } });
+    mockFetches({
+      status: 201,
+      body: { ...wireSecret, client_secret: 'b'.repeat(64) },
+    });
     await authServerClient.addClientSecret('at', 'row-1', {});
     expect(JSON.parse(fetchCall()[1].body as string)).toEqual({});
   });
@@ -654,7 +749,11 @@ describe('authServerClient client secrets (#606)', () => {
 
   it('retires one at its path', async () => {
     mockFetches({ status: 204, body: null });
-    const result = await authServerClient.retireClientSecret('at', 'row-1', 'secret/1');
+    const result = await authServerClient.retireClientSecret(
+      'at',
+      'row-1',
+      'secret/1'
+    );
     expect(result.ok).toBe(true);
     expect(fetchCall()[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/clients/row-1/secrets/secret%2F1'
@@ -664,7 +763,10 @@ describe('authServerClient client secrets (#606)', () => {
 });
 
 describe("authServerClient a client's sessions and refresh families (#625)", () => {
-  const user = { id: '0190a000-0000-7000-8000-000000000001', displayName: 'Ada Lovelace' };
+  const user = {
+    id: '0190a000-0000-7000-8000-000000000001',
+    displayName: 'Ada Lovelace',
+  };
 
   it('reads one page of refresh families from a cursor, and maps each', async () => {
     mockFetches({
@@ -683,7 +785,11 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
         nextCursor: 'next',
       },
     });
-    const result = await authServerClient.listClientRefreshFamilies('at', 'row-1', 'c/1');
+    const result = await authServerClient.listClientRefreshFamilies(
+      'at',
+      'row-1',
+      'c/1'
+    );
     expect(result).toEqual({
       ok: true,
       data: {
@@ -736,14 +842,19 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
 
   it('revokes a family and ends a session at their paths', async () => {
     mockFetches({ status: 204, body: null });
-    expect((await authServerClient.revokeClientRefreshFamily('at', 'row-1', 'f/1')).ok).toBe(true);
+    expect(
+      (await authServerClient.revokeClientRefreshFamily('at', 'row-1', 'f/1'))
+        .ok
+    ).toBe(true);
     expect(fetchCall()[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/clients/row-1/refresh-families/f%2F1'
     );
     expect(fetchCall()[1].method).toBe('DELETE');
 
     mockFetches({ status: 204, body: null });
-    expect((await authServerClient.endClientSession('at', 'row-1', 's/1')).ok).toBe(true);
+    expect(
+      (await authServerClient.endClientSession('at', 'row-1', 's/1')).ok
+    ).toBe(true);
     expect(fetchCall()[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/clients/row-1/sessions/s%2F1'
     );
@@ -751,17 +862,33 @@ describe("authServerClient a client's sessions and refresh families (#625)", () 
   });
 
   it('revokes all with the confirmation as typed, and maps a refused one to VALIDATION_ERROR', async () => {
-    mockFetches({ status: 200, body: { revokedRefreshTokens: 3, endedSessions: 2 } });
-    const result = await authServerClient.revokeAllClientAccess('at', 'row-1', 'app-1');
-    expect(result).toEqual({ ok: true, data: { revokedRefreshTokens: 3, endedSessions: 2 } });
+    mockFetches({
+      status: 200,
+      body: { revokedRefreshTokens: 3, endedSessions: 2 },
+    });
+    const result = await authServerClient.revokeAllClientAccess(
+      'at',
+      'row-1',
+      'app-1'
+    );
+    expect(result).toEqual({
+      ok: true,
+      data: { revokedRefreshTokens: 3, endedSessions: 2 },
+    });
     expect(fetchCall()[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/clients/row-1/sessions/revoke-all'
     );
     expect(fetchCall()[1].method).toBe('POST');
-    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ confirm: 'app-1' });
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({
+      confirm: 'app-1',
+    });
 
     mockProblem(400, 'bad_request');
-    const refused = await authServerClient.revokeAllClientAccess('at', 'row-1', 'App');
+    const refused = await authServerClient.revokeAllClientAccess(
+      'at',
+      'row-1',
+      'App'
+    );
     expect(!refused.ok && refused.error.code).toBe('VALIDATION_ERROR');
   });
 });
@@ -782,10 +909,15 @@ describe('authServerClient CIMD validator (#604)', () => {
     };
     mockFetches({ status: 200, body: answer });
 
-    const result = await authServerClient.validateCimd('at', 'http://app.example.com/c.json');
+    const result = await authServerClient.validateCimd(
+      'at',
+      'http://app.example.com/c.json'
+    );
 
     expect(result).toEqual({ ok: true, data: answer });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/cimd/validate');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/cimd/validate'
+    );
     expect(fetchCall()[1].method).toBe('POST');
     expect(fetchCall()[1].headers).toMatchObject({
       Authorization: 'Bearer at',
@@ -802,7 +934,9 @@ describe('authServerClient search and token inspector (#607)', () => {
 
   it('searches with the query in the URL, and reads the three groups', async () => {
     const answer = {
-      clients: [{ id: 'row-1', client_id: 'app-1', name: 'App', enabled: true }],
+      clients: [
+        { id: 'row-1', client_id: 'app-1', name: 'App', enabled: true },
+      ],
       sessions: [],
       tokens: [{ jti: 'jti-1', client_id: 'app-1', revoked: true }],
     };
@@ -815,7 +949,9 @@ describe('authServerClient search and token inspector (#607)', () => {
       'http://auth-server:3001/developer/v1-rc.1/search?q=a+b%26c&limit=7'
     );
     expect(fetchCall()[1].method).toBe('GET');
-    expect(fetchCall()[1].headers).toMatchObject({ Authorization: 'Bearer at' });
+    expect(fetchCall()[1].headers).toMatchObject({
+      Authorization: 'Bearer at',
+    });
   });
 
   it('leaves out the limit when none is given, and treats a group the answer lacks as empty', async () => {
@@ -823,8 +959,13 @@ describe('authServerClient search and token inspector (#607)', () => {
 
     const result = await authServerClient.searchRealm('at', 'app');
 
-    expect(result).toEqual({ ok: true, data: { clients: [], sessions: [], tokens: [] } });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/search?q=app');
+    expect(result).toEqual({
+      ok: true,
+      data: { clients: [], sessions: [], tokens: [] },
+    });
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/search?q=app'
+    );
   });
 
   it('maps a refused query to VALIDATION_ERROR', async () => {
@@ -832,14 +973,22 @@ describe('authServerClient search and token inspector (#607)', () => {
 
     const result = await authServerClient.searchRealm('at', 'app');
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR', status: 400 } });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR', status: 400 },
+    });
   });
 
   it('posts the token in the body only, with the portal token as Bearer', async () => {
     const inspection = {
       issuedByRealm: true,
       tokenType: 'access_token',
-      key: { kid: 'k1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+      key: {
+        kid: 'k1',
+        algorithm: 'ES384',
+        purpose: 'token_signing',
+        state: 'active',
+      },
       subject: 'user-1',
       client_id: 'app-1',
       audience: ['https://api.example.com'],
@@ -857,7 +1006,9 @@ describe('authServerClient search and token inspector (#607)', () => {
     const result = await authServerClient.inspectToken('at', TOKEN);
 
     expect(result).toEqual({ ok: true, data: inspection });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/tokens/inspect');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/tokens/inspect'
+    );
     expect(fetchCall()[0]).not.toContain(TOKEN);
     expect(fetchCall()[1].method).toBe('POST');
     expect(fetchCall()[1].headers).toMatchObject({
@@ -870,11 +1021,17 @@ describe('authServerClient search and token inspector (#607)', () => {
   it('maps the one 404 to NOT_FOUND and a 429 to RATE_LIMITED, with no token in either error', async () => {
     mockProblem(404, 'not_found');
     const notIssued = await authServerClient.inspectToken('at', TOKEN);
-    expect(notIssued).toMatchObject({ ok: false, error: { code: 'NOT_FOUND', status: 404 } });
+    expect(notIssued).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND', status: 404 },
+    });
 
     mockProblem(429, 'too_many_requests');
     const limited = await authServerClient.inspectToken('at', TOKEN);
-    expect(limited).toMatchObject({ ok: false, error: { code: 'RATE_LIMITED', status: 429 } });
+    expect(limited).toMatchObject({
+      ok: false,
+      error: { code: 'RATE_LIMITED', status: 429 },
+    });
 
     expect(JSON.stringify([notIssued, limited])).not.toContain(TOKEN);
   });
@@ -884,7 +1041,10 @@ describe('authServerClient search and token inspector (#607)', () => {
 
     const result = await authServerClient.inspectToken('at', TOKEN);
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'NETWORK_ERROR' } });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'NETWORK_ERROR' },
+    });
     expect(JSON.stringify(result)).not.toContain(TOKEN);
   });
 });
@@ -894,7 +1054,13 @@ describe('authServerClient resource servers (#605)', () => {
     id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0b01',
     resource: 'https://mcp.example.com/notes',
     name: 'Notes',
-    scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+    scopes: [
+      {
+        scope: 'notes:read',
+        text: { en: 'Read your notes' },
+        sensitive: false,
+      },
+    ],
     status: 'pending',
     createdAt: '2025-06-15T15:06:40.000Z',
     updatedAt: '2025-06-15T15:06:40.000Z',
@@ -903,7 +1069,13 @@ describe('authServerClient resource servers (#605)', () => {
     id: wire.id,
     resource: wire.resource,
     name: 'Notes',
-    scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+    scopes: [
+      {
+        scope: 'notes:read',
+        text: { en: 'Read your notes' },
+        sensitive: false,
+      },
+    ],
     status: 'pending',
     createdAt: 1750000000000,
     updatedAt: 1750000000000,
@@ -912,7 +1084,10 @@ describe('authServerClient resource servers (#605)', () => {
   it('lists the developer’s own, one page at a time, mapping the times', async () => {
     mockFetches(
       { status: 200, body: { items: [wire], nextCursor: 'page-2' } },
-      { status: 200, body: { items: [{ ...wire, name: null }], nextCursor: null } }
+      {
+        status: 200,
+        body: { items: [{ ...wire, name: null }], nextCursor: null },
+      }
     );
     const result = await authServerClient.listResourceServers('at');
     expect(result).toEqual({
@@ -925,20 +1100,31 @@ describe('authServerClient resource servers (#605)', () => {
     expect(fetchCall(1)[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/resource-servers?limit=200&cursor=page-2'
     );
-    expect(fetchCall()[1].headers).toMatchObject({ Authorization: 'Bearer at' });
+    expect(fetchCall()[1].headers).toMatchObject({
+      Authorization: 'Bearer at',
+    });
   });
 
   it('reads one by its id, and answers another developer’s as not found', async () => {
     mockFetches({ status: 200, body: wire });
-    await expect(authServerClient.getResourceServer('at', 'a/b')).resolves.toEqual({
+    await expect(
+      authServerClient.getResourceServer('at', 'a/b')
+    ).resolves.toEqual({
       ok: true,
       data: mapped,
     });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/resource-servers/a%2Fb');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/resource-servers/a%2Fb'
+    );
 
     mockFetches({
       status: 404,
-      body: { type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found' },
+      body: {
+        type: 'about:blank',
+        title: 'Not Found',
+        status: 404,
+        code: 'not_found',
+      },
       headers: { 'content-type': 'application/problem+json' },
     });
     const missing = await authServerClient.getResourceServer('at', wire.id);
@@ -953,17 +1139,26 @@ describe('authServerClient resource servers (#605)', () => {
       scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' } }],
     };
     mockFetches({ status: 201, body: wire });
-    await expect(authServerClient.createResourceServer('at', input)).resolves.toEqual({
+    await expect(
+      authServerClient.createResourceServer('at', input)
+    ).resolves.toEqual({
       ok: true,
       data: mapped,
     });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.1/resource-servers');
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.1/resource-servers'
+    );
     expect(fetchCall()[1].method).toBe('POST');
     expect(JSON.parse(fetchCall()[1].body as string)).toEqual(input);
 
     mockFetches({
       status: 409,
-      body: { type: 'about:blank', title: 'Conflict', status: 409, code: 'already_exists' },
+      body: {
+        type: 'about:blank',
+        title: 'Conflict',
+        status: 409,
+        code: 'already_exists',
+      },
       headers: { 'content-type': 'application/problem+json' },
     });
     const duplicate = await authServerClient.createResourceServer('at', input);
@@ -990,15 +1185,26 @@ describe('authServerClient API keys (#524)', () => {
     expect(listed).toEqual({
       ok: true,
       data: {
-        apiKeys: [{ ...wireKey, createdAt: 1_750_000_000_000, revokedAt: 1_750_000_000_000 }],
+        apiKeys: [
+          {
+            ...wireKey,
+            createdAt: 1_750_000_000_000,
+            revokedAt: 1_750_000_000_000,
+          },
+        ],
       },
     });
     expect(fetchCall()[0]).toBe(
       'http://auth-server:3001/developer/v1-rc.1/clients/row-1/api-keys?limit=200'
     );
 
-    mockFetches({ status: 201, body: { ...wireKey, revokedAt: null, key: 'qauth_abc_secret' } });
-    const minted = await authServerClient.createApiKey('at', 'row-1', { name: 'ci' });
+    mockFetches({
+      status: 201,
+      body: { ...wireKey, revokedAt: null, key: 'qauth_abc_secret' },
+    });
+    const minted = await authServerClient.createApiKey('at', 'row-1', {
+      name: 'ci',
+    });
     expect(minted.ok).toBe(true);
     if (minted.ok) expect(minted.data.key).toBe('qauth_abc_secret');
 
@@ -1015,7 +1221,9 @@ describe('authServerClient.createApiKey', () => {
   it('maps the environment gate (403 forbidden) to FORBIDDEN', async () => {
     // ADR-008 §6: static API keys are minted for development clients only.
     mockProblem(403, 'forbidden');
-    const result = await authServerClient.createApiKey('at', 'client-uuid', { name: 'ci' });
+    const result = await authServerClient.createApiKey('at', 'client-uuid', {
+      name: 'ci',
+    });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('FORBIDDEN');

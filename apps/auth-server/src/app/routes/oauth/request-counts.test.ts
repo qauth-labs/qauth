@@ -9,10 +9,16 @@ import { connect, type Socket } from 'node:net';
 
 import formbody from '@fastify/formbody';
 import rateLimit from '@fastify/rate-limit';
-import { JWTInvalidError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  JWTInvalidError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clientSecretsStub } from '../../../testing/client-secrets';
@@ -28,10 +34,15 @@ vi.mock('../../helpers/user-events', async (importOriginal) => ({
 vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../helpers/authorization-challenge-round', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../helpers/authorization-challenge-round')>()),
-  createChallengeRounds: () => ({ run: vi.fn() }),
-}));
+vi.mock(
+  '../../helpers/authorization-challenge-round',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../helpers/authorization-challenge-round')
+    >()),
+    createChallengeRounds: () => ({ run: vi.fn() }),
+  })
+);
 vi.mock('../../../config/env', () => ({
   env: {
     INTROSPECT_RATE_LIMIT: 3,
@@ -58,7 +69,9 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 let app: FastifyInstance;
 const clients = new Map<string, Record<string, unknown>>();
-const findByClientId = vi.fn(async (_realmId: string, clientId: string) => clients.get(clientId));
+const findByClientId = vi.fn(async (_realmId: string, clientId: string) =>
+  clients.get(clientId)
+);
 /** No code is known: every redemption is refused, after its client authenticated. */
 const findByCode = vi.fn(async () => undefined);
 const verifyPassword = vi.fn(async () => true);
@@ -89,10 +102,15 @@ beforeEach(async () => {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.decorate('repositories', {
-    oauthClientSecrets: { ...clientSecretsStub(), touchLastUsed: vi.fn(async () => undefined) },
+    oauthClientSecrets: {
+      ...clientSecretsStub(),
+      touchLastUsed: vi.fn(async () => undefined),
+    },
     oauthClients: { findByClientId },
     authorizationCodes: { findByCode, findByCodeIncludingUsed: findByCode },
-    refreshTokens: { findByTokenHashIncludingRevoked: vi.fn(async () => undefined) },
+    refreshTokens: {
+      findByTokenHashIncludingRevoked: vi.fn(async () => undefined),
+    },
   } as never);
   app.decorate('passwordHasher', { verifyPassword } as never);
   // A token that does not verify: every answered call is `active: false`.
@@ -127,7 +145,11 @@ function introspect(payload: string, headers: Record<string, string> = FORM) {
 
 function introspectAs(clientId: string) {
   return introspect(
-    new URLSearchParams({ token: 'x', client_id: clientId, client_secret: 'secret' }).toString()
+    new URLSearchParams({
+      token: 'x',
+      client_id: clientId,
+      client_secret: 'secret',
+    }).toString()
   );
 }
 
@@ -146,28 +168,45 @@ describe('the introspection endpoint counts an address for every refused request
 
   it.each([
     ['a body the schema refuses', 'a&b&c', FORM, 400],
-    ['a body over the limit', 'a'.repeat(OAUTH_FORM_BODY_LIMIT_BYTES + 1), FORM, 413],
-    ['a media type it does not take', '<a/>', { 'content-type': 'application/xml' }, 415],
+    [
+      'a body over the limit',
+      'a'.repeat(OAUTH_FORM_BODY_LIMIT_BYTES + 1),
+      FORM,
+      413,
+    ],
+    [
+      'a media type it does not take',
+      '<a/>',
+      { 'content-type': 'application/xml' },
+      415,
+    ],
     [
       'a client identifier outside its characters',
       'token=x',
-      { ...FORM, authorization: `Basic ${Buffer.from('a%00b:secret').toString('base64')}` },
+      {
+        ...FORM,
+        authorization: `Basic ${Buffer.from('a%00b:secret').toString('base64')}`,
+      },
       401,
     ],
-  ])('counts %s, and past the count reads no body', async (_name, payload, headers, status) => {
-    client('notes-rs');
-    for (let n = 0; n < LIMIT; n += 1) {
-      const refused = await introspect(payload, headers);
-      expect(refused.statusCode, refused.body).toBeGreaterThanOrEqual(400);
-      if (n < LIMIT - 1) expect(refused.statusCode, refused.body).toBe(status);
+  ])(
+    'counts %s, and past the count reads no body',
+    async (_name, payload, headers, status) => {
+      client('notes-rs');
+      for (let n = 0; n < LIMIT; n += 1) {
+        const refused = await introspect(payload, headers);
+        expect(refused.statusCode, refused.body).toBeGreaterThanOrEqual(400);
+        if (n < LIMIT - 1)
+          expect(refused.statusCode, refused.body).toBe(status);
+      }
+      const next = await introspect(payload, headers);
+      expect(next.statusCode, next.body).toBe(429);
+      expect(Number(next.headers['retry-after'])).toBeGreaterThan(0);
+      // The address's refusals cover every request from it.
+      expect((await good()).statusCode).toBe(429);
+      expect(findByClientId).not.toHaveBeenCalled();
     }
-    const next = await introspect(payload, headers);
-    expect(next.statusCode, next.body).toBe(429);
-    expect(Number(next.headers['retry-after'])).toBeGreaterThan(0);
-    // The address's refusals cover every request from it.
-    expect((await good()).statusCode).toBe(429);
-    expect(findByClientId).not.toHaveBeenCalled();
-  });
+  );
 
   it('counts a body its sender never completed', async () => {
     client('notes-rs');
@@ -194,7 +233,8 @@ describe('the introspection endpoint counts an address for every refused request
 
   it('counts nothing for a client whose requests are right', async () => {
     client('notes-rs', { introspectionRateLimit: 100 });
-    for (let n = 0; n < LIMIT * 3; n += 1) expect((await good()).statusCode).toBe(200);
+    for (let n = 0; n < LIMIT * 3; n += 1)
+      expect((await good()).statusCode).toBe(200);
   });
 });
 
@@ -284,14 +324,23 @@ describe('the authorization challenge endpoint counts what it refuses before the
   it.each([
     ['an Origin header', { ...FORM, origin: 'https://spa.example.com' }],
     ['a JSON body', { 'content-type': 'application/json' }],
-  ])('answers 429 past the limit for %s, and records nothing more', async (_name, headers) => {
-    const send = () =>
-      app.inject({ method: 'POST', url: '/authorize-challenge', headers, payload: '{}' });
-    for (let n = 0; n < LIMIT; n += 1) expect((await send()).statusCode).toBe(400);
-    expect(emitUserEvent).toHaveBeenCalledTimes(LIMIT);
-    expect((await send()).statusCode).toBe(429);
-    expect(emitUserEvent).toHaveBeenCalledTimes(LIMIT);
-  });
+  ])(
+    'answers 429 past the limit for %s, and records nothing more',
+    async (_name, headers) => {
+      const send = () =>
+        app.inject({
+          method: 'POST',
+          url: '/authorize-challenge',
+          headers,
+          payload: '{}',
+        });
+      for (let n = 0; n < LIMIT; n += 1)
+        expect((await send()).statusCode).toBe(400);
+      expect(emitUserEvent).toHaveBeenCalledTimes(LIMIT);
+      expect((await send()).statusCode).toBe(429);
+      expect(emitUserEvent).toHaveBeenCalledTimes(LIMIT);
+    }
+  );
 });
 
 describe('the token and revocation endpoints count an address for what proves no client', () => {
@@ -336,7 +385,9 @@ describe('the token and revocation endpoints count an address for what proves no
       expect(answer.json()).toMatchObject({ error: 'invalid_grant' });
       expect((await revoke('console')).statusCode).toBe(200);
     }
-    expect((await redeem('console', 'secret')).headers['x-ratelimit-limit']).toBe('600');
+    expect(
+      (await redeem('console', 'secret')).headers['x-ratelimit-limit']
+    ).toBe('600');
   });
 
   it('counts refused credentials, and past the count checks none', async () => {
@@ -348,7 +399,10 @@ describe('the token and revocation endpoints count an address for what proves no
       expect((await revoke('console')).statusCode).toBe(401);
     }
     const checked = verifyPassword.mock.calls.length;
-    for (const refused of [await redeem('console', 'secret'), await revoke('console')]) {
+    for (const refused of [
+      await redeem('console', 'secret'),
+      await revoke('console'),
+    ]) {
       expect(refused.statusCode).toBe(429);
       expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
     }
@@ -372,9 +426,13 @@ describe('the token and revocation endpoints count an address for what proves no
     client('console');
     for (let n = 0; n < LIMIT * 2; n += 1) {
       verifyPassword.mockRejectedValueOnce(
-        n % 2 === 0 ? new TemporarilyUnavailableError(5) : new Error('the pool is gone')
+        n % 2 === 0
+          ? new TemporarilyUnavailableError(5)
+          : new Error('the pool is gone')
       );
-      expect((await redeem('console', 'secret')).statusCode).toBeGreaterThanOrEqual(500);
+      expect(
+        (await redeem('console', 'secret')).statusCode
+      ).toBeGreaterThanOrEqual(500);
       verifyPassword.mockRejectedValueOnce(new TemporarilyUnavailableError(5));
       expect((await revoke('console')).statusCode).toBe(503);
     }
@@ -385,16 +443,24 @@ describe('the token and revocation endpoints count an address for what proves no
   it.each([
     ['a public client', { tokenEndpointAuthMethod: 'none' }, undefined],
     ['a client that registered itself', { dynamicRegisteredAt: 1 }, 'secret'],
-  ])('counts %s before it looks further, a burst included', async (_name, extra, secret) => {
-    client('app', extra);
-    const answers = await Promise.all(
-      Array.from({ length: LIMIT * 5 }, () => redeem('app', secret))
-    );
-    expect(answers.filter(({ statusCode }) => statusCode === 400)).toHaveLength(LIMIT);
-    expect(answers.filter(({ statusCode }) => statusCode === 429)).toHaveLength(LIMIT * 4);
-    if (secret === undefined) expect(findByClientId).toHaveBeenCalledTimes(LIMIT);
-    else expect(verifyPassword).toHaveBeenCalledTimes(LIMIT);
-  });
+  ])(
+    'counts %s before it looks further, a burst included',
+    async (_name, extra, secret) => {
+      client('app', extra);
+      const answers = await Promise.all(
+        Array.from({ length: LIMIT * 5 }, () => redeem('app', secret))
+      );
+      expect(
+        answers.filter(({ statusCode }) => statusCode === 400)
+      ).toHaveLength(LIMIT);
+      expect(
+        answers.filter(({ statusCode }) => statusCode === 429)
+      ).toHaveLength(LIMIT * 4);
+      if (secret === undefined)
+        expect(findByClientId).toHaveBeenCalledTimes(LIMIT);
+      else expect(verifyPassword).toHaveBeenCalledTimes(LIMIT);
+    }
+  );
 
   function redeemRefusedCode(secret?: string) {
     return app.inject({
@@ -419,7 +485,9 @@ describe('the token and revocation endpoints count an address for what proves no
       expect(refused.statusCode, refused.body).toBe(400);
       expect(refused.json()).toMatchObject({ error: 'invalid_request' });
     }
-    expect((await redeem('console', 'secret')).json()).toMatchObject({ error: 'invalid_grant' });
+    expect((await redeem('console', 'secret')).json()).toMatchObject({
+      error: 'invalid_grant',
+    });
   });
 
   it('does not count a body the schema refuses when the server could not check the client', async () => {
@@ -429,7 +497,9 @@ describe('the token and revocation endpoints count an address for what proves no
       const refused = await redeemRefusedCode('secret');
       expect(refused.statusCode, refused.body).toBe(400);
     }
-    expect((await redeem('console', 'secret')).json()).toMatchObject({ error: 'invalid_grant' });
+    expect((await redeem('console', 'secret')).json()).toMatchObject({
+      error: 'invalid_grant',
+    });
   });
 
   it('records a refused credential of a body the schema refuses', async () => {
@@ -448,16 +518,19 @@ describe('the token and revocation endpoints count an address for what proves no
     ['a wrong credential', {}, 'secret'],
     ['no credential', {}, undefined],
     ['a client that registered itself', { dynamicRegisteredAt: 1 }, 'secret'],
-  ])('counts a body the schema refuses with %s, as one request', async (name, extra, secret) => {
-    client('console', extra);
-    for (let n = 0; n < LIMIT; n += 1) {
-      if (name === 'a wrong credential') wrongSecret();
-      const refused = await redeemRefusedCode(secret);
-      expect(refused.statusCode, refused.body).toBe(400);
-      expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+  ])(
+    'counts a body the schema refuses with %s, as one request',
+    async (name, extra, secret) => {
+      client('console', extra);
+      for (let n = 0; n < LIMIT; n += 1) {
+        if (name === 'a wrong credential') wrongSecret();
+        const refused = await redeemRefusedCode(secret);
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect(refused.json()).toMatchObject({ error: 'invalid_request' });
+      }
+      expect((await redeemRefusedCode(secret)).statusCode).toBe(429);
     }
-    expect((await redeemRefusedCode(secret)).statusCode).toBe(429);
-  });
+  );
 
   it('does not count a body over the size limit, which a visitor may have made that long', async () => {
     client('console');
@@ -504,10 +577,18 @@ describe('the token and revocation endpoints count an address for what proves no
 
   it('counts a body the schema refuses', async () => {
     for (let n = 0; n < LIMIT; n += 1) {
-      const refused = await app.inject({ method: 'POST', url: '/token', headers: FORM });
+      const refused = await app.inject({
+        method: 'POST',
+        url: '/token',
+        headers: FORM,
+      });
       expect(refused.statusCode).toBe(400);
     }
-    const next = await app.inject({ method: 'POST', url: '/token', headers: FORM });
+    const next = await app.inject({
+      method: 'POST',
+      url: '/token',
+      headers: FORM,
+    });
     expect(next.statusCode).toBe(429);
   });
 });

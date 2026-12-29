@@ -58,13 +58,20 @@ const RFC7515_A3 = {
 
 describe('ES256 known-answer vector (RFC 7515 A.3)', () => {
   it('verifies the specification vector with the algorithm pinned to ES256', async () => {
-    const publicKey = await importPublicSigningJwk({ ...RFC7515_A3.jwk }, 'ES256');
+    const publicKey = await importPublicSigningJwk(
+      { ...RFC7515_A3.jwk },
+      'ES256'
+    );
 
-    const { claims, protectedHeader } = await verifyWithHeader(RFC7515_A3.token, publicKey, {
-      algorithms: ['ES256'],
-      issuer: 'joe',
-      currentDate: RFC7515_A3.currentDate,
-    });
+    const { claims, protectedHeader } = await verifyWithHeader(
+      RFC7515_A3.token,
+      publicKey,
+      {
+        algorithms: ['ES256'],
+        issuer: 'joe',
+        currentDate: RFC7515_A3.currentDate,
+      }
+    );
 
     expect(protectedHeader['alg']).toBe('ES256');
     expect(claims['iss']).toBe('joe');
@@ -73,7 +80,10 @@ describe('ES256 known-answer vector (RFC 7515 A.3)', () => {
   });
 
   it('rejects the same vector when the verifier pins EdDSA', async () => {
-    const publicKey = await importPublicSigningJwk({ ...RFC7515_A3.jwk }, 'ES256');
+    const publicKey = await importPublicSigningJwk(
+      { ...RFC7515_A3.jwk },
+      'ES256'
+    );
 
     await expect(
       verifyWithHeader(RFC7515_A3.token, publicKey, {
@@ -84,7 +94,10 @@ describe('ES256 known-answer vector (RFC 7515 A.3)', () => {
   });
 
   it('rejects the vector once its exp has passed', async () => {
-    const publicKey = await importPublicSigningJwk({ ...RFC7515_A3.jwk }, 'ES256');
+    const publicKey = await importPublicSigningJwk(
+      { ...RFC7515_A3.jwk },
+      'ES256'
+    );
 
     await expect(
       verify(RFC7515_A3.token, publicKey, {
@@ -99,16 +112,24 @@ describe('sign / verify (ES256)', () => {
   it('round-trips claims through a compact JWS', async () => {
     const { privateKey, publicKey } = await generateSigningKeyPair('ES256');
 
-    const token = await sign({ sub: 'wallet-1', nonce: 'n-1' }, privateKey, 'ES256', {
-      issuer: ISSUER,
-      expiresIn: 300,
-      audience: 'https://wallet.example.com',
-    });
+    const token = await sign(
+      { sub: 'wallet-1', nonce: 'n-1' },
+      privateKey,
+      'ES256',
+      {
+        issuer: ISSUER,
+        expiresIn: 300,
+        audience: 'https://wallet.example.com',
+      }
+    );
 
     expect(token.split('.')).toHaveLength(3);
     expect(decodeProtectedHeader(token).alg).toBe('ES256');
 
-    const claims = await verify(token, publicKey, { algorithms: ['ES256'], issuer: ISSUER });
+    const claims = await verify(token, publicKey, {
+      algorithms: ['ES256'],
+      issuer: ISSUER,
+    });
     expect(claims['sub']).toBe('wallet-1');
     expect(claims['nonce']).toBe('n-1');
   });
@@ -126,13 +147,18 @@ describe('sign / verify (ES256)', () => {
   it('carries an OID4VP request-object typ and kid through the protected header', async () => {
     const { privateKey, publicKey } = await generateSigningKeyPair('ES256');
 
-    const token = await sign({ response_type: 'vp_token' }, privateKey, 'ES256', {
-      issuer: ISSUER,
-      expiresIn: 300,
-      audience: 'https://wallet.example.com',
-      typ: 'oauth-authz-req+jwt',
-      header: { kid: 'verifier-es256-1' },
-    });
+    const token = await sign(
+      { response_type: 'vp_token' },
+      privateKey,
+      'ES256',
+      {
+        issuer: ISSUER,
+        expiresIn: 300,
+        audience: 'https://wallet.example.com',
+        typ: 'oauth-authz-req+jwt',
+        header: { kid: 'verifier-es256-1' },
+      }
+    );
 
     const { protectedHeader } = await verifyWithHeader(token, publicKey, {
       algorithms: ['ES256'],
@@ -154,9 +180,9 @@ describe('sign / verify (ES256)', () => {
       audience: 'a',
     });
 
-    await expect(verify(token, other.publicKey, { algorithms: ['ES256'] })).rejects.toBeInstanceOf(
-      CryptoVerificationError
-    );
+    await expect(
+      verify(token, other.publicKey, { algorithms: ['ES256'] })
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
   it('rejects a token whose signature has been tampered with', async () => {
@@ -173,7 +199,9 @@ describe('sign / verify (ES256)', () => {
     const flipped = (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1);
 
     await expect(
-      verify([header, payload, flipped].join('.'), publicKey, { algorithms: ['ES256'] })
+      verify([header, payload, flipped].join('.'), publicKey, {
+        algorithms: ['ES256'],
+      })
     ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
@@ -189,13 +217,18 @@ describe('sign / verify (ES256)', () => {
     assert.isDefined(payload);
     const forged = Buffer.from(
       JSON.stringify({
-        ...(JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>),
+        ...(JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<
+          string,
+          unknown
+        >),
         sub: 'admin',
       })
     ).toString('base64url');
 
     await expect(
-      verify([header, forged, signature].join('.'), publicKey, { algorithms: ['ES256'] })
+      verify([header, forged, signature].join('.'), publicKey, {
+        algorithms: ['ES256'],
+      })
     ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 });
@@ -209,9 +242,9 @@ describe('ES256 algorithm confusion (#298 acceptance: unexpected alg is rejected
       audience: 'a',
     });
 
-    await expect(verify(token, publicKey, { algorithms: ['ES256'] })).rejects.toBeInstanceOf(
-      CryptoVerificationError
-    );
+    await expect(
+      verify(token, publicKey, { algorithms: ['ES256'] })
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
   it('rejects an ES256 token at a verifier pinned to EdDSA (QAuth token-layer posture)', async () => {
@@ -222,9 +255,9 @@ describe('ES256 algorithm confusion (#298 acceptance: unexpected alg is rejected
       audience: 'a',
     });
 
-    await expect(verify(token, publicKey, { algorithms: ['EdDSA'] })).rejects.toBeInstanceOf(
-      CryptoVerificationError
-    );
+    await expect(
+      verify(token, publicKey, { algorithms: ['EdDSA'] })
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
   it('rejects a token whose header alg was rewritten to a pinned algorithm', async () => {
@@ -236,19 +269,25 @@ describe('ES256 algorithm confusion (#298 acceptance: unexpected alg is rejected
     });
 
     const [, payload, signature] = token.split('.');
-    const rewritten = Buffer.from(JSON.stringify({ alg: 'EdDSA' })).toString('base64url');
+    const rewritten = Buffer.from(JSON.stringify({ alg: 'EdDSA' })).toString(
+      'base64url'
+    );
 
     // The header is part of the signing input, so rewriting it to the algorithm
     // the verifier accepts cannot help an attacker: the signature no longer
     // covers the bytes presented.
     await expect(
-      verify([rewritten, payload, signature].join('.'), publicKey, { algorithms: ['EdDSA'] })
+      verify([rewritten, payload, signature].join('.'), publicKey, {
+        algorithms: ['EdDSA'],
+      })
     ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
   it("rejects an unsigned token claiming alg 'none'", async () => {
     const { publicKey } = await generateSigningKeyPair('ES256');
-    const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url');
+    const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString(
+      'base64url'
+    );
     const payload = Buffer.from(
       JSON.stringify({ sub: 'admin', iss: ISSUER, exp: 4_102_444_800 })
     ).toString('base64url');
@@ -259,23 +298,30 @@ describe('ES256 algorithm confusion (#298 acceptance: unexpected alg is rejected
   });
 
   it('rejects an ES384 (P-384) token at a verifier pinned to ES256', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('ES384', { extractable: false });
+    const { privateKey, publicKey } = await generateKeyPair('ES384', {
+      extractable: false,
+    });
     const token = await new SignJWT({ sub: 'u' })
       .setProtectedHeader({ alg: 'ES384' })
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(privateKey);
 
-    await expect(verify(token, publicKey, { algorithms: ['ES256'] })).rejects.toBeInstanceOf(
-      CryptoVerificationError
-    );
+    await expect(
+      verify(token, publicKey, { algorithms: ['ES256'] })
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 });
 
 describe('exportPublicSigningJwk / importPublicSigningJwk (ES256)', () => {
   it('round-trips an ES256 verification key through a fully-specified JWK', async () => {
-    const { privateKey, publicKey } = await generateSigningKeyPair('ES256', { extractable: true });
-    const jwk = await exportPublicSigningJwk(publicKey, { alg: 'ES256', kid: 'wallet-1' });
+    const { privateKey, publicKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
+    const jwk = await exportPublicSigningJwk(publicKey, {
+      alg: 'ES256',
+      kid: 'wallet-1',
+    });
 
     expect(jwk).toMatchObject({
       kty: 'EC',
@@ -292,20 +338,26 @@ describe('exportPublicSigningJwk / importPublicSigningJwk (ES256)', () => {
       expiresIn: 300,
       audience: 'a',
     });
-    await expect(verify(token, reimported, { algorithms: ['ES256'] })).resolves.toMatchObject({
+    await expect(
+      verify(token, reimported, { algorithms: ['ES256'] })
+    ).resolves.toMatchObject({
       sub: 'u',
     });
   });
 
   it('refuses to export a private key as a public JWK', async () => {
-    const { privateKey } = await generateSigningKeyPair('ES256', { extractable: true });
-    await expect(exportPublicSigningJwk(privateKey, { alg: 'ES256' })).rejects.toThrow(
-      /requires a public key/
-    );
+    const { privateKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
+    await expect(
+      exportPublicSigningJwk(privateKey, { alg: 'ES256' })
+    ).rejects.toThrow(/requires a public key/);
   });
 
   it('rejects a JWK carrying private material', async () => {
-    const { privateKey } = await generateSigningKeyPair('ES256', { extractable: true });
+    const { privateKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
     const privateJwk = await exportJWK(privateKey);
 
     await expect(importPublicSigningJwk(privateJwk, 'ES256')).rejects.toThrow(
@@ -317,37 +369,52 @@ describe('exportPublicSigningJwk / importPublicSigningJwk (ES256)', () => {
     const { publicKey } = await generateKeyPair('ES384', { extractable: true });
     const jwk = await exportJWK(publicKey);
 
-    await expect(importPublicSigningJwk(jwk, 'ES256')).rejects.toThrow(/'crv' must be 'P-256'/);
+    await expect(importPublicSigningJwk(jwk, 'ES256')).rejects.toThrow(
+      /'crv' must be 'P-256'/
+    );
   });
 
   it('rejects an OKP (Ed25519) JWK imported as ES256 (wrong key type)', async () => {
-    const { publicKey } = await generateSigningKeyPair('EdDSA', { extractable: true });
+    const { publicKey } = await generateSigningKeyPair('EdDSA', {
+      extractable: true,
+    });
     const jwk = await exportJWK(publicKey);
 
-    await expect(importPublicSigningJwk(jwk, 'ES256')).rejects.toThrow(/'kty' must be 'EC'/);
+    await expect(importPublicSigningJwk(jwk, 'ES256')).rejects.toThrow(
+      /'kty' must be 'EC'/
+    );
   });
 
   it('rejects a JWK whose own alg contradicts the caller pin', async () => {
-    const { publicKey } = await generateSigningKeyPair('ES256', { extractable: true });
+    const { publicKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
     const jwk = await exportPublicSigningJwk(publicKey, { alg: 'ES256' });
 
-    await expect(importPublicSigningJwk({ ...jwk, alg: 'ES384' }, 'ES256')).rejects.toThrow(
-      /declares alg 'ES384'/
-    );
+    await expect(
+      importPublicSigningJwk({ ...jwk, alg: 'ES384' }, 'ES256')
+    ).rejects.toThrow(/declares alg 'ES384'/);
   });
 
   it("rejects a JWK marked use:'enc' as a signing key", async () => {
-    const { publicKey } = await generateSigningKeyPair('ES256', { extractable: true });
+    const { publicKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
     const jwk = await exportPublicSigningJwk(publicKey, { alg: 'ES256' });
 
-    await expect(importPublicSigningJwk({ ...jwk, use: 'enc' }, 'ES256')).rejects.toThrow(
-      /must declare 'sig'/
-    );
+    await expect(
+      importPublicSigningJwk({ ...jwk, use: 'enc' }, 'ES256')
+    ).rejects.toThrow(/must declare 'sig'/);
   });
 
   it('still round-trips an EdDSA key, unchanged by the ES256 widening', async () => {
-    const { publicKey } = await generateSigningKeyPair('EdDSA', { extractable: true });
-    const jwk = await exportPublicSigningJwk(publicKey, { alg: 'EdDSA', kid: 'ed-1' });
+    const { publicKey } = await generateSigningKeyPair('EdDSA', {
+      extractable: true,
+    });
+    const jwk = await exportPublicSigningJwk(publicKey, {
+      alg: 'EdDSA',
+      kid: 'ed-1',
+    });
 
     expect(jwk).toMatchObject({ kty: 'OKP', alg: 'EdDSA', use: 'sig' });
     await expect(importPublicSigningJwk(jwk, 'EdDSA')).resolves.toBeDefined();
@@ -365,7 +432,9 @@ describe('ES256 signing keys are not encryption keys', () => {
   });
 
   it('cannot be used for ECDH key agreement (the platform refuses)', async () => {
-    const { publicKey } = await generateSigningKeyPair('ES256', { extractable: true });
+    const { publicKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
 
     await expect(
       new CompactEncrypt(new TextEncoder().encode('{}'))
@@ -375,17 +444,23 @@ describe('ES256 signing keys are not encryption keys', () => {
   });
 
   it('an ES256 key exported as a JWK is refused by the encryption importer', async () => {
-    const { publicKey } = await generateSigningKeyPair('ES256', { extractable: true });
+    const { publicKey } = await generateSigningKeyPair('ES256', {
+      extractable: true,
+    });
     const jwk = await exportPublicSigningJwk(publicKey, { alg: 'ES256' });
 
-    await expect(importEncryptionPublicJwk(jwk)).rejects.toThrow(/declares alg 'ES256'/);
+    await expect(importEncryptionPublicJwk(jwk)).rejects.toThrow(
+      /declares alg 'ES256'/
+    );
   });
 
   it('an ECDH-ES key JWK is refused by the signing importer', async () => {
     const pair = await generateEphemeralEncryptionKeyPair();
     const jwk = await exportEncryptionPublicJwk(pair);
 
-    await expect(importPublicSigningJwk(jwk, 'ES256')).rejects.toThrow(/declares alg 'ECDH-ES'/);
+    await expect(importPublicSigningJwk(jwk, 'ES256')).rejects.toThrow(
+      /declares alg 'ECDH-ES'/
+    );
   });
 
   it('a raw ECDH JWK stripped of its alg/use hints still cannot verify an ES256 token', async () => {

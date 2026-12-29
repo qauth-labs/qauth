@@ -1,6 +1,9 @@
 import { createRemoteJWKSet, customFetch, type JWTVerifyGetKey } from 'jose';
 
-import { type ClientAuthentication, clientAuthenticator } from './client-auth.js';
+import {
+  type ClientAuthentication,
+  clientAuthenticator,
+} from './client-auth.js';
 import {
   clearLoginCookie,
   isCookieName,
@@ -115,7 +118,13 @@ export interface ClientConfig {
 /** The `prompt` values QAuth accepts. */
 export type Prompt = 'none' | 'login' | 'consent' | 'select_account' | 'create';
 
-const PROMPTS: readonly string[] = ['none', 'login', 'consent', 'select_account', 'create'];
+const PROMPTS: readonly string[] = [
+  'none',
+  'login',
+  'consent',
+  'select_account',
+  'create',
+];
 
 /** Options of one `login.start`. */
 export interface LoginStartOptions {
@@ -177,10 +186,12 @@ export interface LoginCallbackResult {
 }
 
 /** The token type URI of an access token (RFC 8693 §3), the default subject token type. */
-export const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
+export const ACCESS_TOKEN_TYPE =
+  'urn:ietf:params:oauth:token-type:access_token';
 
 /** The `grant_type` of a token exchange (RFC 8693 §2.1). */
-const TOKEN_EXCHANGE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+const TOKEN_EXCHANGE_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /** An RFC 8693 token exchange request (#676). */
 export interface TokenExchangeRequest {
@@ -283,7 +294,10 @@ export interface QAuthClient {
   verifyLogoutToken(token: string): Promise<LogoutTokenClaims>;
   readonly login: {
     /** Start a sign-in: the redirect to the authorization server and the login cookie. */
-    start(request?: Request, options?: LoginStartOptions): Promise<LoginStartResult>;
+    start(
+      request?: Request,
+      options?: LoginStartOptions
+    ): Promise<LoginStartResult>;
     /** Finish it on the redirect URI: check the response, redeem the code, validate the ID token. */
     callback(request: Request): Promise<LoginCallbackResult>;
     /** The login cookie's name. */
@@ -302,12 +316,19 @@ function redirectResponse(location: string, setCookie: string): Response {
 }
 
 /** `value` as an absolute https URL (or http on a loopback host), with no fragment. */
-export function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
+export function configUrl(
+  value: unknown,
+  name: string,
+  allowQuery: boolean
+): URL {
   let url: URL;
   try {
     url = new URL(String(value));
   } catch {
-    throw new ConfigurationError('invalid_config', `${name} must be an absolute URL`);
+    throw new ConfigurationError(
+      'invalid_config',
+      `${name} must be an absolute URL`
+    );
   }
   if (url.protocol !== 'https:' && !isPlainLoopback(url)) {
     throw new ConfigurationError(
@@ -316,10 +337,16 @@ export function configUrl(value: unknown, name: string, allowQuery: boolean): UR
     );
   }
   if (url.hash !== '' || (!allowQuery && url.search !== '')) {
-    throw new ConfigurationError('invalid_config', `${name} must have no fragment or query`);
+    throw new ConfigurationError(
+      'invalid_config',
+      `${name} must have no fragment or query`
+    );
   }
   if (url.username !== '' || url.password !== '') {
-    throw new ConfigurationError('invalid_config', `${name} must carry no credentials`);
+    throw new ConfigurationError(
+      'invalid_config',
+      `${name} must carry no credentials`
+    );
   }
   return url;
 }
@@ -359,10 +386,13 @@ function hasControlCharacter(value: string): boolean {
 }
 
 /** The resource indicators of `value`: absolute URLs without a fragment (RFC 8707). */
-function resourcesOf(value: string | readonly string[] | undefined): string[] | undefined {
+function resourcesOf(
+  value: string | readonly string[] | undefined
+): string[] | undefined {
   if (value === undefined) return undefined;
   const list = typeof value === 'string' ? [value] : [...value];
-  if (list.length === 0 || list.length > 10) throw new LoginError('invalid_request');
+  if (list.length === 0 || list.length > 10)
+    throw new LoginError('invalid_request');
   for (const resource of list) {
     try {
       if (new URL(resource).hash !== '') throw new Error('fragment');
@@ -378,7 +408,9 @@ const MAX_TOKEN_LENGTH = 16_384;
 
 /** Whether `value` is a token the client may send: printable ASCII, no space, bounded. */
 export const isTokenValue = (value: unknown): value is string =>
-  typeof value === 'string' && value.length <= MAX_TOKEN_LENGTH && /^[\x21-\x7e]+$/.test(value);
+  typeof value === 'string' &&
+  value.length <= MAX_TOKEN_LENGTH &&
+  /^[\x21-\x7e]+$/.test(value);
 
 /** `body` when it is a JSON object, otherwise `undefined`. */
 export const objectOf = (body: unknown): Record<string, unknown> | undefined =>
@@ -395,7 +427,8 @@ function listOf(value: string | readonly string[] | undefined): string[] {
 }
 
 /** An `invalid_request` the SDK refuses before sending. */
-const notSent = (reason: TokenRequestProblem) => new TokenError('invalid_request', { reason });
+const notSent = (reason: TokenRequestProblem) =>
+  new TokenError('invalid_request', { reason });
 
 /**
  * The body of an RFC 8693 token exchange request, without the client's
@@ -405,9 +438,11 @@ const notSent = (reason: TokenRequestProblem) => new TokenError('invalid_request
  * type, each resource, each audience, and the scopes joined by spaces.
  */
 function tokenExchangeBody(request: TokenExchangeRequest): URLSearchParams {
-  if (typeof request !== 'object' || request === null) throw notSent('invalid_parameter');
+  if (typeof request !== 'object' || request === null)
+    throw notSent('invalid_parameter');
   const subjectTokenType = request.subjectTokenType ?? ACCESS_TOKEN_TYPE;
-  const { subjectToken, actorToken, actorTokenType, requestedTokenType } = request;
+  const { subjectToken, actorToken, actorTokenType, requestedTokenType } =
+    request;
   if (!isTokenValue(subjectToken) || !isTokenValue(subjectTokenType)) {
     throw notSent('invalid_parameter');
   }
@@ -420,7 +455,8 @@ function tokenExchangeBody(request: TokenExchangeRequest): URLSearchParams {
     throw notSent('actor_token_type_without_actor_token');
   }
   if (
-    (actorToken !== undefined && (!isTokenValue(actorToken) || !isTokenValue(actorTokenType))) ||
+    (actorToken !== undefined &&
+      (!isTokenValue(actorToken) || !isTokenValue(actorTokenType))) ||
     (requestedTokenType !== undefined && !isTokenValue(requestedTokenType))
   ) {
     throw notSent('invalid_parameter');
@@ -449,7 +485,11 @@ function tokenExchangeBody(request: TokenExchangeRequest): URLSearchParams {
       throw notSent('invalid_parameter');
     }
     // RFC 8707 §2: an absolute URI without a fragment.
-    if (url.hash !== '' || typeof resource !== 'string' || resource.includes('#')) {
+    if (
+      url.hash !== '' ||
+      typeof resource !== 'string' ||
+      resource.includes('#')
+    ) {
       throw notSent('invalid_parameter');
     }
   }
@@ -474,7 +514,8 @@ function tokenExchangeBody(request: TokenExchangeRequest): URLSearchParams {
     body.set('actor_token', actorToken);
     body.set('actor_token_type', actorTokenType);
   }
-  if (requestedTokenType !== undefined) body.set('requested_token_type', requestedTokenType);
+  if (requestedTokenType !== undefined)
+    body.set('requested_token_type', requestedTokenType);
   for (const resource of resources) body.append('resource', resource);
   for (const audience of audiences) body.append('audience', audience);
   if (scopes.length > 0) body.set('scope', scopes.join(' '));
@@ -490,8 +531,15 @@ const expiresAtOf = (expiresIn: number): number =>
  * valid token response. The ID token is kept only when `keepIdToken`: one
  * the client validates.
  */
-function tokenSetOf(answer: Record<string, unknown>, keepIdToken: boolean): TokenSet | undefined {
-  const { access_token: accessToken, token_type: tokenType, expires_in: expiresIn } = answer;
+function tokenSetOf(
+  answer: Record<string, unknown>,
+  keepIdToken: boolean
+): TokenSet | undefined {
+  const {
+    access_token: accessToken,
+    token_type: tokenType,
+    expires_in: expiresIn,
+  } = answer;
   const refreshToken = answer['refresh_token'];
   const idToken = answer['id_token'];
   const granted = answer['scope'];
@@ -500,8 +548,10 @@ function tokenSetOf(answer: Record<string, unknown>, keepIdToken: boolean): Toke
     accessToken === '' ||
     typeof tokenType !== 'string' ||
     tokenType === '' ||
-    (expiresIn !== undefined && (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn))) ||
-    (refreshToken !== undefined && (typeof refreshToken !== 'string' || refreshToken === '')) ||
+    (expiresIn !== undefined &&
+      (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn))) ||
+    (refreshToken !== undefined &&
+      (typeof refreshToken !== 'string' || refreshToken === '')) ||
     (idToken !== undefined && typeof idToken !== 'string') ||
     (granted !== undefined && typeof granted !== 'string')
   ) {
@@ -510,16 +560,24 @@ function tokenSetOf(answer: Record<string, unknown>, keepIdToken: boolean): Toke
   return {
     accessToken,
     tokenType,
-    ...(expiresIn === undefined ? {} : { expiresAt: expiresAtOf(expiresIn as number) }),
-    ...(refreshToken === undefined ? {} : { refreshToken: refreshToken as string }),
-    ...(idToken === undefined || !keepIdToken ? {} : { idToken: idToken as string }),
+    ...(expiresIn === undefined
+      ? {}
+      : { expiresAt: expiresAtOf(expiresIn as number) }),
+    ...(refreshToken === undefined
+      ? {}
+      : { refreshToken: refreshToken as string }),
+    ...(idToken === undefined || !keepIdToken
+      ? {}
+      : { idToken: idToken as string }),
     ...(granted === undefined ? {} : { scope: granted as string }),
     raw: answer,
   };
 }
 
 /** The result of a token exchange answer, or `undefined` when it is not a valid one (rfc8693 §2.2.1). */
-function exchangeResultOf(answer: Record<string, unknown>): TokenExchangeResult | undefined {
+function exchangeResultOf(
+  answer: Record<string, unknown>
+): TokenExchangeResult | undefined {
   const tokens = tokenSetOf(answer, false);
   const issuedTokenType = answer['issued_token_type'];
   if (tokens === undefined || !isTokenValue(issuedTokenType)) return undefined;
@@ -529,13 +587,16 @@ function exchangeResultOf(answer: Record<string, unknown>): TokenExchangeResult 
     tokenType: tokens.tokenType,
     ...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
     ...(tokens.scope === undefined ? {} : { scope: tokens.scope }),
-    ...(tokens.refreshToken === undefined ? {} : { refreshToken: tokens.refreshToken }),
+    ...(tokens.refreshToken === undefined
+      ? {}
+      : { refreshToken: tokens.refreshToken }),
     raw: answer,
   };
 }
 
 /** Whether a token answer's `token_type` is `DPoP`, compared without case (RFC 9449 §5). */
-export const isDpopTokenType = (tokenType: string): boolean => tokenType.toLowerCase() === 'dpop';
+export const isDpopTokenType = (tokenType: string): boolean =>
+  tokenType.toLowerCase() === 'dpop';
 
 /** The {@link TokenError} of a token or revocation endpoint's refusal. */
 function tokenRefusal(response: JsonResponse): TokenError {
@@ -556,7 +617,9 @@ function asTokenError(error: unknown): unknown {
   ) {
     return new TokenError(
       error.code,
-      error.upstreamStatus === undefined ? {} : { upstreamStatus: error.upstreamStatus }
+      error.upstreamStatus === undefined
+        ? {}
+        : { upstreamStatus: error.upstreamStatus }
     );
   }
   return error;
@@ -568,12 +631,18 @@ const MAX_END_SESSION_STATE_LENGTH = 512;
 /** Create a redirect-login client. Throws a {@link ConfigurationError} for a configuration that cannot work. */
 export function createClient(config: ClientConfig): QAuthClient {
   if (typeof config !== 'object' || config === null) {
-    throw new ConfigurationError('invalid_config', 'createClient needs a configuration');
+    throw new ConfigurationError(
+      'invalid_config',
+      'createClient needs a configuration'
+    );
   }
   const issuerUrl = configUrl(config.issuer, 'issuer', false);
   const issuer = config.issuer;
   if (issuerUrl.href.replace(/\/$/, '') !== issuer.replace(/\/$/, '')) {
-    throw new ConfigurationError('invalid_config', 'issuer must be written in its normal form');
+    throw new ConfigurationError(
+      'invalid_config',
+      'issuer must be written in its normal form'
+    );
   }
   configUrl(config.redirectUri, 'redirectUri', true);
   const redirectUri = config.redirectUri;
@@ -582,21 +651,33 @@ export function createClient(config: ClientConfig): QAuthClient {
     config.clientId === '' ||
     config.clientId.length > 2048
   ) {
-    throw new ConfigurationError('invalid_config', 'clientId must be a non-empty string');
+    throw new ConfigurationError(
+      'invalid_config',
+      'clientId must be a non-empty string'
+    );
   }
   const clientId = config.clientId;
   const scopes = [...(config.scopes ?? ['openid'])];
   if (scopes.length === 0 || !scopes.every(isToken)) {
-    throw new ConfigurationError('invalid_config', 'scopes must be non-empty scope tokens');
+    throw new ConfigurationError(
+      'invalid_config',
+      'scopes must be non-empty scope tokens'
+    );
   }
   const scope = scopes.join(' ');
   const openid = scopes.includes('openid');
-  const authenticator = clientAuthenticator(clientId, config.clientAuthentication);
+  const authenticator = clientAuthenticator(
+    clientId,
+    config.clientAuthentication
+  );
 
   const configuredAlgorithms = config.idTokenSigningAlgorithms;
   if (configuredAlgorithms !== undefined) {
     if (configuredAlgorithms.length === 0) {
-      throw new ConfigurationError('invalid_config', 'idTokenSigningAlgorithms must not be empty');
+      throw new ConfigurationError(
+        'invalid_config',
+        'idTokenSigningAlgorithms must not be empty'
+      );
     }
     for (const alg of configuredAlgorithms) {
       if (isForbiddenAlgorithm(alg) || !ID_TOKEN_ALGORITHMS.includes(alg)) {
@@ -608,7 +689,13 @@ export function createClient(config: ClientConfig): QAuthClient {
     }
   }
 
-  const ttl = bounded(config.pendingLoginTtlSeconds, 'pendingLoginTtlSeconds', 60, 3600, 600);
+  const ttl = bounded(
+    config.pendingLoginTtlSeconds,
+    'pendingLoginTtlSeconds',
+    60,
+    3600,
+    600
+  );
   const tolerance = bounded(
     config.clockToleranceSeconds,
     'clockToleranceSeconds',
@@ -623,15 +710,28 @@ export function createClient(config: ClientConfig): QAuthClient {
     DISCOVERY_CACHE_MAX_SECONDS,
     DISCOVERY_CACHE_DEFAULT_SECONDS
   );
-  const timeoutMs = bounded(config.httpTimeoutMs, 'httpTimeoutMs', 100, 120_000, 10_000);
+  const timeoutMs = bounded(
+    config.httpTimeoutMs,
+    'httpTimeoutMs',
+    100,
+    120_000,
+    10_000
+  );
 
   const secure = config.cookie?.secure ?? true;
-  const cookieName = config.cookie?.name ?? (secure ? '__Host-qauth-login' : 'qauth-login');
+  const cookieName =
+    config.cookie?.name ?? (secure ? '__Host-qauth-login' : 'qauth-login');
   if (!isCookieName(cookieName)) {
-    throw new ConfigurationError('invalid_config', 'cookie.name must be a cookie token');
+    throw new ConfigurationError(
+      'invalid_config',
+      'cookie.name must be a cookie token'
+    );
   }
   if (cookieName.startsWith('__Host-') && !secure) {
-    throw new ConfigurationError('invalid_config', 'a __Host- cookie must be secure');
+    throw new ConfigurationError(
+      'invalid_config',
+      'a __Host- cookie must be secure'
+    );
   }
   const cookie: LoginCookie = { name: cookieName, secure };
 
@@ -656,9 +756,13 @@ export function createClient(config: ClientConfig): QAuthClient {
       }
     },
   };
-  const fetchImpl = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl =
+    config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   if (typeof fetchImpl !== 'function') {
-    throw new ConfigurationError('invalid_config', 'no fetch: pass one, or run where fetch exists');
+    throw new ConfigurationError(
+      'invalid_config',
+      'no fetch: pass one, or run where fetch exists'
+    );
   }
   const limits: HttpLimits = { fetch: fetchImpl, timeoutMs };
   const discovery = new DiscoveryCache(issuer, openid, discoveryTtl, limits);
@@ -678,7 +782,10 @@ export function createClient(config: ClientConfig): QAuthClient {
     }
     dpopAlgorithm = algorithm;
   } else if (dpopSetting !== undefined && dpopSetting !== false) {
-    throw new ConfigurationError('invalid_config', 'dpop must be a boolean or { algorithm }');
+    throw new ConfigurationError(
+      'invalid_config',
+      'dpop must be a boolean or { algorithm }'
+    );
   }
   const nonces = new DpopNonces();
 
@@ -698,9 +805,13 @@ export function createClient(config: ClientConfig): QAuthClient {
   };
 
   /** The algorithms to accept: the configured ones, or the server's this SDK verifies. */
-  const algorithmsFor = (metadata: AuthorizationServerMetadata): readonly string[] => {
+  const algorithmsFor = (
+    metadata: AuthorizationServerMetadata
+  ): readonly string[] => {
     if (configuredAlgorithms !== undefined) return configuredAlgorithms;
-    const listed = metadata.id_token_signing_alg_values_supported ?? DEFAULT_ID_TOKEN_ALGORITHMS;
+    const listed =
+      metadata.id_token_signing_alg_values_supported ??
+      DEFAULT_ID_TOKEN_ALGORITHMS;
     const usable = listed.filter(
       (alg) => !isForbiddenAlgorithm(alg) && ID_TOKEN_ALGORITHMS.includes(alg)
     );
@@ -712,7 +823,9 @@ export function createClient(config: ClientConfig): QAuthClient {
     logger?.warn('qauth login refused', {
       code: error.code,
       ...(error.reason === undefined ? {} : { reason: error.reason }),
-      ...(error.oauthError === undefined ? {} : { oauthError: error.oauthError }),
+      ...(error.oauthError === undefined
+        ? {}
+        : { oauthError: error.oauthError }),
     });
     throw error;
   };
@@ -722,8 +835,12 @@ export function createClient(config: ClientConfig): QAuthClient {
       logger?.warn('qauth token request refused', {
         code: error.code,
         ...(error.reason === undefined ? {} : { reason: error.reason }),
-        ...(error.oauthError === undefined ? {} : { oauthError: error.oauthError }),
-        ...(error.upstreamStatus === undefined ? {} : { upstreamStatus: error.upstreamStatus }),
+        ...(error.oauthError === undefined
+          ? {}
+          : { oauthError: error.oauthError }),
+        ...(error.upstreamStatus === undefined
+          ? {}
+          : { upstreamStatus: error.upstreamStatus }),
       });
     }
     return error;
@@ -789,7 +906,9 @@ export function createClient(config: ClientConfig): QAuthClient {
     try {
       const requested =
         options.returnTo ??
-        (request === undefined ? undefined : new URL(request.url).searchParams.get('returnTo')) ??
+        (request === undefined
+          ? undefined
+          : new URL(request.url).searchParams.get('returnTo')) ??
         '/';
       const returnTo = safeReturnTo(requested);
       if (returnTo === undefined) throw new LoginError('invalid_return_to');
@@ -850,7 +969,11 @@ export function createClient(config: ClientConfig): QAuthClient {
       if (loginHint !== undefined) params.set('login_hint', loginHint);
 
       const setCookie = serializeLoginCookie(cookie, key, ttl);
-      return { url: url.href, cookie: setCookie, response: redirectResponse(url.href, setCookie) };
+      return {
+        url: url.href,
+        cookie: setCookie,
+        response: redirectResponse(url.href, setCookie),
+      };
     } catch (error) {
       if (error instanceof LoginError) refuse(error);
       throw error;
@@ -877,7 +1000,8 @@ export function createClient(config: ClientConfig): QAuthClient {
       redirect_uri: pending.redirectUri,
       code_verifier: pending.codeVerifier,
     });
-    for (const value of pending.resource ?? []) params.append('resource', value);
+    for (const value of pending.resource ?? [])
+      params.append('resource', value);
     const response = await tokenCall(metadata, params, dpopKey);
     const answer = objectOf(response.body);
     if (response.status !== 200) {
@@ -886,7 +1010,8 @@ export function createClient(config: ClientConfig): QAuthClient {
         oauthError: oauthErrorCode(answer?.['error']),
       });
     }
-    const tokens = answer === undefined ? undefined : tokenSetOf(answer, openid);
+    const tokens =
+      answer === undefined ? undefined : tokenSetOf(answer, openid);
     if (tokens === undefined) throw new LoginError('invalid_token_response');
     // RFC 9449 §5: a bound token says so. An unbound one is refused, as the
     // client asked for bound tokens.
@@ -906,10 +1031,15 @@ export function createClient(config: ClientConfig): QAuthClient {
       const pending = asPendingLogin(await store.take(key));
       // Another client's, from a store and a cookie name they share: the state
       // and the verifier are known to that client's issuer, not to this one's.
-      if (pending === undefined || pending.issuer !== issuer || pending.clientId !== clientId) {
+      if (
+        pending === undefined ||
+        pending.issuer !== issuer ||
+        pending.clientId !== clientId
+      ) {
         throw new LoginError('login_not_found');
       }
-      if (pending.expiresAt <= Math.floor(Date.now() / 1000)) throw new LoginError('login_expired');
+      if (pending.expiresAt <= Math.floor(Date.now() / 1000))
+        throw new LoginError('login_expired');
 
       const params = new URL(request.url).searchParams;
       const state = single(params, 'state');
@@ -918,30 +1048,41 @@ export function createClient(config: ClientConfig): QAuthClient {
       const code = single(params, 'code');
 
       // rfc6749@rfc6749 §10.12: the response belongs to this browser's request.
-      if (pending.state === '' || state === undefined || !timingSafeEqual(state, pending.state)) {
+      if (
+        pending.state === '' ||
+        state === undefined ||
+        !timingSafeEqual(state, pending.state)
+      ) {
         throw new LoginError('state_mismatch');
       }
       // rfc9207@rfc9207 §2.4: the issuer the request went to, compared as a
       // string; an error response is checked too.
       if (iss !== undefined) {
         if (iss !== metadata.issuer) throw new LoginError('iss_mismatch');
-      } else if (metadata.authorization_response_iss_parameter_supported === true) {
+      } else if (
+        metadata.authorization_response_iss_parameter_supported === true
+      ) {
         throw new LoginError('iss_missing');
       }
       if (error !== undefined) {
         throw new LoginError('authorization_error', { oauthError: error });
       }
-      if (code === undefined || code === '') throw new LoginError('code_missing');
+      if (code === undefined || code === '')
+        throw new LoginError('code_missing');
 
       // A key for this sign-in alone, made only once every check of the
       // response has passed.
       const dpopKey =
-        dpopAlgorithm === undefined ? undefined : await generateDpopKey(dpopAlgorithm);
+        dpopAlgorithm === undefined
+          ? undefined
+          : await generateDpopKey(dpopAlgorithm);
       const tokens = await redeem(metadata, pending, code, dpopKey);
       let claims: IdTokenClaims | undefined;
       if (openid) {
-        if (tokens.idToken === undefined) throw new LoginError('invalid_token_response');
-        if (metadata.jwks_uri === undefined) throw new LoginError('discovery_failed');
+        if (tokens.idToken === undefined)
+          throw new LoginError('invalid_token_response');
+        if (metadata.jwks_uri === undefined)
+          throw new LoginError('discovery_failed');
         claims = await validateIdToken(tokens.idToken, {
           issuer: metadata.issuer,
           clientId,
@@ -973,7 +1114,10 @@ export function createClient(config: ClientConfig): QAuthClient {
     }
   }
 
-  async function refresh(refreshToken: string, options: DpopCallOptions = {}): Promise<TokenSet> {
+  async function refresh(
+    refreshToken: string,
+    options: DpopCallOptions = {}
+  ): Promise<TokenSet> {
     try {
       if (!isTokenValue(refreshToken)) throw notSent('invalid_parameter');
       const metadata = await discovery.get();
@@ -988,12 +1132,15 @@ export function createClient(config: ClientConfig): QAuthClient {
       // in `raw` either (openid-connect-core-1_0@live §12.2 has its own rules).
       const unverified = answer === undefined ? undefined : { ...answer };
       if (unverified !== undefined) delete unverified['id_token'];
-      const tokens = unverified === undefined ? undefined : tokenSetOf(unverified, false);
+      const tokens =
+        unverified === undefined ? undefined : tokenSetOf(unverified, false);
       if (
         tokens === undefined ||
         (options.dpopKey !== undefined && !isDpopTokenType(tokens.tokenType))
       ) {
-        throw new TokenError('invalid_token_response', { upstreamStatus: response.status });
+        throw new TokenError('invalid_token_response', {
+          upstreamStatus: response.status,
+        });
       }
       return tokens;
     } catch (error) {
@@ -1001,12 +1148,17 @@ export function createClient(config: ClientConfig): QAuthClient {
     }
   }
 
-  async function revoke(token: string, options: RevokeOptions = {}): Promise<void> {
+  async function revoke(
+    token: string,
+    options: RevokeOptions = {}
+  ): Promise<void> {
     try {
       const hint = options.tokenTypeHint;
       if (
         !isTokenValue(token) ||
-        (hint !== undefined && hint !== 'refresh_token' && hint !== 'access_token')
+        (hint !== undefined &&
+          hint !== 'refresh_token' &&
+          hint !== 'access_token')
       ) {
         throw notSent('invalid_parameter');
       }
@@ -1049,7 +1201,8 @@ export function createClient(config: ClientConfig): QAuthClient {
       const response = await tokenCall(metadata, params, options.dpopKey);
       if (response.status !== 200) throw tokenRefusal(response);
       const answer = objectOf(response.body);
-      const result = answer === undefined ? undefined : exchangeResultOf(answer);
+      const result =
+        answer === undefined ? undefined : exchangeResultOf(answer);
       // With a key, the access token issued is bound to it, as at sign-in and
       // refresh: an unbound one would leave a DPoP session holding a token
       // anyone could present. `N_A` is the token type of a token that is not
@@ -1060,7 +1213,9 @@ export function createClient(config: ClientConfig): QAuthClient {
           !isDpopTokenType(result.tokenType) &&
           result.tokenType.toUpperCase() !== 'N_A')
       ) {
-        throw new TokenError('invalid_token_response', { upstreamStatus: response.status });
+        throw new TokenError('invalid_token_response', {
+          upstreamStatus: response.status,
+        });
       }
       return result;
     } catch (error) {
@@ -1068,7 +1223,9 @@ export function createClient(config: ClientConfig): QAuthClient {
     }
   }
 
-  async function endSessionUrl(options: EndSessionOptions = {}): Promise<string | undefined> {
+  async function endSessionUrl(
+    options: EndSessionOptions = {}
+  ): Promise<string | undefined> {
     const { idTokenHint, postLogoutRedirectUri, state } = options;
     if (idTokenHint !== undefined && !isTokenValue(idTokenHint)) {
       throw new TypeError('idTokenHint must be a token');
@@ -1083,7 +1240,9 @@ export function createClient(config: ClientConfig): QAuthClient {
         state.length > MAX_END_SESSION_STATE_LENGTH ||
         hasControlCharacter(state))
     ) {
-      throw new TypeError('state must be a short string without control characters');
+      throw new TypeError(
+        'state must be a short string without control characters'
+      );
     }
     const metadata = await discovery.get();
     if (metadata.end_session_endpoint === undefined) return undefined;
@@ -1106,7 +1265,8 @@ export function createClient(config: ClientConfig): QAuthClient {
         throw new LogoutTokenError('logout_token_invalid', 'malformed');
       }
       const metadata = await discovery.get();
-      if (metadata.jwks_uri === undefined) throw new LogoutTokenError('discovery_failed');
+      if (metadata.jwks_uri === undefined)
+        throw new LogoutTokenError('discovery_failed');
       return await validateLogoutToken(token, {
         issuer: metadata.issuer,
         clientId,

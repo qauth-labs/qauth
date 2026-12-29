@@ -1,5 +1,11 @@
 /** What `graphs:replay -- --bound` makes of a flow's replay.json (#568). */
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,7 +24,11 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
 /** A report of walks that ended so, written a minute after the run started unless `at` says when. */
 function report(statuses: readonly string[], at = STARTED + 60_000) {
-  const walks = statuses.map((status, i) => ({ id: `walk-${i}`, title: `walk ${i}`, status }));
+  const walks = statuses.map((status, i) => ({
+    id: `walk-${i}`,
+    title: `walk ${i}`,
+    status,
+  }));
   write(JSON.stringify({ walks }), at);
 }
 
@@ -44,7 +54,10 @@ describe('isReported', () => {
 describe('outcomeOf', () => {
   it('takes a flow whose walks all matched', () => {
     report(['pass', 'pass']);
-    expect(outcomeOf(folder, STARTED)).toEqual({ ok: true, says: 'every walk made matched (2)' });
+    expect(outcomeOf(folder, STARTED)).toEqual({
+      ok: true,
+      says: 'every walk made matched (2)',
+    });
   });
 
   it('takes a flow with an end no walk goes to, and says how many there are', () => {
@@ -59,19 +72,31 @@ describe('outcomeOf', () => {
     'fails a flow with a walk that ended in "%s", and names it',
     (status) => {
       report(['pass', 'not bound', status]);
-      expect(outcomeOf(folder, STARTED)).toEqual({ ok: false, says: 'did not match: walk 2' });
+      expect(outcomeOf(folder, STARTED)).toEqual({
+        ok: false,
+        says: 'did not match: walk 2',
+      });
     }
   );
 
   it('fails a flow with no walk made', () => {
     report(['not bound']);
-    expect(outcomeOf(folder, STARTED)).toEqual({ ok: false, says: 'no walk was made' });
+    expect(outcomeOf(folder, STARTED)).toEqual({
+      ok: false,
+      says: 'no walk was made',
+    });
   });
 
-  it.each([['{"walks":[]}'], ['{}'], ['null']])('fails a report with no walk: %s', (text) => {
-    write(text);
-    expect(outcomeOf(folder, STARTED)).toEqual({ ok: false, says: 'its report has no walk' });
-  });
+  it.each([['{"walks":[]}'], ['{}'], ['null']])(
+    'fails a report with no walk: %s',
+    (text) => {
+      write(text);
+      expect(outcomeOf(folder, STARTED)).toEqual({
+        ok: false,
+        says: 'its report has no walk',
+      });
+    }
+  );
 
   it('fails a report that is cut off, or missing', () => {
     write('{"walks":[');
@@ -81,6 +106,9 @@ describe('outcomeOf', () => {
 
   it('does not take the report of an earlier run', () => {
     report(['pass'], STARTED - 1000);
-    expect(outcomeOf(folder, STARTED)).toEqual({ ok: false, says: 'this run wrote no report' });
+    expect(outcomeOf(folder, STARTED)).toEqual({
+      ok: false,
+      says: 'this run wrote no report',
+    });
   });
 });

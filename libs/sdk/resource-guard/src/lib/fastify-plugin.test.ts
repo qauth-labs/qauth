@@ -1,5 +1,11 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { afterEach, assert, beforeAll, describe, expect, it } from 'vitest';
 
 import { ResourceGuardConfigError, ResourceGuardError } from './errors';
@@ -22,7 +28,10 @@ function jwksFetch(jwks: { keys: JWK[] }) {
     }) as unknown) as never;
 }
 
-async function signToken(claims: Record<string, unknown>, audience: string | string[] = RESOURCE) {
+async function signToken(
+  claims: Record<string, unknown>,
+  audience: string | string[] = RESOURCE
+) {
   return new SignJWT(claims)
     .setProtectedHeader({ alg: 'EdDSA' })
     .setIssuedAt()
@@ -32,7 +41,9 @@ async function signToken(claims: Record<string, unknown>, audience: string | str
     .sign(privateKey);
 }
 
-async function buildApp(requiredScopes: string[] = []): Promise<FastifyInstance> {
+async function buildApp(
+  requiredScopes: string[] = []
+): Promise<FastifyInstance> {
   const app = Fastify();
   await app.register(resourceGuardPlugin, {
     resource: RESOURCE,
@@ -46,7 +57,11 @@ async function buildApp(requiredScopes: string[] = []): Promise<FastifyInstance>
     sub: request.tokenClaims?.sub,
   }));
 
-  app.post('/admin', { preHandler: app.requireScopes('mcp:admin') }, async () => ({ ok: true }));
+  app.post(
+    '/admin',
+    { preHandler: app.requireScopes('mcp:admin') },
+    async () => ({ ok: true })
+  );
 
   await app.ready();
   return app;
@@ -138,7 +153,10 @@ describe('resource-guard Fastify plugin — 401 challenge', () => {
 
   it('returns 401 invalid_token for a wrong-audience token (no passthrough)', async () => {
     app = await buildApp();
-    const token = await signToken({ sub: 'u', client_id: 'c' }, 'https://other.example.com');
+    const token = await signToken(
+      { sub: 'u', client_id: 'c' },
+      'https://other.example.com'
+    );
     const res = await app.inject({
       method: 'GET',
       url: '/data',
@@ -164,7 +182,11 @@ describe('resource-guard Fastify plugin — 401 challenge', () => {
 describe('resource-guard Fastify plugin — happy path & step-up', () => {
   it('allows access with a valid, audience-bound token', async () => {
     app = await buildApp(['mcp:read']);
-    const token = await signToken({ sub: 'user-9', client_id: 'c', scope: 'mcp:read' });
+    const token = await signToken({
+      sub: 'user-9',
+      client_id: 'c',
+      scope: 'mcp:read',
+    });
     const res = await app.inject({
       method: 'GET',
       url: '/data',
@@ -176,7 +198,11 @@ describe('resource-guard Fastify plugin — happy path & step-up', () => {
 
   it('returns 403 insufficient_scope with a step-up challenge for a missing scope', async () => {
     app = await buildApp();
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' });
+    const token = await signToken({
+      sub: 'u',
+      client_id: 'c',
+      scope: 'mcp:read',
+    });
     const res = await app.inject({
       method: 'POST',
       url: '/admin',
@@ -193,7 +219,11 @@ describe('resource-guard Fastify plugin — happy path & step-up', () => {
 
   it('grants the step-up route when the token carries the scope', async () => {
     app = await buildApp();
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read mcp:admin' });
+    const token = await signToken({
+      sub: 'u',
+      client_id: 'c',
+      scope: 'mcp:read mcp:admin',
+    });
     const res = await app.inject({
       method: 'POST',
       url: '/admin',
@@ -218,7 +248,9 @@ describe('resource-guard Fastify plugin — path-bearing resource', () => {
         url: '/.well-known/oauth-protected-resource/mcp/memory',
       });
       expect(nestedRes.statusCode).toBe(200);
-      expect(nestedRes.json().resource).toBe('https://host.example.com/mcp/memory');
+      expect(nestedRes.json().resource).toBe(
+        'https://host.example.com/mcp/memory'
+      );
 
       const bareRes = await nested.inject({
         method: 'GET',
@@ -252,7 +284,11 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
         requiredScopes: ['mcp:admin'],
         fetch: jwksFetch({ keys: [publicJwk] }),
       });
-      admin.get('/mcp/admin', { preHandler: admin.requireBearer }, async () => ({ ok: true }));
+      admin.get(
+        '/mcp/admin',
+        { preHandler: admin.requireBearer },
+        async () => ({ ok: true })
+      );
     });
   }
 
@@ -272,7 +308,12 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
     expect((await get('/mcp/admin', notesToken)).statusCode).toBe(401);
     // The admin guard's own `requiredScopes` and metadata pointer apply.
     expect(
-      (await get('/mcp/admin', await signToken({ sub: 'u', scope: 'openid' }, ADMIN))).statusCode
+      (
+        await get(
+          '/mcp/admin',
+          await signToken({ sub: 'u', scope: 'openid' }, ADMIN)
+        )
+      ).statusCode
     ).toBe(403);
     expect((await get('/mcp/admin')).headers['www-authenticate']).toBe(
       'Bearer scope="mcp:admin", resource_metadata=' +
@@ -288,13 +329,17 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
       expect(res.json().resource).toBe(resource);
     }
     // The bare prefix is claimed once (by the first guard) and still serves.
-    expect((await get('/.well-known/oauth-protected-resource')).json().resource).toBe(NOTES);
+    expect(
+      (await get('/.well-known/oauth-protected-resource')).json().resource
+    ).toBe(NOTES);
   }
 
   it('wires a guard registered in a child scope, shadowing the one inherited from the parent', async () => {
     app = Fastify();
     await registerNotes(app);
-    app.get('/mcp/notes', { preHandler: app.requireBearer }, async () => ({ ok: true }));
+    app.get('/mcp/notes', { preHandler: app.requireBearer }, async () => ({
+      ok: true,
+    }));
     await registerAdminScope(app);
     await app.ready();
 
@@ -306,7 +351,11 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
     app = Fastify();
     await app.register(async (notes) => {
       await registerNotes(notes);
-      notes.get('/mcp/notes', { preHandler: notes.requireBearer }, async () => ({ ok: true }));
+      notes.get(
+        '/mcp/notes',
+        { preHandler: notes.requireBearer },
+        async () => ({ ok: true })
+      );
     });
     await registerAdminScope(app);
     await app.ready();
@@ -325,9 +374,13 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
         authorizationServer: ISSUER,
         fetch: jwksFetch({ keys: [publicJwk] }),
       });
-      admin.get('/mcp/admin', { preHandler: admin.requireScopes('mcp:admin') }, async () => ({
-        ok: true,
-      }));
+      admin.get(
+        '/mcp/admin',
+        { preHandler: admin.requireScopes('mcp:admin') },
+        async () => ({
+          ok: true,
+        })
+      );
     });
     await app.ready();
 
@@ -343,7 +396,10 @@ describe('resource-guard Fastify plugin — multiple resources on one instance',
     const notesToken = await signToken({ sub: 'u', scope: 'mcp:admin' }, NOTES);
     expect((await withToken(notesToken)).statusCode).toBe(401);
     // A token for both resources gets through both guards.
-    const bothToken = await signToken({ sub: 'u', scope: 'mcp:admin' }, [NOTES, ADMIN]);
+    const bothToken = await signToken({ sub: 'u', scope: 'mcp:admin' }, [
+      NOTES,
+      ADMIN,
+    ]);
     expect((await withToken(bothToken)).statusCode).toBe(200);
   });
 
@@ -388,13 +444,17 @@ describe('resource-guard Fastify plugin — operational introspection failure', 
       introspectionClient: { clientId: 'rs', clientSecret: 'bad' },
       fetch: introspectFetch,
     });
-    opApp.get('/data', { preHandler: opApp.requireBearer }, async () => ({ ok: true }));
+    opApp.get('/data', { preHandler: opApp.requireBearer }, async () => ({
+      ok: true,
+    }));
     await opApp.ready();
     try {
       const res = await opApp.inject({
         method: 'GET',
         url: '/data',
-        headers: { authorization: `Bearer ${await signToken({ sub: 'u', client_id: 'c' })}` },
+        headers: {
+          authorization: `Bearer ${await signToken({ sub: 'u', client_id: 'c' })}`,
+        },
       });
       // An authorization-server failure (ADR-022 §4), not a Bearer challenge:
       // the client's token was never declared invalid.
@@ -412,7 +472,8 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
   // the ordinary invalid_token Bearer challenge. No `DPoP` challenge is sent:
   // it would advertise support this version does not have.
   const DPOP_CNF = { jkt: '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I' };
-  const DPOP_REASON = 'sender-constrained (DPoP-bound) token presented without a proof';
+  const DPOP_REASON =
+    'sender-constrained (DPoP-bound) token presented without a proof';
   const OTHER_REASON = 'sender-constrained token presented without a proof';
   const invalidTokenChallenge = (reason: string) =>
     `Bearer error="invalid_token", error_description="${reason}", resource_metadata="${METADATA_URL}"`;
@@ -423,8 +484,16 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
     options: { introspectionLocalCheck?: boolean } = {}
   ): Promise<FastifyInstance> {
     const fetch = (async (input: string | URL) => {
-      const json = String(input) === `${ISSUER}/oauth/introspect` ? body : { keys: [publicJwk] };
-      return { ok: true, status: 200, json: async () => json, text: async () => '' };
+      const json =
+        String(input) === `${ISSUER}/oauth/introspect`
+          ? body
+          : { keys: [publicJwk] };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => json,
+        text: async () => '',
+      };
     }) as unknown as never;
     const introspectionApp = Fastify();
     await introspectionApp.register(resourceGuardPlugin, {
@@ -436,10 +505,14 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
       ...options,
       fetch,
     });
-    introspectionApp.get('/data', { preHandler: introspectionApp.requireBearer }, async (req) => ({
-      ok: true,
-      sub: req.tokenClaims?.sub,
-    }));
+    introspectionApp.get(
+      '/data',
+      { preHandler: introspectionApp.requireBearer },
+      async (req) => ({
+        ok: true,
+        sub: req.tokenClaims?.sub,
+      })
+    );
     await introspectionApp.ready();
     return introspectionApp;
   }
@@ -457,15 +530,25 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
   describe('jwt mode', () => {
     it('answers 401 invalid_token for a DPoP-bound token sent as Bearer', async () => {
       app = await buildApp(['mcp:read']);
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read', cnf: DPOP_CNF });
+      const token = await signToken({
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+        cnf: DPOP_CNF,
+      });
       const res = await app.inject({
         method: 'GET',
         url: '/data',
         headers: { authorization: `Bearer ${token}` },
       });
       expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(DPOP_REASON));
-      expect(res.json()).toEqual({ error: 'invalid_token', error_description: DPOP_REASON });
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(DPOP_REASON)
+      );
+      expect(res.json()).toEqual({
+        error: 'invalid_token',
+        error_description: DPOP_REASON,
+      });
     });
 
     it('answers 401 invalid_token for a certificate-bound (mTLS) token', async () => {
@@ -482,7 +565,9 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
         headers: { authorization: `Bearer ${token}` },
       });
       expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(OTHER_REASON));
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(OTHER_REASON)
+      );
     });
 
     it('answers 401, not 403 or 200, on a requireScopes (step-up) route', async () => {
@@ -501,12 +586,19 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
 
       const res = await post(await signToken({ ...claims, cnf: DPOP_CNF }));
       expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(DPOP_REASON));
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(DPOP_REASON)
+      );
     });
 
     it('answers the DPoP scheme with the bare Bearer challenge, as for no token', async () => {
       app = await buildApp(['mcp:read']);
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read', cnf: DPOP_CNF });
+      const token = await signToken({
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+        cnf: DPOP_CNF,
+      });
       const res = await app.inject({
         method: 'GET',
         url: '/data',
@@ -524,7 +616,11 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
 
     it('still answers 200 for an ordinary token', async () => {
       app = await buildApp(['mcp:read']);
-      const token = await signToken({ sub: 'user-9', client_id: 'c', scope: 'mcp:read' });
+      const token = await signToken({
+        sub: 'user-9',
+        client_id: 'c',
+        scope: 'mcp:read',
+      });
       const res = await app.inject({
         method: 'GET',
         url: '/data',
@@ -547,28 +643,46 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
       });
 
     it('answers 401 invalid_token when the AS reports token_type DPoP', async () => {
-      app = await buildIntrospectionApp({ ...ACTIVE, token_type: 'DPoP', cnf: DPOP_CNF }, opaque);
-      const res = await call(app);
-      expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(DPOP_REASON));
-      expect(res.json()).toEqual({ error: 'invalid_token', error_description: DPOP_REASON });
-    });
-
-    it('answers 401 invalid_token when the response carries cnf only', async () => {
-      app = await buildIntrospectionApp({ ...ACTIVE_UNTYPED, cnf: DPOP_CNF }, opaque);
-      const res = await call(app);
-      expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(DPOP_REASON));
-    });
-
-    it('answers 401 invalid_token for an mTLS-style cnf', async () => {
       app = await buildIntrospectionApp(
-        { ...ACTIVE, cnf: { 'x5t#S256': 'bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2' } },
+        { ...ACTIVE, token_type: 'DPoP', cnf: DPOP_CNF },
         opaque
       );
       const res = await call(app);
       expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(OTHER_REASON));
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(DPOP_REASON)
+      );
+      expect(res.json()).toEqual({
+        error: 'invalid_token',
+        error_description: DPOP_REASON,
+      });
+    });
+
+    it('answers 401 invalid_token when the response carries cnf only', async () => {
+      app = await buildIntrospectionApp(
+        { ...ACTIVE_UNTYPED, cnf: DPOP_CNF },
+        opaque
+      );
+      const res = await call(app);
+      expect(res.statusCode).toBe(401);
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(DPOP_REASON)
+      );
+    });
+
+    it('answers 401 invalid_token for an mTLS-style cnf', async () => {
+      app = await buildIntrospectionApp(
+        {
+          ...ACTIVE,
+          cnf: { 'x5t#S256': 'bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2' },
+        },
+        opaque
+      );
+      const res = await call(app);
+      expect(res.statusCode).toBe(401);
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(OTHER_REASON)
+      );
     });
 
     it('still answers 200 for an ordinary token', async () => {
@@ -579,15 +693,26 @@ describe('resource-guard Fastify plugin — sender-constrained tokens (RFC 9449 
     });
 
     it('answers 401 for a bound JWT with the default local check on', async () => {
-      app = await buildIntrospectionApp({ ...ACTIVE, token_type: 'DPoP', cnf: DPOP_CNF });
-      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read', cnf: DPOP_CNF });
+      app = await buildIntrospectionApp({
+        ...ACTIVE,
+        token_type: 'DPoP',
+        cnf: DPOP_CNF,
+      });
+      const token = await signToken({
+        sub: 'u',
+        client_id: 'c',
+        scope: 'mcp:read',
+        cnf: DPOP_CNF,
+      });
       const res = await app.inject({
         method: 'GET',
         url: '/data',
         headers: { authorization: `Bearer ${token}` },
       });
       expect(res.statusCode).toBe(401);
-      expect(res.headers['www-authenticate']).toBe(invalidTokenChallenge(DPOP_REASON));
+      expect(res.headers['www-authenticate']).toBe(
+        invalidTokenChallenge(DPOP_REASON)
+      );
     });
   });
 });
@@ -607,7 +732,10 @@ describe('resource-guard Fastify plugin — without scopesSupported, as 0.2.2', 
   ])('requiredScopes %j', async (requiredScopes, document, challenge) => {
     app = await buildApp(requiredScopes);
 
-    const prm = await app.inject({ method: 'GET', url: '/.well-known/oauth-protected-resource' });
+    const prm = await app.inject({
+      method: 'GET',
+      url: '/.well-known/oauth-protected-resource',
+    });
     expect(prm.statusCode).toBe(200);
     expect(prm.body).toBe(document);
 
@@ -634,7 +762,9 @@ describe('resource-guard Fastify plugin — scopesSupported', () => {
   };
   const SUPPORTED = [...Object.values(TOOL_SCOPES), 'mcp:admin'];
 
-  async function buildPerToolApp(requiredScopes?: string[]): Promise<FastifyInstance> {
+  async function buildPerToolApp(
+    requiredScopes?: string[]
+  ): Promise<FastifyInstance> {
     const perTool = Fastify();
     await perTool.register(resourceGuardPlugin, {
       resource: RESOURCE,
@@ -643,22 +773,32 @@ describe('resource-guard Fastify plugin — scopesSupported', () => {
       scopesSupported: SUPPORTED,
       fetch: jwksFetch({ keys: [publicJwk] }),
     });
-    perTool.post('/mcp', { preHandler: perTool.requireBearer }, async (request, reply) => {
-      const tool = (request.body as { tool: string }).tool;
-      try {
-        assert.isDefined(request.tokenClaims);
-        perTool.resourceGuard.assertScopes(request.tokenClaims, [TOOL_SCOPES[tool]]);
-      } catch (error) {
-        if (error instanceof ResourceGuardError) {
-          return sendBearerChallenge(perTool.resourceGuard, reply, error);
+    perTool.post(
+      '/mcp',
+      { preHandler: perTool.requireBearer },
+      async (request, reply) => {
+        const tool = (request.body as { tool: string }).tool;
+        try {
+          assert.isDefined(request.tokenClaims);
+          perTool.resourceGuard.assertScopes(request.tokenClaims, [
+            TOOL_SCOPES[tool],
+          ]);
+        } catch (error) {
+          if (error instanceof ResourceGuardError) {
+            return sendBearerChallenge(perTool.resourceGuard, reply, error);
+          }
+          throw error;
         }
-        throw error;
+        return { ok: true, tool };
       }
-      return { ok: true, tool };
-    });
-    perTool.post('/admin', { preHandler: perTool.requireScopes('mcp:admin') }, async () => ({
-      ok: true,
-    }));
+    );
+    perTool.post(
+      '/admin',
+      { preHandler: perTool.requireScopes('mcp:admin') },
+      async () => ({
+        ok: true,
+      })
+    );
     await perTool.ready();
     return perTool;
   }
@@ -673,10 +813,15 @@ describe('resource-guard Fastify plugin — scopesSupported', () => {
 
   it('serves every supported scope in the metadata document', async () => {
     app = await buildPerToolApp();
-    const prm = await app.inject({ method: 'GET', url: '/.well-known/oauth-protected-resource' });
+    const prm = await app.inject({
+      method: 'GET',
+      url: '/.well-known/oauth-protected-resource',
+    });
     expect(prm.statusCode).toBe(200);
     expect(prm.json().scopes_supported).toEqual(SUPPORTED);
-    expect(prm.json()).toEqual(app.resourceGuard.getProtectedResourceMetadata());
+    expect(prm.json()).toEqual(
+      app.resourceGuard.getProtectedResourceMetadata()
+    );
   });
 
   it('names every supported scope on the 401 of a requireBearer route', async () => {
@@ -691,7 +836,11 @@ describe('resource-guard Fastify plugin — scopesSupported', () => {
 
   it('accepts a token carrying none of the supported scopes, then checks the tool scope', async () => {
     app = await buildPerToolApp();
-    const reader = await signToken({ sub: 'u', client_id: 'c', scope: 'notes:read' });
+    const reader = await signToken({
+      sub: 'u',
+      client_id: 'c',
+      scope: 'notes:read',
+    });
     expect((await callTool(app, 'notes.search', reader)).json()).toEqual({
       ok: true,
       tool: 'notes.search',
@@ -716,7 +865,11 @@ describe('resource-guard Fastify plugin — scopesSupported', () => {
       `Bearer scope="mcp:admin", resource_metadata="${METADATA_URL}"`
     );
 
-    const token = await signToken({ sub: 'u', client_id: 'c', scope: 'notes:read' });
+    const token = await signToken({
+      sub: 'u',
+      client_id: 'c',
+      scope: 'notes:read',
+    });
     const forbidden = await app.inject({
       method: 'POST',
       url: '/admin',

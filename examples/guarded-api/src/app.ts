@@ -30,7 +30,9 @@ interface Note {
   readonly owner: string;
 }
 
-export async function buildGuardedApi(options: GuardedApiOptions): Promise<FastifyInstance> {
+export async function buildGuardedApi(
+  options: GuardedApiOptions
+): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
 
   await app.register(resourceGuardPlugin, {
@@ -50,7 +52,8 @@ export async function buildGuardedApi(options: GuardedApiOptions): Promise<Fasti
   // delegated token (RFC 8693), the chain of actors, the current one first.
   app.get('/whoami', { preHandler: app.requireBearer }, async (request) => {
     const claims = request.tokenClaims;
-    if (claims === undefined) throw new Error('requireBearer ran, so the claims are set');
+    if (claims === undefined)
+      throw new Error('requireBearer ran, so the claims are set');
     return {
       sub: claims.sub,
       clientId: claims.clientId,
@@ -61,10 +64,14 @@ export async function buildGuardedApi(options: GuardedApiOptions): Promise<Fasti
     };
   });
 
-  app.get('/notes', { preHandler: app.requireScopes('notes:read') }, async (request) => {
-    const owner = request.tokenClaims?.sub;
-    return { notes: notes.filter((note) => note.owner === owner) };
-  });
+  app.get(
+    '/notes',
+    { preHandler: app.requireScopes('notes:read') },
+    async (request) => {
+      const owner = request.tokenClaims?.sub;
+      return { notes: notes.filter((note) => note.owner === owner) };
+    }
+  );
 
   app.post<{ Body: { text?: unknown } }>(
     '/notes',
@@ -72,10 +79,18 @@ export async function buildGuardedApi(options: GuardedApiOptions): Promise<Fasti
     async (request, reply) => {
       const owner = request.tokenClaims?.sub;
       const text = request.body?.text;
-      if (owner === undefined || typeof text !== 'string' || text.length === 0) {
+      if (
+        owner === undefined ||
+        typeof text !== 'string' ||
+        text.length === 0
+      ) {
         return reply.code(400).send({ error: 'a note needs a text' });
       }
-      const note: Note = { id: notes.length + 1, text: text.slice(0, 500), owner };
+      const note: Note = {
+        id: notes.length + 1,
+        text: text.slice(0, 500),
+        owner,
+      };
       notes.push(note);
       return reply.code(201).send(note);
     }

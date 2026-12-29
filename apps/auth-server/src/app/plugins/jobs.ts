@@ -15,7 +15,8 @@ import {
 import { METRICS_PLUGIN_NAME } from './metrics';
 
 /** Options for {@link jobsPlugin}. Each defaults to what the server runs with. */
-export interface JobsPluginOptions extends FastifyPluginOptions, ServerJobSettings {
+export interface JobsPluginOptions
+  extends FastifyPluginOptions, ServerJobSettings {
   /** Defaults to {@link serverJobs}, built with the settings of {@link ServerJobSettings}. */
   jobs?: readonly JobDefinition[];
   /** The roles this node holds. Defaults to every role: one process runs every job. */
@@ -75,7 +76,10 @@ export const jobsPlugin = fp<JobsPluginOptions>(
               : { sessionCookieTtlSeconds: options.sessionCookieTtlSeconds }),
             ...(options.sessionLastSeenIntervalSeconds === undefined
               ? {}
-              : { sessionLastSeenIntervalSeconds: options.sessionLastSeenIntervalSeconds }),
+              : {
+                  sessionLastSeenIntervalSeconds:
+                    options.sessionLastSeenIntervalSeconds,
+                }),
             ...(options.keyRotationIntervalMs === undefined
               ? {}
               : { keyRotationIntervalMs: options.keyRotationIntervalMs }),

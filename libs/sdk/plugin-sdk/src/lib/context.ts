@@ -6,7 +6,10 @@ import type {
   AuthMethodEgressResponse,
   AuthMethodLogger,
 } from './auth-method.js';
-import { AUTH_METHOD_ROUTE_PATH_PATTERN, authMethodRoutePrefix } from './contract.js';
+import {
+  AUTH_METHOD_ROUTE_PATH_PATTERN,
+  authMethodRoutePrefix,
+} from './contract.js';
 import { AuthMethodConfigError } from './errors.js';
 
 /**
@@ -94,7 +97,11 @@ export interface AuthMethodContextParts {
 }
 
 const EGRESS_METHODS: readonly string[] = ['GET', 'POST'];
-const EGRESS_SOURCES: readonly string[] = ['operator', 'admin', 'remote_document'];
+const EGRESS_SOURCES: readonly string[] = [
+  'operator',
+  'admin',
+  'remote_document',
+];
 const EGRESS_REDIRECTS: readonly unknown[] = [undefined, 'follow', 'error'];
 const ASSERTION_ALGORITHMS: readonly string[] = ['RS256', 'ES256', 'EdDSA'];
 
@@ -125,17 +132,19 @@ const ASSERTION_IAT_SKEW_SECONDS = 60;
  *
  * @experimental
  */
-export const AUTH_METHOD_LOG_REDACTED_FIELDS: readonly string[] = Object.freeze([
-  'code',
-  'code_verifier',
-  'client_secret',
-  'client_assertion',
-  'refresh_token',
-  'access_token',
-  'id_token',
-  'nonce',
-  'password',
-]);
+export const AUTH_METHOD_LOG_REDACTED_FIELDS: readonly string[] = Object.freeze(
+  [
+    'code',
+    'code_verifier',
+    'client_secret',
+    'client_assertion',
+    'refresh_token',
+    'access_token',
+    'id_token',
+    'nonce',
+    'password',
+  ]
+);
 
 /**
  * The key a method's log fields are nested under, so they never overwrite
@@ -201,44 +210,75 @@ export function createAuthMethodContext<TConfig>(
 
   const origin = new URL(parts.origin);
   if (origin.origin !== parts.origin) {
-    throw new TypeError('origin must be a bare origin, such as https://auth.example.com');
+    throw new TypeError(
+      'origin must be a bare origin, such as https://auth.example.com'
+    );
   }
   const prefix = authMethodRoutePrefix(type);
   const routePaths = declaredRoutePaths(method.routes);
   const secrets = parts.secrets ?? new Map<string, string>();
   const secretValues = [...secrets.values()].filter((value) => value !== '');
-  const configOrigins = urlOrigins(config, new Set(secrets.keys()), new Set(secretValues));
+  const configOrigins = urlOrigins(
+    config,
+    new Set(secrets.keys()),
+    new Set(secretValues)
+  );
   const redaction: LogRedaction = {
     fields: new Set([
       ...AUTH_METHOD_LOG_REDACTED_FIELDS.map(fieldKey),
-      ...[...secrets.keys()].map((path) => fieldKey(path.split('.').at(-1) ?? path)),
+      ...[...secrets.keys()].map((path) =>
+        fieldKey(path.split('.').at(-1) ?? path)
+      ),
     ]),
     // The longest first, so no shorter value cuts a longer one apart.
     values: [...secretValues].sort((a, b) => b.length - a.length),
   };
-  const { egress, signer, log, realmName, realmId, providerId, signerCaller } = parts;
+  const { egress, signer, log, realmName, realmId, providerId, signerCaller } =
+    parts;
 
   const logged = (fields: unknown): Record<string, unknown> => ({
-    [AUTH_METHOD_LOG_FIELDS_KEY]: redactedCopy(fields, 0, new WeakSet(), redaction),
+    [AUTH_METHOD_LOG_FIELDS_KEY]: redactedCopy(
+      fields,
+      0,
+      new WeakSet(),
+      redaction
+    ),
   });
-  const message = (text: unknown): string => withoutSecrets(String(text), redaction);
+  const message = (text: unknown): string =>
+    withoutSecrets(String(text), redaction);
 
   return Object.freeze({
     config: deepFreeze(config),
     egress: Object.freeze({
-      request(request: AuthMethodEgressRequest): Promise<AuthMethodEgressResponse> {
+      request(
+        request: AuthMethodEgressRequest
+      ): Promise<AuthMethodEgressResponse> {
         // Each member read once: what is checked is what is sent.
-        const { method: verb, url, headers, body, purpose, source, redirect } = request;
+        const {
+          method: verb,
+          url,
+          headers,
+          body,
+          purpose,
+          source,
+          redirect,
+        } = request;
         if (!EGRESS_METHODS.includes(verb)) {
-          return Promise.reject(new TypeError('egress method must be GET or POST'));
+          return Promise.reject(
+            new TypeError('egress method must be GET or POST')
+          );
         }
         if (!EGRESS_SOURCES.includes(source)) {
           return Promise.reject(
-            new TypeError('egress source must be operator, admin or remote_document')
+            new TypeError(
+              'egress source must be operator, admin or remote_document'
+            )
           );
         }
         if (!EGRESS_REDIRECTS.includes(redirect)) {
-          return Promise.reject(new TypeError('egress redirect must be follow or error'));
+          return Promise.reject(
+            new TypeError('egress redirect must be follow or error')
+          );
         }
         return egress.request({
           method: verb,
@@ -252,17 +292,30 @@ export function createAuthMethodContext<TConfig>(
               : 'remote_document',
           realm: realmName,
           // The one cap a method may set: zero redirects, the floor.
-          ...(redirect === 'error' ? { limits: { maxRedirects: 0 as const } } : {}),
+          ...(redirect === 'error'
+            ? { limits: { maxRedirects: 0 as const } }
+            : {}),
         });
       },
     }),
     signer: Object.freeze({
-      signClientAssertion(request: AuthMethodClientAssertionRequest): Promise<string> {
+      signClientAssertion(
+        request: AuthMethodClientAssertionRequest
+      ): Promise<string> {
         const { audience, claims, algorithm } = request;
-        if (algorithm !== undefined && !ASSERTION_ALGORITHMS.includes(algorithm)) {
-          return Promise.reject(new TypeError('algorithm must be RS256, ES256 or EdDSA'));
+        if (
+          algorithm !== undefined &&
+          !ASSERTION_ALGORITHMS.includes(algorithm)
+        ) {
+          return Promise.reject(
+            new TypeError('algorithm must be RS256, ES256 or EdDSA')
+          );
         }
-        if (typeof claims !== 'object' || claims === null || Array.isArray(claims)) {
+        if (
+          typeof claims !== 'object' ||
+          claims === null ||
+          Array.isArray(claims)
+        ) {
           return Promise.reject(new TypeError('claims must be an object'));
         }
         const now = Math.floor(Date.now() / 1000);
@@ -275,7 +328,9 @@ export function createAuthMethodContext<TConfig>(
           !Number.isFinite(iat) ||
           iat > now + ASSERTION_IAT_SKEW_SECONDS
         ) {
-          return Promise.reject(new TypeError('iat must be a time, in seconds, not in the future'));
+          return Promise.reject(
+            new TypeError('iat must be a time, in seconds, not in the future')
+          );
         }
         // A missing or non-numeric exp goes on as it is: the signer refuses it.
         const latest = now + MAX_AUTH_METHOD_CLIENT_ASSERTION_LIFETIME_SECONDS;
@@ -289,8 +344,14 @@ export function createAuthMethodContext<TConfig>(
         });
       },
       async getUpstreamJwks() {
-        const jwks = await signer.getUpstreamJwks(signerCaller, realmId, providerId);
-        return { keys: jwks.keys as readonly Readonly<Record<string, unknown>>[] };
+        const jwks = await signer.getUpstreamJwks(
+          signerCaller,
+          realmId,
+          providerId
+        );
+        return {
+          keys: jwks.keys as readonly Readonly<Record<string, unknown>>[],
+        };
       },
     }),
     log: Object.freeze({
@@ -357,7 +418,11 @@ function urlOrigins(
     // A list's items have no member path; a secret is never inside one.
     const inList = Array.isArray(value);
     for (const [key, item] of Object.entries(value)) {
-      walk(item, inList ? `${path}[]` : path === '' ? key : `${path}.${key}`, depth + 1);
+      walk(
+        item,
+        inList ? `${path}[]` : path === '' ? key : `${path}.${key}`,
+        depth + 1
+      );
     }
   };
   walk(config, '', 0);
@@ -373,7 +438,9 @@ function originOf(value: unknown): string {
   } catch {
     return '';
   }
-  return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : '';
+  return url.protocol === 'https:' || url.protocol === 'http:'
+    ? url.origin
+    : '';
 }
 
 /**
@@ -388,13 +455,18 @@ function originOf(value: unknown): string {
  *   path, never its value
  * @experimental
  */
-export function parseAuthMethodConfig<TConfig>(method: AuthMethod<TConfig>, raw: unknown): TConfig {
+export function parseAuthMethodConfig<TConfig>(
+  method: AuthMethod<TConfig>,
+  raw: unknown
+): TConfig {
   const type = method.type;
   const parsed = method.configSchema.safeParse(raw);
   if (!parsed.success) {
     throw new AuthMethodConfigError(
       type,
-      parsed.error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.code}`)
+      parsed.error.issues.map(
+        (issue) => `${issue.path.join('.') || '(root)'}: ${issue.code}`
+      )
     );
   }
   const notPlain = notPlainDataPath(parsed.data, [], 0);
@@ -407,7 +479,9 @@ export function parseAuthMethodConfig<TConfig>(method: AuthMethod<TConfig>, raw:
     // A copy, so freezing it leaves the caller's objects alone.
     return structuredClone(parsed.data);
   } catch {
-    throw new AuthMethodConfigError(type, ['(root): the parsed config is not plain data']);
+    throw new AuthMethodConfigError(type, [
+      '(root): the parsed config is not plain data',
+    ]);
   }
 }
 
@@ -483,7 +557,12 @@ function redactedCopy(
     const copy: unknown[] = [];
     const length = value.length;
     for (let index = 0; index < length; index += 1) {
-      copy[index] = redactedCopy(value[index] as unknown, depth + 1, seen, redaction);
+      copy[index] = redactedCopy(
+        value[index] as unknown,
+        depth + 1,
+        seen,
+        redaction
+      );
     }
     return copy;
   }
@@ -507,7 +586,8 @@ function redactedCopy(
 
 /** Freeze `value` and everything it holds; `seen` stops at cycles. */
 function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
-  if (typeof value !== 'object' || value === null || seen.has(value)) return value;
+  if (typeof value !== 'object' || value === null || seen.has(value))
+    return value;
   seen.add(value);
   for (const item of Object.values(value)) deepFreeze(item, seen);
   Object.freeze(value);

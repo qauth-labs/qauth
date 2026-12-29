@@ -40,17 +40,23 @@ async function run(html: string): Promise<void> {
   )();
 }
 
-const token = () => (document.querySelector('[name=captcha_token]') as HTMLInputElement).value;
-const button = () => document.querySelector('[type=submit]') as HTMLButtonElement;
-const status = () => document.querySelector('[data-challenge-status]') as HTMLElement;
-const broken = () => document.querySelector('[data-challenge-broken]') as HTMLElement;
+const token = () =>
+  (document.querySelector('[name=captcha_token]') as HTMLInputElement).value;
+const button = () =>
+  document.querySelector('[type=submit]') as HTMLButtonElement;
+const status = () =>
+  document.querySelector('[data-challenge-status]') as HTMLElement;
+const broken = () =>
+  document.querySelector('[data-challenge-broken]') as HTMLElement;
 
 afterEach(() => {
   document.body.innerHTML = '';
 });
 
 describe('the bot challenge script', () => {
-  const smallest = VECTORS.cases.filter(({ expected }) => expected.smallest_solution);
+  const smallest = VECTORS.cases.filter(
+    ({ expected }) => expected.smallest_solution
+  );
 
   it('has vectors to check against', () => {
     expect(smallest.length).toBeGreaterThan(0);
@@ -71,7 +77,9 @@ describe('the bot challenge script', () => {
     const challenge = 'Y2VyZW1vbnktYXBwLWNoYWxsZW5nZS10ZXN0LTMyYnk';
     await run(html(challenge, 18));
     const solved = new TextEncoder().encode(`${challenge}:${token()}`);
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', solved));
+    const digest = new Uint8Array(
+      await crypto.subtle.digest('SHA-256', solved)
+    );
     expect(digest[0]).toBe(0);
     expect(digest[1]).toBe(0);
     expect((digest[2] as number) >> 6).toBe(0);
@@ -87,7 +95,8 @@ describe('the bot challenge script', () => {
   });
 
   it('does nothing on a page without a puzzle', async () => {
-    document.body.innerHTML = '<form><button type="submit" disabled>Continue</button></form>';
+    document.body.innerHTML =
+      '<form><button type="submit" disabled>Continue</button></form>';
     await expect(run(document.body.innerHTML)).resolves.toBeUndefined();
     expect(button().disabled).toBe(true);
   });

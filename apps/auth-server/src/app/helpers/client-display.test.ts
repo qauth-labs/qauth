@@ -38,7 +38,10 @@ const validateClientDisplay = components.schema('ClientDisplay');
 const contractClientDisplay = defined(
   (
     INTERACTION_OPENAPI['components'] as {
-      schemas: Record<string, { properties: Record<string, Record<string, unknown>> }>;
+      schemas: Record<
+        string,
+        { properties: Record<string, Record<string, unknown>> }
+      >;
     }
   ).schemas['ClientDisplay']
 );
@@ -46,27 +49,42 @@ const contractClientDisplay = defined(
 /** A logo URL a client supplied: no result may ever carry it. */
 const CLIENT_LOGO = 'https://cdn.example.net/logo.png';
 
-const cimdClient = (clientId: string, extra: Partial<ClientDisplaySource> = {}) => ({
+const cimdClient = (
+  clientId: string,
+  extra: Partial<ClientDisplaySource> = {}
+) => ({
   clientId,
   name: 'Example Notes',
-  metadata: { registrationType: 'cimd', client_id_metadata_url: clientId, logo_uri: CLIENT_LOGO },
+  metadata: {
+    registrationType: 'cimd',
+    client_id_metadata_url: clientId,
+    logo_uri: CLIENT_LOGO,
+  },
   dynamicRegisteredAt: null,
   provisionedByOperator: false,
   verifiedDomain: null,
   ...extra,
 });
 
-const dynamicClient = (extra: Partial<ClientDisplaySource> = {}): ClientDisplaySource => ({
+const dynamicClient = (
+  extra: Partial<ClientDisplaySource> = {}
+): ClientDisplaySource => ({
   clientId: '01890f4e-7a3b-7c1d-8e2f-000000000001',
   name: 'Notes Helper',
-  metadata: { registrationType: 'dynamic', logoUri: CLIENT_LOGO, clientUri: 'https://x.example' },
+  metadata: {
+    registrationType: 'dynamic',
+    logoUri: CLIENT_LOGO,
+    clientUri: 'https://x.example',
+  },
   dynamicRegisteredAt: Date.now() - 60_000,
   provisionedByOperator: false,
   verifiedDomain: null,
   ...extra,
 });
 
-const developerClient = (extra: Partial<ClientDisplaySource> = {}): ClientDisplaySource => ({
+const developerClient = (
+  extra: Partial<ClientDisplaySource> = {}
+): ClientDisplaySource => ({
   clientId: '01890f4e-7a3b-7c1d-8e2f-000000000002',
   name: 'My App',
   metadata: null,
@@ -76,7 +94,9 @@ const developerClient = (extra: Partial<ClientDisplaySource> = {}): ClientDispla
   ...extra,
 });
 
-const adminClient = (extra: Partial<ClientDisplaySource> = {}): ClientDisplaySource => ({
+const adminClient = (
+  extra: Partial<ClientDisplaySource> = {}
+): ClientDisplaySource => ({
   clientId: 'notes',
   name: 'Notes',
   metadata: { logo_uri: CLIENT_LOGO },
@@ -87,25 +107,35 @@ const adminClient = (extra: Partial<ClientDisplaySource> = {}): ClientDisplaySou
 });
 
 /** `clientDisplay`, checked against the contract on every call. */
-function display(client: ClientDisplaySource, redirectUri?: string, cimdPolicy?: CimdTrustPolicy) {
+function display(
+  client: ClientDisplaySource,
+  redirectUri?: string,
+  cimdPolicy?: CimdTrustPolicy
+) {
   const result = clientDisplay(client, {
     ...(redirectUri === undefined ? {} : { redirectUri }),
     ...(cimdPolicy === undefined ? {} : { cimdPolicy: () => cimdPolicy }),
   });
-  expect(validateClientDisplay(result), describeErrors(validateClientDisplay)).toBe(true);
+  expect(
+    validateClientDisplay(result),
+    describeErrors(validateClientDisplay)
+  ).toBe(true);
   return result;
 }
 
 describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
   describe('a CIMD client: the host of its client id URL', () => {
     it('returns an IDN host in its xn-- form', () => {
-      expect(display(cimdClient('https://bücher.example/client.json')).verifiedDomain).toEqual({
+      expect(
+        display(cimdClient('https://bücher.example/client.json')).verifiedDomain
+      ).toEqual({
         host: 'xn--bcher-kva.example',
         registrableDomain: 'xn--bcher-kva.example',
         sharedHosting: false,
       });
       expect(
-        display(cimdClient('https://app.xn--80ak6aa92e.xn--p1ai/client.json')).verifiedDomain
+        display(cimdClient('https://app.xn--80ak6aa92e.xn--p1ai/client.json'))
+          .verifiedDomain
       ).toEqual({
         host: 'app.xn--80ak6aa92e.xn--p1ai',
         registrableDomain: 'xn--80ak6aa92e.xn--p1ai',
@@ -114,19 +144,23 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('marks the registrable domain, under multi-label public suffixes too', () => {
-      expect(display(cimdClient('https://Notes.Example.com/c')).verifiedDomain).toEqual({
+      expect(
+        display(cimdClient('https://Notes.Example.com/c')).verifiedDomain
+      ).toEqual({
         host: 'notes.example.com',
         registrableDomain: 'example.com',
         sharedHosting: false,
       });
-      expect(display(cimdClient('https://app.example.co.uk/c')).verifiedDomain).toEqual({
+      expect(
+        display(cimdClient('https://app.example.co.uk/c')).verifiedDomain
+      ).toEqual({
         host: 'app.example.co.uk',
         registrableDomain: 'example.co.uk',
         sharedHosting: false,
       });
-      expect(display(cimdClient('https://example.com./c')).verifiedDomain?.host).toBe(
-        'example.com'
-      );
+      expect(
+        display(cimdClient('https://example.com./c')).verifiedDomain?.host
+      ).toBe('example.com');
     });
 
     // Public Suffix List private section: names under these suffixes belong
@@ -138,7 +172,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       ['notes.bob.co.com', 'bob.co.com'],
       ['carol.uk.com', 'carol.uk.com'],
     ])('flags %s as shared hosting', (host, registrableDomain) => {
-      expect(display(cimdClient(`https://${host}/client.json`)).verifiedDomain).toEqual({
+      expect(
+        display(cimdClient(`https://${host}/client.json`)).verifiedDomain
+      ).toEqual({
         host,
         registrableDomain,
         sharedHosting: true,
@@ -146,7 +182,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('flags a host that is itself a private-section suffix', () => {
-      expect(display(cimdClient('https://eu.org/client.json')).verifiedDomain).toEqual({
+      expect(
+        display(cimdClient('https://eu.org/client.json')).verifiedDomain
+      ).toEqual({
         host: 'eu.org',
         registrableDomain: 'eu.org',
         sharedHosting: true,
@@ -180,7 +218,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
   describe('a CIMD client on a host that is not on the allowlist: its whole client id URL (#917)', () => {
     const URL = 'https://files.example.com/alice/client.json';
 
-    const policy = (overrides: Partial<CimdTrustPolicy> = {}): CimdTrustPolicy => ({
+    const policy = (
+      overrides: Partial<CimdTrustPolicy> = {}
+    ): CimdTrustPolicy => ({
       trustPolicy: 'allowlist',
       trustedDomains: ['files.example.com', '*.apps.example.com'],
       deniedDomains: [],
@@ -213,7 +253,11 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('returns none for a host the allowlist policy accepts, by name or by wildcard', () => {
-      for (const url of [URL, 'https://files.example.com./c', 'https://notes.apps.example.com/c']) {
+      for (const url of [
+        URL,
+        'https://files.example.com./c',
+        'https://notes.apps.example.com/c',
+      ]) {
         const result = display(cimdClient(url), undefined, policy());
         expect(result.kind, url).toBe('cimd');
         expect(result, url).not.toHaveProperty('clientIdUrl');
@@ -221,13 +265,19 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it.each([
-      ['the list does not name the host', policy({ trustedDomains: ['example.com'] })],
+      [
+        'the list does not name the host',
+        policy({ trustedDomains: ['example.com'] }),
+      ],
       [
         'a wildcard does not cover its own domain',
         policy({ trustedDomains: ['*.files.example.com'] }),
       ],
       ['the list is empty', policy({ trustedDomains: [] })],
-      ['the deny list names the host too', policy({ deniedDomains: ['files.example.com'] })],
+      [
+        'the deny list names the host too',
+        policy({ deniedDomains: ['files.example.com'] }),
+      ],
       // `accept-any-https` never reads the list, so what it still holds vouches for nothing.
       [
         'the policy takes any host, whatever the list holds',
@@ -235,15 +285,23 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       ],
       ['the caller names no policy', undefined],
     ])('returns it when %s', (_case, cimdPolicy) => {
-      expect(display(cimdClient(URL), undefined, cimdPolicy).clientIdUrl).toBe(URL);
+      expect(display(cimdClient(URL), undefined, cimdPolicy).clientIdUrl).toBe(
+        URL
+      );
     });
 
     it('reads the policy for a CIMD client only, so a broken one hides no other client', () => {
       const cimdPolicy = vi.fn((): CimdTrustPolicy => {
         throw new Error('unreadable realm policies');
       });
-      for (const client of [adminClient(), developerClient(), dynamicClient()]) {
-        expect(clientDisplay(client, { cimdPolicy })).not.toHaveProperty('clientIdUrl');
+      for (const client of [
+        adminClient(),
+        developerClient(),
+        dynamicClient(),
+      ]) {
+        expect(clientDisplay(client, { cimdPolicy })).not.toHaveProperty(
+          'clientIdUrl'
+        );
       }
       expect(cimdPolicy).not.toHaveBeenCalled();
     });
@@ -257,10 +315,13 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       'https://files.example.com/%E2%80%AE/%3Cb%3E/client.json',
       'https://files.example.com/https://bank.example/client.json',
       `https://files.example.com/${'a'.repeat(CIMD_CLIENT_ID_MAX_LENGTH - 26)}`,
-    ])('returns %s as it is, as every client_id the server accepts', (clientId) => {
-      expect(cimdClientIdProblem(clientId)).toBeUndefined();
-      expect(display(cimdClient(clientId)).clientIdUrl).toBe(clientId);
-    });
+    ])(
+      'returns %s as it is, as every client_id the server accepts',
+      (clientId) => {
+        expect(cimdClientIdProblem(clientId)).toBeUndefined();
+        expect(display(cimdClient(clientId)).clientIdUrl).toBe(clientId);
+      }
+    );
 
     it('shows an older row whose URL holds characters the server no longer accepts', () => {
       const clientId = 'https://files.example.com/raw?file=a\\b|c^{d}`e';
@@ -269,20 +330,30 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('never puts another name before the host, whatever an older row holds', () => {
-      const result = display(cimdClient('https://bank.example:x@files.example.com/c#bank.example'));
+      const result = display(
+        cimdClient('https://bank.example:x@files.example.com/c#bank.example')
+      );
       expect(result.verifiedDomain?.host).toBe('files.example.com');
       expect(result.clientIdUrl).toBe('https://files.example.com/c');
     });
 
     it('is unverified when the contract cannot carry the URL', () => {
-      const result = display(cimdClient(`https://files.example.com/${'é'.repeat(1000)}`));
+      const result = display(
+        cimdClient(`https://files.example.com/${'é'.repeat(1000)}`)
+      );
       expect(result.kind).toBe('unverified');
       expect(result).not.toHaveProperty('clientIdUrl');
     });
 
     it('is returned for no other class of client', () => {
-      for (const client of [adminClient(), dynamicClient(), developerClient()]) {
-        expect(display({ ...client, clientId: URL })).not.toHaveProperty('clientIdUrl');
+      for (const client of [
+        adminClient(),
+        dynamicClient(),
+        developerClient(),
+      ]) {
+        expect(display({ ...client, clientId: URL })).not.toHaveProperty(
+          'clientIdUrl'
+        );
       }
     });
   });
@@ -305,15 +376,24 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
 
     it('counts the domain only while the operator vouches for the client', () => {
       // An owner who changed the redirect URIs cleared provisioned_by_operator.
-      expect(display(adminClient({ provisionedByOperator: false })).kind).toBe('unverified');
-      expect(display(adminClient({ verifiedDomain: null })).kind).toBe('unverified');
+      expect(display(adminClient({ provisionedByOperator: false })).kind).toBe(
+        'unverified'
+      );
+      expect(display(adminClient({ verifiedDomain: null })).kind).toBe(
+        'unverified'
+      );
     });
 
     it('reads a stored public suffix as no verified domain', () => {
       for (const verifiedDomain of ['co.uk', 'eu.org']) {
-        expect(display(adminClient({ verifiedDomain })).kind, verifiedDomain).toBe('unverified');
+        expect(
+          display(adminClient({ verifiedDomain })).kind,
+          verifiedDomain
+        ).toBe('unverified');
       }
-      expect(display(adminClient({ verifiedDomain: 'alice.eu.org' })).verifiedDomain).toEqual({
+      expect(
+        display(adminClient({ verifiedDomain: 'alice.eu.org' })).verifiedDomain
+      ).toEqual({
         host: 'alice.eu.org',
         registrableDomain: 'alice.eu.org',
         sharedHosting: true,
@@ -327,14 +407,20 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
         'localhost',
         '1.2.3.4',
       ]) {
-        expect(display(adminClient({ verifiedDomain })).kind, verifiedDomain).toBe('unverified');
+        expect(
+          display(adminClient({ verifiedDomain })).kind,
+          verifiedDomain
+        ).toBe('unverified');
       }
     });
   });
 
   describe('a dynamically registered or developer-portal client: unverified', () => {
     it('returns unverified, the host that receives the code, and no verified domain', () => {
-      const result = display(dynamicClient(), 'https://notes-helper.example.net/callback');
+      const result = display(
+        dynamicClient(),
+        'https://notes-helper.example.net/callback'
+      );
       expect(result).toEqual({
         kind: 'unverified',
         redirect: { target: 'host', host: 'notes-helper.example.net' },
@@ -366,7 +452,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('shows a native app by its URI scheme', () => {
-      expect(display(dynamicClient(), 'com.example.notes:/callback').redirect).toEqual({
+      expect(
+        display(dynamicClient(), 'com.example.notes:/callback').redirect
+      ).toEqual({
         target: 'app',
         scheme: 'com.example.notes',
       });
@@ -378,9 +466,14 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       'https://my_app.example.com/cb',
       'https://a..b.example/cb',
       `com.example.${'a'.repeat(60)}:/cb`,
-    ])('refuses to describe %s, which the contract cannot carry', (redirectUri) => {
-      expect(() => clientDisplay(dynamicClient(), { redirectUri })).toThrow(InvalidRequestError);
-    });
+    ])(
+      'refuses to describe %s, which the contract cannot carry',
+      (redirectUri) => {
+        expect(() => clientDisplay(dynamicClient(), { redirectUri })).toThrow(
+          InvalidRequestError
+        );
+      }
+    );
 
     it('omits the redirect where no code goes', () => {
       expect(display(dynamicClient())).not.toHaveProperty('redirect');
@@ -401,8 +494,12 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     ])('returns %s as this device', (redirectUri) => {
       // `this_device` is the contract's warning flag: the screen shows "this
       // device" with a warning, for every client class.
-      expect(display(dynamicClient(), redirectUri).redirect).toEqual({ target: 'this_device' });
-      expect(display(cimdClient('https://notes.example.com/c'), redirectUri).redirect).toEqual({
+      expect(display(dynamicClient(), redirectUri).redirect).toEqual({
+        target: 'this_device',
+      });
+      expect(
+        display(cimdClient('https://notes.example.com/c'), redirectUri).redirect
+      ).toEqual({
         target: 'this_device',
       });
     });
@@ -413,7 +510,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       'https://128.0.0.1/cb',
       'https://localhost.example.com/cb',
     ])('does not return %s as this device', (redirectUri) => {
-      expect(display(dynamicClient(), redirectUri).redirect?.target).toBe('host');
+      expect(display(dynamicClient(), redirectUri).redirect?.target).toBe(
+        'host'
+      );
     });
 
     it('reads the host as the URL parser writes it', () => {
@@ -429,25 +528,37 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
   describe('the declared name', () => {
     it('strips control and bidirectional characters', () => {
       // U+202E RIGHT-TO-LEFT OVERRIDE would show "Bank" + "lpp.liave" reversed.
-      expect(display(dynamicClient({ name: 'Bank\u202Eevil.app\u202C' })).declaredName).toBe(
-        'Bankevil.app'
+      expect(
+        display(dynamicClient({ name: 'Bank\u202Eevil.app\u202C' }))
+          .declaredName
+      ).toBe('Bankevil.app');
+      expect(
+        declaredText(
+          '\u2066Notes\u2069\u200B\u200D\u200E\u200F\u061C\uFEFF Helper',
+          64
+        )
+      ).toBe('Notes Helper');
+      expect(declaredText('Notes\u0000\u0007\u001B[31m\u007F\u009B', 64)).toBe(
+        'Notes[31m'
       );
-      expect(declaredText('\u2066Notes\u2069\u200B\u200D\u200E\u200F\u061C\uFEFF Helper', 64)).toBe(
-        'Notes Helper'
-      );
-      expect(declaredText('Notes\u0000\u0007\u001B[31m\u007F\u009B', 64)).toBe('Notes[31m');
       expect(declaredText('Notes\uE000\uDB80', 64)).toBe('Notes');
     });
 
     it('turns line breaks into one space and trims', () => {
-      expect(declaredText('  Notes\n\nHelper\u2028v2\t ', 64)).toBe('Notes Helper v2');
-      expect(declaredText('Notes\u00A0\u3000\u2003Helper', 64)).toBe('Notes Helper');
+      expect(declaredText('  Notes\n\nHelper\u2028v2\t ', 64)).toBe(
+        'Notes Helper v2'
+      );
+      expect(declaredText('Notes\u00A0\u3000\u2003Helper', 64)).toBe(
+        'Notes Helper'
+      );
     });
 
     it('removes markup brackets and Hangul fillers, and returns nothing for a blank name', () => {
       expect(declaredText('<b>Notes</b>', 64)).toBe('bNotes/b');
       expect(declaredText('\u3164\u115F\u1160\uFFA0', 64)).toBeUndefined();
-      expect(display(dynamicClient({ name: '\u202E\u200B ' }))).not.toHaveProperty('declaredName');
+      expect(
+        display(dynamicClient({ name: '\u202E\u200B ' }))
+      ).not.toHaveProperty('declaredName');
     });
 
     it('cuts a name over the cap, at a grapheme boundary', () => {
@@ -460,12 +571,18 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       // A letter with two combining marks that have no precomposed form is one
       // grapheme of three code points; the cut never splits it.
       const marked = 'x\u0301\u0302';
-      expect(declaredText(`${'a'.repeat(61)}${marked}b`, 64)).toBe(`${'a'.repeat(61)}\u2026`);
-      expect(declaredText(`${'a'.repeat(60)}${marked}b`, 64)).toBe(`${'a'.repeat(60)}${marked}b`);
+      expect(declaredText(`${'a'.repeat(61)}${marked}b`, 64)).toBe(
+        `${'a'.repeat(61)}\u2026`
+      );
+      expect(declaredText(`${'a'.repeat(60)}${marked}b`, 64)).toBe(
+        `${'a'.repeat(60)}${marked}b`
+      );
 
       // A zero-width joiner is a format character, so an emoji sequence
       // comes out as its separate emoji.
-      expect(declaredText('\u{1F468}\u200D\u{1F469}', 64)).toBe('\u{1F468}\u{1F469}');
+      expect(declaredText('\u{1F468}\u200D\u{1F469}', 64)).toBe(
+        '\u{1F468}\u{1F469}'
+      );
 
       // A name exactly at the cap stays whole.
       expect(declaredText('n'.repeat(64), 64)).toBe('n'.repeat(64));
@@ -478,9 +595,13 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
       // NFC puts the marks in canonical order first; four of them stay.
       expect(Array.from(kept)).toHaveLength(6);
       expect(kept.startsWith('G') && kept.endsWith('o')).toBe(true);
-      expect(Array.from(kept.slice(1, -1)).every((char) => /\p{M}/u.test(char))).toBe(true);
+      expect(
+        Array.from(kept.slice(1, -1)).every((char) => /\p{M}/u.test(char))
+      ).toBe(true);
       // Natural text keeps its marks: a Devanagari conjunct with a virama and a vowel sign.
-      expect(declaredText('\u0915\u094D\u0937\u093F', 64)).toBe('\u0915\u094D\u0937\u093F');
+      expect(declaredText('\u0915\u094D\u0937\u093F', 64)).toBe(
+        '\u0915\u094D\u0937\u093F'
+      );
       expect(declaredText('\u0336\u0301Notes', 64)).toBe('Notes');
     });
 
@@ -494,11 +615,14 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     });
 
     it('is always marked as declared and never comes first', () => {
-      expect(contractClientDisplay.properties['declaredName']?.['x-qauth-display']).toBe(
-        'declared'
-      );
+      expect(
+        contractClientDisplay.properties['declaredName']?.['x-qauth-display']
+      ).toBe('declared');
       for (const result of [
-        display(cimdClient('https://notes.example.com/c'), 'https://notes.example.com/cb'),
+        display(
+          cimdClient('https://notes.example.com/c'),
+          'https://notes.example.com/cb'
+        ),
         display(adminClient(), 'http://localhost/cb'),
         display(dynamicClient(), 'https://notes-helper.example.net/cb'),
         display(developerClient()),
@@ -508,7 +632,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
         expect(keys).toContain('declaredName');
         for (const verified of ['verifiedDomain', 'federation', 'redirect']) {
           if (keys.includes(verified)) {
-            expect(keys.indexOf('declaredName')).toBeGreaterThan(keys.indexOf(verified));
+            expect(keys.indexOf('declaredName')).toBeGreaterThan(
+              keys.indexOf(verified)
+            );
           }
         }
       }
@@ -519,7 +645,9 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
     const clients = [
       cimdClient('https://notes.example.com/c'),
       dynamicClient(),
-      developerClient({ metadata: { logo_uri: CLIENT_LOGO, logoUri: CLIENT_LOGO } }),
+      developerClient({
+        metadata: { logo_uri: CLIENT_LOGO, logoUri: CLIENT_LOGO },
+      }),
       adminClient(),
     ];
     for (const client of clients) {
@@ -531,34 +659,52 @@ describe('clientDisplay (ADR-019 Decision 6, #593)', () => {
 
   it('keeps its limits equal to the contract', () => {
     const properties = contractClientDisplay.properties;
-    expect(properties['declaredName']?.['maxLength']).toBe(DECLARED_NAME_MAX_LENGTH);
+    expect(properties['declaredName']?.['maxLength']).toBe(
+      DECLARED_NAME_MAX_LENGTH
+    );
     const verifiedDomain = properties['verifiedDomain'] as {
       properties: Record<string, { pattern: string }>;
     };
-    expect(verifiedDomain.properties['host']?.pattern).toBe(DISPLAY_HOST_PATTERN);
+    expect(verifiedDomain.properties['host']?.pattern).toBe(
+      DISPLAY_HOST_PATTERN
+    );
     const redirect = properties['redirect'] as {
       properties: Record<string, { pattern: string; maxLength: number }>;
     };
     expect(redirect.properties['host']?.pattern).toBe(DISPLAY_HOST_PATTERN);
     expect(redirect.properties['scheme']?.pattern).toBe(DISPLAY_SCHEME_PATTERN);
-    expect(redirect.properties['host']?.['maxLength']).toBe(DISPLAY_HOST_MAX_LENGTH);
-    expect(redirect.properties['scheme']?.['maxLength']).toBe(DISPLAY_SCHEME_MAX_LENGTH);
-    expect(properties['clientIdUrl']?.['maxLength']).toBe(CIMD_CLIENT_ID_MAX_LENGTH);
+    expect(redirect.properties['host']?.['maxLength']).toBe(
+      DISPLAY_HOST_MAX_LENGTH
+    );
+    expect(redirect.properties['scheme']?.['maxLength']).toBe(
+      DISPLAY_SCHEME_MAX_LENGTH
+    );
+    expect(properties['clientIdUrl']?.['maxLength']).toBe(
+      CIMD_CLIENT_ID_MAX_LENGTH
+    );
   });
 });
 
 describe('clientNameClaim (#1148)', () => {
   it('carries the declared name as the consent page shows it', () => {
-    expect(clientNameClaim({ name: 'Notes Agent' })).toEqual({ clientName: 'Notes Agent' });
+    expect(clientNameClaim({ name: 'Notes Agent' })).toEqual({
+      clientName: 'Notes Agent',
+    });
     // Line breaks and bidi controls go, as on the consent page.
-    expect(clientNameClaim({ name: 'Notes\nAgent\u202E' })).toEqual({ clientName: 'Notes Agent' });
+    expect(clientNameClaim({ name: 'Notes\nAgent\u202E' })).toEqual({
+      clientName: 'Notes Agent',
+    });
   });
 
   it('caps the name at the consent page’s bound, at a character boundary', () => {
     const claim = clientNameClaim({ name: 'x'.repeat(255) }).clientName ?? '';
-    expect(Array.from(claim).length).toBeLessThanOrEqual(DECLARED_NAME_MAX_LENGTH);
+    expect(Array.from(claim).length).toBeLessThanOrEqual(
+      DECLARED_NAME_MAX_LENGTH
+    );
     const emoji = clientNameClaim({ name: '😀'.repeat(200) }).clientName ?? '';
-    expect(Array.from(emoji).length).toBeLessThanOrEqual(DECLARED_NAME_MAX_LENGTH);
+    expect(Array.from(emoji).length).toBeLessThanOrEqual(
+      DECLARED_NAME_MAX_LENGTH
+    );
     // No lone surrogate: every code point is whole.
     expect(emoji).not.toMatch(
       /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/

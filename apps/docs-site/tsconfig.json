@@ -11,5 +11,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "contentMappers": [{ "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }]
+  "contentMappers": [
+    { "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }
+  ]
 }

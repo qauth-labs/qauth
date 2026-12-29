@@ -23,7 +23,10 @@ function codeOf(secret: Uint8Array, step: number): string {
   message.writeBigUInt64BE(BigInt(step));
   const mac = createHmac('sha1', secret).update(message).digest();
   const offset = (mac[mac.length - 1] as number) & 0x0f;
-  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 /** A transaction id, so a test sees which reads and writes shared one. */
@@ -61,7 +64,9 @@ const cipher: TotpCipher = {
 
 function setup(
   options: {
-    user?: { id: string; enabled: boolean; operatorVerifiedAt?: number | null } | undefined;
+    user?:
+      | { id: string; enabled: boolean; operatorVerifiedAt?: number | null }
+      | undefined;
     rows?: FakeRow[];
     armed?: boolean;
     recordFails?: boolean;
@@ -162,15 +167,21 @@ function setup(
     hardActionArmed: vi.fn(async () => options.armed ?? true),
     bound: vi.fn(async () => undefined),
     recorded: vi.fn(
-      async (_input: { realmId: string; userId: string; credentialId: string }, tx: FakeTx) => {
+      async (
+        _input: { realmId: string; userId: string; credentialId: string },
+        tx: FakeTx
+      ) => {
         reads.push(tx);
-        if (options.recordFails === true) throw new Error('the record could not be written');
+        if (options.recordFails === true)
+          throw new Error('the record could not be written');
       }
     ),
     disabled: vi.fn(async () => undefined),
     failedAfterPassword: vi.fn(async () => undefined),
     report: vi.fn(),
-    newFactorWindowMs: vi.fn<(realmId: string) => Promise<number>>(async () => WINDOW_MS),
+    newFactorWindowMs: vi.fn<(realmId: string) => Promise<number>>(
+      async () => WINDOW_MS
+    ),
     clock: { now: () => clock, sleep: async () => undefined },
   } satisfies RepositoryTotpOptions<FakeTx>;
   const totp = createRepositoryTotp<FakeTx>(
@@ -201,7 +212,10 @@ async function bound(
   built: ReturnType<typeof setup>,
   options: { readonly isNew?: boolean } = {}
 ): Promise<Uint8Array> {
-  const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+  const started = await built.totp.start({
+    ...ACCOUNT,
+    identifier: 'alice@example.com',
+  });
   const secret = await cipher.open({ ...ACCOUNT, sealed: started.sealed });
   const checked = await built.totp.check({
     ...ACCOUNT,
@@ -231,7 +245,11 @@ describe('the TOTP over user_credentials (#653)', () => {
     expect(built.opts.newFactorWindowMs).toHaveBeenCalledWith(REALM);
     expect(built.totpRow()?.newUntil).toBe(T0 + WINDOW_MS);
     expect(built.opts.recorded).toHaveBeenCalledWith(
-      { ...ACCOUNT, credentialId: built.totpRow()?.id, newUntil: T0 + WINDOW_MS },
+      {
+        ...ACCOUNT,
+        credentialId: built.totpRow()?.id,
+        newUntil: T0 + WINDOW_MS,
+      },
       built.transactions[0]
     );
     built.advance(60_000);
@@ -255,8 +273,13 @@ describe('the TOTP over user_credentials (#653)', () => {
 
   it('binds nothing when the realm’s window cannot be read (#1064)', async () => {
     const built = setup();
-    built.opts.newFactorWindowMs.mockRejectedValueOnce(new Error('the realm is gone'));
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    built.opts.newFactorWindowMs.mockRejectedValueOnce(
+      new Error('the realm is gone')
+    );
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     await expect(
       built.totp.bind({
         ...ACCOUNT,
@@ -280,19 +303,34 @@ describe('the TOTP over user_credentials (#653)', () => {
       providerType: 'totp',
       externalSub: USER,
       disabledAt: null,
-      credentialData: { secret: expect.stringMatching(/^v1\./), last_step: built.step() },
+      credentialData: {
+        secret: expect.stringMatching(/^v1\./),
+        last_step: built.step(),
+      },
     });
-    expect(JSON.stringify(row)).not.toContain(Buffer.from(secret).toString('hex'));
-    expect(built.opts.bound).toHaveBeenCalledWith({ ...ACCOUNT, clientId: CLIENT });
+    expect(JSON.stringify(row)).not.toContain(
+      Buffer.from(secret).toString('hex')
+    );
+    expect(built.opts.bound).toHaveBeenCalledWith({
+      ...ACCOUNT,
+      clientId: CLIENT,
+    });
     // The account's checks and the write shared one transaction.
     expect(built.transactions).toHaveLength(1);
     expect(built.reads.every((tx) => tx === built.transactions[0])).toBe(true);
     // The first code works no more; the next step's does, once.
-    const verify = (code: string) => built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code });
-    expect(await verify(codeOf(secret, built.step()))).toEqual({ kind: 'refused' });
+    const verify = (code: string) =>
+      built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code });
+    expect(await verify(codeOf(secret, built.step()))).toEqual({
+      kind: 'refused',
+    });
     built.advance(30_000);
-    expect(await verify(codeOf(secret, built.step()))).toEqual({ kind: 'accepted' });
-    expect(await verify(codeOf(secret, built.step()))).toEqual({ kind: 'refused' });
+    expect(await verify(codeOf(secret, built.step()))).toEqual({
+      kind: 'accepted',
+    });
+    expect(await verify(codeOf(secret, built.step()))).toEqual({
+      kind: 'refused',
+    });
   });
 
   it('records the binding in its own transaction, and a record that fails binds nothing (#844)', async () => {
@@ -304,9 +342,17 @@ describe('the TOTP over user_credentials (#653)', () => {
     );
 
     const failing = setup({ recordFails: true });
-    const started = await failing.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await failing.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     await expect(
-      failing.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: 1 })
+      failing.totp.bind({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        sealed: started.sealed,
+        step: 1,
+      })
     ).rejects.toThrow('the record could not be written');
     expect(failing.opts.bound).not.toHaveBeenCalled();
   });
@@ -325,15 +371,32 @@ describe('the TOTP over user_credentials (#653)', () => {
         },
       ],
     });
-    const started = await unclaimed.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await unclaimed.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     const bind = (built: ReturnType<typeof setup>) =>
-      built.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: 1 });
-    expect(await bind(unclaimed)).toEqual({ kind: 'refused', reason: 'account_unclaimed' });
+      built.totp.bind({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        sealed: started.sealed,
+        step: 1,
+      });
+    expect(await bind(unclaimed)).toEqual({
+      kind: 'refused',
+      reason: 'account_unclaimed',
+    });
     expect(unclaimed.totpRow()).toBeUndefined();
     const disabled = setup({ user: { id: USER, enabled: false } });
-    expect(await bind(disabled)).toEqual({ kind: 'refused', reason: 'account_disabled' });
+    expect(await bind(disabled)).toEqual({
+      kind: 'refused',
+      reason: 'account_disabled',
+    });
     const gone = setup({ user: undefined });
-    expect(await bind(gone)).toEqual({ kind: 'refused', reason: 'subject_mismatch' });
+    expect(await bind(gone)).toEqual({
+      kind: 'refused',
+      reason: 'subject_mismatch',
+    });
     for (const built of [unclaimed, disabled, gone]) {
       expect(built.opts.bound).not.toHaveBeenCalled();
       expect(built.opts.recorded).not.toHaveBeenCalled();
@@ -357,7 +420,10 @@ describe('the TOTP over user_credentials (#653)', () => {
         },
       ],
     });
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     const bound = await built.totp.bind({
       ...ACCOUNT,
       clientId: CLIENT,
@@ -379,11 +445,21 @@ describe('the TOTP over user_credentials (#653)', () => {
       credentialData: { secret: 'v1.k.x.y', last_step: 1 },
       disabledAt: null,
     });
-    const started = await built.totp.start({ ...ACCOUNT, identifier: 'alice@example.com' });
+    const started = await built.totp.start({
+      ...ACCOUNT,
+      identifier: 'alice@example.com',
+    });
     expect(
-      await built.totp.bind({ ...ACCOUNT, clientId: CLIENT, sealed: started.sealed, step: 2 })
+      await built.totp.bind({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        sealed: started.sealed,
+        step: 2,
+      })
     ).toEqual({ kind: 'refused', reason: 'subject_mismatch' });
-    expect(built.rows.find((row) => row.id === 'theirs')?.credentialData).toEqual({
+    expect(
+      built.rows.find((row) => row.id === 'theirs')?.credentialData
+    ).toEqual({
       secret: 'v1.k.x.y',
       last_step: 1,
     });
@@ -418,7 +494,11 @@ describe('the TOTP over user_credentials (#653)', () => {
     expect(built.opts.disabled).toHaveBeenCalledTimes(1);
     built.advance(30_000);
     expect(
-      await built.totp.verify({ ...ACCOUNT, clientId: CLIENT, code: codeOf(secret, built.step()) })
+      await built.totp.verify({
+        ...ACCOUNT,
+        clientId: CLIENT,
+        code: codeOf(secret, built.step()),
+      })
     ).toEqual({ kind: 'refused' });
     // A new binding replaces it and clears the mark.
     await bound(built);
@@ -434,7 +514,9 @@ describe('the TOTP over user_credentials (#653)', () => {
   it('reports an arming it cannot read, a notice that fails, and changes nothing for them', async () => {
     const built = setup();
     await bound(built);
-    built.opts.hardActionArmed.mockRejectedValueOnce(new Error('recovery codes down'));
+    built.opts.hardActionArmed.mockRejectedValueOnce(
+      new Error('recovery codes down')
+    );
     await built.totp.ceilingReached(ACCOUNT);
     expect(built.totpRow()?.disabledAt).toBeNull();
     built.opts.disabled.mockRejectedValueOnce(new Error('mail down'));
@@ -452,6 +534,9 @@ describe('the TOTP over user_credentials (#653)', () => {
   it('passes the wrong-code-after-password notice to the caller', async () => {
     const built = setup();
     await built.totp.failedAfterPassword({ ...ACCOUNT, clientId: CLIENT });
-    expect(built.opts.failedAfterPassword).toHaveBeenCalledWith({ ...ACCOUNT, clientId: CLIENT });
+    expect(built.opts.failedAfterPassword).toHaveBeenCalledWith({
+      ...ACCOUNT,
+      clientId: CLIENT,
+    });
   });
 });

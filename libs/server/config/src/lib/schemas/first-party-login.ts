@@ -19,10 +19,13 @@ export const FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS = 900;
 function strictBoolean(defaultValue: boolean) {
   return z
     .preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.enum(['true', 'false']).optional()
     )
-    .transform((value) => (value === undefined ? defaultValue : value === 'true'));
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true'
+    );
 }
 
 export const firstPartyLoginEnvSchema = z.object({
@@ -69,7 +72,8 @@ export const firstPartyLoginEnvSchema = z.object({
   FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: z.preprocess(
     // Blank is unset, as an empty FIRST_PARTY_BACKEND_PEERS is, so a blank
     // value meets the set-together check rather than a bare range error.
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.coerce.number().int().min(1).optional()
   ),
 
@@ -99,7 +103,9 @@ export interface FirstPartyLoginProblemEnv {
 
 /** A refusal of the first-party login settings, naming the variable to change. */
 export interface FirstPartyLoginProblem {
-  readonly variable: 'FIRST_PARTY_BACKEND_PEERS' | 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT';
+  readonly variable:
+    | 'FIRST_PARTY_BACKEND_PEERS'
+    | 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT';
   readonly message: string;
 }
 
@@ -114,13 +120,19 @@ export interface FirstPartyLoginProblem {
  * suite of ADR-017's first phase lifted its refusal outside the test suites
  * (#666).
  */
-export function firstPartyLoginProblems(env: FirstPartyLoginProblemEnv): FirstPartyLoginProblem[] {
+export function firstPartyLoginProblems(
+  env: FirstPartyLoginProblemEnv
+): FirstPartyLoginProblem[] {
   const problems: FirstPartyLoginProblem[] = [];
   const listed = env.FIRST_PARTY_BACKEND_PEERS.length > 0;
   const capped = env.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT !== undefined;
   if (listed !== capped) {
-    const set = listed ? 'FIRST_PARTY_BACKEND_PEERS' : 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT';
-    const unset = listed ? 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT' : 'FIRST_PARTY_BACKEND_PEERS';
+    const set = listed
+      ? 'FIRST_PARTY_BACKEND_PEERS'
+      : 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT';
+    const unset = listed
+      ? 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'
+      : 'FIRST_PARTY_BACKEND_PEERS';
     problems.push({
       variable: unset,
       message: `FIRST_PARTY_BACKEND_PEERS and FIRST_PARTY_BACKEND_PEER_RATE_LIMIT are set together, and only ${set} is set: FIRST_PARTY_BACKEND_PEERS lists the first-party backends' egress addresses, and FIRST_PARTY_BACKEND_PEER_RATE_LIMIT is the requests each may make per minute to the authorization challenge endpoint, /oauth/token and /oauth/revoke. Set ${unset} too, or neither.`,

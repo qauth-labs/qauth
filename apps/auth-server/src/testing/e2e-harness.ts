@@ -47,11 +47,18 @@ import Fastify, {
   type RouteOptions,
 } from 'fastify';
 import fp from 'fastify-plugin';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 
 import type { AdminApiOptions } from '../app/admin/listener';
 import type { AppOptions } from '../app/app';
-import { DEFAULT_BODY_LIMIT_BYTES, REDIS_KEYS, WALLET_LOGIN_FLOW_TTL_MS } from '../app/constants';
+import {
+  DEFAULT_BODY_LIMIT_BYTES,
+  REDIS_KEYS,
+  WALLET_LOGIN_FLOW_TTL_MS,
+} from '../app/constants';
 import type { EventLogQueueLimits } from '../app/helpers/event-log-queue';
 import { encodeQrCode, renderQrCodeSvg } from '../app/helpers/qr-code';
 import {
@@ -157,12 +164,18 @@ export async function startE2eInfrastructure(): Promise<E2eInfrastructure> {
 }
 
 /** Per booted server: run its default realm boot step and key boot step again. */
-const defaultRealmReboots = new WeakMap<FastifyInstance, () => Promise<unknown>>();
+const defaultRealmReboots = new WeakMap<
+  FastifyInstance,
+  () => Promise<unknown>
+>();
 
 /** Per booted server: run the key boot step for a realm, by name, with no key variables. */
 const realmKeyBoots = new WeakMap<
   FastifyInstance,
-  (realmName: string, tokenSigningKeyPem: string | undefined) => Promise<unknown>
+  (
+    realmName: string,
+    tokenSigningKeyPem: string | undefined
+  ) => Promise<unknown>
 >();
 
 /** Options of {@link provisionRealmKeys}. */
@@ -189,7 +202,9 @@ export async function provisionRealmKeys(
 ): Promise<void> {
   const boot = realmKeyBoots.get(app);
   if (boot === undefined) {
-    throw new Error('provisionRealmKeys: the server was not booted by bootAuthServer');
+    throw new Error(
+      'provisionRealmKeys: the server was not booted by bootAuthServer'
+    );
   }
   await boot(realmName, options.tokenSigningKeyPem);
 }
@@ -198,7 +213,14 @@ export async function provisionRealmKeys(
 function provisionedKeySettings(tokenSigningKeyPem: string | undefined) {
   return tokenSigningKeyPem === undefined
     ? {}
-    : { ed25519: { privateKey: { value: tokenSigningKeyPem, variables: ['JWT_PRIVATE_KEY'] } } };
+    : {
+        ed25519: {
+          privateKey: {
+            value: tokenSigningKeyPem,
+            variables: ['JWT_PRIVATE_KEY'],
+          },
+        },
+      };
 }
 
 /** Per booted server: give a realm its standard keys inside a caller's transaction. */
@@ -215,10 +237,15 @@ const realmKeyProvisions = new WeakMap<
  */
 export function realmKeyProvisioner(
   app: FastifyInstance
-): (realm: { readonly name: string }, tx: SandboxRealmTransaction) => Promise<unknown> {
+): (
+  realm: { readonly name: string },
+  tx: SandboxRealmTransaction
+) => Promise<unknown> {
   const provision = realmKeyProvisions.get(app);
   if (provision === undefined) {
-    throw new Error('realmKeyProvisioner: the server was not booted by bootAuthServer');
+    throw new Error(
+      'realmKeyProvisioner: the server was not booted by bootAuthServer'
+    );
   }
   return (realm, tx) => provision(realm.name, tx);
 }
@@ -226,7 +253,10 @@ export function realmKeyProvisioner(
 /** Per booted server: rotate a realm's token keys, by name, with the server's KEK and database. */
 const tokenKeyRotations = new WeakMap<
   FastifyInstance,
-  (realmName: string, options: TokenKeyRotationOptions) => Promise<TokenKeyRotation>
+  (
+    realmName: string,
+    options: TokenKeyRotationOptions
+  ) => Promise<TokenKeyRotation>
 >();
 
 /**
@@ -249,7 +279,9 @@ export async function rotateRealmKeys(
 ): Promise<TokenKeyRotation> {
   const rotate = tokenKeyRotations.get(app);
   if (rotate === undefined) {
-    throw new Error('rotateRealmKeys: the server was not booted by bootAuthServer');
+    throw new Error(
+      'rotateRealmKeys: the server was not booted by bootAuthServer'
+    );
   }
   return rotate(realmName, options);
 }
@@ -257,7 +289,10 @@ export async function rotateRealmKeys(
 /** Per booted server: publish a realm's `next` token key, by name, with the server's KEK and database. */
 const tokenKeyPrepublications = new WeakMap<
   FastifyInstance,
-  (realmName: string, options: TokenKeyPrepublicationOptions) => Promise<TokenKeyPrepublication>
+  (
+    realmName: string,
+    options: TokenKeyPrepublicationOptions
+  ) => Promise<TokenKeyPrepublication>
 >();
 
 /**
@@ -277,7 +312,9 @@ export async function prepublishRealmKeys(
 ): Promise<TokenKeyPrepublication> {
   const prepublish = tokenKeyPrepublications.get(app);
   if (prepublish === undefined) {
-    throw new Error('prepublishRealmKeys: the server was not booted by bootAuthServer');
+    throw new Error(
+      'prepublishRealmKeys: the server was not booted by bootAuthServer'
+    );
   }
   return prepublish(realmName, options);
 }
@@ -299,7 +336,8 @@ export async function resetE2eState(app: FastifyInstance): Promise<void> {
       await app.dbPool.query(truncateDomainTablesStatement());
       break;
     } catch (error) {
-      if ((error as { code?: string }).code !== '40P01' || attempt === 5) throw error;
+      if ((error as { code?: string }).code !== '40P01' || attempt === 5)
+        throw error;
     }
   }
   // FLUSHDB, not FLUSHALL: the Redis server is shared with the files that run
@@ -324,7 +362,8 @@ export async function withoutProfileFields(
   realmName: string = E2E_REALM_NAME
 ): Promise<void> {
   const realm = await app.repositories.realms.findByName(realmName);
-  const current = realm === undefined ? undefined : await app.policyStore.get(realm.id);
+  const current =
+    realm === undefined ? undefined : await app.policyStore.get(realm.id);
   if (realm === undefined || current === undefined) {
     throw new Error(`withoutProfileFields: no realm ${realmName}`);
   }
@@ -389,7 +428,10 @@ export const REQUIRED_TEST_ENVIRONMENT: Record<string, string> = Object.freeze({
 });
 
 /** The environment every booted deployment starts from. */
-export function baseEnvironment(infra: E2eInfrastructure, jwt: PemKeyPair): Record<string, string> {
+export function baseEnvironment(
+  infra: E2eInfrastructure,
+  jwt: PemKeyPair
+): Record<string, string> {
   return {
     ...REQUIRED_TEST_ENVIRONMENT,
     DATABASE_URL: infra.postgres.connectionString,
@@ -471,7 +513,9 @@ export interface BootAuthServerOptions {
    * route), and `reloadIntervalMs` how often the TLS files are read again.
    * The listener listens on an ephemeral port: `BootedAuthServer.internalUrl`.
    */
-  readonly internalListener?: () => InternalListenerFixture | Promise<InternalListenerFixture>;
+  readonly internalListener?: () =>
+    | InternalListenerFixture
+    | Promise<InternalListenerFixture>;
   /**
    * Call the signer service at SIGNER_URL as `main.ts` has it (#497): the
    * environment's internal TLS files are read at boot, and the app's remote
@@ -537,7 +581,9 @@ function injectToRealmHost(server: FastifyInstance, host: string): void {
   };
   server.inject = ((options?: InjectOptions | string, callback?: unknown) => {
     if (options === undefined) return inject();
-    return callback === undefined ? inject(withHost(options)) : inject(withHost(options), callback);
+    return callback === undefined
+      ? inject(withHost(options))
+      : inject(withHost(options), callback);
   }) as FastifyInstance['inject'];
 }
 
@@ -628,19 +674,23 @@ export async function bootAuthServer(
       delete process.env[key];
     }
   }
-  for (const [key, value] of Object.entries(environment)) process.env[key] = value;
+  for (const [key, value] of Object.entries(environment))
+    process.env[key] = value;
 
   // The app and its env module are re-imported per deployment; without this the
   // first import's parsed `env` would be reused for every later boot.
   vitest.vi.resetModules();
 
-  const { app, defaultRealmBootSettings, realmSecretSeedSettings } = await import('../app/app');
+  const { app, defaultRealmBootSettings, realmSecretSeedSettings } =
+    await import('../app/app');
   const { seedRealmSecrets } = await import('../app/helpers/realm-secrets');
   const { createAdminServer } = await import('../app/admin/listener');
   const { createInternalServer } = await import('../app/internal/listener');
   const { readInternalTlsFiles } = await import('../app/internal/tls-files');
-  const { internalListenerPlan, signerClientTlsFiles } = await import('../app/service-roles');
-  const { bootDefaultRealm } = await import('../app/helpers/default-realm-boot');
+  const { internalListenerPlan, signerClientTlsFiles } =
+    await import('../app/service-roles');
+  const { bootDefaultRealm } =
+    await import('../app/helpers/default-realm-boot');
   const { keyVariableSettings } = await import('../app/helpers/key-variables');
   // The same module instance the app just loaded, since the registry was reset.
   const { env } = await import('../config/env');
@@ -683,7 +733,9 @@ export async function bootAuthServer(
   const adminServer =
     options.adminListener === undefined
       ? undefined
-      : createAdminServer({ loggerInstance: server.log.child({ listener: 'admin' }) });
+      : createAdminServer({
+          loggerInstance: server.log.child({ listener: 'admin' }),
+        });
   const adminOptions =
     adminServer === undefined || options.adminListener === undefined
       ? undefined
@@ -693,12 +745,17 @@ export async function bootAuthServer(
   let internalServer: FastifyInstance | undefined;
   let internalFixture: InternalListenerFixture | undefined;
   const internalPlan =
-    options.internalListener === undefined ? undefined : internalListenerPlan(env);
+    options.internalListener === undefined
+      ? undefined
+      : internalListenerPlan(env);
   if (options.internalListener !== undefined && internalPlan !== undefined) {
     if (!internalPlan.serves) {
-      throw new Error('bootAuthServer: these SERVICE_ROLES run no internal listener');
+      throw new Error(
+        'bootAuthServer: these SERVICE_ROLES run no internal listener'
+      );
     }
-    if (internalPlan.problems.length > 0) throw new ServiceRoleBootError(internalPlan.problems);
+    if (internalPlan.problems.length > 0)
+      throw new ServiceRoleBootError(internalPlan.problems);
     internalFixture = await options.internalListener();
     internalServer = createInternalServer({
       loggerInstance: server.log.child({ listener: 'internal' }),
@@ -720,9 +777,12 @@ export async function bootAuthServer(
     });
   }
   // As in `main.ts`: the signer client's TLS files, read at boot (#497).
-  const signerTls = options.signerClient === undefined ? undefined : signerClientTlsFiles(env);
+  const signerTls =
+    options.signerClient === undefined ? undefined : signerClientTlsFiles(env);
   if (options.signerClient !== undefined && signerTls === undefined) {
-    throw new Error('bootAuthServer: signerClient needs SIGNER_URL and the internal TLS files');
+    throw new Error(
+      'bootAuthServer: signerClient needs SIGNER_URL and the internal TLS files'
+    );
   }
   await server.register(fp(app), {
     ...(adminOptions === undefined ? {} : { adminListener: adminOptions }),
@@ -744,7 +804,9 @@ export async function bootAuthServer(
       : {
           internalListener: {
             server: internalServer,
-            ...(internalFixture?.modules === undefined ? {} : { modules: internalFixture.modules }),
+            ...(internalFixture?.modules === undefined
+              ? {}
+              : { modules: internalFixture.modules }),
           },
         }),
     defaultRealmBoot,
@@ -760,11 +822,15 @@ export async function bootAuthServer(
     ...(options.authMethodPlugins === undefined
       ? {}
       : { authMethodPlugins: options.authMethodPlugins }),
-    ...(options.mfaPolicy === undefined ? {} : { mfaPolicy: options.mfaPolicy }),
+    ...(options.mfaPolicy === undefined
+      ? {}
+      : { mfaPolicy: options.mfaPolicy }),
     ...(options.keyDenylistTiming === undefined
       ? {}
       : { keyDenylistTiming: options.keyDenylistTiming }),
-    ...(options.approvalFactor === undefined ? {} : { approvalFactor: options.approvalFactor }),
+    ...(options.approvalFactor === undefined
+      ? {}
+      : { approvalFactor: options.approvalFactor }),
   });
   const { routes } = options;
   if (routes !== undefined) {
@@ -774,10 +840,15 @@ export async function bootAuthServer(
   await adminServer?.ready();
   let internalUrl: string | undefined;
   if (internalServer !== undefined && internalPlan?.serves === true) {
-    await internalServer.listen({ host: internalPlan.host, port: internalFixture?.port ?? 0 });
+    await internalServer.listen({
+      host: internalPlan.host,
+      port: internalFixture?.port ?? 0,
+    });
     const address = internalServer.server.address();
     if (address === null || typeof address === 'string') {
-      throw new Error('bootAuthServer: the internal listener has no TCP address');
+      throw new Error(
+        'bootAuthServer: the internal listener has no TCP address'
+      );
     }
     internalUrl = `${internalPlan.tls === undefined ? 'http' : 'https'}://${internalPlan.host}:${address.port}`;
   }
@@ -786,7 +857,11 @@ export async function bootAuthServer(
     // The environment as this server booted with it: a later boot of another
     // server rewrites `process.env`.
     const bootEnvironment = { ...process.env };
-    const quiet = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    const quiet = {
+      info: () => undefined,
+      warn: () => undefined,
+      error: () => undefined,
+    };
     const bootRealmKeys = (
       realmName: string,
       withVariables: boolean,
@@ -875,13 +950,19 @@ export async function bootAuthServer(
     };
     tokenKeyRotations.set(server, async (realmName, rotation) => {
       const realm = await server.repositories.realms.findByName(realmName);
-      if (realm === undefined) throw new Error(`rotateRealmKeys: no realm ${realmName}`);
+      if (realm === undefined)
+        throw new Error(`rotateRealmKeys: no realm ${realmName}`);
       return rotateRealmTokenKeys(keyDependencies, realm.id, rotation);
     });
     tokenKeyPrepublications.set(server, async (realmName, prepublication) => {
       const realm = await server.repositories.realms.findByName(realmName);
-      if (realm === undefined) throw new Error(`prepublishRealmKeys: no realm ${realmName}`);
-      return prepublishRealmTokenKeys(keyDependencies, realm.id, prepublication);
+      if (realm === undefined)
+        throw new Error(`prepublishRealmKeys: no realm ${realmName}`);
+      return prepublishRealmTokenKeys(
+        keyDependencies,
+        realm.id,
+        prepublication
+      );
     });
   }
 
@@ -927,7 +1008,9 @@ export class CookieJar {
   /** The `cookie` request header, or `undefined` when the jar is empty. */
   header(): string | undefined {
     if (this.cookies.size === 0) return undefined;
-    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    return [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
   }
 
   /** Read one cookie's raw value. */
@@ -959,10 +1042,12 @@ export function extractCsrfToken(html: string): string {
  * that a renamed namespace fails these suites loudly ("no wallet flow record")
  * instead of being papered over by a shared constant.
  */
-const WALLET_FLOW_SESSION_KEY = (handle: string): string => `wallet-login:${handle}`;
+const WALLET_FLOW_SESSION_KEY = (handle: string): string =>
+  `wallet-login:${handle}`;
 
 /** Likewise for the wallet-side signal record, keyed by the request `state` digest. */
-const WALLET_SIGNAL_SESSION_KEY = (stateHash: string): string => `wallet-login-signal:${stateHash}`;
+const WALLET_SIGNAL_SESSION_KEY = (stateHash: string): string =>
+  `wallet-login-signal:${stateHash}`;
 
 /** The fields of a flow record these helpers read. The record holds more. */
 interface WalletFlowRecordView {
@@ -990,11 +1075,15 @@ export async function readWalletFlowRecord(
     WALLET_FLOW_SESSION_KEY(handle)
   );
   if (record === null) {
-    throw new Error(`no wallet flow record in the session store for handle ${handle}`);
+    throw new Error(
+      `no wallet flow record in the session store for handle ${handle}`
+    );
   }
   const { stateHash, invocationUri, sameDevice, mode } = record;
   if (typeof stateHash !== 'string' || typeof invocationUri !== 'string') {
-    throw new Error('the wallet flow record carries no stateHash / invocationUri');
+    throw new Error(
+      'the wallet flow record carries no stateHash / invocationUri'
+    );
   }
   return {
     stateHash,
@@ -1080,7 +1169,9 @@ function browserOf(
   return async (jar, options) => {
     const response = await app.inject({
       ...options,
-      ...(from.remoteAddress === undefined ? {} : { remoteAddress: from.remoteAddress }),
+      ...(from.remoteAddress === undefined
+        ? {}
+        : { remoteAddress: from.remoteAddress }),
       headers: { ...from.headers, ...options.headers },
     });
     jar.absorb(response.headers['set-cookie']);
@@ -1089,21 +1180,39 @@ function browserOf(
   };
 }
 
-function assertStatus(response: LightMyRequestResponse, expected: number, what: string): void {
+function assertStatus(
+  response: LightMyRequestResponse,
+  expected: number,
+  what: string
+): void {
   if (response.statusCode !== expected) {
-    throw new Error(`${what} answered ${response.statusCode}: ${response.body}`);
+    throw new Error(
+      `${what} answered ${response.statusCode}: ${response.body}`
+    );
   }
 }
 
 /** The interaction id of a redirect to a ceremony page, which carries nothing else. */
-export function interactionIdOf(response: LightMyRequestResponse, what: string): string {
+export function interactionIdOf(
+  response: LightMyRequestResponse,
+  what: string
+): string {
   const location = String(response.headers['location']);
-  const { pathname, search } = new URL(location, REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']);
+  const { pathname, search } = new URL(
+    location,
+    REQUIRED_TEST_ENVIRONMENT['JWT_ISSUER']
+  );
   const id = pathname.startsWith(CEREMONY_PAGE_PREFIX)
     ? pathname.slice(CEREMONY_PAGE_PREFIX.length)
     : '';
-  if (![302, 303].includes(response.statusCode) || !/^[\w-]{43}$/.test(id) || search !== '') {
-    throw new Error(`${what} led to no ceremony page: ${response.statusCode} ${location}`);
+  if (
+    ![302, 303].includes(response.statusCode) ||
+    !/^[\w-]{43}$/.test(id) ||
+    search !== ''
+  ) {
+    throw new Error(
+      `${what} led to no ceremony page: ${response.statusCode} ${location}`
+    );
   }
   return id;
 }
@@ -1126,7 +1235,9 @@ export async function readInteractionStep(
 export async function answerInteractionStep(
   app: FastifyInstance,
   { jar, interactionId }: InteractionInBrowser,
-  answer: Readonly<Record<string, string | boolean | Readonly<Record<string, string>>>>,
+  answer: Readonly<
+    Record<string, string | boolean | Readonly<Record<string, string>>>
+  >,
   send: SendAsBrowser = browserOf(app)
 ): Promise<LightMyRequestResponse> {
   const { csrf } = await readInteractionStep(app, interactionId, send);
@@ -1238,17 +1349,29 @@ async function startedFlow(
   sameDevice: boolean,
   send: SendAsBrowser
 ): Promise<Omit<StartedWalletFlow, 'responses'>> {
-  const { step, params } = await readInteractionStep(app, browser.interactionId, send);
+  const { step, params } = await readInteractionStep(
+    app,
+    browser.interactionId,
+    send
+  );
   const shown = params[WALLET_PRESENTATION_STEP];
   if (step !== WALLET_PRESENTATION_STEP || shown?.['presentable'] !== true) {
-    throw new Error(`the interaction shows no wallet request: ${step} ${JSON.stringify(params)}`);
+    throw new Error(
+      `the interaction shows no wallet request: ${step} ${JSON.stringify(params)}`
+    );
   }
   const handle = await readWalletFlowHandle(app, browser.interactionId);
   return {
     ...browser,
     handle,
     sameDevice,
-    invocationUri: await readInvocationUri(app, browser, handle, sameDevice, send),
+    invocationUri: await readInvocationUri(
+      app,
+      browser,
+      handle,
+      sameDevice,
+      send
+    ),
   };
 }
 
@@ -1256,13 +1379,17 @@ async function startedFlow(
  * The handle of the presentation an interaction shows, read where the server
  * keeps it: the interaction's record in Redis. No page and no answer holds it.
  */
-async function readWalletFlowHandle(app: FastifyInstance, interactionId: string): Promise<string> {
+async function readWalletFlowHandle(
+  app: FastifyInstance,
+  interactionId: string
+): Promise<string> {
   const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
   if (realm === undefined) throw new Error('the default realm is missing');
   const idHash = createHash('sha256').update(interactionId).digest('hex');
   const record = await app.redis.get(REDIS_KEYS.INTERACTION(realm.id, idHash));
   const flow = record === null ? undefined : JSON.parse(record)['walletFlow'];
-  if (typeof flow?.handle !== 'string') throw new Error('the interaction holds no wallet flow');
+  if (typeof flow?.handle !== 'string')
+    throw new Error('the interaction holds no wallet flow');
   return flow.handle;
 }
 
@@ -1302,22 +1429,30 @@ async function readInvocationUri(
     });
   const personal = await read('personal');
   assertStatus(personal, 200, 'the personal read');
-  const link = (personal.json() as { data: Record<string, Record<string, unknown> | undefined> })
-    .data[WALLET_PRESENTATION_STEP]?.['invocation_uri'];
+  const link = (
+    personal.json() as {
+      data: Record<string, Record<string, unknown> | undefined>;
+    }
+  ).data[WALLET_PRESENTATION_STEP]?.['invocation_uri'];
   const image = await read('qr-code');
 
   if (sameDevice) {
     assertStatus(image, 410, 'the QR code of a same-device presentation');
-    if (typeof link !== 'string') throw new Error('a same-device presentation gave no wallet link');
+    if (typeof link !== 'string')
+      throw new Error('a same-device presentation gave no wallet link');
     return link;
   }
-  if (link !== undefined) throw new Error('a cross-device presentation gave a wallet link');
+  if (link !== undefined)
+    throw new Error('a cross-device presentation gave a wallet link');
   assertStatus(image, 200, 'the QR code of a cross-device presentation');
   const { invocationUri } = await readWalletFlowRecord(app, handle);
   const qr = encodeQrCode(invocationUri);
-  if (qr === undefined) throw new Error("the flow record's invocation URI does not fit a QR code");
+  if (qr === undefined)
+    throw new Error("the flow record's invocation URI does not fit a QR code");
   if (renderQrCodeSvg(qr, WALLET_QR_CODE_LABEL) !== image.body) {
-    throw new Error("the QR code drawn does not encode the flow record's invocation URI");
+    throw new Error(
+      "the QR code drawn does not encode the flow record's invocation URI"
+    );
   }
   return invocationUri;
 }
@@ -1370,10 +1505,15 @@ export async function advanceWallet(
   if (status === 'pending') return { status };
 
   if (status === 'ready') {
-    const answered = await answerInteractionStep(app, browser, { type: WALLET_PRESENTATION_STEP });
+    const answered = await answerInteractionStep(app, browser, {
+      type: WALLET_PRESENTATION_STEP,
+    });
     return progressOf(app, browser, answered);
   }
-  const { step, params } = await readInteractionStep(app, browser.interactionId);
+  const { step, params } = await readInteractionStep(
+    app,
+    browser.interactionId
+  );
   return resultOf(app, browser, step, params);
 }
 
@@ -1387,7 +1527,8 @@ async function progressOf(
   const next = answered.json() as
     | { result: 'redirect'; location: string }
     | { result: 'step'; interaction: InteractionStepView };
-  if (next.result === 'redirect') return { status: 'complete', location: next.location };
+  if (next.result === 'redirect')
+    return { status: 'complete', location: next.location };
   return resultOf(app, browser, next.interaction.step, next.interaction.params);
 }
 
@@ -1400,8 +1541,11 @@ async function resultOf(
   if (step === WALLET_PRESENTATION_STEP) return { status: 'pending' };
   if (step !== WALLET_RESULT_STEP) return { status: 'further_step', step };
   const outcome = String(params[WALLET_RESULT_STEP]?.['outcome']);
-  if (outcome !== 'signed_in') return { status: outcome as WalletProgress['status'] };
-  const answered = await answerInteractionStep(app, browser, { type: WALLET_RESULT_STEP });
+  if (outcome !== 'signed_in')
+    return { status: outcome as WalletProgress['status'] };
+  const answered = await answerInteractionStep(app, browser, {
+    type: WALLET_RESULT_STEP,
+  });
   return progressOf(app, browser, answered);
 }
 
@@ -1409,7 +1553,10 @@ async function resultOf(
 export const E2E_PASSWORD = 'Correct-Horse-Battery-Staple-42!';
 
 /** The realm a harness account belongs to: that of `host`, or the default realm. */
-async function harnessRealmId(app: FastifyInstance, host: string | undefined): Promise<string> {
+async function harnessRealmId(
+  app: FastifyInstance,
+  host: string | undefined
+): Promise<string> {
   const realm =
     host === undefined
       ? await app.repositories.realms.findByName(E2E_REALM_NAME)
@@ -1427,7 +1574,10 @@ export async function signedInSession(
   app: FastifyInstance,
   realmId: string,
   userId: string,
-  { authTime = Date.now(), amr = ['pwd'] }: { authTime?: number; amr?: readonly string[] } = {}
+  {
+    authTime = Date.now(),
+    amr = ['pwd'],
+  }: { authTime?: number; amr?: readonly string[] } = {}
 ): Promise<string> {
   const session = await app.repositories.sessions.create({
     realmId,
@@ -1463,7 +1613,9 @@ export async function registerPasswordAccount(
   const realmId = await harnessRealmId(app, options.host);
   const address = normalizeEmail(email);
   const emailVerified = options.emailVerified ?? true;
-  const passwordHash = await app.passwordHasher.hashPassword(normalizePassword(password));
+  const passwordHash = await app.passwordHasher.hashPassword(
+    normalizePassword(password)
+  );
   return app.db.transaction(async (tx) => {
     const user = await app.repositories.users.create(
       { realmId },
@@ -1536,11 +1688,21 @@ export async function answerPasswordSignIn(
   send: SendAsBrowser = browserOf(app)
 ): Promise<LightMyRequestResponse> {
   assertStatus(
-    await answerInteractionStep(app, browser, { type: IDENTIFIER_STEP, login_hint: email }, send),
+    await answerInteractionStep(
+      app,
+      browser,
+      { type: IDENTIFIER_STEP, login_hint: email },
+      send
+    ),
     200,
     'the identifier step'
   );
-  return answerInteractionStep(app, browser, { type: PASSWORD_STEP, password }, send);
+  return answerInteractionStep(
+    app,
+    browser,
+    { type: PASSWORD_STEP, password },
+    send
+  );
 }
 
 /**
@@ -1561,11 +1723,23 @@ export async function signInWithPassword(
   const jar = new CookieJar();
   const send = browserOf(app);
   const opened = await send(jar, { method: 'GET', url: '/device' });
-  const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-  const signedIn = await answerPasswordSignIn(app, browser, email, password, send);
+  const browser = {
+    jar,
+    interactionId: interactionIdOf(opened, 'the device page'),
+  };
+  const signedIn = await answerPasswordSignIn(
+    app,
+    browser,
+    email,
+    password,
+    send
+  );
   assertStatus(signedIn, 200, 'the password step');
   let answer = signedIn.json<InteractionAnswerResult>();
-  if (answer.result === 'step' && answer.interaction.step === WEBAUTHN_CREATE_STEP) {
+  if (
+    answer.result === 'step' &&
+    answer.interaction.step === WEBAUTHN_CREATE_STEP
+  ) {
     // An answer with no passkey declines the offer; a passkey that is asked
     // for, not offered, refuses it, and the sign-in fails below.
     const declined = await answerInteractionStep(
@@ -1578,7 +1752,9 @@ export async function signInWithPassword(
     answer = declined.json<InteractionAnswerResult>();
   }
   if (answer.result !== 'redirect') {
-    throw new Error(`the sign-in of ${email} goes on at ${answer.interaction.step}`);
+    throw new Error(
+      `the sign-in of ${email} goes on at ${answer.interaction.step}`
+    );
   }
   // The sign-in went on to a device code entry, which nobody answers: the
   // browser forgets it, so a suite finds only the flows it starts itself.
@@ -1604,9 +1780,13 @@ export async function startWalletLink(
   const opened = await send(jar, {
     method: 'GET',
     url: WALLET_LINK_START_PATH,
-    headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+    headers:
+      jar.header() === undefined ? {} : { cookie: jar.header() as string },
   });
-  const browser = { jar, interactionId: interactionIdOf(opened, 'the wallet link') };
+  const browser = {
+    jar,
+    interactionId: interactionIdOf(opened, 'the wallet link'),
+  };
   return { ...(await confirmWalletLink(app, browser, send)), responses };
 }
 
@@ -1623,9 +1803,15 @@ export async function confirmWalletLink(
   send: SendAsBrowser = browserOf(app)
 ): Promise<Omit<StartedWalletFlow, 'responses'>> {
   const { step } = await readInteractionStep(app, browser.interactionId, send);
-  if (step !== WALLET_LINK_STEP) throw new Error(`the wallet link started at ${step}`);
+  if (step !== WALLET_LINK_STEP)
+    throw new Error(`the wallet link started at ${step}`);
   assertStatus(
-    await answerInteractionStep(app, browser, { type: WALLET_LINK_STEP, device: 'this' }, send),
+    await answerInteractionStep(
+      app,
+      browser,
+      { type: WALLET_LINK_STEP, device: 'this' },
+      send
+    ),
     200,
     'the wallet link step'
   );
@@ -1664,7 +1850,8 @@ export async function probeBrowserSession(
   const { step } = await readInteractionStep(
     app,
     interactionIdOf(response, 'the device page'),
-    async (_jar, options) => app.inject({ ...options, headers: { ...options.headers, ...at } })
+    async (_jar, options) =>
+      app.inject({ ...options, headers: { ...options.headers, ...at } })
   );
   if (step !== DEVICE_CODE_STEP && step !== IDENTIFIER_STEP) {
     throw new Error(`the device page went on at ${step}`);
@@ -1714,14 +1901,21 @@ export async function linkWalletToNewAccount(
   }
   const { redirectUri } = parseOid4vpResponseAck(posted.json());
   if (redirectUri === undefined) {
-    throw new Error('the Response Endpoint handed a same-device link no redirect_uri');
+    throw new Error(
+      'the Response Endpoint handed a same-device link no redirect_uri'
+    );
   }
 
   // The wallet brings the SAME browser back, where the person confirms the link.
   const completed = await followAndLink(app, jar, redirectUri);
   // The heading is what says "linked": this leg's refusal page answers 200 too.
-  if (completed.statusCode !== 200 || !completed.body.includes(WALLET_LINKED_TITLE)) {
-    throw new Error(`the wallet link did not complete (${completed.statusCode})`);
+  if (
+    completed.statusCode !== 200 ||
+    !completed.body.includes(WALLET_LINKED_TITLE)
+  ) {
+    throw new Error(
+      `the wallet link did not complete (${completed.statusCode})`
+    );
   }
 
   return { userId, jar };
@@ -1755,10 +1949,16 @@ export async function followRedirect(
   const response = await app.inject({
     method: 'GET',
     url: `${target.pathname}${target.search}`,
-    headers: { ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }) },
+    headers: {
+      ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }),
+    },
   });
   jar.absorb(response.headers['set-cookie']);
-  return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+  return {
+    statusCode: response.statusCode,
+    body: response.body,
+    headers: response.headers,
+  };
 }
 
 /** The heading of the page a link's return leg shows (`WALLET_LINK_CONFIRM_TITLE`). */
@@ -1780,7 +1980,9 @@ export async function answerLinkConfirmation(
   const action = /<form method="post" action="([^"]+)"/.exec(page.body)?.[1];
   const token = /name="token" value="([^"]+)"/.exec(page.body)?.[1];
   if (action === undefined || token === undefined) {
-    throw new Error(`the return leg asked nothing about the link (${page.statusCode})`);
+    throw new Error(
+      `the return leg asked nothing about the link (${page.statusCode})`
+    );
   }
   const response = await app.inject({
     method: 'POST',
@@ -1793,7 +1995,11 @@ export async function answerLinkConfirmation(
     payload: new URLSearchParams({ token, decision }).toString(),
   });
   jar.absorb(response.headers['set-cookie']);
-  return { statusCode: response.statusCode, body: response.body, headers: response.headers };
+  return {
+    statusCode: response.statusCode,
+    body: response.body,
+    headers: response.headers,
+  };
 }
 
 /** {@link followRedirect} for a link, and the person's yes on the page it shows. */
@@ -1802,7 +2008,12 @@ export async function followAndLink(
   jar: CookieJar,
   redirectUri: string
 ): Promise<FollowedRedirect> {
-  return answerLinkConfirmation(app, jar, await followRedirect(app, jar, redirectUri), 'link');
+  return answerLinkConfirmation(
+    app,
+    jar,
+    await followRedirect(app, jar, redirectUri),
+    'link'
+  );
 }
 
 /**
@@ -1829,11 +2040,15 @@ export async function backdateWalletPresentationSignal(
   const flow = await readWalletFlowRecord(app, handle);
   const key = WALLET_SIGNAL_SESSION_KEY(flow.stateHash);
 
-  const record = await app.sessionUtils.getSession<Record<string, unknown>>(key);
+  const record =
+    await app.sessionUtils.getSession<Record<string, unknown>>(key);
   if (record === null) {
-    throw new Error('no wallet presentation signal has been published for the flow');
+    throw new Error(
+      'no wallet presentation signal has been published for the flow'
+    );
   }
-  if (typeof record['at'] !== 'number') throw new Error('the signal record carries no timestamp');
+  if (typeof record['at'] !== 'number')
+    throw new Error('the signal record carries no timestamp');
 
   await app.sessionUtils.setSession(
     key,
@@ -1860,12 +2075,19 @@ export async function makeLegacyCrossDeviceLinkFlow(
   handle: string
 ): Promise<void> {
   const key = WALLET_FLOW_SESSION_KEY(handle);
-  const record = await app.sessionUtils.getSession<Record<string, unknown>>(key);
-  if (record === null) throw new Error(`no wallet flow record for handle ${handle}`);
-  if (record['mode'] !== 'link') throw new Error('the flow is not a wallet LINK flow');
+  const record =
+    await app.sessionUtils.getSession<Record<string, unknown>>(key);
+  if (record === null)
+    throw new Error(`no wallet flow record for handle ${handle}`);
+  if (record['mode'] !== 'link')
+    throw new Error('the flow is not a wallet LINK flow');
 
   const { sameDevice: _sameDevice, ...legacy } = record;
-  await app.sessionUtils.setSession(key, legacy, Math.floor(WALLET_LOGIN_FLOW_TTL_MS / 1000));
+  await app.sessionUtils.setSession(
+    key,
+    legacy,
+    Math.floor(WALLET_LOGIN_FLOW_TTL_MS / 1000)
+  );
   await app.dbPool.query(
     'UPDATE oid4vp_request_states SET same_device = false WHERE state_hash = $1',
     [record['stateHash']]
@@ -1930,7 +2152,10 @@ export async function allowConsentStep(
   const jar = new CookieJar();
   jar.absorb(cookie.split('; '));
   jar.absorb(authorize.headers['set-cookie']);
-  const browser = { jar, interactionId: interactionIdOf(authorize, 'the authorization request') };
+  const browser = {
+    jar,
+    interactionId: interactionIdOf(authorize, 'the authorization request'),
+  };
   const allowed = await answerInteractionStep(app, browser, {
     type: CONSENT_STEP,
     decision: 'allow',
@@ -1939,13 +2164,18 @@ export async function allowConsentStep(
   assertStatus(allowed, 200, 'the consent step');
   const answer = allowed.json<InteractionAnswerResult>();
   if (answer.result !== 'redirect') {
-    throw new Error(`the consent decision goes on at ${answer.interaction.step}`);
+    throw new Error(
+      `the consent decision goes on at ${answer.interaction.step}`
+    );
   }
   return answer.location;
 }
 
 /** A PKCE pair, S256 — the only method QAuth accepts. */
-export function pkcePair(): { readonly verifier: string; readonly challenge: string } {
+export function pkcePair(): {
+  readonly verifier: string;
+  readonly challenge: string;
+} {
   const verifier = randomBytes(32).toString('base64url');
   return {
     verifier,
@@ -1957,5 +2187,7 @@ export function pkcePair(): { readonly verifier: string; readonly challenge: str
 export function decodeJwtClaims(token: string): Record<string, unknown> {
   const payload = token.split('.')[1];
   if (payload === undefined) throw new Error('not a compact JWS');
-  return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+  return JSON.parse(
+    Buffer.from(payload, 'base64url').toString('utf8')
+  ) as Record<string, unknown>;
 }

@@ -18,7 +18,15 @@ import {
   type TokenMapperType,
   type TokenTarget,
 } from '@qauth-labs/shared-claim-mappers';
-import { Alert, Button, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
@@ -105,8 +113,9 @@ const LINE_BREAKING = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const PRINTABLE = /^[\x21-\x7e]+$/;
 
 /** The ETag of a mapper, which a change and a removal name in `If-Match`. */
-export const mapperEtag = (mapper: Pick<AdminSchemas.AdminTokenMapper, 'version'>) =>
-  `"${String(mapper.version)}"`;
+export const mapperEtag = (
+  mapper: Pick<AdminSchemas.AdminTokenMapper, 'version'>
+) => `"${String(mapper.version)}"`;
 
 /** A type's name. Each key is written out, so the catalog check reads it. */
 export function useMapperTypeName(): (type: string) => string {
@@ -216,7 +225,9 @@ function useMapperLines(): (input: {
         path: 'attached',
         value:
           'client_id' in attachment
-            ? t('admin.mappers.attached.client', { client: attachment.client_id })
+            ? t('admin.mappers.attached.client', {
+                client: attachment.client_id,
+              })
             : t('admin.mappers.attached.scope', { scope: attachment.scope }),
       });
     }
@@ -236,11 +247,16 @@ function useMapperLines(): (input: {
     }
     switch (type) {
       case 'attribute': {
-        lines.push({ path: 'attribute', value: String(definition['attribute']) });
+        lines.push({
+          path: 'attribute',
+          value: String(definition['attribute']),
+        });
         const transform = definition['transform'];
         lines.push({
           path: 'transform',
-          value: transformName(typeof transform === 'string' ? transform : undefined),
+          value: transformName(
+            typeof transform === 'string' ? transform : undefined
+          ),
         });
         break;
       }
@@ -256,7 +272,10 @@ function useMapperLines(): (input: {
         break;
       }
       case 'constant':
-        lines.push({ path: 'value', value: JSON.stringify(definition['value']) ?? '' });
+        lines.push({
+          path: 'value',
+          value: JSON.stringify(definition['value']) ?? '',
+        });
         break;
       case 'audience':
         lines.push({ path: 'resource', value: String(definition['resource']) });
@@ -299,10 +318,14 @@ type ReservedMatch = { readonly claim: string } | { readonly prefix: string };
 function reservedMatchOf(name: string): ReservedMatch | null {
   if (!isReservedClaim(name)) return null;
   const folded = foldClaimName(name);
-  const claim = RESERVED_CLAIMS.find((reserved) => foldClaimName(reserved) === folded);
+  const claim = RESERVED_CLAIMS.find(
+    (reserved) => foldClaimName(reserved) === folded
+  );
   if (claim !== undefined) return { claim };
   return {
-    prefix: RESERVED_CLAIM_PREFIXES.find((prefix) => folded.startsWith(prefix)) ?? 'qauth',
+    prefix:
+      RESERVED_CLAIM_PREFIXES.find((prefix) => folded.startsWith(prefix)) ??
+      'qauth',
   };
 }
 
@@ -326,7 +349,10 @@ interface EditorState {
 
 /** What the editor found wrong, by field. */
 type EditorErrors = Partial<
-  Record<'name' | 'claim' | 'tokens' | 'attribute' | 'client' | 'value' | 'resource', string>
+  Record<
+    'name' | 'claim' | 'tokens' | 'attribute' | 'client' | 'value' | 'resource',
+    string
+  >
 >;
 
 /** A stored mapper as the editor starts from it; a new one's fields from nothing. */
@@ -359,18 +385,27 @@ function editorStateOf(
     type: definition['type'] as TokenMapperType,
     claim: Array.isArray(claim) ? claim.map(String) : [''],
     tokens: Array.isArray(tokens) ? (tokens as TokenTarget[]) : blank.tokens,
-    attribute: typeof definition['attribute'] === 'string' ? definition['attribute'] : '',
-    transform: typeof transform === 'string' ? (transform as ClaimTransform) : '',
+    attribute:
+      typeof definition['attribute'] === 'string'
+        ? definition['attribute']
+        : '',
+    transform:
+      typeof transform === 'string' ? (transform as ClaimTransform) : '',
     clientRoles: typeof client === 'string',
     roleClient: typeof client === 'string' ? client : '',
-    value: definition['value'] === undefined ? '' : JSON.stringify(definition['value'], null, 2),
-    resource: typeof definition['resource'] === 'string' ? definition['resource'] : '',
+    value:
+      definition['value'] === undefined
+        ? ''
+        : JSON.stringify(definition['value'], null, 2),
+    resource:
+      typeof definition['resource'] === 'string' ? definition['resource'] : '',
   };
 }
 
 /** The document the editor's fields make, or `undefined` when a constant's value is no JSON. */
 function definitionOf(state: EditorState): Definition | undefined {
-  if (state.type === 'audience') return { type: 'audience', resource: state.resource.trim() };
+  if (state.type === 'audience')
+    return { type: 'audience', resource: state.resource.trim() };
   const base = {
     type: state.type,
     claim: state.claim.map((name) => name.trim()),
@@ -384,7 +419,9 @@ function definitionOf(state: EditorState): Definition | undefined {
         ...(state.transform === '' ? {} : { transform: state.transform }),
       };
     case 'role':
-      return state.clientRoles ? { ...base, client: state.roleClient.trim() } : base;
+      return state.clientRoles
+        ? { ...base, client: state.roleClient.trim() }
+        : base;
     case 'group':
       return base;
     case 'constant': {
@@ -418,12 +455,17 @@ interface DraftCheck {
  * realm registered and approved, when the console could read them. A claim the server sets
  * itself is named apart, so the editor shows the list of them.
  */
-function useDraftCheck(): (state: EditorState, resources: readonly string[] | null) => DraftCheck {
+function useDraftCheck(): (
+  state: EditorState,
+  resources: readonly string[] | null
+) => DraftCheck {
   const { t } = useTranslator();
   const problemMessage = (problem: TokenMapperProblem): string => {
     switch (problem.code) {
       case 'invalid_claim':
-        return t('admin.mappers.problem.claim', { count: MAX_CLAIM_NAME_LENGTH });
+        return t('admin.mappers.problem.claim', {
+          count: MAX_CLAIM_NAME_LENGTH,
+        });
       case 'reserved_claim':
         return t('admin.mappers.problem.reserved-claim');
       case 'invalid_tokens':
@@ -435,7 +477,9 @@ function useDraftCheck(): (state: EditorState, resources: readonly string[] | nu
       case 'invalid_client':
         return t('admin.mappers.problem.client');
       case 'invalid_value':
-        return t('admin.mappers.problem.value', { count: MAX_CONSTANT_VALUE_LENGTH });
+        return t('admin.mappers.problem.value', {
+          count: MAX_CONSTANT_VALUE_LENGTH,
+        });
       case 'invalid_resource':
         return t('admin.mappers.problem.resource');
       case 'reserved_audience':
@@ -466,16 +510,27 @@ function useDraftCheck(): (state: EditorState, resources: readonly string[] | nu
   return (state, resources) => {
     const errors: EditorErrors = {};
     const name = state.name.trim();
-    if (name === '' || name.length > NAME_MAX_LENGTH || LINE_BREAKING.test(name)) {
+    if (
+      name === '' ||
+      name.length > NAME_MAX_LENGTH ||
+      LINE_BREAKING.test(name)
+    ) {
       errors.name = t('admin.mappers.problem.name', { count: NAME_MAX_LENGTH });
     }
-    const first = state.type === 'audience' ? '' : (state.claim[0] ?? '').trim();
+    const first =
+      state.type === 'audience' ? '' : (state.claim[0] ?? '').trim();
     const reserved = first === '' ? null : reservedMatchOf(first);
     if (reserved !== null) {
       errors.claim =
         'claim' in reserved
-          ? t('admin.mappers.problem.reserved', { claim: first, reserved: reserved.claim })
-          : t('admin.mappers.problem.reserved-prefix', { claim: first, reserved: reserved.prefix });
+          ? t('admin.mappers.problem.reserved', {
+              claim: first,
+              reserved: reserved.claim,
+            })
+          : t('admin.mappers.problem.reserved-prefix', {
+              claim: first,
+              reserved: reserved.prefix,
+            });
     }
     if (
       state.type === 'role' &&
@@ -488,11 +543,14 @@ function useDraftCheck(): (state: EditorState, resources: readonly string[] | nu
     }
     const definition = definitionOf(state);
     if (definition === undefined) {
-      errors.value = t('admin.mappers.problem.value', { count: MAX_CONSTANT_VALUE_LENGTH });
+      errors.value = t('admin.mappers.problem.value', {
+        count: MAX_CONSTANT_VALUE_LENGTH,
+      });
       return { definition: null, errors, reserved };
     }
     const check = checkTokenMapper(definition, {
-      registeredResources: resources === null ? ANY_RESOURCE : new Set(resources),
+      registeredResources:
+        resources === null ? ANY_RESOURCE : new Set(resources),
     });
     if (!check.ok) {
       for (const problem of check.problems) {
@@ -530,17 +588,25 @@ export function MappersTab({ panel, view, realmId, hrefOf }: MappersTabProps) {
         <Heading level={2} id={headingId}>
           {t('admin.mappers.heading')}
         </Heading>
-        <ListFailureNotice failure={panel} refused={t('admin.mappers.refused')} />
+        <ListFailureNotice
+          failure={panel}
+          refused={t('admin.mappers.refused')}
+        />
       </section>
     );
   }
-  return <ShownMappers panel={panel} view={view} realmId={realmId} hrefOf={hrefOf} />;
+  return (
+    <ShownMappers panel={panel} view={view} realmId={realmId} hrefOf={hrefOf} />
+  );
 }
 
 type ShownPanel = Extract<MappersPanel, { readonly kind: 'shown' }>;
 
 /** Which mapper the editor holds: a new one, or a stored one. */
-type Editing = { readonly mapper: AdminSchemas.AdminTokenMapper | null; readonly key: number };
+type Editing = {
+  readonly mapper: AdminSchemas.AdminTokenMapper | null;
+  readonly key: number;
+};
 
 function ShownMappers({
   panel,
@@ -558,7 +624,8 @@ function ShownMappers({
   const lines = useMapperLines();
   const label = useLineLabel();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [removing, setRemoving] = useState<AdminSchemas.AdminTokenMapper | null>(null);
+  const [removing, setRemoving] =
+    useState<AdminSchemas.AdminTokenMapper | null>(null);
   const [moved, setMoved] = useState(false);
   const [draft, setDraft] = useState<Definition | null>(null);
   const review = useAskedReview(view.csrf, (result: RefusedResult) => {
@@ -587,7 +654,15 @@ function ShownMappers({
       const now = after.find((line) => line.path === path)?.value ?? null;
       return was === now
         ? []
-        : [{ path, label: label(path), before: was, after: now, direction: direction(path) }];
+        : [
+            {
+              path,
+              label: label(path),
+              before: was,
+              after: now,
+              direction: direction(path),
+            },
+          ];
     });
   };
 
@@ -598,7 +673,11 @@ function ShownMappers({
     definition: Definition
   ) => {
     if (mapper === null) {
-      const fields = fieldsOf([], lines({ attachment, name, definition }), mapperLineDirection);
+      const fields = fieldsOf(
+        [],
+        lines({ attachment, name, definition }),
+        mapperLineDirection
+      );
       reviewThenReload(
         {
           heading: t('admin.mappers.create.review'),
@@ -682,7 +761,11 @@ function ShownMappers({
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4" data-mappers>
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-4"
+      data-mappers
+    >
       <Heading level={2} id={headingId}>
         {t('admin.mappers.heading')}
       </Heading>
@@ -694,14 +777,18 @@ function ShownMappers({
       {panel.done === null ? null : <MappersDoneNotice done={panel.done} />}
       {moved ? (
         <Alert variant="warning">
-          {t('admin.mappers.moved')} <a href={hrefOf()}>{t('admin.users.moved-action')}</a>
+          {t('admin.mappers.moved')}{' '}
+          <a href={hrefOf()}>{t('admin.users.moved-action')}</a>
         </Alert>
       ) : null}
       {review.element}
       {mappers.length === 0 ? (
         <Text data-empty>{t('admin.mappers.none')}</Text>
       ) : (
-        <ol aria-label={t('admin.mappers.list')} className="divide-border flex flex-col divide-y">
+        <ol
+          aria-label={t('admin.mappers.list')}
+          className="divide-border flex flex-col divide-y"
+        >
           {mappers.map((mapper, index) => (
             <MapperEntry
               key={mapper.id}
@@ -718,13 +805,19 @@ function ShownMappers({
       {editing === null ? (
         <div className="flex flex-col gap-2">
           <div>
-            <Button type="button" disabled={locked || full} onClick={() => open(null)}>
+            <Button
+              type="button"
+              disabled={locked || full}
+              onClick={() => open(null)}
+            >
               {t('admin.mappers.create.open')}
             </Button>
           </div>
           {full ? (
             <Text className="text-muted-foreground text-sm">
-              {t('admin.mappers.full', { count: MAX_TOKEN_MAPPERS_PER_ATTACHMENT })}
+              {t('admin.mappers.full', {
+                count: MAX_TOKEN_MAPPERS_PER_ATTACHMENT,
+              })}
             </Text>
           ) : null}
         </div>
@@ -735,7 +828,9 @@ function ShownMappers({
           panel={panel}
           locked={locked}
           onDraft={setDraft}
-          onReview={(name, definition) => reviewDraft(editing.mapper, name, definition)}
+          onReview={(name, definition) =>
+            reviewDraft(editing.mapper, name, definition)
+          }
           onCancel={close}
         />
       )}
@@ -748,7 +843,9 @@ function ShownMappers({
       />
       {removing === null ? null : (
         <ConfirmDialog
-          title={t('admin.mappers.delete.confirm-title', { mapper: removing.name })}
+          title={t('admin.mappers.delete.confirm-title', {
+            mapper: removing.name,
+          })}
           phrase={removing.name}
           confirmLabel={t('admin.mappers.delete.confirm')}
           onConfirm={() => reviewRemoval(removing)}
@@ -779,7 +876,10 @@ function MapperEntry({
   const headingId = useId();
   const lines = useMapperLines();
   const label = useLineLabel();
-  const shown = lines({ name: mapper.name, definition: mapper.definition as unknown as Definition })
+  const shown = lines({
+    name: mapper.name,
+    definition: mapper.definition as unknown as Definition,
+  })
     // The heading names it.
     .filter((line) => line.path !== 'name');
   return (
@@ -793,7 +893,10 @@ function MapperEntry({
           key: line.path,
           label: label(line.path),
           value: <span className="wrap-anywhere">{line.value}</span>,
-          mono: line.path === 'claim' || line.path === 'value' || line.path === 'resource',
+          mono:
+            line.path === 'claim' ||
+            line.path === 'value' ||
+            line.path === 'resource',
         }))}
       />
       <div className="flex flex-wrap gap-2">
@@ -811,7 +914,9 @@ function MapperEntry({
           variant="outline"
           disabled={locked}
           onClick={onRemove}
-          aria-label={t('admin.mappers.delete.open-label', { mapper: mapper.name })}
+          aria-label={t('admin.mappers.delete.open-label', {
+            mapper: mapper.name,
+          })}
         >
           {t('admin.mappers.delete.open')}
         </Button>
@@ -825,7 +930,12 @@ function ReservedClaims({ open }: { readonly open: boolean }) {
   const { t } = useTranslator();
   return (
     // Opened again whenever the editor refuses a reserved claim.
-    <details key={open ? 'open' : 'closed'} open={open} className="text-sm" data-reserved-claims>
+    <details
+      key={open ? 'open' : 'closed'}
+      open={open}
+      className="text-sm"
+      data-reserved-claims
+    >
       <summary className="text-primary-text cursor-pointer underline-offset-4 hover:underline">
         {t('admin.mappers.reserved.summary')}
       </summary>
@@ -882,12 +992,15 @@ function MapperForm({
   const transformName = useTransformName();
   const check = useDraftCheck();
   const { fields, resources } = panel;
-  const [state, setState] = useState<EditorState>(() => editorStateOf(mapper, fields, resources));
+  const [state, setState] = useState<EditorState>(() =>
+    editorStateOf(mapper, fields, resources)
+  );
   const [errors, setErrors] = useState<EditorErrors>({});
   const [reservedShown, setReservedShown] = useState(false);
   const [unchanged, setUnchanged] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const set = (change: Partial<EditorState>) => setState((current) => ({ ...current, ...change }));
+  const set = (change: Partial<EditorState>) =>
+    setState((current) => ({ ...current, ...change }));
 
   // The editor takes the focus when it opens, so a keyboard reaches its first field.
   useEffect(() => {
@@ -907,7 +1020,8 @@ function MapperForm({
     const found = check(state, resources);
     setErrors(found.errors);
     setReservedShown(found.reserved !== null);
-    if (Object.keys(found.errors).length > 0 || found.definition === null) return;
+    if (Object.keys(found.errors).length > 0 || found.definition === null)
+      return;
     setUnchanged(!onReview(state.name.trim(), found.definition));
   };
 
@@ -941,12 +1055,24 @@ function MapperForm({
         label={t('admin.mappers.field.type')}
         value={state.type}
         onChange={(type) => set({ type: type as TokenMapperType })}
-        options={TOKEN_MAPPER_TYPES.map((type) => ({ value: type, label: typeName(type) }))}
+        options={TOKEN_MAPPER_TYPES.map((type) => ({
+          value: type,
+          label: typeName(type),
+        }))}
         description={t('admin.mappers.type-help')}
       />
-      <MapperSource id={id} state={state} set={set} errors={errors} panel={panel} />
+      <MapperSource
+        id={id}
+        state={state}
+        set={set}
+        errors={errors}
+        panel={panel}
+      />
       {writes ? (
-        <fieldset className="flex flex-col gap-3" aria-describedby={`${id}-claim-help`}>
+        <fieldset
+          className="flex flex-col gap-3"
+          aria-describedby={`${id}-claim-help`}
+        >
           <legend className="text-foreground mb-1 font-semibold">
             {t('admin.mappers.field.claim')}
           </legend>
@@ -961,14 +1087,22 @@ function MapperForm({
                 label={t('admin.mappers.claim.name')}
                 value={name}
                 onChange={(value) =>
-                  set({ claim: state.claim.map((entry, at) => (at === 0 ? value : entry)) })
+                  set({
+                    claim: state.claim.map((entry, at) =>
+                      at === 0 ? value : entry
+                    ),
+                  })
                 }
                 maxLength={MAX_CLAIM_NAME_LENGTH}
                 error={errors.claim}
                 mono
               />
             ) : (
-              <div key={index} className="flex flex-wrap items-end gap-2" data-claim-member={index}>
+              <div
+                key={index}
+                className="flex flex-wrap items-end gap-2"
+                data-claim-member={index}
+              >
                 <div className="flex min-w-0 grow flex-col gap-1.5">
                   <Label htmlFor={`${id}-claim-${index}`}>
                     {t('admin.mappers.claim.member', { count: index })}
@@ -993,8 +1127,12 @@ function MapperForm({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => set({ claim: state.claim.filter((_, at) => at !== index) })}
-                  aria-label={t('admin.mappers.claim.remove-label', { count: index })}
+                  onClick={() =>
+                    set({ claim: state.claim.filter((_, at) => at !== index) })
+                  }
+                  aria-label={t('admin.mappers.claim.remove-label', {
+                    count: index,
+                  })}
                 >
                   {t('admin.mappers.claim.remove')}
                 </Button>
@@ -1014,14 +1152,19 @@ function MapperForm({
           {claimPath.every((name) => name !== '') ? (
             <Text className="text-sm" data-claim-path>
               {t('admin.mappers.claim.writes')}{' '}
-              <code className="font-mono wrap-anywhere">{formatClaimPath(claimPath)}</code>
+              <code className="font-mono wrap-anywhere">
+                {formatClaimPath(claimPath)}
+              </code>
             </Text>
           ) : null}
           <ReservedClaims open={reservedShown} />
         </fieldset>
       ) : null}
       {writes ? (
-        <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-tokens-help`}>
+        <fieldset
+          className="flex flex-col gap-2"
+          aria-describedby={`${id}-tokens-help`}
+        >
           <legend className="text-foreground mb-1 font-semibold">
             {t('admin.mappers.field.tokens')}
           </legend>
@@ -1053,7 +1196,9 @@ function MapperForm({
         <NativeSelect
           label={t('admin.mappers.field.transform')}
           value={state.transform}
-          onChange={(transform) => set({ transform: transform as ClaimTransform | '' })}
+          onChange={(transform) =>
+            set({ transform: transform as ClaimTransform | '' })
+          }
           options={[
             { value: '', label: transformName(undefined) },
             ...CLAIM_TRANSFORMS.map((transform) => ({
@@ -1072,7 +1217,12 @@ function MapperForm({
         <Button type="submit" disabled={locked}>
           {t('admin.administration.review')}
         </Button>
-        <Button type="button" variant="outline" disabled={locked} onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={locked}
+          onClick={onCancel}
+        >
           {t('admin.administration.cancel')}
         </Button>
       </div>
@@ -1110,12 +1260,20 @@ function MapperSource({
             // attribute): a placeholder, so the first field is never shown
             // as chosen while none is.
             ...(state.attribute === ''
-              ? [{ value: '', label: t('admin.mappers.attribute-pick'), disabled: true }]
+              ? [
+                  {
+                    value: '',
+                    label: t('admin.mappers.attribute-pick'),
+                    disabled: true,
+                  },
+                ]
               : []),
             ...fields.map((field) => ({ value: field, label: field })),
           ]}
           description={t('admin.mappers.attribute-help')}
-          {...(errors.attribute === undefined ? {} : { error: errors.attribute })}
+          {...(errors.attribute === undefined
+            ? {}
+            : { error: errors.attribute })}
         />
       ) : (
         <TextField
@@ -1176,7 +1334,9 @@ function MapperSource({
     case 'constant':
       return (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-value`}>{t('admin.mappers.field.value')}</Label>
+          <Label htmlFor={`${id}-value`}>
+            {t('admin.mappers.field.value')}
+          </Label>
           <textarea
             id={`${id}-value`}
             value={state.value}
@@ -1184,7 +1344,9 @@ function MapperSource({
             maxLength={MAX_CONSTANT_VALUE_LENGTH * 2}
             onChange={(event) => set({ value: event.target.value })}
             aria-describedby={
-              errors.value === undefined ? `${id}-value-help` : `${id}-value-error ${id}-value-help`
+              errors.value === undefined
+                ? `${id}-value-help`
+                : `${id}-value-error ${id}-value-help`
             }
             aria-invalid={errors.value === undefined ? undefined : true}
             className="rounded-control border-input bg-background text-foreground min-h-24 w-full max-w-full border px-2 py-1 font-mono text-sm sm:max-w-xl"
@@ -1195,7 +1357,9 @@ function MapperSource({
             </p>
           )}
           <p id={`${id}-value-help`} className="text-muted-foreground text-sm">
-            {t('admin.mappers.value-help', { count: MAX_CONSTANT_VALUE_LENGTH })}
+            {t('admin.mappers.value-help', {
+              count: MAX_CONSTANT_VALUE_LENGTH,
+            })}
           </p>
         </div>
       );
@@ -1221,8 +1385,17 @@ function MapperSource({
           options={[
             ...(resources.includes(state.resource)
               ? []
-              : [{ value: '', label: t('admin.mappers.resource-pick'), disabled: true }]),
-            ...resources.map((resource) => ({ value: resource, label: resource })),
+              : [
+                  {
+                    value: '',
+                    label: t('admin.mappers.resource-pick'),
+                    disabled: true,
+                  },
+                ]),
+            ...resources.map((resource) => ({
+              value: resource,
+              label: resource,
+            })),
           ]}
           description={t('admin.mappers.resource-help')}
           {...(errors.resource === undefined ? {} : { error: errors.resource })}
@@ -1310,22 +1483,26 @@ function MapperPreview({
   // The editor's mapper while the editor is open, else the first saved one, unless one was picked.
   const fallback = editing && draft !== null ? DRAFT : (mappers[0]?.id ?? '');
   const chosen =
-    picked !== null && choices.some((choice) => choice.value === picked && choice.disabled !== true)
+    picked !== null &&
+    choices.some(
+      (choice) => choice.value === picked && choice.disabled !== true
+    )
       ? picked
       : fallback;
   const definition =
     chosen === DRAFT
       ? draft
-      : ((mappers.find((mapper) => mapper.id === chosen)?.definition as unknown as
-          | Definition
-          | undefined) ?? null);
+      : ((mappers.find((mapper) => mapper.id === chosen)
+          ?.definition as unknown as Definition | undefined) ?? null);
   const chosenName =
     chosen === DRAFT
       ? t('admin.mappers.preview.draft')
       : (mappers.find((mapper) => mapper.id === chosen)?.name ?? '');
 
   /** What a refused or failed answer says. */
-  const failure = (answer: Exclude<MapperPreviewAnswer, { kind: 'accounts' | 'claims' }>) => {
+  const failure = (
+    answer: Exclude<MapperPreviewAnswer, { kind: 'accounts' | 'claims' }>
+  ) => {
     if (answer.kind === 'signedOut') {
       window.location.assign('/signed-out');
       return t('admin.step-up.signed-out');
@@ -1334,7 +1511,9 @@ function MapperPreview({
     if (answer.status === 403) return t('admin.mappers.preview.forbidden');
     if (answer.status === 404) return t('admin.mappers.preview.gone');
     return t('admin.mappers.preview.refused', {
-      reason: answer.errors.map((field) => field.message).join('; ') || (answer.code ?? ''),
+      reason:
+        answer.errors.map((field) => field.message).join('; ') ||
+        (answer.code ?? ''),
     });
   };
 
@@ -1343,14 +1522,19 @@ function MapperPreview({
     setBusy(true);
     setError(null);
     try {
-      const answer = await postAction<MapperPreviewAnswer>(MAPPER_PREVIEW_ACTION_PATH, {
-        csrf: view.csrf,
-        realmId,
-        q: query.trim(),
-      });
+      const answer = await postAction<MapperPreviewAnswer>(
+        MAPPER_PREVIEW_ACTION_PATH,
+        {
+          csrf: view.csrf,
+          realmId,
+          q: query.trim(),
+        }
+      );
       if (answer.kind === 'accounts') {
         setAccounts({ accounts: answer.accounts, more: answer.more });
-        setAccount(answer.accounts.length === 1 ? (answer.accounts[0] ?? null) : null);
+        setAccount(
+          answer.accounts.length === 1 ? (answer.accounts[0] ?? null) : null
+        );
       } else if (answer.kind !== 'claims') {
         setError(failure(answer));
       }
@@ -1367,12 +1551,15 @@ function MapperPreview({
     setError(null);
     setShown(null);
     try {
-      const answer = await postAction<MapperPreviewAnswer>(MAPPER_PREVIEW_ACTION_PATH, {
-        csrf: view.csrf,
-        realmId,
-        userId: account.id,
-        definition,
-      });
+      const answer = await postAction<MapperPreviewAnswer>(
+        MAPPER_PREVIEW_ACTION_PATH,
+        {
+          csrf: view.csrf,
+          realmId,
+          userId: account.id,
+          definition,
+        }
+      );
       if (answer.kind === 'claims') {
         setShown({ account, mapper: chosenName, claims: answer.claims });
       } else if (answer.kind !== 'accounts') {
@@ -1452,12 +1639,16 @@ function MapperPreview({
             >
               {found.enabled
                 ? accountText(found)
-                : t('admin.mappers.preview.disabled', { account: accountText(found) })}
+                : t('admin.mappers.preview.disabled', {
+                    account: accountText(found),
+                  })}
             </Choice>
           ))}
           {accounts.more ? (
             <Text className="text-sm">
-              {t('admin.mappers.preview.more', { count: accounts.accounts.length })}
+              {t('admin.mappers.preview.more', {
+                count: accounts.accounts.length,
+              })}
             </Text>
           ) : null}
         </fieldset>
@@ -1474,7 +1665,11 @@ function MapperPreview({
       {error === null ? null : <Alert variant="error">{error}</Alert>}
       <div aria-live="polite" className="flex flex-col gap-3">
         {shown === null ? null : (
-          <PreviewClaims account={shown.account} mapper={shown.mapper} claims={shown.claims} />
+          <PreviewClaims
+            account={shown.account}
+            mapper={shown.mapper}
+            claims={shown.claims}
+          />
         )}
       </div>
     </section>
@@ -1498,34 +1693,53 @@ function PreviewClaims({
     readonly label: string;
     readonly value: Record<string, unknown>;
   }[] = [
-    { key: 'access_token', label: targetName('access_token'), value: claims.accessToken },
+    {
+      key: 'access_token',
+      label: targetName('access_token'),
+      value: claims.accessToken,
+    },
     { key: 'id_token', label: targetName('id_token'), value: claims.idToken },
     { key: 'userinfo', label: targetName('userinfo'), value: claims.userinfo },
   ];
   return (
     <div className="flex flex-col gap-3" data-preview-claims>
       <Heading level={4}>
-        {t('admin.mappers.preview.result', { mapper, account: accountText(account) })}
+        {t('admin.mappers.preview.result', {
+          mapper,
+          account: accountText(account),
+        })}
       </Heading>
       <Text className="text-muted-foreground text-sm">
         {t('admin.mappers.preview.claims-only')}
       </Text>
       {blocks.map((block) => (
-        <div key={block.key} className="flex flex-col gap-1" data-preview-token={block.key}>
+        <div
+          key={block.key}
+          className="flex flex-col gap-1"
+          data-preview-token={block.key}
+        >
           <Text className="font-semibold">{block.label}</Text>
           {Object.keys(block.value).length === 0 ? (
-            <Text className="text-sm">{t('admin.mappers.preview.nothing')}</Text>
+            <Text className="text-sm">
+              {t('admin.mappers.preview.nothing')}
+            </Text>
           ) : (
             <pre className="bg-muted rounded-control overflow-x-auto p-2 text-sm">
-              <code className="font-mono">{JSON.stringify(block.value, null, 2)}</code>
+              <code className="font-mono">
+                {JSON.stringify(block.value, null, 2)}
+              </code>
             </pre>
           )}
         </div>
       ))}
       <div className="flex flex-col gap-1" data-preview-token="aud">
-        <Text className="font-semibold">{t('admin.mappers.preview.audience')}</Text>
+        <Text className="font-semibold">
+          {t('admin.mappers.preview.audience')}
+        </Text>
         {claims.audiences.length === 0 ? (
-          <Text className="text-sm">{t('admin.mappers.preview.no-audience')}</Text>
+          <Text className="text-sm">
+            {t('admin.mappers.preview.no-audience')}
+          </Text>
         ) : (
           <ul className="flex flex-col gap-1">
             {claims.audiences.map((audience) => (

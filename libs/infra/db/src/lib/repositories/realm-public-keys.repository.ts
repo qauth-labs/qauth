@@ -1,4 +1,15 @@
-import { and, asc, countDistinct, eq, exists, gte, inArray, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  countDistinct,
+  eq,
+  exists,
+  gte,
+  inArray,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type {
   DeniedRealmKey,
@@ -58,11 +69,17 @@ interface KeyMetadataRow extends Record<string, unknown> {
   compromised_at: string | null;
 }
 
-const epochMs = (value: string | null): number | null => (value === null ? null : Number(value));
+const epochMs = (value: string | null): number | null =>
+  value === null ? null : Number(value);
 
-export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPublicKeysRepository {
+export function createRealmPublicKeysRepository(
+  defaultDb: DbClient
+): RealmPublicKeysRepository {
   return {
-    async listByRealm(realmId: string, tx?: DbClient): Promise<RealmPublicKey[]> {
+    async listByRealm(
+      realmId: string,
+      tx?: DbClient
+    ): Promise<RealmPublicKey[]> {
       const invoker = tx ?? defaultDb;
       return invoker
         .select()
@@ -104,7 +121,10 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
           .from(realmKeyDenylist)
           .where(
             or(
-              gte(realmKeyDenylist.deniedAt, Date.now() - KEY_DENYLIST_WINDOW_MS),
+              gte(
+                realmKeyDenylist.deniedAt,
+                Date.now() - KEY_DENYLIST_WINDOW_MS
+              ),
               exists(
                 invoker
                   .select({ kid: realmPublicKeys.kid })
@@ -132,16 +152,28 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
       });
     },
 
-    async countRetirementsSince(realmId: string, since: number, tx?: DbClient): Promise<number> {
+    async countRetirementsSince(
+      realmId: string,
+      since: number,
+      tx?: DbClient
+    ): Promise<number> {
       // The keys of one retirement carry its one time.
       const [row] = await (tx ?? defaultDb)
         .select({ retirements: countDistinct(realmKeyDenylist.deniedAt) })
         .from(realmKeyDenylist)
-        .where(and(eq(realmKeyDenylist.realmId, realmId), gte(realmKeyDenylist.deniedAt, since)));
+        .where(
+          and(
+            eq(realmKeyDenylist.realmId, realmId),
+            gte(realmKeyDenylist.deniedAt, since)
+          )
+        );
       return row?.retirements ?? 0;
     },
 
-    async listMetadata(realmId: string, tx?: DbClient): Promise<RealmKeyMetadata[]> {
+    async listMetadata(
+      realmId: string,
+      tx?: DbClient
+    ): Promise<RealmKeyMetadata[]> {
       // Through a function (migration 0127): only the signer reads realm_keys,
       // and the function names no column of a key's material.
       const { rows } = await (tx ?? defaultDb).execute<KeyMetadataRow>(

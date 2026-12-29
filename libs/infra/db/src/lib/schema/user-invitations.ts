@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, pgTable, unique, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  foreignKey,
+  pgTable,
+  unique,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { realms, users } from './core';
 import { bytea } from './sql-helpers';
@@ -89,13 +97,22 @@ export const userInvitations = pgTable(
       foreignColumns: [users.id, users.realmId],
       name: 'user_invitations_user_realm_fk',
     }).onDelete('cascade'),
-    check('user_invitations_token_hash_sha256', sql`octet_length(${t.tokenHash}) = 32`),
-    check('user_invitations_expires_after_created', sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      'user_invitations_token_hash_sha256',
+      sql`octet_length(${t.tokenHash}) = 32`
+    ),
+    check(
+      'user_invitations_expires_after_created',
+      sql`${t.expiresAt} > ${t.createdAt}`
+    ),
     check(
       'user_invitations_used_after_created',
       sql`${t.usedAt} IS NULL OR ${t.usedAt} >= ${t.createdAt}`
     ),
-    check('user_invitations_delivery_known', sql`${t.delivery} IN ('mail', 'copy')`),
+    check(
+      'user_invitations_delivery_known',
+      sql`${t.delivery} IN ('mail', 'copy')`
+    ),
     // `normalizeEmail` of shared-validation: lower case, no surrounding space.
     // A NULL address passes: an account with no contact address of its own.
     check(

@@ -14,7 +14,11 @@ import {
 export type HybridSignedEventToken = Awaited<ReturnType<Signer['signHybrid']>>;
 
 /** The ML-DSA parameter sets a client may register for plain ML-DSA logout tokens (#1241). */
-const PLAIN_ML_DSA_ALGORITHMS: readonly string[] = ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+const PLAIN_ML_DSA_ALGORITHMS: readonly string[] = [
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 
 /**
  * How long the reference endpoint serves the detached signatures of a
@@ -86,13 +90,17 @@ export function deliverySignerHandle(
   const hybridSigning = options.hybridSigning === true;
   const keepSignature = options.keepSignature;
   if (hybridSigning && keepSignature === undefined) {
-    throw new Error('Hybrid signing needs somewhere to keep the signatures of event tokens');
+    throw new Error(
+      'Hybrid signing needs somewhere to keep the signatures of event tokens'
+    );
   }
   const now = options.now ?? Date.now;
 
   const purposeOf = (typ: string) => jwsPurposeOfTyp(typ) ?? 'event_signing';
 
-  async function signClassical(request: EventTokenRequest): Promise<SignedEventToken> {
+  async function signClassical(
+    request: EventTokenRequest
+  ): Promise<SignedEventToken> {
     const token = await signer.signJws('delivery', {
       realmId: request.realmId,
       // A type signJws does not sign falls to event_signing, which refuses it.
@@ -109,11 +117,14 @@ export function deliverySignerHandle(
     return { token };
   }
 
-  async function signEventToken(request: EventTokenRequest): Promise<SignedEventToken> {
+  async function signEventToken(
+    request: EventTokenRequest
+  ): Promise<SignedEventToken> {
     if (
       !hybridSigning ||
       keepSignature === undefined ||
-      (request.algorithm !== undefined && PLAIN_ML_DSA_ALGORITHMS.includes(request.algorithm))
+      (request.algorithm !== undefined &&
+        PLAIN_ML_DSA_ALGORITHMS.includes(request.algorithm))
     ) {
       return signClassical(request);
     }
@@ -123,7 +134,8 @@ export function deliverySignerHandle(
       hybrid = await signer.signHybrid('delivery', {
         realmId: request.realmId,
         // The signer refuses a purpose it signs no hybrid token for.
-        purpose: purpose === 'token_signing' ? 'token_signing' : 'event_signing',
+        purpose:
+          purpose === 'token_signing' ? 'token_signing' : 'event_signing',
         typ: request.typ,
         claims: request.claims,
         // A plain ML-DSA algorithm took the classical path above.
@@ -146,11 +158,18 @@ export function deliverySignerHandle(
     if (ttlSeconds <= 0) {
       throw new Error('The event token expired as it was signed');
     }
-    await keepSignature({ realmId: request.realmId, token: hybrid, exp, ttlSeconds });
+    await keepSignature({
+      realmId: request.realmId,
+      token: hybrid,
+      exp,
+      ttlSeconds,
+    });
     return {
       token: hybrid.token,
       pqcSignature: hybrid.pqcSignature,
-      ...(hybrid.pqcHbsSignature === undefined ? {} : { pqcHbsSignature: hybrid.pqcHbsSignature }),
+      ...(hybrid.pqcHbsSignature === undefined
+        ? {}
+        : { pqcHbsSignature: hybrid.pqcHbsSignature }),
     };
   }
 
@@ -181,6 +200,9 @@ export function deliverySignerHandle(
  */
 function isNoHybridSetRefusal(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  const { code, reason } = error as { readonly code?: unknown; readonly reason?: unknown };
+  const { code, reason } = error as {
+    readonly code?: unknown;
+    readonly reason?: unknown;
+  };
   return code === 'SIGNER_REQUEST_REFUSED' && reason === 'NO_HYBRID_SET';
 }

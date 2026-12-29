@@ -2,7 +2,16 @@ import { render } from '@react-email/render';
 import * as React from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { Body, Button, Container, Head, Html, Preview, Section, Text } from './index';
+import {
+  Body,
+  Button,
+  Container,
+  Head,
+  Html,
+  Preview,
+  Section,
+  Text,
+} from './index';
 
 /**
  * These components are vendored from resend/react-email (#333). Upstream's own
@@ -36,7 +45,9 @@ describe('vendored react-email components', () => {
 
   describe('Head', () => {
     it('should emit the charset and Apple reformatting meta tags', async () => {
-      const html = await renderFragment(React.createElement(Html, {}, React.createElement(Head)));
+      const html = await renderFragment(
+        React.createElement(Html, {}, React.createElement(Head))
+      );
 
       expect(html).toContain('content="text/html; charset=UTF-8"');
       expect(html).toContain('x-apple-disable-message-reformatting');
@@ -46,7 +57,11 @@ describe('vendored react-email components', () => {
   describe('Body', () => {
     it('should wrap children in a presentation table for Yahoo/AOL', async () => {
       const html = await renderFragment(
-        React.createElement(Body, {}, React.createElement('span', {}, 'content'))
+        React.createElement(
+          Body,
+          {},
+          React.createElement('span', {}, 'content')
+        )
       );
 
       expect(html).toContain('<body');
@@ -56,7 +71,11 @@ describe('vendored react-email components', () => {
 
     it('should move styles to the inner cell and reset body margins', async () => {
       const html = await renderFragment(
-        React.createElement(Body, { style: { margin: '20px', backgroundColor: '#f6f9fc' } }, 'x')
+        React.createElement(
+          Body,
+          { style: { margin: '20px', backgroundColor: '#f6f9fc' } },
+          'x'
+        )
       );
 
       // The declared margin is zeroed on <body> itself...
@@ -68,7 +87,9 @@ describe('vendored react-email components', () => {
 
   describe('Container', () => {
     it('should apply the default max width and allow overriding it', async () => {
-      const defaultHtml = await renderFragment(React.createElement(Container, {}, 'x'));
+      const defaultHtml = await renderFragment(
+        React.createElement(Container, {}, 'x')
+      );
       expect(defaultHtml).toContain('max-width:37.5em');
 
       const overriddenHtml = await renderFragment(
@@ -140,7 +161,11 @@ describe('vendored react-email components', () => {
 
     it('should convert em padding to pixels', async () => {
       const html = await renderFragment(
-        React.createElement(Button, { href: 'https://example.com', style: { padding: '1em' } }, 'x')
+        React.createElement(
+          Button,
+          { href: 'https://example.com', style: { padding: '1em' } },
+          'x'
+        )
       );
 
       expect(html).toContain('padding-top:16px');
@@ -149,7 +174,9 @@ describe('vendored react-email components', () => {
 
   describe('Preview', () => {
     it('should render hidden preview text', async () => {
-      const html = await renderFragment(React.createElement(Preview, { children: 'Preview copy' }));
+      const html = await renderFragment(
+        React.createElement(Preview, { children: 'Preview copy' })
+      );
 
       expect(html).toContain('Preview copy');
       expect(html).toContain('display:none');
@@ -157,7 +184,9 @@ describe('vendored react-email components', () => {
     });
 
     it('should pad short preview text with invisible characters', async () => {
-      const html = await renderFragment(React.createElement(Preview, { children: 'short' }));
+      const html = await renderFragment(
+        React.createElement(Preview, { children: 'short' })
+      );
 
       // One zero-width non-joiner per padded character, up to the 150-char cap.
       const padding = html.match(/\u200C/g) ?? [];
@@ -166,7 +195,9 @@ describe('vendored react-email components', () => {
 
     it('should truncate preview text at 150 characters and not pad it', async () => {
       const long = 'a'.repeat(200);
-      const html = await renderFragment(React.createElement(Preview, { children: long }));
+      const html = await renderFragment(
+        React.createElement(Preview, { children: long })
+      );
 
       expect(html).toContain('a'.repeat(150));
       expect(html).not.toContain('a'.repeat(151));

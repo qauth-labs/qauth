@@ -17,10 +17,13 @@ import { z } from 'zod';
 function strictBoolean(defaultValue: boolean) {
   return z
     .preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.enum(['true', 'false']).optional()
     )
-    .transform((value) => (value === undefined ? defaultValue : value === 'true'));
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true'
+    );
 }
 
 /** Deployment node environment configuration schema. */

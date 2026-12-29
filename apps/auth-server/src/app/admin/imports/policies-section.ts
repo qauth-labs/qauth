@@ -51,7 +51,9 @@ import {
 type PolicyRule = typeof mailTransportIssues;
 
 /** The rules that say which secrets a document needs. */
-export const SECRET_NEED_RULES: readonly PolicyRule[] = Object.freeze([mailTransportIssues]);
+export const SECRET_NEED_RULES: readonly PolicyRule[] = Object.freeze([
+  mailTransportIssues,
+]);
 
 /** The secret fields of the policies, by path, in registration order. */
 const SECRET_PATHS: readonly string[] = REALM_POLICY_REGISTRY.fields()
@@ -120,16 +122,24 @@ function withField(
 /** The group a field or a secret is in: the first segment of its path. */
 const groupOf = (path: string): string => path.split('.', 1)[0] ?? path;
 
-function diffPolicySection({ state, file }: ImportSectionContext): ImportSectionDiff {
+function diffPolicySection({
+  state,
+  file,
+}: ImportSectionContext): ImportSectionDiff {
   const after = file.policies as Readonly<Record<string, unknown>> | undefined;
   if (after === undefined) return { changes: [] };
-  const diff = diffPolicies(state.policies, after, { setSecrets: state.setSecrets });
+  const diff = diffPolicies(state.policies, after, {
+    setSecrets: state.setSecrets,
+  });
   const secretsToSet = secretsNeeded(after, state);
   const needs = new Set<number>();
   const accounted = new Set<string>();
   diff.changes.forEach((change, index) => {
     if (change.secret || secretsToSet.length === 0) return;
-    const without = secretsNeeded(withField(after, change.path, change.before), state);
+    const without = secretsNeeded(
+      withField(after, change.path, change.before),
+      state
+    );
     const caused = secretsToSet.filter((path) => !without.includes(path));
     if (caused.length === 0) return;
     needs.add(index);
@@ -158,16 +168,19 @@ function diffPolicySection({ state, file }: ImportSectionContext): ImportSection
 }
 
 /** The secret fields of the policies, by their segments. */
-const SECRET_SEGMENTS: readonly (readonly string[])[] = REALM_POLICY_REGISTRY.fields()
-  .filter((entry) => entry.field.secret)
-  .map((entry) => entry.segments);
+const SECRET_SEGMENTS: readonly (readonly string[])[] =
+  REALM_POLICY_REGISTRY.fields()
+    .filter((entry) => entry.field.secret)
+    .map((entry) => entry.segments);
 
 /**
  * The `policies` of a file that describes `state`: the stored document with
  * every secret field left out, whatever it holds, through the format's
  * `document` view, which fills a field the document lacks with its default.
  */
-export function exportedPolicies(state: Pick<ImportState, 'policies'>): Record<string, unknown> {
+export function exportedPolicies(
+  state: Pick<ImportState, 'policies'>
+): Record<string, unknown> {
   const document = structuredClone(state.policies) as Record<string, unknown>;
   for (const segments of SECRET_SEGMENTS) {
     let node: unknown = document;
@@ -181,7 +194,11 @@ export function exportedPolicies(state: Pick<ImportState, 'policies'>): Record<s
 }
 
 /** Members that would reach an object's prototype: never a policy field. */
-const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /** The value at `segments` of `document`, or `undefined` when it holds none. */
 function fieldAt(
@@ -200,10 +217,15 @@ function fieldAt(
  * The policy changes a promotion withholds unless selected: those of a field
  * the registry marks environment-bound, never a secret's, each with its path.
  */
-function environmentBoundPolicies({ state, file }: ImportSectionContext): EnvironmentBoundPath[] {
+function environmentBoundPolicies({
+  state,
+  file,
+}: ImportSectionContext): EnvironmentBoundPath[] {
   const after = file.policies as Readonly<Record<string, unknown>> | undefined;
   if (after === undefined) return [];
-  const diff = diffPolicies(state.policies, after, { setSecrets: state.setSecrets });
+  const diff = diffPolicies(state.policies, after, {
+    setSecrets: state.setSecrets,
+  });
   return diff.changes
     .filter((change) => change.environmentBound && !change.secret)
     .map((change) => ({
@@ -222,12 +244,22 @@ function withheldPolicies(
   { state, file }: ImportSectionContext,
   withheld: ReadonlySet<string>
 ): Record<string, unknown> | undefined {
-  const document = file.policies as Readonly<Record<string, unknown>> | undefined;
+  const document = file.policies as
+    | Readonly<Record<string, unknown>>
+    | undefined;
   if (document === undefined) return undefined;
-  let copy: Record<string, unknown> = structuredClone(document) as Record<string, unknown>;
+  let copy: Record<string, unknown> = structuredClone(document) as Record<
+    string,
+    unknown
+  >;
   for (const path of withheld) {
     const segments = promotionPathSegments(path);
-    if (segments === undefined || segments[0] !== 'policies' || segments.length < 2) continue;
+    if (
+      segments === undefined ||
+      segments[0] !== 'policies' ||
+      segments.length < 2
+    )
+      continue;
     const field = segments.slice(1);
     if (field.some((segment) => UNSAFE_SEGMENTS.has(segment))) continue;
     if (SECRET_PATH_SET.has(field.join('.'))) continue;
@@ -254,7 +286,9 @@ export const POLICIES_SECTION = defineSection({
   // As `realms.policies.update` classifies one changed field
   // (`classificationOfPolicyChange`).
   permissionsFor: (change) =>
-    change.class === 'security' ? ['realms.policies.security'] : ['realms.policies.write'],
+    change.class === 'security'
+      ? ['realms.policies.security']
+      : ['realms.policies.write'],
   environmentBound: environmentBoundPolicies,
   withhold: withheldPolicies,
 });

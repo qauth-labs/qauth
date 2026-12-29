@@ -11,25 +11,33 @@ import {
 import { createTranslator } from './translator';
 
 /** The text a page shows for `key`, with `overrides` for English. */
-const shown = (overrides: Record<string, unknown> | null, key: MessageKey = 'ceremony.title') =>
-  createTranslator('en', resolveMessages('en', overrides)).t(key);
+const shown = (
+  overrides: Record<string, unknown> | null,
+  key: MessageKey = 'ceremony.title'
+) => createTranslator('en', resolveMessages('en', overrides)).t(key);
 
 describe('resolveMessages', () => {
   it('gives the catalog’s message without overrides', () => {
     const messages = resolveMessages('en');
-    expect(messages['ceremony.title']).toBe(SOURCE_CATALOG['ceremony.title'].message);
+    expect(messages['ceremony.title']).toBe(
+      SOURCE_CATALOG['ceremony.title'].message
+    );
     expect(shown(null)).toBe('Sign in');
     expect(shown({})).toBe('Sign in');
   });
 
   it('applies an override, which wins over the catalog', () => {
-    expect(shown({ 'ceremony.title': 'Sign in to Example Bank' })).toBe('Sign in to Example Bank');
+    expect(shown({ 'ceremony.title': 'Sign in to Example Bank' })).toBe(
+      'Sign in to Example Bank'
+    );
     // The others keep the catalog's text.
     const translator = createTranslator(
       'en',
       resolveMessages('en', { 'ceremony.title': 'Welcome' })
     );
-    expect(translator.t('ceremony.error.ended.title')).toBe('This sign-in has ended');
+    expect(translator.t('ceremony.error.ended.title')).toBe(
+      'This sign-in has ended'
+    );
   });
 
   it('ignores a key the catalog does not have, and a value that is not a string', () => {
@@ -49,20 +57,29 @@ describe('resolveMessages', () => {
   });
 
   it('ignores overrides that are not an object of strings', () => {
-    for (const overrides of ['ceremony.title', ['Sign in'], 7, true] as unknown[]) {
+    for (const overrides of [
+      'ceremony.title',
+      ['Sign in'],
+      7,
+      true,
+    ] as unknown[]) {
       expect(shown(overrides as Record<string, unknown>)).toBe('Sign in');
     }
   });
 
   it('strips HTML tags, and keeps no tag that stripping would assemble', () => {
-    expect(shown({ 'ceremony.title': '<b>Sign</b> in <script>alert(1)</script>' })).toBe(
-      'Sign in alert(1)'
-    );
+    expect(
+      shown({ 'ceremony.title': '<b>Sign</b> in <script>alert(1)</script>' })
+    ).toBe('Sign in alert(1)');
     expect(shown({ 'ceremony.title': '<<b>script>x<</b>/script>' })).toBe('x');
-    expect(shown({ 'ceremony.title': 'A <!-- note --> B <img src=x onerror=alert(1)>' })).toBe(
-      'A  B'
+    expect(
+      shown({
+        'ceremony.title': 'A <!-- note --> B <img src=x onerror=alert(1)>',
+      })
+    ).toBe('A  B');
+    expect(shown({ 'ceremony.title': '<!DOCTYPE html><?xml x?>Plain' })).toBe(
+      'Plain'
     );
-    expect(shown({ 'ceremony.title': '<!DOCTYPE html><?xml x?>Plain' })).toBe('Plain');
   });
 
   it('strips in bounded time whatever the value holds', () => {
@@ -79,7 +96,9 @@ describe('resolveMessages', () => {
     }
     expect(performance.now() - started).toBeLessThan(250);
     // A tag nested past the passes loses its brackets instead.
-    expect(overrideText(`${'<'.repeat(20)}${'b>'.repeat(20)}Hi`)).toMatch(/^b+Hi$/);
+    expect(overrideText(`${'<'.repeat(20)}${'b>'.repeat(20)}Hi`)).toMatch(
+      /^b+Hi$/
+    );
   });
 
   it('reads only the catalog’s keys of a large overrides object', () => {
@@ -99,7 +118,9 @@ describe('resolveMessages', () => {
   });
 
   it('keeps a < or > that starts no tag', () => {
-    expect(shown({ 'ceremony.title': 'a < b and c > d' })).toBe('a < b and c > d');
+    expect(shown({ 'ceremony.title': 'a < b and c > d' })).toBe(
+      'a < b and c > d'
+    );
     expect(shown({ 'ceremony.title': '1 <2' })).toBe('1 <2');
   });
 
@@ -113,17 +134,21 @@ describe('resolveMessages', () => {
     const text = shown({ 'ceremony.title': long });
     expect(Array.from(text)).toHaveLength(MAX_OVERRIDE_LENGTH);
     expect(text).toBe('😀'.repeat(MAX_OVERRIDE_LENGTH));
-    expect(overrideText('x'.repeat(MAX_OVERRIDE_LENGTH * 3))).toHaveLength(MAX_OVERRIDE_LENGTH);
+    expect(overrideText('x'.repeat(MAX_OVERRIDE_LENGTH * 3))).toHaveLength(
+      MAX_OVERRIDE_LENGTH
+    );
   });
 
   it('reads an override as ICU MessageFormat, as the message it replaces', () => {
     const translator = createTranslator(
       'en',
-      resolveMessages('en', { 'ui.copy-field.copied-status': 'Take {label} with you' })
+      resolveMessages('en', {
+        'ui.copy-field.copied-status': 'Take {label} with you',
+      })
     );
-    expect(translator.t('ui.copy-field.copied-status', { label: 'Client ID' })).toBe(
-      'Take Client ID with you'
-    );
+    expect(
+      translator.t('ui.copy-field.copied-status', { label: 'Client ID' })
+    ).toBe('Take Client ID with you');
     // An apostrophe is text, unless it quotes a brace.
     expect(shown({ 'ceremony.title': "It's yours" })).toBe("It's yours");
     expect(shown({ 'ceremony.title': "Use '{x}'" })).toBe('Use {x}');
@@ -131,19 +156,25 @@ describe('resolveMessages', () => {
 
   it('reads the tags of a text of any length in one pass', () => {
     for (const start of ['<!--', '<', '<a', '</']) {
-      expect([...messageTags(`${start.repeat(250_000)}<account>`)], start).toEqual(['account']);
+      expect(
+        [...messageTags(`${start.repeat(250_000)}<account>`)],
+        start
+      ).toEqual(['account']);
     }
   });
 
   it('keeps the tags of the message an override replaces, and no other', () => {
-    expect([...messageTags('Sent to <account></account>, a < b, <img src=x>')]).toEqual([
-      'account',
-    ]);
+    expect([
+      ...messageTags('Sent to <account></account>, a < b, <img src=x>'),
+    ]).toEqual(['account']);
     const messages = resolveMessages('en', {
-      'ceremony.code.sent-to': 'We <b>wrote</b> to <account></account><account onclick=x>',
+      'ceremony.code.sent-to':
+        'We <b>wrote</b> to <account></account><account onclick=x>',
       'ceremony.title': '<account>Sign in</account> now',
     });
-    expect(messages['ceremony.code.sent-to']).toBe('We wrote to <account></account>');
+    expect(messages['ceremony.code.sent-to']).toBe(
+      'We wrote to <account></account>'
+    );
     expect(messages['ceremony.title']).toBe('Sign in now');
   });
 

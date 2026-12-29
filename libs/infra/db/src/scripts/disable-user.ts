@@ -23,7 +23,11 @@
 import * as dotenv from 'dotenv';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
-import { parseUserEnablementArgs, setUserEnabled, USER_ENABLEMENT_USAGE } from './user-enablement';
+import {
+  parseUserEnablementArgs,
+  setUserEnabled,
+  USER_ENABLEMENT_USAGE,
+} from './user-enablement';
 
 dotenv.config({ path: '../../../.env' });
 
@@ -49,7 +53,9 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
       case 'user_not_found':
-        console.error(`User "${args.userId}" not found in realm "${args.realm}".`);
+        console.error(
+          `User "${args.userId}" not found in realm "${args.realm}".`
+        );
         process.exitCode = 1;
         return;
       case 'unchanged':

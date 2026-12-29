@@ -55,7 +55,10 @@ describe('the upgrade-grants check', () => {
   });
 
   it('does not take a grant named in prose for a statement', () => {
-    expect(grantsOfGuide('Then `GRANT SELECT ON "a" TO <web_role>;` helps.', ROLES).size).toBe(0);
+    expect(
+      grantsOfGuide('Then `GRANT SELECT ON "a" TO <web_role>;` helps.', ROLES)
+        .size
+    ).toBe(0);
   });
 
   it('reports what is new and not in the guide, and nothing the release had', () => {
@@ -75,15 +78,21 @@ describe('the upgrade-grants check', () => {
   });
 
   it('prints a missing grant as a statement the guide parser reads back', () => {
-    for (const grant of ['INSERT a api', 'SELECT a.id web', 'EXECUTE "f"(uuid, text[]) web']) {
+    for (const grant of [
+      'INSERT a api',
+      'SELECT a.id web',
+      'EXECUTE "f"(uuid, text[]) web',
+    ]) {
       expect([...grantsOfGuide(statementOf(grant), ROLES)]).toEqual([grant]);
     }
   });
 
   it('names the file of each relative import, and leaves packages alone', () => {
-    expect(withFileImports("import { a } from './roles';\nimport b from '../x.ts';")).toBe(
-      "import { a } from './roles.ts';\nimport b from '../x.ts';"
+    expect(
+      withFileImports("import { a } from './roles';\nimport b from '../x.ts';")
+    ).toBe("import { a } from './roles.ts';\nimport b from '../x.ts';");
+    expect(withFileImports("import fs from 'node:fs';")).toBe(
+      "import fs from 'node:fs';"
     );
-    expect(withFileImports("import fs from 'node:fs';")).toBe("import fs from 'node:fs';");
   });
 });

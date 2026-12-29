@@ -13,7 +13,10 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { USER_REQUIRED_ACTION_SOURCES, USER_REQUIRED_ACTIONS } from './user-required-actions';
+import {
+  USER_REQUIRED_ACTION_SOURCES,
+  USER_REQUIRED_ACTIONS,
+} from './user-required-actions';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0059_user_required_actions';
@@ -50,9 +53,13 @@ describe('migration 0059 (user required actions)', () => {
   );
 
   it('is in the journal, after 0058', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0058_client_backchannel_logout');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0058_client_backchannel_logout'
+    );
   });
 
   it('locks realms and then users before anything else', () => {
@@ -60,7 +67,9 @@ describe('migration 0059 (user required actions)', () => {
       'LOCK TABLE "realms" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "users" IN SHARE ROW EXCLUSIVE MODE;',
     ]);
-    expect(statements.filter((statement) => statement.startsWith('LOCK '))).toHaveLength(2);
+    expect(
+      statements.filter((statement) => statement.startsWith('LOCK '))
+    ).toHaveLength(2);
   });
 
   it('creates and alters only its own table', () => {
@@ -79,7 +88,8 @@ describe('migration 0059 (user required actions)', () => {
   });
 
   it('closes action and source to the lists the code exports', () => {
-    const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
+    const list = (values: readonly string[]) =>
+      values.map((value) => `'${value}'`).join(', ');
     expect(create).toContain(
       `CONSTRAINT "user_required_actions_action_known" CHECK ("user_required_actions"."action" in (${list(USER_REQUIRED_ACTIONS)}))`
     );

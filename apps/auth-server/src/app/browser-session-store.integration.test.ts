@@ -118,7 +118,11 @@ describe('browser sessions on the session service (#488, real containers)', () =
   });
 
   /** Boot on an empty state with a public PKCE client and a verified account in the default realm. */
-  async function boot(): Promise<{ app: FastifyInstance; realm: RealmRow; userId: string }> {
+  async function boot(): Promise<{
+    app: FastifyInstance;
+    realm: RealmRow;
+    userId: string;
+  }> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const server = await bootAuthServer(baseEnvironment(infra, jwt));
     booted.push(server);
@@ -143,9 +147,14 @@ describe('browser sessions on the session service (#488, real containers)', () =
   }
 
   /** Sign in at the Interaction API, from a known address and user agent. */
-  async function signIn(app: FastifyInstance, email = EMAIL): Promise<CookieJar> {
+  async function signIn(
+    app: FastifyInstance,
+    email = EMAIL
+  ): Promise<CookieJar> {
     const jar = new CookieJar();
-    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (from, options) => {
+    const send: NonNullable<
+      Parameters<typeof answerPasswordSignIn>[4]
+    > = async (from, options) => {
       const response = await app.inject({
         ...options,
         remoteAddress: CLIENT_ADDRESS,
@@ -155,8 +164,17 @@ describe('browser sessions on the session service (#488, real containers)', () =
       return response;
     };
     const opened = await send(jar, { method: 'GET', url: '/device' });
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-    const signedIn = await answerPasswordSignIn(app, browser, email, E2E_PASSWORD, send);
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
+    const signedIn = await answerPasswordSignIn(
+      app,
+      browser,
+      email,
+      E2E_PASSWORD,
+      send
+    );
     expect(signedIn.statusCode, signedIn.body).toBe(200);
     expect(signedIn.json()).toMatchObject({ result: 'redirect' });
     return jar;
@@ -230,9 +248,17 @@ describe('browser sessions on the session service (#488, real containers)', () =
 
   it('/oauth/authorize finds the session through the service and copies auth_time to the code; the token request creates no row', async () => {
     const { app, realm, userId } = await boot();
-    const client = await app.repositories.oauthClients.findByClientId(realm.id, CLIENT_ID);
+    const client = await app.repositories.oauthClients.findByClientId(
+      realm.id,
+      CLIENT_ID
+    );
     if (!client) throw new Error('client not seeded');
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      SCOPES
+    );
     const jar = await signIn(app);
     const [session] = await sessionRows(app);
     assert.isDefined(session);
@@ -246,19 +272,30 @@ describe('browser sessions on the session service (#488, real containers)', () =
     });
 
     expect(authorize.statusCode).toBe(302);
-    const code = new URL(authorize.headers['location'] as string).searchParams.get('code');
+    const code = new URL(
+      authorize.headers['location'] as string
+    ).searchParams.get('code');
     expect(code).not.toBeNull();
-    expect(lookups).toHaveBeenCalledWith({ realmId: realm.id, sid: session.id });
+    expect(lookups).toHaveBeenCalledWith({
+      realmId: realm.id,
+      sid: session.id,
+    });
     const { rows: codes } = await app.dbPool.query<{
       auth_time: string | null;
       assurance_level: string | null;
     }>('SELECT auth_time, assurance_level FROM authorization_codes');
-    expect(codes).toEqual([{ auth_time: session.auth_time, assurance_level: null }]);
+    expect(codes).toEqual([
+      { auth_time: session.auth_time, assurance_level: null },
+    ]);
 
     const token = await redeem(app, code as string, pkce.verifier);
     expect(token.statusCode).toBe(200);
-    const idToken = decodeJwtClaims((token.json() as { id_token: string }).id_token);
-    expect(idToken['auth_time']).toBe(Math.floor(Number(session.auth_time) / 1000));
+    const idToken = decodeJwtClaims(
+      (token.json() as { id_token: string }).id_token
+    );
+    expect(idToken['auth_time']).toBe(
+      Math.floor(Number(session.auth_time) / 1000)
+    );
     // The exchange wrote a session record before #488, which nothing read.
     expect(await sessionRows(app)).toHaveLength(1);
   }, 60_000);
@@ -325,7 +362,9 @@ describe('browser sessions on the session service (#488, real containers)', () =
     // its MAC names realm A (#493): it does not verify at B, so no session is
     // even looked up there, and the cookie is cleared.
     expect(lookups).not.toHaveBeenCalled();
-    expect(String(atB.response.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
+    expect(String(atB.response.headers['set-cookie'])).toContain(
+      `${SESSION_COOKIE_NAME}=;`
+    );
 
     // The same cookie at its own realm's host still names the session.
     expect((await probeBrowserSession(app, jar)).signedIn).toBe(true);
@@ -343,7 +382,9 @@ describe('browser sessions on the session service (#488, real containers)', () =
     for (const jar of [first, second, bystander]) {
       expect((await probeBrowserSession(app, jar)).signedIn).toBe(true);
     }
-    const sideRecords = ownSids.map((sid) => `browser-session-side:${realm.id}:${sid}`);
+    const sideRecords = ownSids.map(
+      (sid) => `browser-session-side:${realm.id}:${sid}`
+    );
     expect(await app.redis.exists(...sideRecords)).toBe(2);
 
     // The per-user index of the user's sessions that logout once read, and
@@ -391,7 +432,9 @@ describe('browser sessions on the session service (#488, real containers)', () =
     for (const jar of [first, second]) {
       const page = await probeBrowserSession(app, jar);
       expect(page.signedIn).toBe(false);
-      expect(String(page.response.headers['set-cookie'])).toContain(`${SESSION_COOKIE_NAME}=;`);
+      expect(String(page.response.headers['set-cookie'])).toContain(
+        `${SESSION_COOKIE_NAME}=;`
+      );
       const authorize = await app.inject({
         method: 'GET',
         url: authorizeUrl(pkcePair().challenge),

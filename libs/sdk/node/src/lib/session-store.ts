@@ -60,15 +60,25 @@ export interface SessionRecord {
  */
 export interface SessionStore {
   /** The record kept under `id`, or `undefined` when there is none or it expired. */
-  get(id: string): Promise<SessionRecord | undefined> | SessionRecord | undefined;
+  get(
+    id: string
+  ): Promise<SessionRecord | undefined> | SessionRecord | undefined;
   /** Keep `record` under `id` for `ttlSeconds`, in place of any record there; index it by its `sid`. */
-  set(id: string, record: SessionRecord, ttlSeconds: number): Promise<void> | void;
+  set(
+    id: string,
+    record: SessionRecord,
+    ttlSeconds: number
+  ): Promise<void> | void;
   /**
    * Replace the record under `id` only while one is there, in one step:
    * `true` when it wrote, `false` when the session is gone. A refresh writes
    * its tokens with it, so it never brings back a session that ended meanwhile.
    */
-  replace(id: string, record: SessionRecord, ttlSeconds: number): Promise<boolean> | boolean;
+  replace(
+    id: string,
+    record: SessionRecord,
+    ttlSeconds: number
+  ): Promise<boolean> | boolean;
   /** Remove the record under `id` and its `sid` index entry. Removing nothing is no error. */
   delete(id: string): Promise<void> | void;
   /** The ids of the live sessions whose record has `sid`. */
@@ -88,7 +98,10 @@ export interface SessionStore {
    * a token to release it with, or `undefined`. Refreshes hold it, so only
    * one instance redeems a session's refresh token at a time.
    */
-  lock(id: string, ttlMs: number): Promise<string | undefined> | string | undefined;
+  lock(
+    id: string,
+    ttlMs: number
+  ): Promise<string | undefined> | string | undefined;
   /** Release the lock of `id` if `token` still holds it. */
   unlock(id: string, token: string): Promise<void> | void;
 }
@@ -96,7 +109,8 @@ export interface SessionStore {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isString = (value: unknown): value is string => typeof value === 'string' && value !== '';
+const isString = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '';
 
 const isTime = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -112,10 +126,13 @@ export const MAX_SID_LENGTH = 2048;
  * `undefined`: what a shared store hands back is read as untrusted.
  */
 export function asSessionRecord(value: unknown): SessionRecord | undefined {
-  if (!isObject(value) || value['format'] !== SESSION_RECORD_FORMAT) return undefined;
+  if (!isObject(value) || value['format'] !== SESSION_RECORD_FORMAT)
+    return undefined;
   const { tokens, claims, dpop } = value;
-  if (!isTime(value['createdAt']) || !isTime(value['expiresAt'])) return undefined;
-  if (!isString(value['issuer']) || !isString(value['clientId'])) return undefined;
+  if (!isTime(value['createdAt']) || !isTime(value['expiresAt']))
+    return undefined;
+  if (!isString(value['issuer']) || !isString(value['clientId']))
+    return undefined;
   if (value['sub'] !== undefined && !isString(value['sub'])) return undefined;
   if (
     value['sid'] !== undefined &&
@@ -124,17 +141,26 @@ export function asSessionRecord(value: unknown): SessionRecord | undefined {
     return undefined;
   }
   if (claims !== undefined && !isObject(claims)) return undefined;
-  if (!isObject(tokens) || !isString(tokens['accessToken']) || !isString(tokens['tokenType'])) {
+  if (
+    !isObject(tokens) ||
+    !isString(tokens['accessToken']) ||
+    !isString(tokens['tokenType'])
+  ) {
     return undefined;
   }
   for (const member of ['refreshToken', 'idToken', 'scope']) {
-    if (tokens[member] !== undefined && typeof tokens[member] !== 'string') return undefined;
+    if (tokens[member] !== undefined && typeof tokens[member] !== 'string')
+      return undefined;
   }
-  if (tokens['expiresAt'] !== undefined && !isTime(tokens['expiresAt'])) return undefined;
+  if (tokens['expiresAt'] !== undefined && !isTime(tokens['expiresAt']))
+    return undefined;
   if (dpop !== undefined && asDpopKey(dpop) === undefined) return undefined;
   // DPoP-bound tokens with their key, and unbound ones without: a record that
   // pairs them otherwise could not present its tokens.
-  if ((String(tokens['tokenType']).toLowerCase() === 'dpop') !== (dpop !== undefined)) {
+  if (
+    (String(tokens['tokenType']).toLowerCase() === 'dpop') !==
+    (dpop !== undefined)
+  ) {
     return undefined;
   }
   return {
@@ -155,7 +181,9 @@ export interface MemorySessionStoreOptions {
  * load balancer each instance would see only its own: use
  * {@link createRedisSessionStore} there.
  */
-export function createMemorySessionStore(options: MemorySessionStoreOptions = {}): SessionStore {
+export function createMemorySessionStore(
+  options: MemorySessionStoreOptions = {}
+): SessionStore {
   const maxEntries = options.maxEntries ?? 100_000;
   if (!Number.isInteger(maxEntries) || maxEntries < 1) {
     throw new RangeError('maxEntries must be a positive integer');
@@ -227,7 +255,9 @@ export function createMemorySessionStore(options: MemorySessionStoreOptions = {}
     },
     findBySid(sid) {
       const now = Date.now();
-      return [...(bySid.get(sid) ?? [])].filter((id) => live(id, now) !== undefined);
+      return [...(bySid.get(sid) ?? [])].filter(
+        (id) => live(id, now) !== undefined
+      );
     },
     markEnded(key, at, ttlSeconds) {
       const now = Date.now();
@@ -241,7 +271,9 @@ export function createMemorySessionStore(options: MemorySessionStoreOptions = {}
     },
     endedAt(key) {
       const mark = ended.get(key);
-      return mark === undefined || mark.until <= Date.now() ? undefined : mark.at;
+      return mark === undefined || mark.until <= Date.now()
+        ? undefined
+        : mark.at;
     },
     lock(id, ttlMs) {
       const now = Date.now();
@@ -266,7 +298,11 @@ export function createMemorySessionStore(options: MemorySessionStoreOptions = {}
  */
 export interface SessionRedisClient {
   get(key: string): Promise<string | null>;
-  eval(script: string, numberOfKeys: number, ...args: string[]): Promise<unknown>;
+  eval(
+    script: string,
+    numberOfKeys: number,
+    ...args: string[]
+  ): Promise<unknown>;
 }
 
 /** Options of {@link createRedisSessionStore}. */
@@ -358,10 +394,21 @@ export function createRedisSessionStore(
   const sidKey = (sid: string) => `${prefix}sid:${sid}`;
   const lockKey = (id: string) => `${prefix}lock:${id}`;
   const endedKey = (key: string) => `${prefix}ended:${key}`;
-  const writeArgs = (id: string, record: SessionRecord, ttlSeconds: number): string[] =>
+  const writeArgs = (
+    id: string,
+    record: SessionRecord,
+    ttlSeconds: number
+  ): string[] =>
     record.sid === undefined
       ? ['1', sessionKey(id), JSON.stringify(record), seconds(ttlSeconds)]
-      : ['2', sessionKey(id), sidKey(record.sid), JSON.stringify(record), seconds(ttlSeconds), id];
+      : [
+          '2',
+          sessionKey(id),
+          sidKey(record.sid),
+          JSON.stringify(record),
+          seconds(ttlSeconds),
+          id,
+        ];
   const run = (script: string, args: string[]) => {
     const [count, ...rest] = args;
     return client.eval(script, Number(count), ...rest);
@@ -380,20 +427,31 @@ export function createRedisSessionStore(
       await run(SET_SCRIPT, writeArgs(id, record, ttlSeconds));
     },
     async replace(id, record, ttlSeconds) {
-      return Number(await run(REPLACE_SCRIPT, writeArgs(id, record, ttlSeconds))) === 1;
+      return (
+        Number(await run(REPLACE_SCRIPT, writeArgs(id, record, ttlSeconds))) ===
+        1
+      );
     },
     async delete(id) {
       const record = parseRecord(await client.get(sessionKey(id)));
       if (record?.sid === undefined) {
         await client.eval(DELETE_SCRIPT, 1, sessionKey(id));
       } else {
-        await client.eval(DELETE_SCRIPT, 2, sessionKey(id), sidKey(record.sid), id);
+        await client.eval(
+          DELETE_SCRIPT,
+          2,
+          sessionKey(id),
+          sidKey(record.sid),
+          id
+        );
       }
     },
     async findBySid(sid) {
       const members = await client.eval(MEMBERS_SCRIPT, 1, sidKey(sid));
       if (!Array.isArray(members)) return [];
-      const ids = members.filter((member): member is string => typeof member === 'string');
+      const ids = members.filter(
+        (member): member is string => typeof member === 'string'
+      );
       const live: string[] = [];
       const gone: string[] = [];
       for (const id of ids) {
@@ -415,7 +473,13 @@ export function createRedisSessionStore(
       return live;
     },
     async markEnded(key, at, ttlSeconds) {
-      await client.eval(MARK_SCRIPT, 1, endedKey(key), String(at), seconds(ttlSeconds));
+      await client.eval(
+        MARK_SCRIPT,
+        1,
+        endedKey(key),
+        String(at),
+        seconds(ttlSeconds)
+      );
     },
     async endedAt(key) {
       const text = await client.get(endedKey(key));

@@ -435,7 +435,9 @@ the thing and a `reason`. It never holds a value of the person's.
   "line": 3,
   "status": "imported",
   "sub": "0192f1c4-4444-7000-8000-000000000005",
-  "left_out": [{ "member": "groups", "name": "staff", "reason": "unknown_group" }]
+  "left_out": [
+    { "member": "groups", "name": "staff", "reason": "unknown_group" }
+  ]
 }
 ```
 

@@ -53,18 +53,25 @@ function run(personal: unknown, skew = 0): void {
   document.body.innerHTML = renderToString(
     createElement(I18nProvider, {
       locale: 'en',
-      children: createElement(ApprovalScreen, { interactionId: ID, interaction: READ }),
+      children: createElement(ApprovalScreen, {
+        interactionId: ID,
+        interaction: READ,
+      }),
     })
   );
   if (skew !== 0) vi.setSystemTime(Date.now() + skew);
-  (window as { qauthPersonal?: unknown }).qauthPersonal = Promise.resolve(personal);
+  (window as { qauthPersonal?: unknown }).qauthPersonal =
+    Promise.resolve(personal);
   new Function(SOURCE)();
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
-const one = (name: string) => document.querySelector(`[data-approval-${name}]`) as HTMLElement;
+const one = (name: string) =>
+  document.querySelector(`[data-approval-${name}]`) as HTMLElement;
 const approve = () =>
-  document.querySelector('form[data-passkey] [data-passkey-start]') as HTMLButtonElement;
+  document.querySelector(
+    'form[data-passkey] [data-passkey-start]'
+  ) as HTMLButtonElement;
 /** The elements of `selector` that show: neither they nor a box around them is hidden. */
 const shown = (selector: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].filter(
@@ -80,14 +87,21 @@ afterEach(() => {
 describe('the approval script (#622)', () => {
   it('draws the operation as text, a change beside the value it replaces, then enables Approve', async () => {
     vi.useFakeTimers({ now: NOW });
-    run({ operation: OPERATION, ownRequest: false, approvalsRequired: 2, approvalsGiven: 1 });
+    run({
+      operation: OPERATION,
+      ownRequest: false,
+      approvalsRequired: 2,
+      approvalsGiven: 1,
+    });
     expect(approve().disabled).toBe(true);
     await settle();
 
     expect(one('operation').hidden).toBe(false);
     expect(one('pending').hidden).toBe(true);
     // Markup in a stored string is text, never an element.
-    expect(one('headline').textContent).toBe('Rotate the signing key <b>signing-1</b>');
+    expect(one('headline').textContent).toBe(
+      'Rotate the signing key <b>signing-1</b>'
+    );
     expect(one('headline').querySelector('b')).toBeNull();
     expect(one('id').textContent).toBe('keys.rotate');
     const rows = [...one('fields').children].map((row) =>
@@ -102,9 +116,9 @@ describe('the approval script (#622)', () => {
     expect(shown('[data-approval-own]').map((el) => el.textContent)).toEqual([
       'Another admin, or a service account, asked for this change.',
     ]);
-    expect(shown('[data-approval-count]').map((el) => el.dataset['approvalCount'])).toEqual([
-      '2-1',
-    ]);
+    expect(
+      shown('[data-approval-count]').map((el) => el.dataset['approvalCount'])
+    ).toEqual(['2-1']);
     expect(one('note').hidden).toBe(true);
     expect(approve().disabled).toBe(false);
   });
@@ -113,7 +127,11 @@ describe('the approval script (#622)', () => {
     vi.useFakeTimers({ now: NOW });
     run({
       operation: OPERATION,
-      note: { type: 'quote', source: 'requester', text: 'Approve <script>x</script> now' },
+      note: {
+        type: 'quote',
+        source: 'requester',
+        text: 'Approve <script>x</script> now',
+      },
       ownRequest: true,
       approvalsRequired: 1,
       approvalsGiven: 0,
@@ -131,9 +149,9 @@ describe('the approval script (#622)', () => {
       'You asked for this change. Approving it confirms that the request is yours.',
       'Your note. It is not part of the change.',
     ]);
-    expect(shown('[data-approval-count]').map((el) => el.dataset['approvalCount'])).toEqual([
-      '1-0',
-    ]);
+    expect(
+      shown('[data-approval-count]').map((el) => el.dataset['approvalCount'])
+    ).toEqual(['1-0']);
   });
 
   it('shows its error state and keeps Approve disabled when the read brought no operation', async () => {
@@ -153,12 +171,18 @@ describe('the approval script (#622)', () => {
     run(new Promise((r) => (resolve = r)));
     const pressed = vi.fn();
     // As the passkey script shows it, and as nothing but this script would hold it back.
-    (document.querySelector('[data-passkey-control]') as HTMLElement).hidden = false;
+    (document.querySelector('[data-passkey-control]') as HTMLElement).hidden =
+      false;
     approve().disabled = false;
     approve().addEventListener('click', pressed);
     await userEvent.click(approve());
     expect(pressed).not.toHaveBeenCalled();
-    resolve({ operation: OPERATION, ownRequest: false, approvalsRequired: 1, approvalsGiven: 0 });
+    resolve({
+      operation: OPERATION,
+      ownRequest: false,
+      approvalsRequired: 1,
+      approvalsGiven: 0,
+    });
     await settle();
     await userEvent.click(approve());
     expect(pressed).toHaveBeenCalledOnce();
@@ -166,7 +190,12 @@ describe('the approval script (#622)', () => {
 
   it('counts the expiry down, and once it passes says so and disables Approve', async () => {
     vi.useFakeTimers({ now: NOW });
-    run({ operation: OPERATION, ownRequest: false, approvalsRequired: 1, approvalsGiven: 0 });
+    run({
+      operation: OPERATION,
+      ownRequest: false,
+      approvalsRequired: 1,
+      approvalsGiven: 0,
+    });
     await settle();
     expect(one('expires').textContent).toBe('in 5 minutes');
 
@@ -185,7 +214,12 @@ describe('the approval script (#622)', () => {
   it('counts from the time the server left, so a browser clock set ahead does not end it', async () => {
     vi.useFakeTimers({ now: NOW });
     run(
-      { operation: OPERATION, ownRequest: false, approvalsRequired: 1, approvalsGiven: 0 },
+      {
+        operation: OPERATION,
+        ownRequest: false,
+        approvalsRequired: 1,
+        approvalsGiven: 0,
+      },
       600_000
     );
     await settle();
@@ -199,7 +233,12 @@ describe('the approval script (#622)', () => {
 
   it('never enables Approve for a request that expired before its read came', async () => {
     vi.useFakeTimers({ now: Date.parse(READ.expiresAt) + 1 });
-    run({ operation: OPERATION, ownRequest: false, approvalsRequired: 1, approvalsGiven: 0 });
+    run({
+      operation: OPERATION,
+      ownRequest: false,
+      approvalsRequired: 1,
+      approvalsGiven: 0,
+    });
     await settle();
     expect(one('expired').hidden).toBe(false);
     expect(approve().disabled).toBe(true);

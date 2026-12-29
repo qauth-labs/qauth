@@ -5,7 +5,11 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction, useResumedResult } from './account-action';
+import {
+  ActionOutcome,
+  useAccountAction,
+  useResumedResult,
+} from './account-action';
 import { afterFocusReturns } from './after-focus-returns';
 import {
   type ConsoleAuthenticatorApp,
@@ -80,7 +84,11 @@ function RefusalMessage({ result }: { readonly result: ActionResult }) {
       case 'conflict':
         return <Alert variant="error">{t('account.totp.conflict')}</Alert>;
       case 'second_factor_required':
-        return <Alert variant="error">{t('account.totp.second-factor-required')}</Alert>;
+        return (
+          <Alert variant="error">
+            {t('account.totp.second-factor-required')}
+          </Alert>
+        );
       case 'not_found':
         return result.name === TOTP_REMOVE_ACTION ? (
           <Alert variant="info">{t('account.totp.already-removed')}</Alert>
@@ -88,7 +96,11 @@ function RefusalMessage({ result }: { readonly result: ActionResult }) {
           <Alert variant="warning">{t('account.totp.set-up.lapsed')}</Alert>
         );
       case 'insufficient_user_authentication':
-        return <Alert variant="warning">{t('account.totp.set-up.sign-in-too-old')}</Alert>;
+        return (
+          <Alert variant="warning">
+            {t('account.totp.set-up.sign-in-too-old')}
+          </Alert>
+        );
       default:
         break;
     }
@@ -97,7 +109,11 @@ function RefusalMessage({ result }: { readonly result: ActionResult }) {
 }
 
 /** What the page says after a change. */
-function OutcomeMessage({ outcome }: { readonly outcome: AuthenticatorAppOutcome }) {
+function OutcomeMessage({
+  outcome,
+}: {
+  readonly outcome: AuthenticatorAppOutcome;
+}) {
   const { t } = useTranslator();
   switch (outcome.kind) {
     case 'added':
@@ -154,7 +170,8 @@ function QrCode({ qr }: { readonly qr: TotpQrCode }) {
 function restartsOn(result: ActionResult): boolean {
   return (
     result.kind === 'refused' &&
-    (result.code === 'not_found' || result.code === 'insufficient_user_authentication')
+    (result.code === 'not_found' ||
+      result.code === 'insufficient_user_authentication')
   );
 }
 
@@ -185,7 +202,9 @@ function SetUpPanel({
    * field, emptied after a refused code (`code`) or as it is (`field`), or
    * Start again when only a new set-up helps (`restart`).
    */
-  const focusAfter = useRef<'code' | 'field' | 'restart' | undefined>(undefined);
+  const focusAfter = useRef<'code' | 'field' | 'restart' | undefined>(
+    undefined
+  );
   const result = state.kind === 'finished' ? state.result : undefined;
   const pending = state.kind === 'running';
 
@@ -202,7 +221,8 @@ function SetUpPanel({
     if (target === 'code') field.value = '';
     field.focus();
   });
-  const refusedCode = result?.kind === 'refused' && result.code === 'invalid_code';
+  const refusedCode =
+    result?.kind === 'refused' && result.code === 'invalid_code';
   const restart = result !== undefined && restartsOn(result);
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -268,7 +288,9 @@ function SetUpPanel({
                 className="self-start"
                 onClick={() => copy(setUp.secret)}
               >
-                {copied ? t('account.totp.set-up.copied') : t('account.totp.set-up.copy')}
+                {copied
+                  ? t('account.totp.set-up.copied')
+                  : t('account.totp.set-up.copy')}
               </Button>
             ) : null}
             <span role="status" className="sr-only">
@@ -297,7 +319,9 @@ function SetUpPanel({
               disabled={pending}
               className="max-w-48 font-mono tracking-widest"
               aria-describedby={
-                fieldError === undefined ? 'totp-code-hint' : 'totp-code-hint totp-code-error'
+                fieldError === undefined
+                  ? 'totp-code-hint'
+                  : 'totp-code-hint totp-code-error'
               }
               {...(fieldError === undefined ? {} : { 'aria-invalid': true })}
             />
@@ -313,7 +337,12 @@ function SetUpPanel({
               <Button type="submit" loading={pending}>
                 {t('account.totp.set-up.verify')}
               </Button>
-              <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={onCancel}
+              >
                 {t('account.totp.set-up.cancel')}
               </Button>
             </div>
@@ -325,7 +354,12 @@ function SetUpPanel({
           <RefusalMessage result={result} />
           {restart ? (
             <div>
-              <Button ref={restartRef} type="button" variant="outline" onClick={onRestart}>
+              <Button
+                ref={restartRef}
+                type="button"
+                variant="outline"
+                onClick={onRestart}
+              >
                 {t('account.totp.set-up.restart')}
               </Button>
             </div>
@@ -359,7 +393,8 @@ function RemoveDialog({
   const confirm = () => {
     void run(TOTP_REMOVE_ACTION).then((answer) => {
       if (answer.kind === 'done') onRemoved(true);
-      else if (answer.kind === 'refused' && answer.code === 'not_found') onRemoved(false);
+      else if (answer.kind === 'refused' && answer.code === 'not_found')
+        onRemoved(false);
     });
   };
 
@@ -371,17 +406,29 @@ function RemoveDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.totp.remove.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={confirm}
+            loading={pending}
+          >
             {t('account.totp.remove.confirm')}
           </Button>
         </>
       }
     >
       <p>{t('account.totp.remove.body')}</p>
-      {result === undefined || result.kind === 'done' ? null : <RefusalMessage result={result} />}
+      {result === undefined || result.kind === 'done' ? null : (
+        <RefusalMessage result={result} />
+      )}
     </Dialog>
   );
 }
@@ -406,18 +453,27 @@ function AuthenticatorApp({
   const start = useAccountAction(csrf);
   // `undefined` until the page itself changes it: then the resumed answer and the preview no longer count.
   const [enabledNow, setEnabledNow] = useState<boolean | undefined>(undefined);
-  const [setUpNow, setSetUpNow] = useState<TotpSetUp | null | undefined>(undefined);
-  const [outcomeNow, setOutcomeNow] = useState<AuthenticatorAppOutcome | undefined>(undefined);
-  const [codesNow, setCodesNow] = useState<RecoveryCodeSet | null | undefined>(undefined);
+  const [setUpNow, setSetUpNow] = useState<TotpSetUp | null | undefined>(
+    undefined
+  );
+  const [outcomeNow, setOutcomeNow] = useState<
+    AuthenticatorAppOutcome | undefined
+  >(undefined);
+  const [codesNow, setCodesNow] = useState<RecoveryCodeSet | null | undefined>(
+    undefined
+  );
   const [removing, setRemoving] = useState(false);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
   const setUpRef = useRef<HTMLElement>(null);
-  const focusNext = useRef<'outcome' | 'start' | 'set-up' | undefined>(undefined);
+  const focusNext = useRef<'outcome' | 'start' | 'set-up' | undefined>(
+    undefined
+  );
   const setUpHeadingId = useId();
   const removeHeadingId = useId();
 
-  const resumedSetUp = resumedStart?.kind === 'done' ? totpSetUpOf(resumedStart.data) : undefined;
+  const resumedSetUp =
+    resumedStart?.kind === 'done' ? totpSetUpOf(resumedStart.data) : undefined;
   const resumedOutcome: AuthenticatorAppOutcome | undefined =
     resumedRemoval?.kind === 'done'
       ? { kind: 'removed' }
@@ -432,7 +488,10 @@ function AuthenticatorApp({
     (resumedRemoval?.kind === 'refused' && resumedRemoval.code === 'not_found')
       ? false
       : app.enabled);
-  const setUp = setUpNow === undefined ? (resumedSetUp ?? preview?.setUp) : (setUpNow ?? undefined);
+  const setUp =
+    setUpNow === undefined
+      ? (resumedSetUp ?? preview?.setUp)
+      : (setUpNow ?? undefined);
   const outcome = outcomeNow ?? resumedOutcome ?? preview?.outcome;
   const codes =
     codesNow === undefined
@@ -447,7 +506,9 @@ function AuthenticatorApp({
     focusNext.current = undefined;
     if (target === 'outcome') outcomeRef.current?.focus();
     else if (target === 'set-up')
-      setUpRef.current?.querySelector<HTMLElement>('[data-totp-set-up-start]')?.focus();
+      setUpRef.current
+        ?.querySelector<HTMLElement>('[data-totp-set-up-start]')
+        ?.focus();
     else startRef.current?.querySelector('button')?.focus();
   });
 
@@ -460,14 +521,17 @@ function AuthenticatorApp({
     return () => window.removeEventListener('pagehide', forget);
   }, [settingUp]);
 
-  const startResult = start.state.kind === 'finished' ? start.state.result : undefined;
-  const starting = start.state.kind === 'running' || startResult?.kind === 'signInAgain';
+  const startResult =
+    start.state.kind === 'finished' ? start.state.result : undefined;
+  const starting =
+    start.state.kind === 'running' || startResult?.kind === 'signInAgain';
   const begin = () => {
     setOutcomeNow(undefined);
     void start.run(TOTP_ENROL_ACTION).then((answer) => {
       // The set-up's first line takes the focus, or the button again with
       // what the page says of a refusal.
-      const opened = answer.kind === 'done' ? totpSetUpOf(answer.data) : undefined;
+      const opened =
+        answer.kind === 'done' ? totpSetUpOf(answer.data) : undefined;
       focusNext.current = opened === undefined ? 'start' : 'set-up';
       setSetUpNow(opened ?? null);
     });
@@ -476,7 +540,12 @@ function AuthenticatorApp({
   return (
     <div className="flex flex-col gap-6" data-authenticator-app="">
       {outcome === undefined ? null : (
-        <div ref={outcomeRef} tabIndex={-1} data-totp-outcome="" className="outline-none">
+        <div
+          ref={outcomeRef}
+          tabIndex={-1}
+          data-totp-outcome=""
+          className="outline-none"
+        >
           <OutcomeMessage outcome={outcome} />
         </div>
       )}
@@ -504,7 +573,11 @@ function AuthenticatorApp({
           </Heading>
           <Text tone="muted">{t('account.totp.remove.lead')}</Text>
           <div>
-            <Button type="button" variant="outline" onClick={() => setRemoving(true)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRemoving(true)}
+            >
               {t('account.totp.remove.button')}
             </Button>
           </div>
@@ -526,11 +599,17 @@ function AuthenticatorApp({
                 <p>{t('account.totp.set-up.needs-script')}</p>
               </noscript>
               <div ref={startRef}>
-                <Button type="button" disabled={!hydrated} loading={starting} onClick={begin}>
+                <Button
+                  type="button"
+                  disabled={!hydrated}
+                  loading={starting}
+                  onClick={begin}
+                >
                   {t('account.totp.set-up.button')}
                 </Button>
               </div>
-              {startResult === undefined || startResult.kind === 'done' ? null : (
+              {startResult === undefined ||
+              startResult.kind === 'done' ? null : (
                 <RefusalMessage result={startResult} />
               )}
             </>
@@ -541,7 +620,8 @@ function AuthenticatorApp({
               csrf={csrf}
               wrongCode={preview?.wrongCode === true && setUpNow === undefined}
               onConfirmed={(confirmed) => {
-                focusNext.current = confirmed.recoveryCodes === undefined ? 'outcome' : undefined;
+                focusNext.current =
+                  confirmed.recoveryCodes === undefined ? 'outcome' : undefined;
                 setSetUpNow(null);
                 setEnabledNow(true);
                 setCodesNow(confirmed.recoveryCodes ?? null);
@@ -618,7 +698,11 @@ export function AuthenticatorAppPage({
 }) {
   return (
     <MethodPage method="authenticator-app">
-      <AuthenticatorApp app={app} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+      <AuthenticatorApp
+        app={app}
+        csrf={csrf}
+        {...(preview === undefined ? {} : { preview })}
+      />
     </MethodPage>
   );
 }

@@ -1,5 +1,9 @@
 import { failureOf, type ListFailure } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
+import {
+  loadConsoleView,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
 
 /**
  * WHAT THE REALM SETTINGS SCREENS LOAD (#695, ADR-020 §5), on the server only,
@@ -50,11 +54,14 @@ export type RealmPoliciesView =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+const stringOrNull = (value: unknown): string | null =>
+  typeof value === 'string' ? value : null;
 
 /** The read-only facts of a realm representation, each `null` when it is not there. */
 export function signInFactsOf(realm: unknown): RealmSignInFacts {
-  const relyingParty = isRecord(realm) ? realm['passkeyRelyingParty'] : undefined;
+  const relyingParty = isRecord(realm)
+    ? realm['passkeyRelyingParty']
+    : undefined;
   const challenge = isRecord(realm) ? realm['botChallenge'] : undefined;
   return {
     passkeyRelyingParty: isRecord(relyingParty)
@@ -65,7 +72,10 @@ export function signInFactsOf(realm: unknown): RealmSignInFacts {
       : null,
     botChallenge:
       isRecord(challenge) && typeof challenge['provider'] === 'string'
-        ? { provider: challenge['provider'], hostedName: stringOrNull(challenge['hostedName']) }
+        ? {
+            provider: challenge['provider'],
+            hostedName: stringOrNull(challenge['hostedName']),
+          }
         : null,
   };
 }
@@ -75,13 +85,17 @@ export async function loadRealmPolicies(): Promise<RealmPoliciesView> {
   const view = await loadConsoleView();
   const { admin } = await requireSignedIn();
   try {
-    const realm = await admin.realms.get({ path: { realmId: view.selected.id } });
+    const realm = await admin.realms.get({
+      path: { realmId: view.selected.id },
+    });
     const policies: unknown = realm.data.policies;
     return {
       kind: 'shown',
       realm: view.selected,
       policies:
-        typeof policies === 'object' && policies !== null && !Array.isArray(policies)
+        typeof policies === 'object' &&
+        policies !== null &&
+        !Array.isArray(policies)
           ? (policies as RealmPolicyDocument)
           : {},
       facts: signInFactsOf(realm.data),

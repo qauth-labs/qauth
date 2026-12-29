@@ -49,7 +49,8 @@ const DEVICE_LABEL_MAX = 96;
 const REGION_MAX = 64;
 
 /** A session's id: a UUID, as the account API names one. */
-export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const SESSION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -58,7 +59,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isDateTime = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= 64 &&
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+    value
+  ) &&
   !Number.isNaN(Date.parse(value));
 
 /** A short text the contract bounds: one character to `max`. */
@@ -79,11 +82,16 @@ function locationOf(value: unknown): SessionLocation | undefined | null {
 function sessionOf(value: unknown): ConsoleSession | undefined {
   if (!isRecord(value)) return undefined;
   const { id, current, createdAt, lastSeenAt, device } = value;
-  if (typeof id !== 'string' || !SESSION_ID.test(id) || typeof current !== 'boolean') {
+  if (
+    typeof id !== 'string' ||
+    !SESSION_ID.test(id) ||
+    typeof current !== 'boolean'
+  ) {
     return undefined;
   }
   if (!isDateTime(createdAt) || !isDateTime(lastSeenAt)) return undefined;
-  if (!isRecord(device) || !isText(device['label'], DEVICE_LABEL_MAX)) return undefined;
+  if (!isRecord(device) || !isText(device['label'], DEVICE_LABEL_MAX))
+    return undefined;
   const location = locationOf(value['location']);
   if (location === null) return undefined;
   return {
@@ -106,7 +114,10 @@ function sessionOf(value: unknown): ConsoleSession | undefined {
  * session, and the API then marks none; the session the console's sign-in
  * came through, `ownSid` (its ID token's `sid`), is this browser's then.
  */
-export function sessionsOf(value: unknown, ownSid?: string): ConsoleSessions | undefined {
+export function sessionsOf(
+  value: unknown,
+  ownSid?: string
+): ConsoleSessions | undefined {
   if (!isRecord(value) || !Array.isArray(value['items'])) return undefined;
   const { items, nextCursor } = value;
   if (nextCursor !== null && typeof nextCursor !== 'string') return undefined;
@@ -117,13 +128,16 @@ export function sessionsOf(value: unknown, ownSid?: string): ConsoleSessions | u
     if (session === undefined) return undefined;
     sessions.push(session);
   }
-  if (sessions.filter((session) => session.current).length > 1) return undefined;
+  if (sessions.filter((session) => session.current).length > 1)
+    return undefined;
   const marked = sessions.some((session) => session.current);
   const own = ownSid?.toLowerCase();
   return {
     items: marked
       ? sessions
-      : sessions.map((session) => (session.id === own ? { ...session, current: true } : session)),
+      : sessions.map((session) =>
+          session.id === own ? { ...session, current: true } : session
+        ),
     more: nextCursor !== null,
   };
 }
@@ -162,8 +176,12 @@ export const SESSIONS_END_OTHERS_ACTION = 'sessions.endOthers';
 export const SESSIONS_END_ALL_ACTION = 'sessions.endAll';
 
 /** The page's input of ending one session, checked: its id and nothing else. */
-export function sessionEndInputOf(value: unknown): { readonly sessionId: string } | undefined {
+export function sessionEndInputOf(
+  value: unknown
+): { readonly sessionId: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { sessionId } = value;
-  return typeof sessionId === 'string' && SESSION_ID.test(sessionId) ? { sessionId } : undefined;
+  return typeof sessionId === 'string' && SESSION_ID.test(sessionId)
+    ? { sessionId }
+    : undefined;
 }

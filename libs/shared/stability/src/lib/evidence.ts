@@ -17,7 +17,8 @@ export type EvidenceKind = 'rfc' | 'issue' | 'link' | 'path';
 const RFC_PATTERN = /^RFC [1-9]\d*$/;
 const ISSUE_PATTERN = /^#[1-9]\d*$/;
 const LINK_PATTERN = /^https:\/\/[^\s/]\S*$/;
-const PATH_PATTERN = /^[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@-]+)*(?:#[A-Za-z0-9_.-]+)?$/;
+const PATH_PATTERN =
+  /^[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@-]+)*(?:#[A-Za-z0-9_.-]+)?$/;
 
 /**
  * The kind of a piece of evidence, or `null` when it has none of the four
@@ -29,7 +30,9 @@ export function evidenceKind(evidence: string): EvidenceKind | null {
   if (LINK_PATTERN.test(evidence)) return 'link';
   if (!PATH_PATTERN.test(evidence)) return null;
   const segments = evidencePath(evidence).split('/');
-  return segments.some((segment) => segment === '.' || segment === '..') ? null : 'path';
+  return segments.some((segment) => segment === '.' || segment === '..')
+    ? null
+    : 'path';
 }
 
 /** The file part of a `path` evidence: everything before its `#section`. */

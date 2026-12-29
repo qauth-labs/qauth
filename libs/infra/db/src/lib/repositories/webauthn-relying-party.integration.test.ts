@@ -12,11 +12,25 @@
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { InvalidRealmHostError, resolveRpId } from '@qauth-labs/shared-validation';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  InvalidRealmHostError,
+  resolveRpId,
+} from '@qauth-labs/shared-validation';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { DbTransaction, UserCredentialsRepository } from '../../types';
 import { users } from '../schema';
@@ -68,14 +82,24 @@ describe('passkey relying-party columns (real Postgres)', () => {
     return ctx.database;
   }
 
-  async function seedRealm(name = 'master', host = 'auth.example.com', port = '') {
+  async function seedRealm(
+    name = 'master',
+    host = 'auth.example.com',
+    port = ''
+  ) {
     return (
-      await realmsRepo.createWithPrimaryHost({ name, issuer: `https://${host}${port}` }, host)
+      await realmsRepo.createWithPrimaryHost(
+        { name, issuer: `https://${host}${port}` },
+        host
+      )
     ).realm;
   }
 
   async function seedUser(realmId: string) {
-    const [user] = await database().db.insert(users).values({ realmId }).returning();
+    const [user] = await database()
+      .db.insert(users)
+      .values({ realmId })
+      .returning();
     return user;
   }
 
@@ -105,24 +129,34 @@ describe('passkey relying-party columns (real Postgres)', () => {
     const { rows } = await database().pool.query<{
       webauthn_rp_id: string | null;
       webauthn_rp_id_locked_at: string | null;
-    }>(`SELECT webauthn_rp_id, webauthn_rp_id_locked_at FROM realms WHERE id = $1`, [realmId]);
+    }>(
+      `SELECT webauthn_rp_id, webauthn_rp_id_locked_at FROM realms WHERE id = $1`,
+      [realmId]
+    );
     return rows[0];
   }
 
   describe('realms.webauthn_rp_id, the RP ID setting', () => {
     it('is NULL, the realm host, and unlocked on a new realm', async () => {
       const realm = await seedRealm();
-      expect(realm).toMatchObject({ webauthnRpId: null, webauthnRpIdLockedAt: null });
+      expect(realm).toMatchObject({
+        webauthnRpId: null,
+        webauthnRpIdLockedAt: null,
+      });
       expect(resolveRpId(realm)).toBe('auth.example.com');
     });
 
     it('takes a parent domain, normalised, and goes back to the realm host while unlocked', async () => {
       const realm = await seedRealm();
 
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, 'Example.COM.')).resolves.toMatchObject({
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, 'Example.COM.')
+      ).resolves.toMatchObject({
         webauthnRpId: 'example.com',
       });
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, null)).resolves.toMatchObject({
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, null)
+      ).resolves.toMatchObject({
         webauthnRpId: null,
       });
       expect(await storedLock(realm.id)).toEqual({
@@ -135,25 +169,32 @@ describe('passkey relying-party columns (real Postgres)', () => {
       const realm = await seedRealm();
 
       for (const rpId of ['evil.com', 'notexample.com', 'login.example.com']) {
-        await expect(realmsRepo.setWebAuthnRpId(realm.id, rpId)).rejects.toBeInstanceOf(
-          BadRequestError
-        );
+        await expect(
+          realmsRepo.setWebAuthnRpId(realm.id, rpId)
+        ).rejects.toBeInstanceOf(BadRequestError);
       }
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, '192.0.2.1')).rejects.toBeInstanceOf(
-        InvalidRealmHostError
-      );
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, '192.0.2.1')
+      ).rejects.toBeInstanceOf(InvalidRealmHostError);
       expect((await storedLock(realm.id))?.webauthn_rp_id).toBeNull();
     });
 
     it('refuses what cannot be an RP ID in the CHECK, for a writer that skips the repository', async () => {
       const realm = await seedRealm();
-      for (const value of ['Auth.Example.com', '192.0.2.1', '[::1]', 'auth.example.com:443']) {
+      for (const value of [
+        'Auth.Example.com',
+        '192.0.2.1',
+        '[::1]',
+        'auth.example.com:443',
+      ]) {
         await expect(
-          database().pool.query(`UPDATE realms SET webauthn_rp_id = $2 WHERE id = $1`, [
-            realm.id,
-            value,
-          ])
-        ).rejects.toMatchObject({ constraint: 'realms_webauthn_rp_id_normalised' });
+          database().pool.query(
+            `UPDATE realms SET webauthn_rp_id = $2 WHERE id = $1`,
+            [realm.id, value]
+          )
+        ).rejects.toMatchObject({
+          constraint: 'realms_webauthn_rp_id_normalised',
+        });
       }
     });
   });
@@ -162,14 +203,21 @@ describe('passkey relying-party columns (real Postgres)', () => {
     it('locks on the first enrolment, returns the realm host without the issuer port, and keeps the first lock time', async () => {
       const realm = await seedRealm('master', 'auth.example.com', ':8443');
 
-      const first = await database().db.transaction((tx) => enrol(realm.id, 'Zmlyc3Q', tx));
-      expect(first).toMatchObject({ rpId: 'auth.example.com', lockedNow: true });
+      const first = await database().db.transaction((tx) =>
+        enrol(realm.id, 'Zmlyc3Q', tx)
+      );
+      expect(first).toMatchObject({
+        rpId: 'auth.example.com',
+        lockedNow: true,
+      });
       expect(await storedLock(realm.id)).toEqual({
         webauthn_rp_id: null,
         webauthn_rp_id_locked_at: String(first.lockedAt),
       });
 
-      const second = await database().db.transaction((tx) => enrol(realm.id, 'c2Vjb25k', tx));
+      const second = await database().db.transaction((tx) =>
+        enrol(realm.id, 'c2Vjb25k', tx)
+      );
       expect(second).toEqual({
         rpId: 'auth.example.com',
         lockedAt: first.lockedAt,
@@ -193,9 +241,9 @@ describe('passkey relying-party columns (real Postgres)', () => {
       const realm = await seedRealm();
       await database().db.transaction((tx) => enrol(realm.id, 'bG9ja2Vk', tx));
 
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, 'example.com')).rejects.toBeInstanceOf(
-        BadRequestError
-      );
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, 'example.com')
+      ).rejects.toBeInstanceOf(BadRequestError);
       for (const statement of [
         `UPDATE realms SET webauthn_rp_id = 'example.com' WHERE id = $1`,
         // NULL and the host spelled out are one RP ID, but the stored value is locked as is.
@@ -204,12 +252,16 @@ describe('passkey relying-party columns (real Postgres)', () => {
         `UPDATE realms SET webauthn_rp_id_locked_at = webauthn_rp_id_locked_at + 1 WHERE id = $1`,
         `UPDATE realms SET webauthn_rp_id_locked_at = NULL, webauthn_rp_id = 'example.com' WHERE id = $1`,
       ]) {
-        await expect(database().pool.query(statement, [realm.id])).rejects.toMatchObject({
+        await expect(
+          database().pool.query(statement, [realm.id])
+        ).rejects.toMatchObject({
           code: '23514',
           constraint: 'realms_webauthn_rp_id_locked',
         });
       }
-      expect(await realmsRepo.findById(realm.id)).toMatchObject({ webauthnRpId: null });
+      expect(await realmsRepo.findById(realm.id)).toMatchObject({
+        webauthnRpId: null,
+      });
     });
 
     it('accepts a setting that names the locked RP ID again, and changes nothing', async () => {
@@ -217,12 +269,14 @@ describe('passkey relying-party columns (real Postgres)', () => {
       await database().db.transaction((tx) => enrol(realm.id, 'c2FtZQ', tx));
       const before = await storedLock(realm.id);
 
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, null)).resolves.toMatchObject({
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, null)
+      ).resolves.toMatchObject({
         webauthnRpId: null,
       });
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, 'AUTH.example.com')).resolves.toMatchObject(
-        { webauthnRpId: null }
-      );
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, 'AUTH.example.com')
+      ).resolves.toMatchObject({ webauthnRpId: null });
       expect(await storedLock(realm.id)).toEqual(before);
     });
 
@@ -230,7 +284,9 @@ describe('passkey relying-party columns (real Postgres)', () => {
       const realm = await seedRealm();
       await database().db.transaction((tx) => enrol(realm.id, 'b3RoZXI', tx));
 
-      await expect(realmsRepo.update(realm.id, { enabled: false })).resolves.toMatchObject({
+      await expect(
+        realmsRepo.update(realm.id, { enabled: false })
+      ).resolves.toMatchObject({
         enabled: false,
         webauthnRpId: null,
       });
@@ -240,16 +296,18 @@ describe('passkey relying-party columns (real Postgres)', () => {
       const realm = await seedRealm();
       await realmsRepo.setWebAuthnRpId(realm.id, 'example.com');
 
-      const lock = await database().db.transaction((tx) => enrol(realm.id, 'cGFyZW50', tx));
+      const lock = await database().db.transaction((tx) =>
+        enrol(realm.id, 'cGFyZW50', tx)
+      );
       expect(lock).toMatchObject({ rpId: 'example.com', lockedNow: true });
 
       const locked = await realmsRepo.findById(realm.id);
       if (!locked) throw new Error('realm gone');
       expect(locked.webauthnRpIdLockedAt).toBe(lock.lockedAt);
       expect(resolveRpId(locked)).toBe('example.com');
-      await expect(realmsRepo.setWebAuthnRpId(realm.id, null)).rejects.toBeInstanceOf(
-        BadRequestError
-      );
+      await expect(
+        realmsRepo.setWebAuthnRpId(realm.id, null)
+      ).rejects.toBeInstanceOf(BadRequestError);
     });
 
     it('locks once when two first enrolments race, and both get the same RP ID', async () => {
@@ -265,7 +323,9 @@ describe('passkey relying-party columns (real Postgres)', () => {
         return lock;
       });
       await firstLocked.promise;
-      const second = database().db.transaction((tx) => enrol(realm.id, 'cmFjZS1i', tx));
+      const second = database().db.transaction((tx) =>
+        enrol(realm.id, 'cmFjZS1i', tx)
+      );
 
       // The second enrolment is queued on the realm row the first one holds.
       const deadline = Date.now() + 10_000;
@@ -275,14 +335,19 @@ describe('passkey relying-party columns (real Postgres)', () => {
            WHERE datname = current_database() AND wait_event_type = 'Lock'`
         );
         if (Number(defined(rows[0]).waiting) > 0) break;
-        if (Date.now() > deadline) throw new Error('the second enrolment never waited');
+        if (Date.now() > deadline)
+          throw new Error('the second enrolment never waited');
         await new Promise((settle) => setTimeout(settle, 20));
       }
       releaseFirst.resolve();
 
       const [a, b] = await Promise.all([first, second]);
       expect(a).toMatchObject({ rpId: 'example.com', lockedNow: true });
-      expect(b).toEqual({ rpId: 'example.com', lockedAt: a.lockedAt, lockedNow: false });
+      expect(b).toEqual({
+        rpId: 'example.com',
+        lockedAt: a.lockedAt,
+        lockedNow: false,
+      });
       expect(await storedLock(realm.id)).toEqual({
         webauthn_rp_id: 'example.com',
         webauthn_rp_id_locked_at: String(a.lockedAt),
@@ -298,7 +363,9 @@ describe('passkey relying-party columns (real Postgres)', () => {
   describe('oauth_clients.webauthn_allowed_origins', () => {
     it('defaults to an empty array and refuses anything but an array', async () => {
       const realm = await seedRealm();
-      const { rows } = await database().pool.query<{ webauthn_allowed_origins: unknown }>(
+      const { rows } = await database().pool.query<{
+        webauthn_allowed_origins: unknown;
+      }>(
         `INSERT INTO oauth_clients (realm_id, client_id, client_secret_hash, name, redirect_uris)
          VALUES ($1, 'app', 'hash', 'App', '[]') RETURNING webauthn_allowed_origins`,
         [realm.id]
@@ -310,7 +377,9 @@ describe('passkey relying-party columns (real Postgres)', () => {
           `UPDATE oauth_clients SET webauthn_allowed_origins = '"https://app.example.com"' WHERE realm_id = $1`,
           [realm.id]
         )
-      ).rejects.toMatchObject({ constraint: 'oauth_clients_webauthn_allowed_origins_is_array' });
+      ).rejects.toMatchObject({
+        constraint: 'oauth_clients_webauthn_allowed_origins_is_array',
+      });
     });
   });
 
@@ -330,7 +399,9 @@ describe('passkey relying-party columns (real Postgres)', () => {
       });
 
       await credentials.create(row(ada.id));
-      await expect(credentials.create(row(grace.id))).rejects.toBeInstanceOf(UniqueConstraintError);
+      await expect(credentials.create(row(grace.id))).rejects.toBeInstanceOf(
+        UniqueConstraintError
+      );
       await expect(credentials.create(row(ada.id))).rejects.toMatchObject({
         constraint: 'idx_user_credentials_realm_provider_sub_unique',
       });
@@ -349,7 +420,11 @@ describe('passkey relying-party columns (real Postgres)', () => {
         });
       }
       expect(
-        await credentials.findByRealmProviderSub(tenant.id, 'webauthn', CREDENTIAL_ID)
+        await credentials.findByRealmProviderSub(
+          tenant.id,
+          'webauthn',
+          CREDENTIAL_ID
+        )
       ).toMatchObject({ realmId: tenant.id });
     });
   });

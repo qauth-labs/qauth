@@ -24,7 +24,14 @@ const translator = createServerOnlyFn(requestTranslator);
 export const Route = createFileRoute('/error')({
   loader: ({ location }) => errorPageData(location.searchStr),
   head: ({ loaderData }) => ({
-    meta: [{ title: errorTitle(translator(), loaderData?.error ?? 'nothing-to-continue') }],
+    meta: [
+      {
+        title: errorTitle(
+          translator(),
+          loaderData?.error ?? 'nothing-to-continue'
+        ),
+      },
+    ],
     scripts: [{ src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: ErrorRoute,

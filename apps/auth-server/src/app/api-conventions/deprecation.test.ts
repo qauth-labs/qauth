@@ -11,7 +11,9 @@ import {
 describe('deprecated operations (#524)', () => {
   it('writes the date as an RFC 9651 Date, as RFC 9745 §2.1 requires', () => {
     expect(deprecationFieldValue('2026-10-31T00:00:00Z')).toBe('@1793404800');
-    expect(deprecationFieldValue(LEGACY_ACCOUNT_DEVELOPER_PATHS_DEPRECATED_AT)).toBe('@1793404800');
+    expect(
+      deprecationFieldValue(LEGACY_ACCOUNT_DEVELOPER_PATHS_DEPRECATED_AT)
+    ).toBe('@1793404800');
     expect(() => deprecationFieldValue('yesterday')).toThrow();
   });
 

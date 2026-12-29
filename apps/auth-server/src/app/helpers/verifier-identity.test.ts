@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from 'vitest';
 // the rules must not need a whole valid environment.
 vi.mock('../../config/env', () => ({ env: {} }));
 
-import { createMockVerifierPki, type MockVerifierPki } from '../../testing/mock-verifier-pki';
+import {
+  createMockVerifierPki,
+  type MockVerifierPki,
+} from '../../testing/mock-verifier-pki';
 import {
   assertStoredVerifierKeyMatchesChain,
   resolveConfiguredVerifierSigningMaterial,
@@ -42,9 +45,11 @@ const NOTHING: VerifierCertificateEnvLike = Object.freeze({
 
 /** Split a concatenated PEM bundle the way the env schema does. */
 function blocks(bundle: string): readonly string[] {
-  return (bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? []).map(
-    (pem) => pem.trim()
-  );
+  return (
+    bundle.match(
+      /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g
+    ) ?? []
+  ).map((pem) => pem.trim());
 }
 
 const FULLY_CONFIGURED: VerifierCertificateEnvLike = Object.freeze({
@@ -120,14 +125,22 @@ describe('resolveConfiguredVerifierSigningMaterial (#377)', () => {
 /** The leaf key of `of` as the signer's `getVerificationKeys` lists it. */
 function storedKey(
   of: MockVerifierPki,
-  overrides: { readonly kid?: string; readonly status?: 'active' | 'retired' } = {}
+  overrides: {
+    readonly kid?: string;
+    readonly status?: 'active' | 'retired';
+  } = {}
 ) {
   const kid = overrides.kid ?? 'request-key';
   return {
     kid,
     algorithm: 'ES256',
     status: overrides.status ?? ('active' as const),
-    publicJwk: { ...of.leaf.publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 'sig' },
+    publicJwk: {
+      ...of.leaf.publicKey.export({ format: 'jwk' }),
+      kid,
+      alg: 'ES256',
+      use: 'sig',
+    },
   };
 }
 
@@ -137,11 +150,15 @@ describe('assertStoredVerifierKeyMatchesChain (#546)', () => {
 
   it('answers nothing, and refuses nothing, when no chain is configured', () => {
     expect(assertStoredVerifierKeyMatchesChain(undefined, [])).toEqual([]);
-    expect(assertStoredVerifierKeyMatchesChain(undefined, [storedKey(pki)])).toEqual([]);
+    expect(
+      assertStoredVerifierKeyMatchesChain(undefined, [storedKey(pki)])
+    ).toEqual([]);
   });
 
   it('answers ES256 when an active stored key is the one the leaf names', () => {
-    expect(assertStoredVerifierKeyMatchesChain(material, [storedKey(pki)])).toEqual(['ES256']);
+    expect(
+      assertStoredVerifierKeyMatchesChain(material, [storedKey(pki)])
+    ).toEqual(['ES256']);
     expect(
       assertStoredVerifierKeyMatchesChain(material, [
         storedKey(other, { kid: 'other' }),
@@ -158,18 +175,24 @@ describe('assertStoredVerifierKeyMatchesChain (#546)', () => {
 
   it('refuses a chain whose leaf names no active stored key, naming the kids', () => {
     try {
-      assertStoredVerifierKeyMatchesChain(material, [storedKey(other, { kid: 'other' })]);
+      assertStoredVerifierKeyMatchesChain(material, [
+        storedKey(other, { kid: 'other' }),
+      ]);
       expect.unreachable('a chain of another key must refuse the boot');
     } catch (error) {
       expect(error).toBeInstanceOf(InvalidConfigurationError);
       expect((error as Error).message).toMatch(/does not name/);
-      expect((error as InvalidConfigurationError).details).toEqual({ activeKids: ['other'] });
+      expect((error as InvalidConfigurationError).details).toEqual({
+        activeKids: ['other'],
+      });
     }
   });
 
   it('does not count a retired key: a retired key signs nothing', () => {
     expect(() =>
-      assertStoredVerifierKeyMatchesChain(material, [storedKey(pki, { status: 'retired' })])
+      assertStoredVerifierKeyMatchesChain(material, [
+        storedKey(pki, { status: 'retired' }),
+      ])
     ).toThrow(/holds no OID4VP request key/);
   });
 });

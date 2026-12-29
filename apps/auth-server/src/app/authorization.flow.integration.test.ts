@@ -10,9 +10,21 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signInInBrowser } from '../testing/browser-sign-in';
 import {
@@ -72,9 +84,12 @@ const FROM_THE_PAGE = {
 
 /** What an error redirect says, by the name of the state it ends in. */
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
-  malformed_dpop_jkt: 'dpop_jkt must be the base64url SHA-256 JWK thumbprint of a DPoP key',
-  resource_not_approved: 'the requested resource is registered in this realm but not approved',
-  resource_not_listed: 'requested resource is outside the client audience allowlist',
+  malformed_dpop_jkt:
+    'dpop_jkt must be the base64url SHA-256 JWK thumbprint of a DPoP key',
+  resource_not_approved:
+    'the requested resource is registered in this realm but not approved',
+  resource_not_listed:
+    'requested resource is outside the client audience allowlist',
   algorithm_conflict:
     'the requested audiences take access tokens signed with different algorithms: request a token for each',
   create_without_openid: 'prompt=create requires the openid scope',
@@ -87,16 +102,22 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
     'prompt=none was requested and the account the hint names cannot be used without the end-user',
   hinted_account:
     'prompt=none was requested and the account the hint names cannot be used without the end-user',
-  several_accounts: 'the browser is signed in to several accounts and prompt=none was requested',
-  agent_scope_mode_exceeded: 'requested scope exceeds the agent scope mode for this client',
-  unlisted_reserved_audience: 'a QAuth API audience is issued only to a client that lists it',
+  several_accounts:
+    'the browser is signed in to several accounts and prompt=none was requested',
+  agent_scope_mode_exceeded:
+    'requested scope exceeds the agent scope mode for this client',
+  unlisted_reserved_audience:
+    'a QAuth API audience is issued only to a client that lists it',
   fresh_login: 'user interaction is required but prompt=none was requested',
   prompt_none: 'user interaction is required but prompt=none was requested',
-  consent_withdrawn: 'user interaction is required but prompt=none was requested',
+  consent_withdrawn:
+    'user interaction is required but prompt=none was requested',
 };
 
 type Given = Readonly<Record<string, string | boolean>>;
-type NewClient = Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0];
+type NewClient = Parameters<
+  FastifyInstance['repositories']['oauthClients']['create']
+>[0];
 type Query = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 /** What a walk's client differs in from one that every check passes. */
@@ -153,7 +174,11 @@ describe(`${flowId}, on the real server`, () => {
     if (!(await requireDockerOrSkip())) return;
     const certificates = createCimdDocumentCertificates('localhost');
     setDefaultCACertificates([...trusted, certificates.ca]);
-    documents = await startCimdDocumentServer({ address: '127.0.0.1', port: 0, certificates });
+    documents = await startCimdDocumentServer({
+      address: '127.0.0.1',
+      port: 0,
+      certificates,
+    });
     infra = await startE2eInfrastructure();
     const environment = {
       ...baseEnvironment(infra, await generateJwtPem()),
@@ -163,17 +188,31 @@ describe(`${flowId}, on the real server`, () => {
       CONFIG_DIGEST_ROLLOUT: 'true',
     };
     const options = { egressClientFactory: createTestEgressClient };
-    server = await bootAuthServer({ ...environment, DPOP_ENABLED: 'true' }, options);
-    other = await bootAuthServer({ ...environment, DPOP_ENABLED: 'false' }, options);
+    server = await bootAuthServer(
+      { ...environment, DPOP_ENABLED: 'true' },
+      options
+    );
+    other = await bootAuthServer(
+      { ...environment, DPOP_ENABLED: 'false' },
+      options
+    );
     app = server.app;
     const { emailService } = app;
     const send = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if ('code' in mail && typeof mail.code === 'string') codes.set(to, mail.code);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if ('code' in mail && typeof mail.code === 'string')
+        codes.set(to, mail.code);
       return send(realm, to, mail, context);
     };
     await withoutProfileFields(app);
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
     somebody = await newPerson();
   }, 240_000);
 
@@ -193,7 +232,8 @@ describe(`${flowId}, on the real server`, () => {
     vi.restoreAllMocks();
   });
 
-  const sql = (text: string, params: unknown[] = []) => app.dbPool.query(text, params);
+  const sql = (text: string, params: unknown[] = []) =>
+    app.dbPool.query(text, params);
 
   // --- The realm, its clients and its people -------------------------------------------------------
 
@@ -205,7 +245,10 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   /** Runs `run` in a realm with an error page, or with none. */
-  async function withErrorPage<T>(errorPage: string, run: () => Promise<T>): Promise<T> {
+  async function withErrorPage<T>(
+    errorPage: string,
+    run: () => Promise<T>
+  ): Promise<T> {
     if (errorPage === 'none') return run();
     await setPolicies({ ceremonyApp: { errorPage: ERROR_PAGE } });
     try {
@@ -215,7 +258,10 @@ describe(`${flowId}, on the real server`, () => {
     }
   }
 
-  async function newClient({ flows, ...over }: ClientSettings = {}): Promise<Client> {
+  async function newClient({
+    flows,
+    ...over
+  }: ClientSettings = {}): Promise<Client> {
     const { id, clientId } = await app.repositories.oauthClients.create({
       realmId,
       clientId: `authorization-walk-${randomUUID()}`,
@@ -231,10 +277,10 @@ describe(`${flowId}, on the real server`, () => {
       ...over,
     });
     if (flows !== undefined) {
-      await sql('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-        id,
-        JSON.stringify(flows),
-      ]);
+      await sql(
+        'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+        [id, JSON.stringify(flows)]
+      );
     }
     return { rowId: id, clientId };
   }
@@ -258,20 +304,39 @@ describe(`${flowId}, on the real server`, () => {
     return jar;
   }
 
-  const consents = (person: Person, client: Client, scopes = ['openid', 'email']) =>
-    app.repositories.oauthConsents.upsertGrant(realmId, person.userId, client.rowId, scopes);
+  const consents = (
+    person: Person,
+    client: Client,
+    scopes = ['openid', 'email']
+  ) =>
+    app.repositories.oauthConsents.upsertGrant(
+      realmId,
+      person.userId,
+      client.rowId,
+      scopes
+    );
 
-  async function withdrawConsent(person: Person, client: Client): Promise<void> {
+  async function withdrawConsent(
+    person: Person,
+    client: Client
+  ): Promise<void> {
     const { oauthConsents } = app.repositories;
-    const consent = await oauthConsents.findActive(realmId, person.userId, client.rowId);
+    const consent = await oauthConsents.findActive(
+      realmId,
+      person.userId,
+      client.rowId
+    );
     await oauthConsents.revoke(realmId, defined(consent).id);
   }
 
   async function liveSessionsOf(userId: string): Promise<string[]> {
-    const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [userId]);
+    const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [
+      userId,
+    ]);
     const live: string[] = [];
     for (const { id: sid } of rows as { id: string }[]) {
-      if ((await app.sessionService.get({ realmId, sid })) !== null) live.push(sid);
+      if ((await app.sessionService.get({ realmId, sid })) !== null)
+        live.push(sid);
     }
     return live;
   }
@@ -280,7 +345,13 @@ describe(`${flowId}, on the real server`, () => {
   async function signOut({ userId }: Pick<Person, 'userId'>): Promise<void> {
     const actor = { type: 'user', id: userId } as const;
     for (const sid of await liveSessionsOf(userId)) {
-      await app.sessionService.revoke({ realmId, sid, userId, reason: 'sign_out', actor });
+      await app.sessionService.revoke({
+        realmId,
+        sid,
+        userId,
+        reason: 'sign_out',
+        actor,
+      });
     }
   }
 
@@ -289,17 +360,24 @@ describe(`${flowId}, on the real server`, () => {
     resource: string,
     settings: { status?: 'pending'; algorithm?: 'RS256' | 'ML-DSA-65' } = {}
   ): Promise<void> {
-    const row = await app.repositories.protectedResources.create(realmId, resource, {
-      scopes: [],
-      anyClient: true,
-      clientIds: [],
-      accessTokenSigningAlg: settings.algorithm ?? null,
-      ...(settings.status === undefined ? {} : { status: settings.status }),
-    });
+    const row = await app.repositories.protectedResources.create(
+      realmId,
+      resource,
+      {
+        scopes: [],
+        anyClient: true,
+        clientIds: [],
+        accessTokenSigningAlg: settings.algorithm ?? null,
+        ...(settings.status === undefined ? {} : { status: settings.status }),
+      }
+    );
     expect(row).toBeDefined();
   }
   const largeResources = (count: number, length: number) =>
-    Array.from({ length: count }, (_, n) => `https://api.example/${n}/${'a'.repeat(length)}`);
+    Array.from(
+      { length: count },
+      (_, n) => `https://api.example/${n}/${'a'.repeat(length)}`
+    );
   const newResource = () => `https://${randomUUID()}.example.com/mcp`;
 
   /** A metadata document of a kind {@link startCimdDocumentServer} serves. */
@@ -311,7 +389,13 @@ describe(`${flowId}, on the real server`, () => {
   /** Asks for authorization. A parameter that is `undefined` is left out. */
   async function authorize(
     clientId: string,
-    { query, jar = new CookieJar(), headers, remoteAddress, post = false }: Asked = {},
+    {
+      query,
+      jar = new CookieJar(),
+      headers,
+      remoteAddress,
+      post = false,
+    }: Asked = {},
     at: FastifyInstance = app
   ): Promise<LightMyRequestResponse> {
     const asked: Query = {
@@ -326,7 +410,9 @@ describe(`${flowId}, on the real server`, () => {
     };
     const search = new URLSearchParams(
       Object.entries(asked).flatMap(([name, value]) =>
-        value === undefined ? [] : [value].flat().map((one) => [name, one] as [string, string])
+        value === undefined
+          ? []
+          : [value].flat().map((one) => [name, one] as [string, string])
       )
     );
     const cookie = jar.header();
@@ -335,7 +421,9 @@ describe(`${flowId}, on the real server`, () => {
       url: post ? '/oauth/authorize' : `/oauth/authorize?${search.toString()}`,
       headers: {
         ...(cookie === undefined ? {} : { cookie }),
-        ...(post ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+        ...(post
+          ? { 'content-type': 'application/x-www-form-urlencoded' }
+          : {}),
         ...headers,
       },
       ...(post ? { payload: search.toString() } : {}),
@@ -348,7 +436,10 @@ describe(`${flowId}, on the real server`, () => {
   function idOf(response: LightMyRequestResponse): string {
     const location = String(response.headers['location']);
     const { pathname } = new URL(location, ORIGIN);
-    expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), `${location} ${response.body}`).toBe(true);
+    expect(
+      pathname.startsWith(CEREMONY_PAGE_PREFIX),
+      `${location} ${response.body}`
+    ).toBe(true);
     return pathname.slice(CEREMONY_PAGE_PREFIX.length);
   }
 
@@ -364,12 +455,20 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   const stepOf = async (id: string) =>
-    (await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` })).json<{
+    (
+      await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      })
+    ).json<{
       step: string;
       csrf: string;
     }>();
 
-  async function expectStep(response: LightMyRequestResponse, step: string): Promise<void> {
+  async function expectStep(
+    response: LightMyRequestResponse,
+    step: string
+  ): Promise<void> {
     expect(await stepOf(idOf(response))).toMatchObject({ step });
   }
 
@@ -412,12 +511,23 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   /** Makes an account at the ceremony page. The new password finishes the interaction. */
-  async function register(at: AtPage, meanwhile?: () => unknown): Promise<LightMyRequestResponse> {
+  async function register(
+    at: AtPage,
+    meanwhile?: () => unknown
+  ): Promise<LightMyRequestResponse> {
     const email = `walk-${randomUUID()}@example.test`;
     await answer(at, IDENTIFIER, { login_hint: email });
-    await vi.waitFor(() => expect(codes.has(email)).toBe(true), { timeout: 5_000, interval: 20 });
+    await vi.waitFor(() => expect(codes.has(email)).toBe(true), {
+      timeout: 5_000,
+      interval: 20,
+    });
     await answer(at, EMAIL_CODE, { otp: defined(codes.get(email)) });
-    return answer(at, NEW_PASSWORD, { new_password: REGISTRATION_PASSWORD }, meanwhile);
+    return answer(
+      at,
+      NEW_PASSWORD,
+      { new_password: REGISTRATION_PASSWORD },
+      meanwhile
+    );
   }
 
   async function cancel(at: AtPage): Promise<LightMyRequestResponse> {
@@ -440,7 +550,8 @@ describe(`${flowId}, on the real server`, () => {
     expect(page.statusCode, page.body).toBe(400);
     expect(page.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(page.body).toContain('<title>Sign-in not completed</title>');
-    const [, href] = /<a href="([^"]+)" rel="noopener noreferrer">/.exec(page.body) ?? [];
+    const [, href] =
+      /<a href="([^"]+)" rel="noopener noreferrer">/.exec(page.body) ?? [];
     return defined(href).replaceAll('&#39;', "'").replaceAll('&amp;', '&');
   }
 
@@ -460,7 +571,9 @@ describe(`${flowId}, on the real server`, () => {
         expect(shown).toMatch(
           /^https:\/\/auth\.example\.com\/interaction\/v1-rc\.0\/authorization-error\/[\w-]{43}$/
         );
-        target = linkOf(await app.inject({ method: 'GET', url: new URL(shown).pathname }));
+        target = linkOf(
+          await app.inject({ method: 'GET', url: new URL(shown).pathname })
+        );
       } else {
         target = linkOf(response);
       }
@@ -475,8 +588,10 @@ describe(`${flowId}, on the real server`, () => {
     const said = Object.fromEntries(url.searchParams);
     expect(said).toMatchObject({ error, state: STATE, iss: ORIGIN });
     const words = DESCRIPTIONS[name.replace(/(_after_sign_in)?(_shown)?$/, '')];
-    if (description !== undefined) expect(said['error_description']).toMatch(description);
-    else if (error !== 'access_denied') expect(said['error_description']).toBe(defined(words));
+    if (description !== undefined)
+      expect(said['error_description']).toMatch(description);
+    else if (error !== 'access_denied')
+      expect(said['error_description']).toBe(defined(words));
   }
 
   // --- The walks -----------------------------------------------------------------------------------
@@ -527,15 +642,22 @@ describe(`${flowId}, on the real server`, () => {
         await Promise.all(Array.from({ length: 50 }, tooMany));
       }
       const given = { gate: 'rateLimited' };
-      await answers({ ...given, errorPage: 'none' }, 'too_many_requests.authorize_limit', tooMany);
-      await answers({ ...given, errorPage: 'named' }, 'too_many_requests.error_page', () =>
-        withErrorPage('named', async () => {
-          const response = await tooMany();
-          expect(response.headers['location']).toMatch(
-            /^https:\/\/auth\.example\.com\/ui\/error\?code=too_many_requests&trace_id=[^&]+$/
-          );
-          return response;
-        })
+      await answers(
+        { ...given, errorPage: 'none' },
+        'too_many_requests.authorize_limit',
+        tooMany
+      );
+      await answers(
+        { ...given, errorPage: 'named' },
+        'too_many_requests.error_page',
+        () =>
+          withErrorPage('named', async () => {
+            const response = await tooMany();
+            expect(response.headers['location']).toMatch(
+              /^https:\/\/auth\.example\.com\/ui\/error\?code=too_many_requests&trace_id=[^&]+$/
+            );
+            return response;
+          })
       );
     });
 
@@ -547,14 +669,24 @@ describe(`${flowId}, on the real server`, () => {
           headers: { 'content-type': type },
           payload,
         });
-      await answers({ gate: 'mediaUnsupported' }, 'invalid_request.unsupported_media_type', () =>
-        send('application/xml', '<authorize/>')
+      await answers(
+        { gate: 'mediaUnsupported' },
+        'invalid_request.unsupported_media_type',
+        () => send('application/xml', '<authorize/>')
       );
-      await answers({ gate: 'bodyTooLarge' }, 'invalid_request.body_too_large', () =>
-        send('application/x-www-form-urlencoded', `state=${'a'.repeat(128 * 1024)}`)
+      await answers(
+        { gate: 'bodyTooLarge' },
+        'invalid_request.body_too_large',
+        () =>
+          send(
+            'application/x-www-form-urlencoded',
+            `state=${'a'.repeat(128 * 1024)}`
+          )
       );
-      await answers({ gate: 'bodyMalformed' }, 'invalid_request.malformed_body', () =>
-        send('application/json', '{')
+      await answers(
+        { gate: 'bodyMalformed' },
+        'invalid_request.malformed_body',
+        () => send('application/json', '{')
       );
     });
   });
@@ -568,18 +700,23 @@ describe(`${flowId}, on the real server`, () => {
       run: () => Promise<LightMyRequestResponse>
     ): Promise<void> {
       await answers({ gate, errorPage: 'none' }, ends, run);
-      await answers({ gate, errorPage: 'named' }, `authorization_refused.error_page_${page}`, () =>
-        withErrorPage('named', async () => {
-          const response = await run();
-          const reason = page === 'client' ? 'client' : 'request';
-          const location = String(response.headers['location']);
-          const traceId = defined(new URL(location).searchParams.get('trace_id') ?? undefined);
-          expect(traceId).not.toBe('');
-          expect(location).toBe(
-            `${ORIGIN}${ERROR_PAGE}?code=authorization_refused&trace_id=${traceId}&reason=${reason}`
-          );
-          return response;
-        })
+      await answers(
+        { gate, errorPage: 'named' },
+        `authorization_refused.error_page_${page}`,
+        () =>
+          withErrorPage('named', async () => {
+            const response = await run();
+            const reason = page === 'client' ? 'client' : 'request';
+            const location = String(response.headers['location']);
+            const traceId = defined(
+              new URL(location).searchParams.get('trace_id') ?? undefined
+            );
+            expect(traceId).not.toBe('');
+            expect(location).toBe(
+              `${ORIGIN}${ERROR_PAGE}?code=authorization_refused&trace_id=${traceId}&reason=${reason}`
+            );
+            return response;
+          })
       );
     }
 
@@ -593,30 +730,48 @@ describe(`${flowId}, on the real server`, () => {
     it('checks the client before it tells it that its request is malformed', async () => {
       const query = { code_challenge: undefined };
       const { clientId } = await newClient();
-      await untold('invalidInputUnknownClient', 'invalid_request.schema', 'client', () =>
-        authorize('nobody', { query })
+      await untold(
+        'invalidInputUnknownClient',
+        'invalid_request.schema',
+        'client',
+        () => authorize('nobody', { query })
       );
-      await untold('invalidInputRefusedRedirect', 'invalid_request.schema', 'request', () =>
-        authorize(clientId, { query: { ...query, redirect_uri: 'https://elsewhere.example/' } })
+      await untold(
+        'invalidInputRefusedRedirect',
+        'invalid_request.schema',
+        'request',
+        () =>
+          authorize(clientId, {
+            query: { ...query, redirect_uri: 'https://elsewhere.example/' },
+          })
       );
-      await answers({ gate: 'invalidInputUncheckedClient' }, 'invalid_request.schema', () =>
-        authorize(documentUrl('unavailable'), { query })
+      await answers(
+        { gate: 'invalidInputUncheckedClient' },
+        'invalid_request.schema',
+        () => authorize(documentUrl('unavailable'), { query })
       );
       await refused(
         'invalid_request.malformed_parameters',
         { gate: 'invalidInput' },
-        async (settings) => authorize((await newClient(settings)).clientId, { query }),
+        async (settings) =>
+          authorize((await newClient(settings)).clientId, { query }),
         { description: /^\/code_challenge: / }
       );
     });
 
     it('refuses a client it cannot find', async () => {
-      await untold('unknownClient', 'invalid_request.unknown_client', 'client', () =>
-        authorize('nobody')
+      await untold(
+        'unknownClient',
+        'invalid_request.unknown_client',
+        'client',
+        () => authorize('nobody')
       );
       const document = documentUrl('not-found');
-      await untold('refusedDocument', 'invalid_client.document_refused', 'client', () =>
-        authorize(document)
+      await untold(
+        'refusedDocument',
+        'invalid_client.document_refused',
+        'client',
+        () => authorize(document)
       );
       await answers(
         { gate: 'unavailableDocument' },
@@ -631,7 +786,10 @@ describe(`${flowId}, on the real server`, () => {
         'unregisteredRedirect',
         'invalid_request.redirect_uri_not_registered',
         'request',
-        () => authorize(clientId, { query: { redirect_uri: 'https://elsewhere.example/' } })
+        () =>
+          authorize(clientId, {
+            query: { redirect_uri: 'https://elsewhere.example/' },
+          })
       );
       const plain = 'http://client.example.com/callback';
       const client = await newClient({ redirectUris: [plain] });
@@ -646,8 +804,16 @@ describe(`${flowId}, on the real server`, () => {
     it('refuses a client that may not use the endpoint', async () => {
       for (const [gate, ends, settings] of [
         ['disabledClient', 'unauthorized_client.disabled', { enabled: false }],
-        ['noCodeGrant', 'unauthorized_client.grant_type', { grantTypes: ['refresh_token'] }],
-        ['noCodeResponse', 'unauthorized_client.response_type', { responseTypes: [] }],
+        [
+          'noCodeGrant',
+          'unauthorized_client.grant_type',
+          { grantTypes: ['refresh_token'] },
+        ],
+        [
+          'noCodeResponse',
+          'unauthorized_client.response_type',
+          { responseTypes: [] },
+        ],
       ] as const) {
         const { clientId } = await newClient(settings as ClientSettings);
         await untold(gate, ends, 'client', () => authorize(clientId));
@@ -668,14 +834,23 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('refuses resources no one token can be issued for', async () => {
-      const [withheld, rs256, mlDsa] = [newResource(), newResource(), newResource()];
+      const [withheld, rs256, mlDsa] = [
+        newResource(),
+        newResource(),
+        newResource(),
+      ];
       await registerResource(withheld, { status: 'pending' });
       await registerResource(rs256, { algorithm: 'RS256' });
       await registerResource(mlDsa, { algorithm: 'ML-DSA-65' });
       for (const [resources, ends, resource, audience] of [
         ['withheld', 'invalid_target.resource_not_approved', withheld, null],
         ['unlisted', 'invalid_target.resource_not_listed', rs256, null],
-        ['conflicting', 'invalid_target.algorithm_conflict', [rs256, mlDsa], [rs256, mlDsa]],
+        [
+          'conflicting',
+          'invalid_target.algorithm_conflict',
+          [rs256, mlDsa],
+          [rs256, mlDsa],
+        ],
       ] as const) {
         await refused(ends, { resources }, async (settings) => {
           const { clientId } = await newClient({
@@ -700,7 +875,9 @@ describe(`${flowId}, on the real server`, () => {
         'invalid_target.unlisted_reserved_audience',
         { refusal: 'unlistedAudience' },
         async (settings) =>
-          authorize((await newClient(settings)).clientId, { query: { resource: RESERVED } })
+          authorize((await newClient(settings)).clientId, {
+            query: { resource: RESERVED },
+          })
       );
     });
 
@@ -718,7 +895,8 @@ describe(`${flowId}, on the real server`, () => {
       await refused(
         'unauthorized_client.registration_not_allowed',
         { create: 'clientNotAllowed' },
-        async (settings) => authorize((await newClient(settings)).clientId, { query: { prompt } })
+        async (settings) =>
+          authorize((await newClient(settings)).clientId, { query: { prompt } })
       );
       await refused(
         'invalid_request.create_with_max_age',
@@ -734,7 +912,9 @@ describe(`${flowId}, on the real server`, () => {
           'invalid_request.registration_not_offered',
           { create: 'notOffered' },
           async (settings) =>
-            authorize((await newClient({ ...settings, flows })).clientId, { query: { prompt } })
+            authorize((await newClient({ ...settings, flows })).clientId, {
+              query: { prompt },
+            })
         );
       } finally {
         await setPolicies({ accounts: { allowSignUp: true } });
@@ -751,7 +931,10 @@ describe(`${flowId}, on the real server`, () => {
   const LIVE = { session: 'live' };
 
   /** A client the person consented to before. */
-  async function consented(person: Person, settings: ClientSettings = {}): Promise<Client> {
+  async function consented(
+    person: Person,
+    settings: ClientSettings = {}
+  ): Promise<Client> {
     const client = await newClient(settings);
     await consents(person, client);
     return client;
@@ -761,15 +944,21 @@ describe(`${flowId}, on the real server`, () => {
     it('issues a code to a browser that is signed in and consented', async () => {
       await answers(LIVE, 'code_issued', async () => {
         const { clientId } = await consented(somebody);
-        const response = await authorize(clientId, { jar: browserOf(somebody) });
+        const response = await authorize(clientId, {
+          jar: browserOf(somebody),
+        });
         expectCode(String(response.headers['location']));
         return response;
       });
-      await answers({ ...LIVE, account: 'hinted', promptNone: true }, 'code_issued', async () => {
-        const { clientId } = await consented(somebody);
-        const query = { prompt: 'none', login_hint: somebody.email };
-        return authorize(clientId, { jar: browserOf(somebody), query });
-      });
+      await answers(
+        { ...LIVE, account: 'hinted', promptNone: true },
+        'code_issued',
+        async () => {
+          const { clientId } = await consented(somebody);
+          const query = { prompt: 'none', login_hint: somebody.email };
+          return authorize(clientId, { jar: browserOf(somebody), query });
+        }
+      );
     });
 
     it('sends the browser to sign in when it has no session the request can use', async () => {
@@ -797,12 +986,18 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('sends the browser to consent when nothing covers the request', async () => {
-      await answers({ ...LIVE, consent: 'missing' }, 'atConsentCeremony', async () => {
-        const { clientId } = await newClient();
-        const { started } = await start(clientId, { jar: browserOf(somebody) });
-        await expectStep(started, CONSENT);
-        return started;
-      });
+      await answers(
+        { ...LIVE, consent: 'missing' },
+        'atConsentCeremony',
+        async () => {
+          const { clientId } = await newClient();
+          const { started } = await start(clientId, {
+            jar: browserOf(somebody),
+          });
+          await expectStep(started, CONSENT);
+          return started;
+        }
+      );
     });
 
     it('shows no consent it cannot put on the screen', async () => {
@@ -822,15 +1017,21 @@ describe(`${flowId}, on the real server`, () => {
           /^the client's audience cannot be shown for consent$/,
         ],
       ] as const) {
-        await answers({ ...LIVE, refusal, consent: 'missing' }, ends, async () => {
-          const { clientId } = await newClient(settings as unknown as ClientSettings);
-          const response = await authorize(clientId, {
-            jar: browserOf(somebody),
-            query: { scope },
-          });
-          await expectError(response, ends, description);
-          return response;
-        });
+        await answers(
+          { ...LIVE, refusal, consent: 'missing' },
+          ends,
+          async () => {
+            const { clientId } = await newClient(
+              settings as unknown as ClientSettings
+            );
+            const response = await authorize(clientId, {
+              jar: browserOf(somebody),
+              query: { scope },
+            });
+            await expectError(response, ends, description);
+            return response;
+          }
+        );
       }
     });
 
@@ -838,11 +1039,18 @@ describe(`${flowId}, on the real server`, () => {
       const prompt = 'none';
       const jar = () => browserOf(somebody);
       const several = await newPerson(browserOf(await newPerson()));
-      const asked = (query: Query, browser: () => CookieJar, consent = true) => {
+      const asked = (
+        query: Query,
+        browser: () => CookieJar,
+        consent = true
+      ) => {
         return async (settings: ClientSettings) => {
           const client = await newClient(settings);
           if (consent) await consents(somebody, client);
-          return authorize(client.clientId, { jar: browser(), query: { prompt, ...query } });
+          return authorize(client.clientId, {
+            jar: browser(),
+            query: { prompt, ...query },
+          });
         };
       };
       const silent = { promptNone: true };
@@ -910,7 +1118,10 @@ describe(`${flowId}, on the real server`, () => {
       before(app.repositories.oauthConsents, 'findActiveForShare', () =>
         change === 'session' ? signOut(person) : withdrawConsent(person, client)
       );
-      return authorize(client.clientId, { jar: browserOf(person), query: query(person) });
+      return authorize(client.clientId, {
+        jar: browserOf(person),
+        query: query(person),
+      });
     }
 
     it('asks the person again', async () => {
@@ -944,13 +1155,23 @@ describe(`${flowId}, on the real server`, () => {
       ] as const) {
         const events = [AUTHORIZE, event];
         const prompt = 'none';
-        await refused(ends, given, (settings) => overtaken(change, () => ({ prompt }), settings), {
-          events,
-        });
+        await refused(
+          ends,
+          given,
+          (settings) => overtaken(change, () => ({ prompt }), settings),
+          {
+            events,
+          }
+        );
         await refused(
           'login_required.hinted_account',
           { ...given, account: 'hinted' },
-          (settings) => overtaken(change, ({ email }) => ({ prompt, login_hint: email }), settings),
+          (settings) =>
+            overtaken(
+              change,
+              ({ email }) => ({ prompt, login_hint: email }),
+              settings
+            ),
           { events }
         );
       }
@@ -964,8 +1185,13 @@ describe(`${flowId}, on the real server`, () => {
         'server_error.store',
         async () => {
           const { clientId } = await consented(somebody);
-          const fault = failOnce(app.repositories.oauthConsents, 'findActiveForShare');
-          const response = await authorize(clientId, { jar: browserOf(somebody) });
+          const fault = failOnce(
+            app.repositories.oauthConsents,
+            'findActiveForShare'
+          );
+          const response = await authorize(clientId, {
+            jar: browserOf(somebody),
+          });
           expect(fault.failed()).toBe(true);
           return response;
         },
@@ -985,7 +1211,11 @@ describe(`${flowId}, on the real server`, () => {
           'server_error.interaction_store',
           async () => {
             const { clientId } = await newClient({ flows });
-            const fault = failTransactionWith(app.redis, 'zadd', INTERACTION_INDEX);
+            const fault = failTransactionWith(
+              app.redis,
+              'zadd',
+              INTERACTION_INDEX
+            );
             const response = await authorize(clientId, { jar: jar(), query });
             expect(fault.failed()).toBe(true);
             return response;
@@ -999,7 +1229,11 @@ describe(`${flowId}, on the real server`, () => {
             const { clientId } = await newClient({ flows });
             // More than an interaction keeps of a request: 16 KiB.
             const resource = largeResources(9, 1_950);
-            return authorize(clientId, { post: true, jar: jar(), query: { ...query, resource } });
+            return authorize(clientId, {
+              post: true,
+              jar: jar(),
+              query: { ...query, resource },
+            });
           },
           ['AUTHORIZE', 'FAIL.tooLarge']
         );
@@ -1017,22 +1251,33 @@ describe(`${flowId}, on the real server`, () => {
       const person = await newPerson();
       const { clientId } = await consented(person);
       const at = await start(clientId);
-      await walk({ events: ['AUTHORIZE'], ends: 'atSignInCeremony' }, () => httpAnswer(at.started));
+      await walk({ events: ['AUTHORIZE'], ends: 'atSignInCeremony' }, () =>
+        httpAnswer(at.started)
+      );
       let sent: { fields: Record<string, string>; jar: CookieJar } | undefined;
-      await walk({ events: FINISHED, ends: 'code_issued.after_sign_in' }, async () => {
-        await answer(at, IDENTIFIER, { login_hint: person.email });
-        const { csrf } = await stepOf(at.id);
-        const jar = new CookieJar();
-        jar.absorb(defined(at.jar.header()).split('; '));
-        sent = { fields: { type: PASSWORD, csrf, password: E2E_PASSWORD }, jar };
-        const signedIn = await post(at, 'answer', sent.fields);
-        expectCode(leavePageTarget(signedIn));
-        return httpAnswer(signedIn);
-      });
-      await walk({ events: ['REPLAY'], ends: 'interaction_expired.finished' }, async () => {
-        const { fields, jar } = defined(sent);
-        return httpAnswer(await post({ ...at, jar }, 'answer', fields));
-      });
+      await walk(
+        { events: FINISHED, ends: 'code_issued.after_sign_in' },
+        async () => {
+          await answer(at, IDENTIFIER, { login_hint: person.email });
+          const { csrf } = await stepOf(at.id);
+          const jar = new CookieJar();
+          jar.absorb(defined(at.jar.header()).split('; '));
+          sent = {
+            fields: { type: PASSWORD, csrf, password: E2E_PASSWORD },
+            jar,
+          };
+          const signedIn = await post(at, 'answer', sent.fields);
+          expectCode(leavePageTarget(signedIn));
+          return httpAnswer(signedIn);
+        }
+      );
+      await walk(
+        { events: ['REPLAY'], ends: 'interaction_expired.finished' },
+        async () => {
+          const { fields, jar } = defined(sent);
+          return httpAnswer(await post({ ...at, jar }, 'answer', fields));
+        }
+      );
     });
 
     it('goes on to the consent, whose answer is another graph’s', async () => {
@@ -1040,16 +1285,25 @@ describe(`${flowId}, on the real server`, () => {
       const given = { consent: 'missing' };
       const at = await start((await newClient()).clientId);
       let next: AtPage | undefined;
-      await walk({ given, events: FINISHED, ends: 'atConsentCeremony' }, async () => {
-        const signedIn = await signIn(at, person);
-        await expectStep(signedIn, CONSENT);
-        next = { jar: at.jar, id: idOf(signedIn), started: signedIn };
-        return httpAnswer(signedIn);
-      });
       await walk(
-        { given, events: [...FINISHED, 'DONE', 'ANSWER'], ends: 'consent_step.answered' },
+        { given, events: FINISHED, ends: 'atConsentCeremony' },
         async () => {
-          const allowed = await answer(defined(next), CONSENT, { decision: 'allow' });
+          const signedIn = await signIn(at, person);
+          await expectStep(signedIn, CONSENT);
+          next = { jar: at.jar, id: idOf(signedIn), started: signedIn };
+          return httpAnswer(signedIn);
+        }
+      );
+      await walk(
+        {
+          given,
+          events: [...FINISHED, 'DONE', 'ANSWER'],
+          ends: 'consent_step.answered',
+        },
+        async () => {
+          const allowed = await answer(defined(next), CONSENT, {
+            decision: 'allow',
+          });
           expectCode(leavePageTarget(allowed));
           return httpAnswer(allowed);
         }
@@ -1061,17 +1315,26 @@ describe(`${flowId}, on the real server`, () => {
       const events = ['AUTHORIZE'];
       const { clientId } = await newClient({ flows: ['register'] });
       const at = await start(clientId, { query: { prompt: 'create' } });
-      await walk({ given, events, ends: 'atRegistrationCeremony' }, () => httpAnswer(at.started));
-      await walk({ given, events: FINISHED, ends: 'atConsentCeremony' }, async () => {
-        const registered = await register(at);
-        await expectStep(registered, CONSENT);
-        return httpAnswer(registered);
-      });
+      await walk({ given, events, ends: 'atRegistrationCeremony' }, () =>
+        httpAnswer(at.started)
+      );
+      await walk(
+        { given, events: FINISHED, ends: 'atConsentCeremony' },
+        async () => {
+          const registered = await register(at);
+          await expectStep(registered, CONSENT);
+          return httpAnswer(registered);
+        }
+      );
     });
 
     it('asks for a sign-in again when the session ended before the request was decided', async () => {
       await walk(
-        { given: { finishSession: 'unusable' }, events: FINISHED, ends: 'atSignInCeremony' },
+        {
+          given: { finishSession: 'unusable' },
+          events: FINISHED,
+          ends: 'atSignInCeremony',
+        },
         async () => {
           const email = `walk-${randomUUID()}@example.test`;
           const userId = await registerPasswordAccount(app, email);
@@ -1114,7 +1377,8 @@ describe(`${flowId}, on the real server`, () => {
             let fault: ReturnType<typeof failTransactionWith> | undefined;
             const response = await signIn(at, { email }, () => {
               fault = failTransactionWith(app.redis, 'zadd', INTERACTION_INDEX);
-              if ('finishSession' in given) signOutBeforeTheRequestIsChecked(userId);
+              if ('finishSession' in given)
+                signOutBeforeTheRequestIsChecked(userId);
             });
             expect(fault?.failed()).toBe(true);
             return httpAnswer(response);
@@ -1125,7 +1389,10 @@ describe(`${flowId}, on the real server`, () => {
 
     it('keeps no consent that is too large with its request', async () => {
       // The request alone is within its 16 KiB. The consent step names each resource and scope again.
-      const scopes = Array.from({ length: 60 }, (_, n) => `${n}-${'n'.repeat(20)}:read`);
+      const scopes = Array.from(
+        { length: 60 },
+        (_, n) => `${n}-${'n'.repeat(20)}:read`
+      );
       const resource = largeResources(7, 1_850);
       await walk(
         {
@@ -1136,7 +1403,9 @@ describe(`${flowId}, on the real server`, () => {
         async () => {
           const { clientId } = await newClient({ scopes });
           const query = { resource, scope: scopes.join(' ') };
-          return httpAnswer(await signIn(await start(clientId, { post: true, query }), somebody));
+          return httpAnswer(
+            await signIn(await start(clientId, { post: true, query }), somebody)
+          );
         }
       );
     });
@@ -1144,7 +1413,10 @@ describe(`${flowId}, on the real server`, () => {
     it('decides again when the consent goes, and fails when the database does', async () => {
       const at = async (client: Client) => start(client.clientId);
       await walk(
-        { events: [...FINISHED, 'FAIL.consentWithdrawn'], ends: 'atConsentCeremony' },
+        {
+          events: [...FINISHED, 'FAIL.consentWithdrawn'],
+          ends: 'atConsentCeremony',
+        },
         async () => {
           const client = await consented(somebody);
           before(app.repositories.oauthConsents, 'findActiveForShare', () =>
@@ -1156,10 +1428,16 @@ describe(`${flowId}, on the real server`, () => {
         }
       );
       await walk(
-        { events: [...FINISHED, 'FAIL.server'], ends: 'server_error.store_after_sign_in' },
+        {
+          events: [...FINISHED, 'FAIL.server'],
+          ends: 'server_error.store_after_sign_in',
+        },
         async () => {
           const client = await consented(somebody);
-          const fault = failOnce(app.repositories.oauthConsents, 'findActiveForShare');
+          const fault = failOnce(
+            app.repositories.oauthConsents,
+            'findActiveForShare'
+          );
           const response = await signIn(await at(client), somebody);
           expect(fault.failed()).toBe(true);
           return httpAnswer(response);
@@ -1168,13 +1446,23 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('ends nothing twice', async () => {
-      const events = (fault: string): WalkEvent[] => ['AUTHORIZE', 'DONE', 'FINISH', fault];
+      const events = (fault: string): WalkEvent[] => [
+        'AUTHORIZE',
+        'DONE',
+        'FINISH',
+        fault,
+      ];
       await walk(
-        { events: events('FAIL.expired'), ends: 'interaction_expired.finished_late' },
+        {
+          events: events('FAIL.expired'),
+          ends: 'interaction_expired.finished_late',
+        },
         async () => {
           const at = await start((await newClient()).clientId);
           // The sweep claims an interaction by taking it off this list.
-          return httpAnswer(await signIn(at, somebody, () => app.redis.del(INTERACTION_INDEX)));
+          return httpAnswer(
+            await signIn(at, somebody, () => app.redis.del(INTERACTION_INDEX))
+          );
         }
       );
       await walk(
@@ -1184,21 +1472,32 @@ describe(`${flowId}, on the real server`, () => {
         },
         async () => {
           const at = await start((await newClient()).clientId);
-          const fault = failTransactionWith(app.redis, 'zrem', INTERACTION_INDEX);
+          const fault = failTransactionWith(
+            app.redis,
+            'zrem',
+            INTERACTION_INDEX
+          );
           const response = await signIn(at, somebody);
           expect(fault.failed()).toBe(true);
           return httpAnswer(response);
         }
       );
       await walk(
-        { events: events('FAIL.sessionEnded'), ends: 'interaction_expired.session_ended' },
+        {
+          events: events('FAIL.sessionEnded'),
+          ends: 'interaction_expired.session_ended',
+        },
         async () => {
           const email = `walk-${randomUUID()}@example.test`;
           const userId = await registerPasswordAccount(app, email);
           const at = await start((await newClient()).clientId);
           // A reset of the password is recorded once the old one was found right.
           before(app.repositories.sessions, 'create', () =>
-            app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() })
+            app.sessionEpochs.publish({
+              realmId,
+              userId,
+              advancedAt: Date.now(),
+            })
           );
           const finished = await signIn(at, { email });
           expect(await liveSessionsOf(userId)).toEqual([]);
@@ -1226,19 +1525,27 @@ describe(`${flowId}, on the real server`, () => {
         await walk({ given: { since }, events: FINISHED, ends }, async () => {
           const { rowId, clientId } = await newClient();
           const at = await start(clientId);
-          return httpAnswer(await signIn(at, somebody, () => sql(change, [rowId])));
+          return httpAnswer(
+            await signIn(at, somebody, () => sql(change, [rowId]))
+          );
         });
-        await walk({ given: { since }, events: ['AUTHORIZE', 'CANCEL'], ends }, async () => {
-          const { rowId, clientId } = await newClient();
-          const at = await start(clientId);
-          await sql(change, [rowId]);
-          return httpAnswer(await cancel(at));
-        });
+        await walk(
+          { given: { since }, events: ['AUTHORIZE', 'CANCEL'], ends },
+          async () => {
+            const { rowId, clientId } = await newClient();
+            const at = await start(clientId);
+            await sql(change, [rowId]);
+            return httpAnswer(await cancel(at));
+          }
+        );
       }
     });
 
     it('is not sent on when the client’s document is refused, or cannot be fetched', async () => {
-      const query = { redirect_uri: CIMD_DOCUMENT_REDIRECT_URI, scope: 'openid' };
+      const query = {
+        redirect_uri: CIMD_DOCUMENT_REDIRECT_URI,
+        scope: 'openid',
+      };
       // While the server keeps a copy, a document that cannot be fetched is served from it.
       const forget = async () => {
         const kept = await app.redis.keys('cimd:*:*');
@@ -1246,7 +1553,11 @@ describe(`${flowId}, on the real server`, () => {
         await app.redis.del(...kept);
       };
       for (const [since, ends, kind] of [
-        ['documentRefused', 'invalid_request.client_document_refused', 'then/not-found'],
+        [
+          'documentRefused',
+          'invalid_request.client_document_refused',
+          'then/not-found',
+        ],
         [
           'documentUnavailable',
           'service_unavailable.client_document_after_sign_in',
@@ -1258,11 +1569,14 @@ describe(`${flowId}, on the real server`, () => {
           const at = await start(documentUrl(kind), { query });
           return httpAnswer(await signIn(at, somebody, forget));
         });
-        await walk({ given, events: ['AUTHORIZE', 'CANCEL'], ends }, async () => {
-          const at = await start(documentUrl(kind), { query });
-          await forget();
-          return httpAnswer(await cancel(at));
-        });
+        await walk(
+          { given, events: ['AUTHORIZE', 'CANCEL'], ends },
+          async () => {
+            const at = await start(documentUrl(kind), { query });
+            await forget();
+            return httpAnswer(await cancel(at));
+          }
+        );
       }
     });
 
@@ -1273,7 +1587,10 @@ describe(`${flowId}, on the real server`, () => {
         async (settings) => {
           const { clientId } = await newClient(settings);
           const query = { dpop_jkt: NOT_A_THUMBPRINT };
-          return signIn(await start(clientId, { query }, defined(other).app), somebody);
+          return signIn(
+            await start(clientId, { query }, defined(other).app),
+            somebody
+          );
         },
         { events: FINISHED }
       );
@@ -1298,7 +1615,11 @@ describe(`${flowId}, on the real server`, () => {
             const { clientId } = await newClient({ ...settings, audience });
             const at = await start(clientId, { query: { resource } });
             return signIn(at, somebody, () =>
-              Promise.all(registered.map((how, n) => registerResource(defined(resource[n]), how)))
+              Promise.all(
+                registered.map((how, n) =>
+                  registerResource(defined(resource[n]), how)
+                )
+              )
             );
           },
           { events: FINISHED }
@@ -1314,8 +1635,16 @@ describe(`${flowId}, on the real server`, () => {
         'invalid_scope.agent_scope_mode_exceeded_after_sign_in',
         { create, refusal: 'overAgentCap' },
         async (settings) => {
-          const { clientId } = await newClient({ ...settings, ...AGENT, flows });
-          return register(await start(clientId, { query: { prompt, scope: 'openid agent:exec' } }));
+          const { clientId } = await newClient({
+            ...settings,
+            ...AGENT,
+            flows,
+          });
+          return register(
+            await start(clientId, {
+              query: { prompt, scope: 'openid agent:exec' },
+            })
+          );
         },
         { events: FINISHED }
       );
@@ -1324,7 +1653,9 @@ describe(`${flowId}, on the real server`, () => {
         { create, refusal: 'unlistedAudience' },
         async (settings) => {
           const { clientId } = await newClient({ ...settings, flows });
-          return register(await start(clientId, { query: { prompt, resource: RESERVED } }));
+          return register(
+            await start(clientId, { query: { prompt, resource: RESERVED } })
+          );
         },
         { events: FINISHED }
       );
@@ -1337,9 +1668,15 @@ describe(`${flowId}, on the real server`, () => {
         async (settings) => {
           const scopes = ['openid', UNSHOWABLE_SCOPE];
           const { clientId } = await newClient({ ...settings, scopes });
-          return signIn(await start(clientId, { query: { scope: scopes.join(' ') } }), somebody);
+          return signIn(
+            await start(clientId, { query: { scope: scopes.join(' ') } }),
+            somebody
+          );
         },
-        { events: FINISHED, description: /^the requested scopes cannot be shown for consent$/ }
+        {
+          events: FINISHED,
+          description: /^the requested scopes cannot be shown for consent$/,
+        }
       );
       await refused(
         'invalid_target.consent_not_shown_after_sign_in',
@@ -1349,7 +1686,10 @@ describe(`${flowId}, on the real server`, () => {
           const { clientId } = await newClient({ ...settings, audience });
           return signIn(await start(clientId), somebody);
         },
-        { events: FINISHED, description: /^the client's audience cannot be shown for consent$/ }
+        {
+          events: FINISHED,
+          description: /^the client's audience cannot be shown for consent$/,
+        }
       );
     });
   });
@@ -1363,7 +1703,9 @@ describe(`${flowId}, on the real server`, () => {
     ] as const) {
       await walk({ given, events: ['AUTHORIZE', 'CANCEL'], ends }, async () => {
         const { clientId } = await newClient({ flows: ['register'] });
-        const cancelled = await cancel(await start(clientId, { query, jar: jar() }));
+        const cancelled = await cancel(
+          await start(clientId, { query, jar: jar() })
+        );
         await expectError(cancelled, ends);
         return httpAnswer(cancelled);
       });

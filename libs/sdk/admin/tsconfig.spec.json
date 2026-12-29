@@ -11,5 +11,10 @@
     "composite": false,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "codegen/**/*.ts", "vectors/**/*.ts", "examples/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "codegen/**/*.ts",
+    "vectors/**/*.ts",
+    "examples/**/*.ts"
+  ]
 }

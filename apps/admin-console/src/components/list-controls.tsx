@@ -21,7 +21,9 @@ function sameEntries(a: readonly unknown[], b: readonly unknown[]): boolean {
 }
 
 const listOf = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+  Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
 
 /**
  * Some of a few choices: a checkbox for each, in the order given. The value is the ticked ones,
@@ -39,7 +41,10 @@ export function ChoicesControl({
   readonly legend: string;
   readonly value: unknown;
   readonly onChange: (value: string[]) => void;
-  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
 }) {
   const id = useId();
   const chosen = new Set(listOf(value));
@@ -63,7 +68,11 @@ export function ChoicesControl({
                 const next = new Set(chosen);
                 if (event.target.checked) next.add(option.value);
                 else next.delete(option.value);
-                onChange(options.map((entry) => entry.value).filter((entry) => next.has(entry)));
+                onChange(
+                  options
+                    .map((entry) => entry.value)
+                    .filter((entry) => next.has(entry))
+                );
               }}
               className={CHECKBOX_CLASS}
             />
@@ -126,7 +135,11 @@ export function LinesControl({
 }
 
 /** A list of at most `max` entries, each matching `pattern`. */
-export function linesCheck(t: Translator['t'], pattern: RegExp, max: number): PolicyCheck {
+export function linesCheck(
+  t: Translator['t'],
+  pattern: RegExp,
+  max: number
+): PolicyCheck {
   return (value) =>
     Array.isArray(value) &&
     value.length <= max &&
@@ -136,7 +149,10 @@ export function linesCheck(t: Translator['t'], pattern: RegExp, max: number): Po
 }
 
 /** At least one of the choices, each once. */
-export function choicesCheck(t: Translator['t'], allowed: readonly string[]): PolicyCheck {
+export function choicesCheck(
+  t: Translator['t'],
+  allowed: readonly string[]
+): PolicyCheck {
   return (value) =>
     Array.isArray(value) &&
     value.length > 0 &&

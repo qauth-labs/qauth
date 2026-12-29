@@ -37,9 +37,12 @@ import { ID_TOKEN_HINT_MAX_LENGTH } from './end-session';
  * and the character set BEFORE it parses the value; a `.max()` chained here
  * would only run after the parse.
  */
-const resourceEntrySchema = exactUrl(OAUTH_URI_PARAM_MAX_LENGTH).refine((v) => !v.includes('#'), {
-  message: 'resource must not contain a fragment',
-});
+const resourceEntrySchema = exactUrl(OAUTH_URI_PARAM_MAX_LENGTH).refine(
+  (v) => !v.includes('#'),
+  {
+    message: 'resource must not contain a fragment',
+  }
+);
 
 export const resourceParamSchema = z
   .union([resourceEntrySchema, boundedArray(z.array(resourceEntrySchema), 10)])
@@ -90,10 +93,14 @@ export const UI_LOCALES_MAX_LENGTH = 255;
  * skipped, never refused; a value longer than {@link UI_LOCALES_MAX_LENGTH}
  * is refused with `invalid_request`, as it round-trips through the sign-in.
  */
-export const uiLocalesParamSchema = z.string().max(UI_LOCALES_MAX_LENGTH).optional().meta({
-  description:
-    "OpenID Connect Core 1.0 §3.1.2.1: the person's preferred languages, as space-separated BCP 47 tags, preferred first, at most 255 characters. The consent screen shows a registered protected resource's consent text for its scopes in the first of them the resource gives one in, and in English otherwise. A malformed or unsupported tag is skipped.",
-});
+export const uiLocalesParamSchema = z
+  .string()
+  .max(UI_LOCALES_MAX_LENGTH)
+  .optional()
+  .meta({
+    description:
+      "OpenID Connect Core 1.0 §3.1.2.1: the person's preferred languages, as space-separated BCP 47 tags, preferred first, at most 255 characters. The consent screen shows a registered protected resource's consent text for its scopes in the first of them the resource gives one in, and in English otherwise. A malformed or unsupported tag is skipped.",
+  });
 
 /**
  * OpenID Connect Core 1.0 §3.1.2.1 `login_hint` (#628): a hint at the
@@ -130,7 +137,13 @@ export const loginHintParamSchema = z
  * `prompt_values_supported` lists them, `create` only while the realm allows
  * sign-up; `select_account` shows the account chooser (#657).
  */
-export const PROMPT_VALUES = ['none', 'login', 'consent', 'create', 'select_account'] as const;
+export const PROMPT_VALUES = [
+  'none',
+  'login',
+  'consent',
+  'create',
+  'select_account',
+] as const;
 
 export const upstreamRouteParamSchema = z.string().max(64).optional().meta({
   description:
@@ -142,10 +155,13 @@ export const upstreamLinkParamSchema = z.string().max(64).optional().meta({
     "QAuth's link parameter (#670): the type of one of the realm's upstream identity providers (`oidc_<alias>`), hidden ones included, whose account the person links to theirs. The request starts at that provider, then asks for a fresh sign-in to the existing account with its own factors, whatever session the browser has; the identity joins the account that sign-in proved. Honoured only for an operator-flagged first-party client while the interaction UI is on; any other value, or any other client's, is ignored.",
 });
 
-export const qauthActionParamSchema = z.enum(AUTHORIZATION_ACTIONS).optional().meta({
-  description:
-    "QAuth's set-up parameter (#1108, #1507): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. `link_wallet` links a wallet: the same fresh sign-in, then the wallet link page, then the code; it comes back once the link succeeded or could not, the account API's wallet list tells which, and a person who cancels there sends `access_denied`. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for either (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and the method, passkey or wallet sign-in, are on (else `invalid_request`).",
-});
+export const qauthActionParamSchema = z
+  .enum(AUTHORIZATION_ACTIONS)
+  .optional()
+  .meta({
+    description:
+      "QAuth's set-up parameter (#1108, #1507): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. `link_wallet` links a wallet: the same fresh sign-in, then the wallet link page, then the code; it comes back once the link succeeded or could not, the account API's wallet list tells which, and a person who cancels there sends `access_denied`. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for either (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and the method, passkey or wallet sign-in, are on (else `invalid_request`).",
+  });
 
 /* -------------------------------------------------------------------------- */
 /*        Grant-type, token-type and client-assertion URNs (one place)        */
@@ -159,9 +175,12 @@ export const qauthActionParamSchema = z.enum(AUTHORIZATION_ACTIONS).optional().m
  * delegated access token whose `sub` is the user and whose `act` claim
  * identifies the agent. This is an MCP auth *extension* (ext-auth), not core.
  */
-export const TOKEN_EXCHANGE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchange';
-export const TOKEN_TYPE_ACCESS_TOKEN = 'urn:ietf:params:oauth:token-type:access_token';
-export const TOKEN_TYPE_REFRESH_TOKEN = 'urn:ietf:params:oauth:token-type:refresh_token';
+export const TOKEN_EXCHANGE_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
+export const TOKEN_TYPE_ACCESS_TOKEN =
+  'urn:ietf:params:oauth:token-type:access_token';
+export const TOKEN_TYPE_REFRESH_TOKEN =
+  'urn:ietf:params:oauth:token-type:refresh_token';
 export const TOKEN_TYPE_JWT = 'urn:ietf:params:oauth:token-type:jwt';
 
 /**
@@ -199,7 +218,8 @@ export const TOKEN_TYPE_ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
  * `ID_JAG_ENABLED=true`, and every assertion is rejected unless its `iss` is
  * byte-equal to an entry in `ID_JAG_TRUSTED_ISSUERS` (empty by default).
  */
-export const JWT_BEARER_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+export const JWT_BEARER_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:jwt-bearer';
 
 /**
  * RFC 8628 §3.4 device authorization grant (#659): a device that cannot run
@@ -207,7 +227,8 @@ export const JWT_BEARER_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-beare
  * approves the request on a second device. Offered only to a client whose
  * `grant_types` list it; any other is `unauthorized_client`.
  */
-export const DEVICE_CODE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code';
+export const DEVICE_CODE_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:device_code';
 
 /**
  * RFC 7523 §2.2 client-assertion type URN — the only value QAuth accepts for
@@ -226,7 +247,8 @@ export const CLIENT_ASSERTION_TYPE_JWT_BEARER =
  * Authorization-grant profile URN advertised in discovery when ID-JAG is
  * enabled (`authorization_grant_profiles_supported`).
  */
-export const ID_JAG_GRANT_PROFILE = 'urn:ietf:params:oauth:grant-profile:id-jag';
+export const ID_JAG_GRANT_PROFILE =
+  'urn:ietf:params:oauth:grant-profile:id-jag';
 
 /* -------------------------------------------------------------------------- */
 /*                   Assertion bounds and accepted algorithms                 */
@@ -286,7 +308,8 @@ export const ASSERTION_SIGNING_ALG_VALUES_SUPPORTED = [
   'EdDSA',
 ] as const;
 
-export type AssertionSigningAlg = (typeof ASSERTION_SIGNING_ALG_VALUES_SUPPORTED)[number];
+export type AssertionSigningAlg =
+  (typeof ASSERTION_SIGNING_ALG_VALUES_SUPPORTED)[number];
 
 /* -------------------------------------------------------------------------- */
 /*                    Shared client-authentication parameters                 */
@@ -321,7 +344,11 @@ export type AssertionSigningAlg = (typeof ASSERTION_SIGNING_ALG_VALUES_SUPPORTED
 export const clientAuthenticationFields = {
   client_id: clientIdParamSchema.optional(),
   client_secret: z.string().min(1).max(CLIENT_SECRET_MAX_LENGTH).optional(),
-  client_assertion_type: z.string().min(1).max(ASSERTION_TYPE_MAX_LENGTH).optional(),
+  client_assertion_type: z
+    .string()
+    .min(1)
+    .max(ASSERTION_TYPE_MAX_LENGTH)
+    .optional(),
   client_assertion: z.string().min(1).max(ASSERTION_MAX_LENGTH).optional(),
 } as const;
 
@@ -364,7 +391,10 @@ const DPOP_JKT_PARAM_MAX_REPEATS = 10;
  * union would publish beside it is left out, so the document stays as it was.
  */
 export const dpopJktParamSchema = z
-  .union([z.string(), boundedArray(z.array(z.string()), DPOP_JKT_PARAM_MAX_REPEATS)])
+  .union([
+    z.string(),
+    boundedArray(z.array(z.string()), DPOP_JKT_PARAM_MAX_REPEATS),
+  ])
   .optional()
   .meta({
     type: 'string',
@@ -482,10 +512,11 @@ export const tokenExchangeAuthCodeBodySchema = z.object({
  * parses a refused body with this one only to see whether it names such a
  * code, and goes on with it only then.
  */
-export const tokenExchangePkceLessAuthCodeBodySchema = tokenExchangeAuthCodeBodySchema.extend({
-  // Absent: any value, an empty one included, is refused.
-  code_verifier: z.never().optional(),
-});
+export const tokenExchangePkceLessAuthCodeBodySchema =
+  tokenExchangeAuthCodeBodySchema.extend({
+    // Absent: any value, an empty one included, is refused.
+    code_verifier: z.never().optional(),
+  });
 
 /**
  * OAuth 2.1 client credentials grant body (POST /oauth/token).
@@ -566,7 +597,11 @@ export const tokenExchangeTokenExchangeBodySchema = z.object({
   subject_token_type: z.string().min(1).max(ASSERTION_TYPE_MAX_LENGTH),
   actor_token: z.string().min(1).max(ASSERTION_MAX_LENGTH).optional(),
   actor_token_type: z.string().min(1).max(ASSERTION_TYPE_MAX_LENGTH).optional(),
-  requested_token_type: z.string().min(1).max(ASSERTION_TYPE_MAX_LENGTH).optional(),
+  requested_token_type: z
+    .string()
+    .min(1)
+    .max(ASSERTION_TYPE_MAX_LENGTH)
+    .optional(),
   scope: z.string().max(OAUTH_SCOPE_PARAM_MAX_LENGTH).optional(),
   // RFC 8693 §2.1 `audience` — logical target name(s). Accepted as string or
   // array; the handler treats it together with `resource` for aud narrowing.
@@ -578,9 +613,14 @@ export const tokenExchangeTokenExchangeBodySchema = z.object({
   // authorization servers at once — so the handler MUST reject a multi-valued
   // `audience` on that path rather than silently picking the first.
   audience: z
-    .union([z.string().min(1).max(2048), boundedArray(z.array(z.string().min(1).max(2048)), 10)])
+    .union([
+      z.string().min(1).max(2048),
+      boundedArray(z.array(z.string().min(1).max(2048)), 10),
+    ])
     .optional()
-    .transform((v) => (v === undefined ? undefined : Array.isArray(v) ? v : [v])),
+    .transform((v) =>
+      v === undefined ? undefined : Array.isArray(v) ? v : [v]
+    ),
   // RFC 8707 §2: resource indicators; MUST be a subset of the subject token's
   // audience. Enforced in the handler. On the ID-JAG mint path this is the MCP
   // server the assertion authorizes access to (the assertion's `resource`).
@@ -651,9 +691,10 @@ export const tokenExchangeBodySchema = z.discriminatedUnion('grant_type', [
 ]);
 
 /** The `grant_type` values the token endpoint serves: the union's discriminators. */
-export const TOKEN_GRANT_TYPES: readonly string[] = tokenExchangeBodySchema.options.map(
-  (option) => option.shape.grant_type.value
-);
+export const TOKEN_GRANT_TYPES: readonly string[] =
+  tokenExchangeBodySchema.options.map(
+    (option) => option.shape.grant_type.value
+  );
 
 /**
  * An authorization_code grant's body as its handler reads it: the route's, or
@@ -663,11 +704,21 @@ export const TOKEN_GRANT_TYPES: readonly string[] = tokenExchangeBodySchema.opti
 export type TokenExchangeAuthCodeBody =
   | z.infer<typeof tokenExchangeAuthCodeBodySchema>
   | z.infer<typeof tokenExchangePkceLessAuthCodeBodySchema>;
-export type TokenExchangeClientCredsBody = z.infer<typeof tokenExchangeClientCredsBodySchema>;
-export type TokenExchangeRefreshBody = z.infer<typeof tokenExchangeRefreshBodySchema>;
-export type TokenExchangeTokenExchangeBody = z.infer<typeof tokenExchangeTokenExchangeBodySchema>;
-export type TokenExchangeJwtBearerBody = z.infer<typeof tokenExchangeJwtBearerBodySchema>;
-export type TokenExchangeDeviceCodeBody = z.infer<typeof tokenExchangeDeviceCodeBodySchema>;
+export type TokenExchangeClientCredsBody = z.infer<
+  typeof tokenExchangeClientCredsBodySchema
+>;
+export type TokenExchangeRefreshBody = z.infer<
+  typeof tokenExchangeRefreshBodySchema
+>;
+export type TokenExchangeTokenExchangeBody = z.infer<
+  typeof tokenExchangeTokenExchangeBodySchema
+>;
+export type TokenExchangeJwtBearerBody = z.infer<
+  typeof tokenExchangeJwtBearerBodySchema
+>;
+export type TokenExchangeDeviceCodeBody = z.infer<
+  typeof tokenExchangeDeviceCodeBodySchema
+>;
 export type TokenExchangeBody = z.infer<typeof tokenExchangeBodySchema>;
 
 /**
@@ -775,7 +826,9 @@ export const deviceAuthorizationRequestSchema = z.object({
   ...clientAuthenticationFields,
 });
 
-export type DeviceAuthorizationRequest = z.infer<typeof deviceAuthorizationRequestSchema>;
+export type DeviceAuthorizationRequest = z.infer<
+  typeof deviceAuthorizationRequestSchema
+>;
 
 /** RFC 8628 §3.2 device authorization response (#659). */
 export const deviceAuthorizationResponseSchema = z.object({
@@ -804,7 +857,9 @@ export const deviceAuthorizationResponseSchema = z.object({
   }),
 });
 
-export type DeviceAuthorizationResponse = z.infer<typeof deviceAuthorizationResponseSchema>;
+export type DeviceAuthorizationResponse = z.infer<
+  typeof deviceAuthorizationResponseSchema
+>;
 
 /**
  * Token introspection request body (POST /oauth/introspect).
@@ -964,11 +1019,17 @@ export const dynamicClientRegistrationRequestSchema = z.object({
   client_name: z.string().min(1).max(255).optional(),
   // Every array goes through `boundedArray`: its length is checked before any
   // element, so the caller cannot choose how many issues the request produces.
-  redirect_uris: boundedArray(z.array(z.string().min(1).max(2048)), 20).optional(),
+  redirect_uris: boundedArray(
+    z.array(z.string().min(1).max(2048)),
+    20
+  ).optional(),
   // OpenID Connect RP-Initiated Logout 1.0 §3.1 (#675): where the end-session
   // route may send the browser after a logout. Bounded like `redirect_uris`;
   // the handler checks each entry by the redirect URI rule.
-  post_logout_redirect_uris: boundedArray(z.array(z.string().min(1).max(2048)), 20).optional(),
+  post_logout_redirect_uris: boundedArray(
+    z.array(z.string().min(1).max(2048)),
+    20
+  ).optional(),
   // OpenID Connect Back-Channel Logout 1.0 §2.2 (#624): where QAuth POSTs a
   // logout token when a session that signed a user in to this client ends.
   // The handler checks its form, then its addresses through the egress

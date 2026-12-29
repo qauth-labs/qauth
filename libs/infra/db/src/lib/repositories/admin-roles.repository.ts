@@ -46,7 +46,9 @@ export interface AdminRoleCatalog {
    */
   isBuiltInRoleName(name: string): boolean;
   /** Check a custom role's permission ids (`validateCustomRole`, #507). */
-  validatePermissionIds(permissionIds: readonly string[]): AdminRolePermissionCheck;
+  validatePermissionIds(
+    permissionIds: readonly string[]
+  ): AdminRolePermissionCheck;
 }
 
 /** Options of {@link createAdminRolesRepository} and `createAdminGrantsRepository`. */
@@ -78,7 +80,10 @@ export interface AdminRoleChanges {
    * `update` answers `undefined`, unless the role still lists exactly these
    * permissions, in this order, and is disabled as this says, under the lock.
    */
-  readonly expected?: { readonly permissionIds: readonly string[]; readonly disabled: boolean };
+  readonly expected?: {
+    readonly permissionIds: readonly string[];
+    readonly disabled: boolean;
+  };
 }
 
 /**
@@ -97,7 +102,11 @@ export interface AdminRolesRepository {
   create(role: NewAdminRole, tx?: DbClient): Promise<AdminRole>;
 
   /** The realm's role with this id; `undefined` for an id of another realm. */
-  findById(realmId: string, roleId: string, tx?: DbClient): Promise<AdminRole | undefined>;
+  findById(
+    realmId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<AdminRole | undefined>;
 
   /** The realm's roles, disabled ones included, by name. */
   listByRealm(realmId: string, tx?: DbClient): Promise<AdminRole[]>;
@@ -127,10 +136,15 @@ export interface AdminRolesRepository {
    * @returns the deleted role, or `undefined` when the realm has no role with
    *   this id or a grant names it
    */
-  delete(realmId: string, roleId: string, tx?: DbClient): Promise<AdminRole | undefined>;
+  delete(
+    realmId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<AdminRole | undefined>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id that is not a UUID before it reaches Postgres (22P02 → 500). */
 export function isAdminRecordId(value: unknown): value is string {
@@ -138,7 +152,9 @@ export function isAdminRecordId(value: unknown): value is string {
 }
 
 /** The catalog, or a refusal: nothing can say which ids or names are valid without it. */
-export function requireAdminRoleCatalog(catalog: AdminRoleCatalog | undefined): AdminRoleCatalog {
+export function requireAdminRoleCatalog(
+  catalog: AdminRoleCatalog | undefined
+): AdminRoleCatalog {
   if (catalog === undefined) {
     throw new BadRequestError(
       'No admin role catalog was configured: admin roles and grants cannot be written'
@@ -167,10 +183,16 @@ function checkedPermissionIds(
   const check = catalog.validatePermissionIds(permissionIds);
   if (check.valid) return check.permissionIds;
   const parts = [
-    ...(check.unknownIds.length > 0 ? [`unknown: ${check.unknownIds.join(', ')}`] : []),
-    ...(check.retiredIds.length > 0 ? [`retired: ${check.retiredIds.join(', ')}`] : []),
+    ...(check.unknownIds.length > 0
+      ? [`unknown: ${check.unknownIds.join(', ')}`]
+      : []),
+    ...(check.retiredIds.length > 0
+      ? [`retired: ${check.retiredIds.join(', ')}`]
+      : []),
   ];
-  throw new BadRequestError(`An admin role lists permissions it cannot hold (${parts.join('; ')})`);
+  throw new BadRequestError(
+    `An admin role lists permissions it cannot hold (${parts.join('; ')})`
+  );
 }
 
 /**
@@ -196,7 +218,9 @@ export function createAdminRolesRepository(
         );
       }
       if (catalog.isBuiltInRoleName(role.name)) {
-        throw new BadRequestError(`"${role.name}" is the name of a built-in admin role`);
+        throw new BadRequestError(
+          `"${role.name}" is the name of a built-in admin role`
+        );
       }
       const permissionIds = checkedPermissionIds(catalog, role.permissionIds);
       const db = tx ?? defaultDb;
@@ -208,8 +232,11 @@ export function createAdminRolesRepository(
         );
         const id = rows[0]?.id;
         const [row] =
-          id === undefined ? [] : await db.select().from(adminRoles).where(eq(adminRoles.id, id));
-        if (row === undefined) throw new Error('The admin role was not written');
+          id === undefined
+            ? []
+            : await db.select().from(adminRoles).where(eq(adminRoles.id, id));
+        if (row === undefined)
+          throw new Error('The admin role was not written');
         return row;
       } catch (error) {
         if (isUniqueConstraintError(error)) {
@@ -223,7 +250,8 @@ export function createAdminRolesRepository(
     },
 
     async findById(realmId, roleId, tx) {
-      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId)) return undefined;
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId))
+        return undefined;
       const [row] = await (tx ?? defaultDb)
         .select()
         .from(adminRoles)
@@ -242,7 +270,8 @@ export function createAdminRolesRepository(
 
     async update(realmId, roleId, changes, tx) {
       const catalog = requireAdminRoleCatalog(options.catalog);
-      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId)) return undefined;
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId))
+        return undefined;
       const permissionIds =
         changes.permissionIds === undefined
           ? undefined
@@ -267,7 +296,8 @@ export function createAdminRolesRepository(
     },
 
     async delete(realmId, roleId, tx) {
-      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId)) return undefined;
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId))
+        return undefined;
       const db = tx ?? defaultDb;
       const [current] = await db
         .select()

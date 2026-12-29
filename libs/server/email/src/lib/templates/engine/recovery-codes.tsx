@@ -24,9 +24,10 @@ interface RecoveryNoticeProps {
 function NotYou({ brand }: { readonly brand: MailBrand }) {
   return (
     <Paragraph brand={brand}>
-      If this was not you, someone knows your password or can read the mail sent to this address:
-      secure your email account, choose &quot;Forgot password&quot; on the sign-in page to set a new
-      password, and tell the administrator of this service.
+      If this was not you, someone knows your password or can read the mail sent
+      to this address: secure your email account, choose &quot;Forgot
+      password&quot; on the sign-in page to set a new password, and tell the
+      administrator of this service.
     </Paragraph>
   );
 }
@@ -37,7 +38,11 @@ export interface RecoveryCodeUsedEmailProps extends RecoveryNoticeProps {
 }
 
 /** "A recovery code was used": a code stood in for the second factor at a sign-in. */
-export function RecoveryCodeUsedEmail({ brand, baseUrl, unusedCodes }: RecoveryCodeUsedEmailProps) {
+export function RecoveryCodeUsedEmail({
+  brand,
+  baseUrl,
+  unusedCodes,
+}: RecoveryCodeUsedEmailProps) {
   const left =
     unusedCodes === 0
       ? 'It was the last unused code of your set: create a new set before you need one.'
@@ -50,8 +55,9 @@ export function RecoveryCodeUsedEmail({ brand, baseUrl, unusedCodes }: RecoveryC
       title="A recovery code was used"
     >
       <Paragraph brand={brand}>
-        A recovery code was just used in place of the second factor to sign in to the account that
-        uses this email address, or to reset its password. {left}
+        A recovery code was just used in place of the second factor to sign in
+        to the account that uses this email address, or to reset its password.{' '}
+        {left}
       </Paragraph>
       <NotYou brand={brand} />
     </EngineMailLayout>
@@ -61,7 +67,10 @@ export function RecoveryCodeUsedEmail({ brand, baseUrl, unusedCodes }: RecoveryC
 export const RECOVERY_CODE_USED_SUBJECT = 'A recovery code was used to sign in';
 
 /** "Recovery codes were regenerated": a new set replaced the old one. */
-export function RecoveryCodesRegeneratedEmail({ brand, baseUrl }: RecoveryNoticeProps) {
+export function RecoveryCodesRegeneratedEmail({
+  brand,
+  baseUrl,
+}: RecoveryNoticeProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -70,19 +79,23 @@ export function RecoveryCodesRegeneratedEmail({ brand, baseUrl }: RecoveryNotice
       title="Your recovery codes were replaced"
     >
       <Paragraph brand={brand}>
-        A new set of recovery codes was just created for the account that uses this email address,
-        and every code of the old set stopped working. Keep the new codes somewhere safe, apart from
-        your devices.
+        A new set of recovery codes was just created for the account that uses
+        this email address, and every code of the old set stopped working. Keep
+        the new codes somewhere safe, apart from your devices.
       </Paragraph>
       <NotYou brand={brand} />
     </EngineMailLayout>
   );
 }
 
-export const RECOVERY_CODES_REGENERATED_SUBJECT = 'Your recovery codes were replaced';
+export const RECOVERY_CODES_REGENERATED_SUBJECT =
+  'Your recovery codes were replaced';
 
 /** "Recovery codes failed 100 times": wrong codes, 100 in a row (ADR-017 Decision 7). */
-export function RecoveryCodesFailedEmail({ brand, baseUrl }: RecoveryNoticeProps) {
+export function RecoveryCodesFailedEmail({
+  brand,
+  baseUrl,
+}: RecoveryNoticeProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -91,13 +104,14 @@ export function RecoveryCodesFailedEmail({ brand, baseUrl }: RecoveryNoticeProps
       title="Wrong recovery codes were tried"
     >
       <Paragraph brand={brand}>
-        Wrong recovery codes were entered 100 times in a row for the account that uses this email
-        address, each after its password or after a code mailed to this address. Every further try
-        now waits up to 15 minutes.
+        Wrong recovery codes were entered 100 times in a row for the account
+        that uses this email address, each after its password or after a code
+        mailed to this address. Every further try now waits up to 15 minutes.
       </Paragraph>
       <NotYou brand={brand} />
     </EngineMailLayout>
   );
 }
 
-export const RECOVERY_CODES_FAILED_SUBJECT = 'Wrong recovery codes were tried on your account';
+export const RECOVERY_CODES_FAILED_SUBJECT =
+  'Wrong recovery codes were tried on your account';

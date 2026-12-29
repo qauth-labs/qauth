@@ -3,7 +3,18 @@ import {
   isUniqueConstraintError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, count, desc, eq, gt, inArray, isNull, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import type {
   NewRealmKeyInput,
@@ -66,7 +77,9 @@ const REALM_KEYS_LOCK_PREFIX = 'qauth:realm-keys:';
  * @param defaultDb - Database client to use for queries
  * @returns Repository implementing {@link RealmKeysRepository}
  */
-export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysRepository {
+export function createRealmKeysRepository(
+  defaultDb: DbClient
+): RealmKeysRepository {
   return {
     async create(input: NewRealmKeyInput, tx?: DbClient): Promise<RealmKey> {
       const invoker = tx ?? defaultDb;
@@ -75,7 +88,10 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
         // all-or-nothing even when the caller catches the error and goes on.
         return await invoker.transaction(async (innerTx) => {
           const created = returnedRow(
-            await innerTx.insert(realmKeys).values(input.key).returning(REALM_KEY_COLUMNS),
+            await innerTx
+              .insert(realmKeys)
+              .values(input.key)
+              .returning(REALM_KEY_COLUMNS),
             'realmKeys.create'
           );
 
@@ -96,14 +112,19 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
         });
       } catch (error) {
         if (isUniqueConstraintError(error)) {
-          const constraint = extractConstraintName(error) || 'realm_keys_realm_id_kid_unique';
+          const constraint =
+            extractConstraintName(error) || 'realm_keys_realm_id_kid_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
       }
     },
 
-    async findByKid(realmId: string, kid: string, tx?: DbClient): Promise<RealmKey | undefined> {
+    async findByKid(
+      realmId: string,
+      kid: string,
+      tx?: DbClient
+    ): Promise<RealmKey | undefined> {
       const invoker = tx ?? defaultDb;
       const [key] = await invoker
         .select(REALM_KEY_COLUMNS)
@@ -147,7 +168,11 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
       const rows = await invoker
         .selectDistinct({ realmId: realmKeys.realmId })
         .from(realmKeys)
-        .where(afterRealmId === null ? undefined : gt(realmKeys.realmId, afterRealmId))
+        .where(
+          afterRealmId === null
+            ? undefined
+            : gt(realmKeys.realmId, afterRealmId)
+        )
         .orderBy(asc(realmKeys.realmId))
         .limit(limit);
       return rows.map((row) => row.realmId);
@@ -159,12 +184,22 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
         .selectDistinctOn([realmKeys.kekRef], REALM_KEY_COLUMNS)
         .from(realmKeys)
         .where(inArray(realmKeys.status, ['active', 'next']))
-        .orderBy(asc(realmKeys.kekRef), desc(realmKeys.createdAt), desc(realmKeys.id))
+        .orderBy(
+          asc(realmKeys.kekRef),
+          desc(realmKeys.createdAt),
+          desc(realmKeys.id)
+        )
         .limit(limit);
     },
 
-    async listPublicByRealm(realmId: string, tx?: DbClient): Promise<RealmPublicKey[]> {
-      return createRealmPublicKeysRepository(defaultDb).listByRealm(realmId, tx);
+    async listPublicByRealm(
+      realmId: string,
+      tx?: DbClient
+    ): Promise<RealmPublicKey[]> {
+      return createRealmPublicKeysRepository(defaultDb).listByRealm(
+        realmId,
+        tx
+      );
     },
 
     async anotherRealmPublishes(
@@ -219,22 +254,39 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
       const columns =
         change.status === 'active'
           ? { status: change.status, activateAt: change.activateAt }
-          : { status: change.status, retireAt: change.retireAt, unpublishAt: change.unpublishAt };
+          : {
+              status: change.status,
+              retireAt: change.retireAt,
+              unpublishAt: change.unpublishAt,
+            };
       return invoker.transaction(async (innerTx) => {
         const [updated] = await innerTx
           .update(realmKeys)
           .set(columns)
           .where(
-            and(eq(realmKeys.realmId, realmId), eq(realmKeys.kid, kid), eq(realmKeys.status, from))
+            and(
+              eq(realmKeys.realmId, realmId),
+              eq(realmKeys.kid, kid),
+              eq(realmKeys.status, from)
+            )
           )
           .returning(REALM_KEY_COLUMNS);
         // The status already reached the public row through its foreign key;
         // its JWKS window is its own column.
-        if (updated !== undefined && change.status === 'retired' && change.unpublishAt !== null) {
+        if (
+          updated !== undefined &&
+          change.status === 'retired' &&
+          change.unpublishAt !== null
+        ) {
           await innerTx
             .update(realmPublicKeys)
             .set({ unpublishAt: change.unpublishAt })
-            .where(and(eq(realmPublicKeys.realmId, realmId), eq(realmPublicKeys.kid, kid)))
+            .where(
+              and(
+                eq(realmPublicKeys.realmId, realmId),
+                eq(realmPublicKeys.kid, kid)
+              )
+            )
             .returning({ kid: realmPublicKeys.kid });
         }
         return updated;
@@ -275,8 +327,15 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
         // JWKS window ends now, and never before it opened.
         await innerTx
           .update(realmPublicKeys)
-          .set({ unpublishAt: sql`greatest(${realmPublicKeys.publishAt}, ${at})` })
-          .where(and(eq(realmPublicKeys.realmId, realmId), eq(realmPublicKeys.kid, kid)));
+          .set({
+            unpublishAt: sql`greatest(${realmPublicKeys.publishAt}, ${at})`,
+          })
+          .where(
+            and(
+              eq(realmPublicKeys.realmId, realmId),
+              eq(realmPublicKeys.kid, kid)
+            )
+          );
         await innerTx
           .insert(realmKeyDenylist)
           .values({
@@ -308,7 +367,11 @@ export function createRealmKeysRepository(defaultDb: DbClient): RealmKeysReposit
     ): Promise<RealmKeyRewrapCandidate[]> {
       const invoker = tx ?? defaultDb;
       return invoker
-        .select({ id: realmKeys.id, realmId: realmKeys.realmId, kid: realmKeys.kid })
+        .select({
+          id: realmKeys.id,
+          realmId: realmKeys.realmId,
+          kid: realmKeys.kid,
+        })
         .from(realmKeys)
         .where(
           afterId === null

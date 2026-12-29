@@ -68,7 +68,9 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
 
   const files = migrationFiles();
   const target = files.find((f) => f.idx === MIGRATION_IDX)?.file;
-  const preFiles = files.filter((f) => f.idx < MIGRATION_IDX).map((f) => f.file);
+  const preFiles = files
+    .filter((f) => f.idx < MIGRATION_IDX)
+    .map((f) => f.file);
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -99,12 +101,17 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
   }
 
   async function migrate(): Promise<void> {
-    if (!target) throw new Error(`migration ${MIGRATION_IDX} is not in the journal`);
+    if (!target)
+      throw new Error(`migration ${MIGRATION_IDX} is not in the journal`);
     await applyMigrationFile(db(), target);
   }
 
   /** A pre-0034 realm, its RP ID as 0028 stored it, and `updated_at`. */
-  async function seedRealm(name: string, rpId: string | null, updatedAt: number): Promise<string> {
+  async function seedRealm(
+    name: string,
+    rpId: string | null,
+    updatedAt: number
+  ): Promise<string> {
     const { rows } = await db().query(
       `INSERT INTO realms (name, issuer, webauthn_rp_id, updated_at)
        VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -119,9 +126,10 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
     externalSub: string,
     createdAt: number
   ): Promise<void> {
-    const { rows } = await db().query(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realmId,
-    ]);
+    const { rows } = await db().query(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
     await db().query(
       `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub, created_at)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -129,9 +137,10 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
     );
   }
 
-  async function readRealm(
-    id: string
-  ): Promise<{ webauthn_rp_id: string | null; webauthn_rp_id_locked_at: string | null }> {
+  async function readRealm(id: string): Promise<{
+    webauthn_rp_id: string | null;
+    webauthn_rp_id_locked_at: string | null;
+  }> {
     const { rows } = await db().query(
       `SELECT webauthn_rp_id, webauthn_rp_id_locked_at FROM realms WHERE id = $1`,
       [id]
@@ -143,7 +152,12 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
     const parent = await seedRealm('parent', 'example.com', 1_700_000_000_500);
     await seedCredential(parent, 'webauthn', 'c2Vjb25k', 1_700_000_000_300);
     await seedCredential(parent, 'webauthn', 'Zmlyc3Q', 1_700_000_000_100);
-    await seedCredential(parent, 'password', 'ada@example.com', 1_600_000_000_000);
+    await seedCredential(
+      parent,
+      'password',
+      'ada@example.com',
+      1_600_000_000_000
+    );
     const host = await seedRealm('host', 'host.example.com', 1_700_000_000_900);
     await seedCredential(host, 'webauthn', 'aG9zdA', 1_700_000_000_200);
 
@@ -158,12 +172,21 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
       webauthn_rp_id_locked_at: '1700000000200',
     });
     await expect(
-      db().query(`UPDATE realms SET webauthn_rp_id = NULL WHERE id = $1`, [parent])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_webauthn_rp_id_locked' });
+      db().query(`UPDATE realms SET webauthn_rp_id = NULL WHERE id = $1`, [
+        parent,
+      ])
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_webauthn_rp_id_locked',
+    });
   });
 
   it('locks a realm whose stored RP ID outlived its passkeys at its last update', async () => {
-    const realm = await seedRealm('orphan', 'orphan.example.com', 1_700_000_000_700);
+    const realm = await seedRealm(
+      'orphan',
+      'orphan.example.com',
+      1_700_000_000_700
+    );
 
     await migrate();
 
@@ -187,7 +210,12 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
 
   it('leaves a realm with no passkey unlocked, and lets its RP ID change, which 0028 forbade', async () => {
     const realm = await seedRealm('fresh', null, 1_700_000_000_000);
-    await seedCredential(realm, 'password', 'grace@example.com', 1_700_000_000_000);
+    await seedCredential(
+      realm,
+      'password',
+      'grace@example.com',
+      1_700_000_000_000
+    );
 
     await migrate();
 
@@ -195,8 +223,13 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
       webauthn_rp_id: null,
       webauthn_rp_id_locked_at: null,
     });
-    await db().query(`UPDATE realms SET webauthn_rp_id = 'example.com' WHERE id = $1`, [realm]);
-    await db().query(`UPDATE realms SET webauthn_rp_id = NULL WHERE id = $1`, [realm]);
+    await db().query(
+      `UPDATE realms SET webauthn_rp_id = 'example.com' WHERE id = $1`,
+      [realm]
+    );
+    await db().query(`UPDATE realms SET webauthn_rp_id = NULL WHERE id = $1`, [
+      realm,
+    ]);
     expect((await readRealm(realm)).webauthn_rp_id).toBeNull();
   });
 
@@ -207,11 +240,17 @@ describe('migration 0034 — realms.webauthn_rp_id_locked_at (seed-then-migrate)
       `SELECT tgname FROM pg_trigger WHERE tgrelid = 'realms'::regclass AND NOT tgisinternal
        ORDER BY tgname`
     );
-    expect(triggers.map((row) => row.tgname)).toContain('realms_webauthn_rp_id_locked');
-    expect(triggers.map((row) => row.tgname)).not.toContain('realms_webauthn_rp_id_permanent');
+    expect(triggers.map((row) => row.tgname)).toContain(
+      'realms_webauthn_rp_id_locked'
+    );
+    expect(triggers.map((row) => row.tgname)).not.toContain(
+      'realms_webauthn_rp_id_permanent'
+    );
     const { rows: functions } = await db().query<{ proname: string }>(
       `SELECT proname FROM pg_proc WHERE proname LIKE 'realms_webauthn_rp_id_%' ORDER BY proname`
     );
-    expect(functions.map((row) => row.proname)).toEqual(['realms_webauthn_rp_id_locked']);
+    expect(functions.map((row) => row.proname)).toEqual([
+      'realms_webauthn_rp_id_locked',
+    ]);
   });
 });

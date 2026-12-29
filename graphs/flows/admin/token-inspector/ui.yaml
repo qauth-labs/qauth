@@ -73,7 +73,7 @@ nodes:
       - inspectorFailed
     script: actions
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:28
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:39
   heading:
     type: text
     component: Heading
@@ -86,7 +86,7 @@ nodes:
       - inspectorNotIssued
       - inspectorLimited
       - inspectorFailed
-    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:35
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:49
   intro:
     type: text
     component: Text
@@ -98,7 +98,7 @@ nodes:
       - inspectorNotIssued
       - inspectorLimited
       - inspectorFailed
-    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:38
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:52
 
   # The form: the field is emptied as the call starts, so it is empty in every state but the first.
   tokenField:
@@ -114,7 +114,7 @@ nodes:
       - inspectorNotIssued
       - inspectorLimited
       - inspectorFailed
-    source: libs/ui/src/interactive/token-inspector.tsx:340
+    source: libs/ui/src/interactive/token-inspector.tsx:364
   fieldHelp:
     type: text
     component: Text
@@ -126,7 +126,7 @@ nodes:
       - inspectorNotIssued
       - inspectorLimited
       - inspectorFailed
-    source: libs/ui/src/interactive/token-inspector.tsx:352
+    source: libs/ui/src/interactive/token-inspector.tsx:381
   inspect:
     type: action
     component: Button
@@ -143,7 +143,7 @@ nodes:
       - inspectorNotIssued
       - inspectorLimited
       - inspectorFailed
-    source: libs/ui/src/interactive/token-inspector.tsx:357
+    source: libs/ui/src/interactive/token-inspector.tsx:386
 
   # What the inspection says.
   inspectingStatus:
@@ -153,7 +153,7 @@ nodes:
     tone: neutral
     text: { key: Inspector.inspecting }
     in: [inspecting]
-    source: libs/ui/src/interactive/token-inspector.tsx:362
+    source: libs/ui/src/interactive/token-inspector.tsx:391
   notIssuedNotice:
     type: status
     component: Status
@@ -161,7 +161,7 @@ nodes:
     tone: info
     text: { key: Inspector.notIssued }
     in: [inspectorNotIssued]
-    source: libs/ui/src/interactive/token-inspector.tsx:370
+    source: libs/ui/src/interactive/token-inspector.tsx:399
   limitedAlert:
     type: alert
     component: Alert
@@ -169,7 +169,7 @@ nodes:
     tone: danger
     text: { key: Inspector.limited }
     in: [inspectorLimited]
-    source: libs/ui/src/interactive/token-inspector.tsx:370
+    source: libs/ui/src/interactive/token-inspector.tsx:399
   failedAlert:
     type: alert
     component: Alert
@@ -177,7 +177,7 @@ nodes:
     tone: danger
     text: { key: Inspector.failed }
     in: [inspectorFailed]
-    source: libs/ui/src/interactive/token-inspector.tsx:370
+    source: libs/ui/src/interactive/token-inspector.tsx:399
 
   # The details of a token the realm issued.
   resultHeading:
@@ -186,7 +186,7 @@ nodes:
     role: heading
     text: { key: Inspector.result }
     in: [inspectorShowsToken]
-    source: libs/ui/src/interactive/token-inspector.tsx:257
+    source: libs/ui/src/interactive/token-inspector.tsx:271
   validSummary:
     type: status
     component: Status
@@ -195,7 +195,7 @@ nodes:
     text: { key: Inspector.valid }
     when: "ended == 'none'"
     in: [inspectorShowsToken]
-    source: libs/ui/src/interactive/token-inspector.tsx:261
+    source: libs/ui/src/interactive/token-inspector.tsx:275
   endedSummary:
     type: alert
     component: Alert
@@ -204,14 +204,14 @@ nodes:
     text: { key: Inspector.ended }
     when: "ended == 'some'"
     in: [inspectorShowsToken]
-    source: libs/ui/src/interactive/token-inspector.tsx:263
+    source: libs/ui/src/interactive/token-inspector.tsx:281
   endedReasons:
     type: text
     component: Text
     text: { key: Inspector.endedReasons, params: { reasons: reasons } }
     when: "ended == 'some'"
     in: [inspectorShowsToken]
-    source: libs/ui/src/interactive/token-inspector.tsx:264
+    source: libs/ui/src/interactive/token-inspector.tsx:286
   detailLabel:
     type: text
     component: Text
@@ -219,7 +219,7 @@ nodes:
     text: { key: Inspector.detailLabel, params: { label: row.label } }
     repeat: inspection.rows
     in: [inspectorShowsToken]
-    source: libs/ui/src/interactive/token-inspector.tsx:267
+    source: libs/ui/src/interactive/token-inspector.tsx:289
   detailValue:
     type: text
     component: Text
@@ -227,7 +227,7 @@ nodes:
     text: { key: Inspector.detailValue, params: { value: row.value } }
     repeat: inspection.rows
     in: [inspectorShowsToken]
-    source: libs/ui/src/interactive/token-inspector.tsx:267
+    source: libs/ui/src/interactive/token-inspector.tsx:289
 
 rules:
   - id: the-token-is-never-shown-again

@@ -3,7 +3,10 @@ import { createHash } from 'node:crypto';
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 import { USER_PROFILE_FIELD_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+import {
+  IMPORTED_PROFILE_SOURCE,
+  PROFILE_SOURCES,
+} from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -40,18 +43,24 @@ import { maskIdentifier } from './operations';
 
 /** The repositories the reads use, with the transaction they read in. */
 type AccountServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['users']['findById']>[2];
+type Transaction = Parameters<
+  FastifyInstance['repositories']['users']['findById']
+>[2];
 type UserRow = NonNullable<
   Awaited<ReturnType<FastifyInstance['repositories']['users']['findById']>>
 >;
 type CredentialRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['userCredentials']['listSummariesByUserIds']>
+  ReturnType<
+    FastifyInstance['repositories']['userCredentials']['listSummariesByUserIds']
+  >
 >[number];
 type InvitationRow = Awaited<
   ReturnType<FastifyInstance['repositories']['users']['findInvitations']>
 >[number];
 type AttributeRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['userAttributes']['listForAccount']>
+  ReturnType<
+    FastifyInstance['repositories']['userAttributes']['listForAccount']
+  >
 >[number];
 
 const timestamp = z.iso.datetime();
@@ -65,7 +74,8 @@ export const adminUserCredentialSchema = z
         'Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow.',
     }),
     primary: z.boolean().meta({
-      description: 'Whether it is the primary identity: the credential that created the account.',
+      description:
+        'Whether it is the primary identity: the credential that created the account.',
     }),
     disabled: z.boolean(),
     identifier: z.string().nullable().meta({
@@ -95,7 +105,9 @@ export const adminUserInvitationSchema = z
         'How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy).',
     }),
     createdAt: timestamp,
-    expiresAt: timestamp.meta({ description: 'From then on, the link is refused.' }),
+    expiresAt: timestamp.meta({
+      description: 'From then on, the link is refused.',
+    }),
     usedAt: timestamp.nullable().meta({
       description: 'When the link was used; null while it is not.',
     }),
@@ -106,7 +118,10 @@ export const adminUserInvitationSchema = z
 export const adminUserRecoveryCodesSchema = z
   .object({
     issuedAt: timestamp,
-    unused: z.int().min(0).meta({ description: 'How many of its codes are unused.' }),
+    unused: z
+      .int()
+      .min(0)
+      .meta({ description: 'How many of its codes are unused.' }),
   })
   .meta({ id: 'AdminUserRecoveryCodes' });
 
@@ -119,15 +134,19 @@ const adminUserFields = {
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
   serviceAccount: z.boolean().meta({
-    description: "Whether it is a service account's account (#522): no admin edits or switches it.",
+    description:
+      "Whether it is a service account's account (#522): no admin edits or switches it.",
   }),
   operatorVerifiedAt: timestamp.nullable().meta({
-    description: 'When an operator verified the account (users.verify); null when none has.',
+    description:
+      'When an operator verified the account (users.verify); null when none has.',
   }),
   createdAt: timestamp,
   updatedAt: timestamp,
   lastSignInAt: timestamp.nullable(),
-  credentials: z.array(adminUserCredentialSchema).meta({ description: 'By id.' }),
+  credentials: z
+    .array(adminUserCredentialSchema)
+    .meta({ description: 'By id.' }),
   invitation: adminUserInvitationSchema.nullable().meta({
     description:
       "The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none.",
@@ -135,7 +154,9 @@ const adminUserFields = {
 };
 
 /** An account, as `users.list` pages it and the account's changes answer it. */
-export const adminUserSchema = z.object(adminUserFields).meta({ id: 'AdminUser' });
+export const adminUserSchema = z
+  .object(adminUserFields)
+  .meta({ id: 'AdminUser' });
 
 /** One attribute of an account, as `users.get` reads it. */
 export const adminUserAttributeSchema = z
@@ -156,9 +177,16 @@ export const adminUserAttributeSchema = z
  * `users.get` reads it (#697).
  */
 export const adminUserProfileFieldSchema = USER_PROFILE_FIELD_SCHEMA.extend({
-  value: z.string().nullable().meta({ description: 'The account’s value; null for none.' }),
+  value: z
+    .string()
+    .nullable()
+    .meta({ description: 'The account’s value; null for none.' }),
   source: z
-    .enum([PROFILE_SOURCES.user, PROFILE_SOURCES.admin, IMPORTED_PROFILE_SOURCE])
+    .enum([
+      PROFILE_SOURCES.user,
+      PROFILE_SOURCES.admin,
+      IMPORTED_PROFILE_SOURCE,
+    ])
     .nullable()
     .meta({
       description:
@@ -171,9 +199,12 @@ export const adminUserDetailSchema = z
   .object({
     ...adminUserFields,
     recoveryCodes: adminUserRecoveryCodesSchema.nullable().meta({
-      description: 'The set of recovery codes the account holds; null for none.',
+      description:
+        'The set of recovery codes the account holds; null for none.',
     }),
-    attributes: z.array(adminUserAttributeSchema).meta({ description: 'By key, then source.' }),
+    attributes: z
+      .array(adminUserAttributeSchema)
+      .meta({ description: 'By key, then source.' }),
     profile: z.array(adminUserProfileFieldSchema).meta({
       description:
         "The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others.",
@@ -259,7 +290,9 @@ function credentialOf(
   };
 }
 
-function invitationOf(row: InvitationRow): NonNullable<AdminUser['invitation']> {
+function invitationOf(
+  row: InvitationRow
+): NonNullable<AdminUser['invitation']> {
   return {
     address: row.address,
     delivery: row.delivery,
@@ -282,11 +315,16 @@ function adminUserOf(
     firstName: user.firstName,
     lastName: user.lastName,
     serviceAccount: user.isServiceAccount,
-    operatorVerifiedAt: user.operatorVerifiedAt === null ? null : rfc3339(user.operatorVerifiedAt),
+    operatorVerifiedAt:
+      user.operatorVerifiedAt === null
+        ? null
+        : rfc3339(user.operatorVerifiedAt),
     createdAt: rfc3339(user.createdAt),
     updatedAt: rfc3339(user.updatedAt),
     lastSignInAt: user.lastLoginAt === null ? null : rfc3339(user.lastLoginAt),
-    credentials: [...credentials].sort(byId).map((row) => credentialOf(row, importedFormats)),
+    credentials: [...credentials]
+      .sort(byId)
+      .map((row) => credentialOf(row, importedFormats)),
     invitation: invitation === undefined ? null : invitationOf(invitation),
   };
 }
@@ -305,8 +343,16 @@ export async function adminUsersOf(
   if (users.length === 0) return [];
   const ids = users.map((user) => user.id);
   const [credentials, importedFormats, invitations] = await Promise.all([
-    server.repositories.userCredentials.listSummariesByUserIds(realmId, ids, tx),
-    server.repositories.userCredentials.findImportedHashFormats(realmId, ids, tx),
+    server.repositories.userCredentials.listSummariesByUserIds(
+      realmId,
+      ids,
+      tx
+    ),
+    server.repositories.userCredentials.findImportedHashFormats(
+      realmId,
+      ids,
+      tx
+    ),
     server.repositories.users.findInvitations(realmId, ids, tx),
   ]);
   const credentialsOf = new Map<string, CredentialRow[]>();
@@ -369,8 +415,16 @@ export async function readAccount(
     recoveryCodes,
     attributes,
   ] = await Promise.all([
-    server.repositories.userCredentials.listSummariesByUserIds(realmId, [row.id], tx),
-    server.repositories.userCredentials.findImportedHashFormats(realmId, [row.id], tx),
+    server.repositories.userCredentials.listSummariesByUserIds(
+      realmId,
+      [row.id],
+      tx
+    ),
+    server.repositories.userCredentials.findImportedHashFormats(
+      realmId,
+      [row.id],
+      tx
+    ),
     server.repositories.users.findInvitations(realmId, [row.id], tx),
     row.isServiceAccount
       ? Promise.resolve(true)
@@ -387,7 +441,9 @@ export async function readAccount(
     .sort(byKeyThenSource);
   const user = adminUserOf(row, credentials, importedFormats, invitation);
   const now = Date.now();
-  const provedAddress = credentials.some((credential) => credential.providerType === 'password')
+  const provedAddress = credentials.some(
+    (credential) => credential.providerType === 'password'
+  )
     ? undefined
     : attributes.find(
         (attribute) =>
@@ -410,13 +466,15 @@ export async function readAccount(
     notValidBefore: row.notValidBefore,
     // Without `importedHashFormat`: a sign-in replaces the hash at any time,
     // and no admin's change depends on it, so it must not change the version.
-    credentials: user.credentials.map(({ id, type, primary, disabled, identifier }) => ({
-      id,
-      type,
-      primary,
-      disabled,
-      identifier,
-    })),
+    credentials: user.credentials.map(
+      ({ id, type, primary, disabled, identifier }) => ({
+        id,
+        type,
+        primary,
+        disabled,
+        identifier,
+      })
+    ),
     invitation:
       invitation === undefined
         ? null
@@ -426,7 +484,8 @@ export async function readAccount(
             expiresAt: invitation.expiresAt,
             usedAt: invitation.usedAt,
           },
-    recoveryCodes: recoveryCodes === undefined ? null : { issuedAt: recoveryCodes.issuedAt },
+    recoveryCodes:
+      recoveryCodes === undefined ? null : { issuedAt: recoveryCodes.issuedAt },
     ...(profile.length === 0 ? {} : { profile }),
     ...(provedAddress === undefined ? {} : { provedAddress }),
   };
@@ -436,7 +495,10 @@ export async function readAccount(
     recoveryCodes:
       recoveryCodes === undefined
         ? null
-        : { issuedAt: rfc3339(recoveryCodes.issuedAt), unused: recoveryCodes.unused },
+        : {
+            issuedAt: rfc3339(recoveryCodes.issuedAt),
+            unused: recoveryCodes.unused,
+          },
     attributes,
   };
 }
@@ -446,7 +508,9 @@ export async function readAccount(
  * canonical JSON. The account's `ETag` is this value quoted.
  */
 export function accountStateVersion(state: AccountState): string {
-  return createHash('sha256').update(canonicalizeJson(state), 'utf8').digest('base64url');
+  return createHash('sha256')
+    .update(canonicalizeJson(state), 'utf8')
+    .digest('base64url');
 }
 
 /** The `ETag` of an account whose state is `state`. */
@@ -460,8 +524,12 @@ export function accountEntityTag(state: AccountState): string {
  *
  * @throws AccountAdministrationConflictError naming the refusal
  */
-export function refuseUnchangeableAccount(state: AccountState, change: 'profile' | 'switch'): void {
-  if (state.serviceAccount) throw new AccountAdministrationConflictError('service_account');
+export function refuseUnchangeableAccount(
+  state: AccountState,
+  change: 'profile' | 'switch'
+): void {
+  if (state.serviceAccount)
+    throw new AccountAdministrationConflictError('service_account');
   if (change === 'switch' && state.administrator) {
     throw new AccountAdministrationConflictError('administrator');
   }
@@ -512,7 +580,10 @@ export function auditedAccount(
  * The fields whose value or source differs between two states of one
  * account, by name: what an audit row names in place of the values.
  */
-export function profileChangedBetween(before: AccountState, after: AccountState): string[] {
+export function profileChangedBetween(
+  before: AccountState,
+  after: AccountState
+): string[] {
   const rows = (state: AccountState) =>
     new Map(
       [...new Set((state.profile ?? []).map(({ key }) => key))].map((key) => [
@@ -540,7 +611,9 @@ export function profileChangedBetween(before: AccountState, after: AccountState)
  * and the person's own change of it stops the link, so the two agree.
  */
 export function contactAddressOf(state: AccountState): string | null {
-  const password = state.credentials.find((credential) => credential.type === 'password');
+  const password = state.credentials.find(
+    (credential) => credential.type === 'password'
+  );
   if (password !== undefined) return password.identifier;
   return state.invitation?.address ?? state.provedAddress ?? null;
 }

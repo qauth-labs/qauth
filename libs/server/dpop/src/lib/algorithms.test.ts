@@ -13,7 +13,9 @@ describe('the DPoP algorithms', () => {
     for (const alg of ['none', 'HS256', 'HS384', 'HS512', 'dir', 'RSA-OAEP']) {
       expect(isDpopAlgorithm(alg)).toBe(false);
     }
-    expect(DPOP_SIGNATURE_ALGORITHMS.every((alg) => isDpopAlgorithm(alg))).toBe(true);
+    expect(DPOP_SIGNATURE_ALGORITHMS.every((alg) => isDpopAlgorithm(alg))).toBe(
+      true
+    );
   });
 
   it('leaves RSASSA-PKCS1-v1_5 out of the default and keeps the rest', () => {

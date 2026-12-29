@@ -8,8 +8,22 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { createLocalJWKSet, type JSONWebKeySet, type JWTPayload, jwtVerify } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createLocalJWKSet,
+  type JSONWebKeySet,
+  type JWTPayload,
+  jwtVerify,
+} from 'jose';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -66,23 +80,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while a test
 // sets one, the real ones otherwise.
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** Keys this suite sets that the harness does not clear between boots. */
 const SUITE_KEYS = [
@@ -111,7 +131,10 @@ function challengeOf(header: unknown): Record<string, string> {
   const value = String(header);
   expect(value.startsWith('Bearer ')).toBe(true);
   return Object.fromEntries(
-    [...value.matchAll(/([a-z_]+)="([^"]*)"/g)].map(([, name, param]) => [name, param])
+    [...value.matchAll(/([a-z_]+)="([^"]*)"/g)].map(([, name, param]) => [
+      name,
+      param,
+    ])
   );
 }
 
@@ -142,7 +165,12 @@ function respond(
   headers: Record<string, string> = {}
 ): StandInResponse {
   const text = body === undefined ? '' : JSON.stringify(body);
-  return { statusCode, headers, body: text, json: <T>() => JSON.parse(text) as T };
+  return {
+    statusCode,
+    headers,
+    body: text,
+    json: <T>() => JSON.parse(text) as T,
+  };
 }
 
 /**
@@ -169,24 +197,37 @@ function mcpServer(issuer: string, jwks: JSONWebKeySet): StandInMcpServer {
     }
     let claims: JWTPayload;
     try {
-      ({ payload: claims } = await jwtVerify(authorization.slice('Bearer '.length), keys, {
-        issuer,
-        audience: MCP_RESOURCE,
-        algorithms: ['EdDSA'],
-      }));
+      ({ payload: claims } = await jwtVerify(
+        authorization.slice('Bearer '.length),
+        keys,
+        {
+          issuer,
+          audience: MCP_RESOURCE,
+          algorithms: ['EdDSA'],
+        }
+      ));
     } catch {
-      return respond(401, undefined, { 'www-authenticate': challenge('invalid_token') });
+      return respond(401, undefined, {
+        'www-authenticate': challenge('invalid_token'),
+      });
     }
-    const held = new Set((typeof claims['scope'] === 'string' ? claims['scope'] : '').split(' '));
+    const held = new Set(
+      (typeof claims['scope'] === 'string' ? claims['scope'] : '').split(' ')
+    );
     if (!needed.every((one) => held.has(one))) {
-      return respond(403, undefined, { 'www-authenticate': challenge('insufficient_scope') });
+      return respond(403, undefined, {
+        'www-authenticate': challenge('insufficient_scope'),
+      });
     }
     return { subject: claims.sub ?? '' };
   }
 
   return {
     async inject(request) {
-      if (request.method === 'GET' && request.url === '/.well-known/oauth-protected-resource') {
+      if (
+        request.method === 'GET' &&
+        request.url === '/.well-known/oauth-protected-resource'
+      ) {
         return respond(200, {
           resource: MCP_RESOURCE,
           authorization_servers: [issuer],
@@ -195,13 +236,21 @@ function mcpServer(issuer: string, jwks: JSONWebKeySet): StandInMcpServer {
         });
       }
       if (request.method === 'GET' && request.url === '/mcp/memory') {
-        const checked = await guard(request.headers?.['authorization'], ['mcp:read']);
+        const checked = await guard(request.headers?.['authorization'], [
+          'mcp:read',
+        ]);
         if ('statusCode' in checked) return checked;
-        return respond(200, { subject: checked.subject, items: Object.fromEntries(store) });
+        return respond(200, {
+          subject: checked.subject,
+          items: Object.fromEntries(store),
+        });
       }
       const key = /^\/mcp\/memory\/([^/]+)$/.exec(request.url)?.[1];
       if (request.method === 'PUT' && key !== undefined) {
-        const checked = await guard(request.headers?.['authorization'], ['mcp:read', 'mcp:write']);
+        const checked = await guard(request.headers?.['authorization'], [
+          'mcp:read',
+          'mcp:write',
+        ]);
         if ('statusCode' in checked) return checked;
         store.set(key, request.payload?.value ?? '');
         return respond(200, { ok: true, key });
@@ -250,7 +299,10 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
     net.dns.clear();
     net.dns.set(CLIENT_HOST, [CLIENT_ADDRESS]);
     documentHost.handler = (_req, _body, res) => {
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=600' });
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'max-age=600',
+      });
       res.end(
         JSON.stringify({
           client_id: CLIENT_ID,
@@ -272,8 +324,16 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
     if (!realm) throw new Error('default realm missing');
     await app.repositories.protectedResources.create(realm.id, MCP_RESOURCE, {
       scopes: [
-        { scope: 'mcp:read', text: { en: 'Read your memory store' }, sensitive: false },
-        { scope: 'mcp:write', text: { en: 'Change your memory store' }, sensitive: false },
+        {
+          scope: 'mcp:read',
+          text: { en: 'Read your memory store' },
+          sensitive: false,
+        },
+        {
+          scope: 'mcp:write',
+          text: { en: 'Change your memory store' },
+          sensitive: false,
+        },
       ],
       anyClient: true,
       clientIds: [],
@@ -290,7 +350,10 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
     });
     expect(discovery.statusCode, discovery.body).toBe(200);
     const issuer = discovery.json<{ issuer: string }>().issuer;
-    const jwks = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const jwks = await app.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(jwks.statusCode, jwks.body).toBe(200);
     mcp = mcpServer(issuer, jwks.json<JSONWebKeySet>());
   }, 120_000);
@@ -314,7 +377,9 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
    * the user's browser runs it: the consent step, allowed, and the code
    * redeemed. Returns the scopes the step showed and the access token.
    */
-  async function authorize(scope: string): Promise<{ shown: string[]; accessToken: string }> {
+  async function authorize(
+    scope: string
+  ): Promise<{ shown: string[]; accessToken: string }> {
     const app = server();
     const pkce = pkcePair();
     const response = await app.inject({
@@ -357,7 +422,10 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
       }).toString(),
     });
     expect(token.statusCode, token.body).toBe(200);
-    return { shown, accessToken: token.json<{ access_token: string }>().access_token };
+    return {
+      shown,
+      accessToken: token.json<{ access_token: string }>().access_token,
+    };
   }
 
   it('ends the step-up loop with a token that carries the challenged scope', async () => {
@@ -367,7 +435,10 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
     const first = await mcpApp.inject({ method: 'GET', url: '/mcp/memory' });
     expect(first.statusCode).toBe(401);
     const unauthorized = challengeOf(first.headers['www-authenticate']);
-    expect(unauthorized).toEqual({ scope: 'mcp:read', resource_metadata: METADATA_URL });
+    expect(unauthorized).toEqual({
+      scope: 'mcp:read',
+      resource_metadata: METADATA_URL,
+    });
     const metadata = await mcpApp.inject({
       method: 'GET',
       url: '/.well-known/oauth-protected-resource',

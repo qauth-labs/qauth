@@ -16,7 +16,10 @@ describe('eventRetentionEnvSchema (#536)', () => {
         EVENT_RETENTION_USER_DAYS: '30',
         EVENT_RETENTION_ADMIN_DAYS: '90',
       })
-    ).toEqual({ EVENT_RETENTION_USER_DAYS: 30, EVENT_RETENTION_ADMIN_DAYS: 90 });
+    ).toEqual({
+      EVENT_RETENTION_USER_DAYS: 30,
+      EVENT_RETENTION_ADMIN_DAYS: 90,
+    });
   });
 
   it.each([

@@ -2,7 +2,11 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env', () => ({
-  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400, NODE_ENV: 'test' },
+  env: {
+    DYNAMIC_CLIENT_BADGE_DAYS: 30,
+    SESSION_COOKIE_TTL: 86_400,
+    NODE_ENV: 'test',
+  },
 }));
 
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -40,9 +44,9 @@ const TX = { the: 'admin transaction' } as unknown as RequiredActionTransaction;
 
 describe('the operations on required actions (#700)', () => {
   it('makes the list and the job read reads, and every change a write', () => {
-    expect(REQUIRED_ACTION_OPERATION_DEFINITIONS.map((operation) => operation.id)).toEqual(
-      Object.values(REQUIRED_ACTION_OPERATION_IDS)
-    );
+    expect(
+      REQUIRED_ACTION_OPERATION_DEFINITIONS.map((operation) => operation.id)
+    ).toEqual(Object.values(REQUIRED_ACTION_OPERATION_IDS));
     const classes = Object.fromEntries(
       REQUIRED_ACTION_OPERATION_DEFINITIONS.map((operation) => [
         operation.id,
@@ -53,8 +57,16 @@ describe('the operations on required actions (#700)', () => {
       'users.requiredActions.list': ['read', [], ['users.read']],
       'users.requiredActions.add': ['write', [], ['users.write']],
       'users.requiredActions.delete': ['write', [], ['users.write']],
-      'groups.requiredActionJobs.create': ['write', [], ['users.write', 'groups.read']],
-      'groups.requiredActionJobs.get': ['read', [], ['users.read', 'groups.read']],
+      'groups.requiredActionJobs.create': [
+        'write',
+        [],
+        ['users.write', 'groups.read'],
+      ],
+      'groups.requiredActionJobs.get': [
+        'read',
+        [],
+        ['users.read', 'groups.read'],
+      ],
     });
     for (const id of Object.values(REQUIRED_ACTION_OPERATION_IDS)) {
       // No reserved id: a required action adds a duty and takes no protection away.
@@ -83,7 +95,10 @@ describe('the operations on required actions (#700)', () => {
     await expect(
       requireAskableAction('complete_profile', { passkeys: yes, profileFields })
     ).rejects.toThrow(
-      expect.objectContaining({ statusCode: 409, refusal: 'profile_schema_missing' })
+      expect.objectContaining({
+        statusCode: 409,
+        refusal: 'profile_schema_missing',
+      })
     );
     // The other actions read no schema.
     await requireAskableAction('setup_mfa', { passkeys: yes, profileFields });
@@ -95,7 +110,12 @@ describe('the operations on required actions (#700)', () => {
     const profileFields = async () => true;
     await expect(
       requireAskableAction('setup_passkey', { passkeys, profileFields })
-    ).rejects.toThrow(expect.objectContaining({ statusCode: 409, refusal: 'passkey_sign_in_off' }));
+    ).rejects.toThrow(
+      expect.objectContaining({
+        statusCode: 409,
+        refusal: 'passkey_sign_in_off',
+      })
+    );
     expect(passkeys).toHaveBeenCalledOnce();
     // The other actions need no passkey, and read no policy.
     await expect(
@@ -131,11 +151,17 @@ function serverWith(options: {
   const server = {
     repositories: {
       users: {
-        lockForChange: record('users.lockForChange', () => options.locked ?? true),
+        lockForChange: record(
+          'users.lockForChange',
+          () => options.locked ?? true
+        ),
         findById: record('users.findById', () =>
           options.user === false
             ? undefined
-            : { id: USER, isServiceAccount: options.serviceAccount === 'marked' }
+            : {
+                id: USER,
+                isServiceAccount: options.serviceAccount === 'marked',
+              }
         ),
       },
       serviceAccounts: {
@@ -144,17 +170,25 @@ function serverWith(options: {
         ),
       },
       adminGrants: {
-        listByUser: record('adminGrants.listByUser', () => options.adminGrants ?? []),
+        listByUser: record(
+          'adminGrants.listByUser',
+          () => options.adminGrants ?? []
+        ),
       },
       userRequiredActions: {
-        listForUser: record('userRequiredActions.listForUser', () => options.pending ?? []),
+        listForUser: record(
+          'userRequiredActions.listForUser',
+          () => options.pending ?? []
+        ),
       },
     },
   } as unknown as RequiredActionServer;
   return { server, calls };
 }
 
-function expectEveryCallInTransaction(calls: readonly { method: string; args: unknown[] }[]) {
+function expectEveryCallInTransaction(
+  calls: readonly { method: string; args: unknown[] }[]
+) {
   expect(calls.length).toBeGreaterThan(0);
   for (const call of calls) expect(call.args, call.method).toContain(TX);
 }
@@ -162,18 +196,28 @@ function expectEveryCallInTransaction(calls: readonly { method: string; args: un
 describe('the account an admin asks an action of (#700)', () => {
   it('is a person’s account of the realm, locked, that holds no live admin grant', async () => {
     const plain = serverWith({});
-    await expect(requireActionableAccount(plain.server, REALM, USER, TX)).resolves.toBeUndefined();
+    await expect(
+      requireActionableAccount(plain.server, REALM, USER, TX)
+    ).resolves.toBeUndefined();
     expectEveryCallInTransaction(plain.calls);
     expect(plain.calls[0]?.method).toBe('users.lockForChange');
 
-    for (const missing of [serverWith({ locked: false }), serverWith({ user: false })]) {
+    for (const missing of [
+      serverWith({ locked: false }),
+      serverWith({ user: false }),
+    ]) {
       await expect(
         requireActionableAccount(missing.server, REALM, USER, TX)
       ).rejects.toBeInstanceOf(NotFoundError);
     }
     for (const kind of ['marked', 'bound'] as const) {
       await expect(
-        requireActionableAccount(serverWith({ serviceAccount: kind }).server, REALM, USER, TX)
+        requireActionableAccount(
+          serverWith({ serviceAccount: kind }).server,
+          REALM,
+          USER,
+          TX
+        )
       ).rejects.toMatchObject({ statusCode: 409, refusal: 'service_account' });
     }
     await expect(
@@ -183,7 +227,10 @@ describe('the account an admin asks an action of (#700)', () => {
         USER,
         TX
       )
-    ).rejects.toMatchObject({ statusCode: 409, refusal: 'administrator_required_actions' });
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      refusal: 'administrator_required_actions',
+    });
     // A revoked grant leaves an account an admin no longer.
     await expect(
       requireActionableAccount(
@@ -197,9 +244,16 @@ describe('the account an admin asks an action of (#700)', () => {
 });
 
 describe('an account’s required actions in the admin API (#700)', () => {
-  const ADMIN = { type: 'user', id: '0190f0a0-0000-7000-8000-0000000000dd' } as const;
+  const ADMIN = {
+    type: 'user',
+    id: '0190f0a0-0000-7000-8000-0000000000dd',
+  } as const;
 
-  const PAGE = { list: `admin.users.${USER}.requiredActions`, limit: 50, cursor: undefined };
+  const PAGE = {
+    list: `admin.users.${USER}.requiredActions`,
+    limit: 50,
+    cursor: undefined,
+  };
   const ROW_A = '0190f0a0-0000-7000-8000-0000000000e1';
   const ROW_B = '0190f0a0-0000-7000-8000-0000000000e2';
 
@@ -247,7 +301,9 @@ describe('an account’s required actions in the admin API (#700)', () => {
       ],
       nextCursor: null,
     });
-    expect(adminUserRequiredActionListSchema.safeParse(page).success).toBe(true);
+    expect(adminUserRequiredActionListSchema.safeParse(page).success).toBe(
+      true
+    );
     expectEveryCallInTransaction(calls);
   });
 
@@ -255,13 +311,30 @@ describe('an account’s required actions in the admin API (#700)', () => {
     const at = Date.UTC(2026, 0, 2);
     const { server } = serverWith({
       pending: [
-        { id: ROW_A, action: 'setup_mfa', source: 'admin', requestedBy: ADMIN, createdAt: at },
-        { id: ROW_B, action: 'setup_passkey', source: 'admin', requestedBy: ADMIN, createdAt: at },
+        {
+          id: ROW_A,
+          action: 'setup_mfa',
+          source: 'admin',
+          requestedBy: ADMIN,
+          createdAt: at,
+        },
+        {
+          id: ROW_B,
+          action: 'setup_passkey',
+          source: 'admin',
+          requestedBy: ADMIN,
+          createdAt: at,
+        },
       ],
     });
     const account = { realmId: REALM, userId: USER };
 
-    const first = await listAccountRequiredActions(server, account, { ...PAGE, limit: 1 }, TX);
+    const first = await listAccountRequiredActions(
+      server,
+      account,
+      { ...PAGE, limit: 1 },
+      TX
+    );
     expect(first.items.map((item) => item.action)).toEqual(['setup_mfa']);
     expect(first.nextCursor).toEqual(expect.any(String));
 
@@ -359,7 +432,9 @@ describe('a bulk job in the admin API (#700)', () => {
     return { tasks, settled, failures };
   }
 
-  function jobServer(states: readonly ('running' | 'completed' | 'gone' | 'throw')[]) {
+  function jobServer(
+    states: readonly ('running' | 'completed' | 'gone' | 'throw')[]
+  ) {
     const batches: unknown[][] = [];
     const failed: unknown[][] = [];
     let next = 0;
@@ -369,8 +444,11 @@ describe('a bulk job in the admin API (#700)', () => {
           runJobBatch: (...args: unknown[]) => {
             batches.push(args);
             const state = states[next++] ?? 'completed';
-            if (state === 'throw') return Promise.reject(new Error('the batch failed'));
-            return Promise.resolve(state === 'gone' ? undefined : { ...JOB_ROW, state });
+            if (state === 'throw')
+              return Promise.reject(new Error('the batch failed'));
+            return Promise.resolve(
+              state === 'gone' ? undefined : { ...JOB_ROW, state }
+            );
           },
           failJob: (...args: unknown[]) => {
             failed.push(args);
@@ -383,7 +461,11 @@ describe('a bulk job in the admin API (#700)', () => {
   }
 
   it('runs batches until the job no longer runs', async () => {
-    const { server, batches, failed } = jobServer(['running', 'running', 'completed']);
+    const { server, batches, failed } = jobServer([
+      'running',
+      'running',
+      'completed',
+    ]);
     const { tasks, settled, failures } = inlineTasks();
 
     runRequiredActionJob(server, tasks, () => false, REALM, JOB, 500);
@@ -420,7 +502,11 @@ describe('a bulk job in the admin API (#700)', () => {
   });
 
   it('stops between two batches once the server begins to shut down, and leaves the job to a later request', async () => {
-    const { server, batches, failed } = jobServer(['running', 'running', 'running']);
+    const { server, batches, failed } = jobServer([
+      'running',
+      'running',
+      'running',
+    ]);
     const { tasks, settled } = inlineTasks();
     let closing = false;
 

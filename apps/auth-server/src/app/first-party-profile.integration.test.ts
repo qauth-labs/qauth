@@ -42,11 +42,19 @@ import {
  */
 
 const AUTH_SERVER = path.resolve(process.cwd(), 'apps/auth-server');
-const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve(
+  'tsx/cli'
+);
 
 const PORTAL_CALLBACK = 'https://portal.example.com/auth/callback';
 const PORTAL_JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 
 /** What a request might try to set: every spelling of the three fields. */
@@ -97,7 +105,9 @@ describe('first-party profile write paths and the provisioned system client (rea
     return booted.app;
   }
 
-  async function firstPartyColumns(clientId: string): Promise<FirstPartyRow | undefined> {
+  async function firstPartyColumns(
+    clientId: string
+  ): Promise<FirstPartyRow | undefined> {
     const { rows } = await app().dbPool.query<FirstPartyRow>(
       `SELECT first_party_profile, first_party_policy, first_party_reason
          FROM oauth_clients WHERE client_id = $1`,
@@ -107,7 +117,9 @@ describe('first-party profile write paths and the provisioned system client (rea
   }
 
   /** Try to flag a client by hand, as if a write path had let a profile through. */
-  async function flagByHand(clientId: string): Promise<{ code?: string; constraint?: string }> {
+  async function flagByHand(
+    clientId: string
+  ): Promise<{ code?: string; constraint?: string }> {
     return app()
       .dbPool.query(
         `UPDATE oauth_clients
@@ -124,7 +136,10 @@ describe('first-party profile write paths and the provisioned system client (rea
 
   /** The developer portal's token of a new account. */
   async function managementToken(email: string): Promise<string> {
-    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
+    return developerPortalToken(
+      app(),
+      await registerPasswordAccount(app(), email)
+    );
   }
 
   function listClients(token: string) {
@@ -158,8 +173,14 @@ describe('first-party profile write paths and the provisioned system client (rea
       );
       let stdout = '';
       let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      child.stdout.on(
+        'data',
+        (chunk: Buffer) => (stdout += chunk.toString('utf8'))
+      );
+      child.stderr.on(
+        'data',
+        (chunk: Buffer) => (stderr += chunk.toString('utf8'))
+      );
       const code = await new Promise<number | null>((resolve, reject) => {
         child.on('error', reject);
         child.on('close', resolve);
@@ -246,7 +267,9 @@ describe('first-party profile write paths and the provisioned system client (rea
   it('a management call before provisioning creates a placeholder that holds no secret and no profile', async () => {
     const token = await managementToken('early@example.test');
     // The helper that signs the token makes its client; before provisioning there is none.
-    await app().dbPool.query(`DELETE FROM oauth_clients WHERE client_id = 'system'`);
+    await app().dbPool.query(
+      `DELETE FROM oauth_clients WHERE client_id = 'system'`
+    );
     const early = await listClients(token);
     expect(early.statusCode, early.body).toBe(200);
 
@@ -274,7 +297,10 @@ describe('first-party profile write paths and the provisioned system client (rea
   it('after provisioning, the system client is private_key_jwt and web_redirect, and its management tokens pass', async () => {
     // A token minted before provisioning, whose first call at the management
     // API creates the placeholder row.
-    const userId = await registerPasswordAccount(app(), 'portal-user@example.test');
+    const userId = await registerPasswordAccount(
+      app(),
+      'portal-user@example.test'
+    );
     const before = await developerPortalToken(app(), userId);
     const early = await listClients(before);
     expect(early.statusCode, early.body).toBe(200);
@@ -327,14 +353,21 @@ describe('first-party profile write paths and the provisioned system client (rea
     expect(afterList.statusCode, afterList.body).toBe(200);
 
     // The change is recorded, by the operator's tool.
-    const { rows: recorded } = await app().dbPool.query<{ actor_type: string; data: unknown }>(
+    const { rows: recorded } = await app().dbPool.query<{
+      actor_type: string;
+      data: unknown;
+    }>(
       `SELECT actor_type, data FROM events
         WHERE type = 'urn:qauth:event:client.first_party_changed:v1-rc.0'`
     );
     expect(recorded).toEqual([
       {
         actor_type: 'operator_cli',
-        data: expect.objectContaining({ from: null, to: 'web_redirect', revokedTokenCount: 0 }),
+        data: expect.objectContaining({
+          from: null,
+          to: 'web_redirect',
+          revokedTokenCount: 0,
+        }),
       },
     ]);
   }, 120_000);
@@ -353,7 +386,10 @@ describe('first-party profile write paths and the provisioned system client (rea
     const listed = await listClients(token);
     expect(listed.statusCode, listed.body).toBe(200);
 
-    const { rows } = await app().dbPool.query<{ count: string; profile: string }>(
+    const { rows } = await app().dbPool.query<{
+      count: string;
+      profile: string;
+    }>(
       `SELECT count(*) OVER () AS count, first_party_profile AS profile
          FROM oauth_clients WHERE client_id = 'system'`
     );

@@ -1,6 +1,12 @@
 import { Counter } from '@prometheus-io/client';
-import { getSignatureBackend, resetSignatureBackends } from '@qauth-labs/core-crypto';
-import { bootMlDsaBackend, resetMlDsaBackendBoot } from '@qauth-labs/fastify-plugin-signer';
+import {
+  getSignatureBackend,
+  resetSignatureBackends,
+} from '@qauth-labs/core-crypto';
+import {
+  bootMlDsaBackend,
+  resetMlDsaBackendBoot,
+} from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance } from 'fastify';
 import Fastify, { LogController } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -60,7 +66,9 @@ async function buildAppWithLogCapture(requestIdLogLabel = 'reqId'): Promise<{
 }
 
 /** The metrics plugin and route over a stand-in event store, as the app registers them after the database. */
-async function buildAppWithEventStore(oldestUnreadEventAge: () => Promise<number>) {
+async function buildAppWithEventStore(
+  oldestUnreadEventAge: () => Promise<number>
+) {
   const app = Fastify({ logger: false });
   app.decorate('repositories', {
     events: { oldestUnreadEventAge },
@@ -95,7 +103,9 @@ describe('event retention metrics (#536)', () => {
 
       const res = await app.inject({ method: 'GET', url: '/metrics' });
 
-      expect(res.body).toContain('# TYPE qauth_events_oldest_age_seconds gauge');
+      expect(res.body).toContain(
+        '# TYPE qauth_events_oldest_age_seconds gauge'
+      );
       expect(res.body).toContain(
         'qauth_events_oldest_age_seconds{category="user",app="auth-server"} 7776000'
       );
@@ -119,7 +129,9 @@ describe('event retention metrics (#536)', () => {
     expect(res.body).toMatch(
       /^qauth_events_oldest_age_seconds\{category="user",app="auth-server"\} nan$/im
     );
-    expect(res.body).toContain('qauth_events_oldest_unread_age_seconds{app="auth-server"} 0');
+    expect(res.body).toContain(
+      'qauth_events_oldest_unread_age_seconds{app="auth-server"} 0'
+    );
     await app.close();
   });
 
@@ -144,12 +156,18 @@ describe('event store lag gauge (#457)', () => {
 
     const first = await app.inject({ method: 'GET', url: '/metrics' });
     expect(first.statusCode).toBe(200);
-    expect(first.body).toContain('# TYPE qauth_events_oldest_unread_age_seconds gauge');
-    expect(first.body).toContain('qauth_events_oldest_unread_age_seconds{app="auth-server"} 12.5');
+    expect(first.body).toContain(
+      '# TYPE qauth_events_oldest_unread_age_seconds gauge'
+    );
+    expect(first.body).toContain(
+      'qauth_events_oldest_unread_age_seconds{app="auth-server"} 12.5'
+    );
 
     age = 0;
     const second = await app.inject({ method: 'GET', url: '/metrics' });
-    expect(second.body).toContain('qauth_events_oldest_unread_age_seconds{app="auth-server"} 0');
+    expect(second.body).toContain(
+      'qauth_events_oldest_unread_age_seconds{app="auth-server"} 0'
+    );
 
     await app.close();
   });
@@ -163,7 +181,9 @@ describe('event store lag gauge (#457)', () => {
 
     expect(res.statusCode).toBe(200);
     // The client writes NaN as `Nan`; Prometheus reads either spelling.
-    expect(res.body).toMatch(/^qauth_events_oldest_unread_age_seconds\{app="auth-server"\} nan$/im);
+    expect(res.body).toMatch(
+      /^qauth_events_oldest_unread_age_seconds\{app="auth-server"\} nan$/im
+    );
     expect(res.body).toContain('qauth_tokens_issued_total');
 
     await app.close();
@@ -198,7 +218,9 @@ describe('event telemetry drop counter (#541)', () => {
 
     const res = await app.inject({ method: 'GET', url: '/metrics' });
 
-    expect(res.body).toContain('# TYPE qauth_events_telemetry_dropped_total counter');
+    expect(res.body).toContain(
+      '# TYPE qauth_events_telemetry_dropped_total counter'
+    );
     expect(res.body).toMatch(
       /^qauth_events_telemetry_dropped_total\{reason="queue_full",app="auth-server"\} 3$/m
     );
@@ -217,7 +239,10 @@ describe('event telemetry drop counter (#541)', () => {
 
 describe('egress TLS key exchange counter (#1188)', () => {
   it("serves the egress client's counts by purpose and group, marking the post-quantum ones", async () => {
-    const keyExchanges = { jwks: { X25519MLKEM768: 4 }, webhook: { X25519MLKEM768: 1, X25519: 2 } };
+    const keyExchanges = {
+      jwks: { X25519MLKEM768: 4 },
+      webhook: { X25519MLKEM768: 1, X25519: 2 },
+    };
     const app = Fastify({ logger: false });
     app.decorate('egress', {
       keyExchanges: () => keyExchanges,
@@ -229,7 +254,9 @@ describe('egress TLS key exchange counter (#1188)', () => {
     keyExchanges.webhook.X25519 = 3;
     const second = await app.inject({ method: 'GET', url: '/metrics' });
 
-    expect(first.body).toContain('# TYPE qauth_egress_tls_key_exchanges_total counter');
+    expect(first.body).toContain(
+      '# TYPE qauth_egress_tls_key_exchanges_total counter'
+    );
     expect(first.body).toMatch(
       /^qauth_egress_tls_key_exchanges_total\{purpose="jwks",group="X25519MLKEM768",post_quantum="true",app="auth-server"\} 4$/m
     );
@@ -267,7 +294,10 @@ describe('ML-DSA-65 backend metrics (#1197)', () => {
       enabledSignatureAlgorithms: BOTH,
       holdsSigner: true,
       setting: 'typescript',
-      status: { state: 'absent', expected: ['qauth-crypto-native.linux-x64-gnu.node'] },
+      status: {
+        state: 'absent',
+        expected: ['qauth-crypto-native.linux-x64-gnu.node'],
+      },
     });
     const app = await buildApp();
     const backend = getSignatureBackend('ML-DSA-65', BOTH);
@@ -282,7 +312,9 @@ describe('ML-DSA-65 backend metrics (#1197)', () => {
     expect(before.body).toMatch(
       /^qauth_ml_dsa_backend_info\{backend="typescript",integrity="none",signs="true",app="auth-server"\} 1$/m
     );
-    expect(before.body).toContain('# TYPE qauth_ml_dsa_signatures_total counter');
+    expect(before.body).toContain(
+      '# TYPE qauth_ml_dsa_signatures_total counter'
+    );
     expect(before.body).toMatch(
       /^qauth_ml_dsa_signatures_total\{backend="typescript",app="auth-server"\} 0$/m
     );
@@ -336,8 +368,14 @@ describe('metrics + request-id', () => {
     const app = await buildApp();
 
     // Drive the counters so they appear in the output.
-    app.metrics.tokensIssued.inc({ type: 'access', grant_type: 'authorization_code' });
-    app.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'authorization_code' });
+    app.metrics.tokensIssued.inc({
+      type: 'access',
+      grant_type: 'authorization_code',
+    });
+    app.metrics.tokensIssued.inc({
+      type: 'refresh',
+      grant_type: 'authorization_code',
+    });
     app.metrics.jobRuns.inc({ job: 'purge-expired', result: 'success' });
 
     const res = await app.inject({ method: 'GET', url: '/metrics' });
@@ -348,7 +386,9 @@ describe('metrics + request-id', () => {
     expect(res.body).toContain('result="success"');
     expect(res.body).toContain('type="access"');
     expect(res.body).toContain('grant_type="authorization_code"');
-    expect(res.body).toContain('qauth_job_runs_total{job="purge-expired",result="success"');
+    expect(res.body).toContain(
+      'qauth_job_runs_total{job="purge-expired",result="success"'
+    );
     // HELP/TYPE lines prove Prometheus exposition format.
     expect(res.body).toContain('# HELP qauth_tokens_issued_total');
     expect(res.body).toContain('# TYPE qauth_tokens_issued_total counter');
@@ -365,10 +405,18 @@ describe('metrics + request-id', () => {
 
     const res = await app.inject({ method: 'GET', url: '/metrics' });
 
-    expect(res.body).toContain('# TYPE qauth_session_cache_lookups_total counter');
-    expect(res.body).toContain('qauth_session_cache_lookups_total{result="hit"');
-    expect(res.body).toContain('qauth_session_postgres_reads_total{result="ok"');
-    expect(res.body).toContain('qauth_session_last_seen_writes_total{result="written"');
+    expect(res.body).toContain(
+      '# TYPE qauth_session_cache_lookups_total counter'
+    );
+    expect(res.body).toContain(
+      'qauth_session_cache_lookups_total{result="hit"'
+    );
+    expect(res.body).toContain(
+      'qauth_session_postgres_reads_total{result="ok"'
+    );
+    expect(res.body).toContain(
+      'qauth_session_last_seen_writes_total{result="written"'
+    );
 
     await app.close();
   });
@@ -377,14 +425,20 @@ describe('metrics + request-id', () => {
     const app = await buildApp();
 
     const before = await app.inject({ method: 'GET', url: '/metrics' });
-    expect(before.body).toContain('# TYPE qauth_client_secret_checks_shed_total counter');
-    expect(before.body).toMatch(/^qauth_client_secret_checks_shed_total\{app="auth-server"\} 0$/m);
+    expect(before.body).toContain(
+      '# TYPE qauth_client_secret_checks_shed_total counter'
+    );
+    expect(before.body).toMatch(
+      /^qauth_client_secret_checks_shed_total\{app="auth-server"\} 0$/m
+    );
 
     app.metrics.clientSecretChecksShed.inc();
     app.metrics.clientSecretChecksShed.inc();
 
     const after = await app.inject({ method: 'GET', url: '/metrics' });
-    expect(after.body).toMatch(/^qauth_client_secret_checks_shed_total\{app="auth-server"\} 2$/m);
+    expect(after.body).toMatch(
+      /^qauth_client_secret_checks_shed_total\{app="auth-server"\} 2$/m
+    );
 
     await app.close();
   });
@@ -424,7 +478,9 @@ describe('metrics + request-id', () => {
 
     const requestLines = lines.filter((line) => 'reqId' in line);
     expect(requestLines.length).toBeGreaterThan(0);
-    expect(new Set(requestLines.map((line) => line['reqId']))).toEqual(new Set(['generated-id']));
+    expect(new Set(requestLines.map((line) => line['reqId']))).toEqual(
+      new Set(['generated-id'])
+    );
 
     await app.close();
   });
@@ -440,7 +496,9 @@ describe('metrics + request-id', () => {
 
     const requestLines = lines.filter((line) => 'correlationId' in line);
     expect(requestLines.length).toBeGreaterThan(0);
-    expect(requestLines.every((line) => line['correlationId'] === 'generated-id')).toBe(true);
+    expect(
+      requestLines.every((line) => line['correlationId'] === 'generated-id')
+    ).toBe(true);
     expect(lines.some((line) => 'reqId' in line)).toBe(false);
 
     await app.close();

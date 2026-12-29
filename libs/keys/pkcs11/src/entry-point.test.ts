@@ -13,7 +13,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import * as adapter from './index';
 import { loadBinding } from './lib/binding';
 
-const packageJson = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8')) as {
+const packageJson = JSON.parse(
+  readFileSync(join(__dirname, '../package.json'), 'utf8')
+) as {
   name: string;
 };
 
@@ -53,7 +55,10 @@ const bindingBuilt = (() => {
  */
 function boot(env: Record<string, string>, warnings: KekWarning[] = []) {
   return loadKekProvider(
-    { env: { NODE_ENV: 'production', ...env }, warn: (warning) => warnings.push(warning) },
+    {
+      env: { NODE_ENV: 'production', ...env },
+      warn: (warning) => warnings.push(warning),
+    },
     async (specifier) => {
       expect(specifier).toBe(packageJson.name);
       return adapter;
@@ -63,7 +68,9 @@ function boot(env: Record<string, string>, warnings: KekWarning[] = []) {
 
 describe('the package as KEK_PROVIDER=pkcs11 loads it', () => {
   it('is the package the key library imports for pkcs11', () => {
-    expect(kekProviderPackage(adapter.PKCS11_KEK_PROVIDER)).toBe(packageJson.name);
+    expect(kekProviderPackage(adapter.PKCS11_KEK_PROVIDER)).toBe(
+      packageJson.name
+    );
     expect(packageJson.name).toBe('@qauth-labs/keys-pkcs11');
   });
 
@@ -85,7 +92,9 @@ describe('the package as KEK_PROVIDER=pkcs11 loads it', () => {
       );
 
       expect(error).toBeInstanceOf(InvalidConfigurationError);
-      expect((error as Error).message).toMatch(/needs the pkcs11js binding compiled for this Node/);
+      expect((error as Error).message).toMatch(
+        /needs the pkcs11js binding compiled for this Node/
+      );
     }
   );
 
@@ -96,7 +105,9 @@ describe('the package as KEK_PROVIDER=pkcs11 loads it', () => {
     );
 
     expect(error).toBeInstanceOf(InvalidConfigurationError);
-    expect((error as Error).message).toMatch(/^KEK_PROVIDER=pkcs11 needs KEK_PKCS11_MODULE: /);
+    expect((error as Error).message).toMatch(
+      /^KEK_PROVIDER=pkcs11 needs KEK_PKCS11_MODULE: /
+    );
   });
 
   it.runIf(bindingBuilt)('passes the warnings on to the boot log', async () => {
@@ -108,6 +119,9 @@ describe('the package as KEK_PROVIDER=pkcs11 loads it', () => {
   });
 
   it('exports the factory and the provider name only', () => {
-    expect(Object.keys(adapter).sort()).toEqual(['PKCS11_KEK_PROVIDER', 'createKekProvider']);
+    expect(Object.keys(adapter).sort()).toEqual([
+      'PKCS11_KEK_PROVIDER',
+      'createKekProvider',
+    ]);
   });
 });

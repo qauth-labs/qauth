@@ -77,7 +77,9 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
   applyUpstreamClaimMapper: [],
   // The identity-provider mappers (#713), and what turns their output into rows.
   mapUpstreamClaims: ['apps/auth-server/src/app/helpers/upstream-mappers.ts'],
-  mappedUpstreamAttributes: ['apps/auth-server/src/app/helpers/upstream-sign-in.ts'],
+  mappedUpstreamAttributes: [
+    'apps/auth-server/src/app/helpers/upstream-sign-in.ts',
+  ],
   // Used only where they are defined, by `storeMappedAttributes`.
   stillAcceptedAttributes: [],
   mappedAttributeRows: [],
@@ -120,14 +122,20 @@ function callsClaimStep(node: ts.Expression): boolean {
 
 function productionFiles(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) {
+    if (
+      entry.name === 'node_modules' ||
+      entry.name === 'dist' ||
+      entry.name.startsWith('.')
+    ) {
       continue;
     }
     const path = join(dir, entry.name);
     if (entry.isDirectory()) productionFiles(path, found);
     else if (
       /\.(ts|tsx|mts)$/.test(entry.name) &&
-      !/\.(test|spec|integration\.test|e2e\.test)\.(ts|tsx|mts)$/.test(entry.name) &&
+      !/\.(test|spec|integration\.test|e2e\.test)\.(ts|tsx|mts)$/.test(
+        entry.name
+      ) &&
       !entry.name.endsWith('.d.ts') &&
       !path.includes(`${join('src', 'testing')}`)
     ) {
@@ -172,7 +180,10 @@ function isAllowedRead(node: ts.Identifier): boolean {
   const parent = node.parent;
   // `withMappedAudiences(aud, clientId, mapped, grant)`
   if (ts.isCallExpression(parent) && parent.arguments.indexOf(node) === 2) {
-    return ts.isIdentifier(parent.expression) && parent.expression.text === 'withMappedAudiences';
+    return (
+      ts.isIdentifier(parent.expression) &&
+      parent.expression.text === 'withMappedAudiences'
+    );
   }
   if (
     !ts.isPropertyAccessExpression(parent) ||
@@ -188,7 +199,10 @@ function isAllowedRead(node: ts.Identifier): boolean {
   }
   // `addMappedClaims(responseBody, mapped.userinfo)`
   if (ts.isCallExpression(use) && use.arguments.indexOf(parent) === 1) {
-    return ts.isIdentifier(use.expression) && use.expression.text === 'addMappedClaims';
+    return (
+      ts.isIdentifier(use.expression) &&
+      use.expression.text === 'addMappedClaims'
+    );
   }
   return false;
 }
@@ -237,7 +251,9 @@ function scanSource(file: string, text: string, scan: Scan): void {
       ts.isIdentifier(node) &&
       bound.has(node.text) &&
       !(ts.isVariableDeclaration(node.parent) && node.parent.name === node) &&
-      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+      !(
+        ts.isPropertyAccessExpression(node.parent) && node.parent.name === node
+      ) &&
       !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
       !isAllowedRead(node)
     ) {
@@ -249,7 +265,12 @@ function scanSource(file: string, text: string, scan: Scan): void {
 }
 
 function scanWorkspace(): Scan {
-  const scan: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
+  const scan: Scan = {
+    importers: new Map(),
+    strayReads: [],
+    bindings: [],
+    rows: [],
+  };
   for (const root of ['apps', 'libs']) {
     for (const path of productionFiles(join(WORKSPACE_ROOT, root))) {
       const file = relative(WORKSPACE_ROOT, path).split('\\').join('/');
@@ -290,9 +311,17 @@ describe('no mapper output is an account identifier (#703)', () => {
   it('is written to the attributes of an account only by their upsert, from an upstream claim (#713)', () => {
     // One write, of an existing account's rows and of a new account's.
     expect(scan.rows).toEqual([
-      { file: 'apps/auth-server/src/app/helpers/upstream-mapped-attributes.ts', upserted: true },
+      {
+        file: 'apps/auth-server/src/app/helpers/upstream-mapped-attributes.ts',
+        upserted: true,
+      },
     ]);
-    const sample: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
+    const sample: Scan = {
+      importers: new Map(),
+      strayReads: [],
+      bindings: [],
+      rows: [],
+    };
     scanSource(
       'sample.ts',
       `
@@ -304,7 +333,11 @@ describe('no mapper output is an account identifier (#703)', () => {
       `,
       sample
     );
-    expect(sample.rows.map((row) => row.upserted)).toEqual([true, false, false]);
+    expect(sample.rows.map((row) => row.upserted)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('never takes a claim a reader of the token uses to find an account, a session or a client', () => {
@@ -338,7 +371,12 @@ describe('no mapper output is an account identifier (#703)', () => {
   });
 
   it('finds a stray read of the claim step’s result', () => {
-    const sample: Scan = { importers: new Map(), strayReads: [], bindings: [], rows: [] };
+    const sample: Scan = {
+      importers: new Map(),
+      strayReads: [],
+      bindings: [],
+      rows: [],
+    };
     scanSource(
       'sample.ts',
       `
@@ -361,7 +399,11 @@ describe('no mapper output is an account identifier (#703)', () => {
       `,
       sample
     );
-    expect(sample.bindings.map((binding) => binding.name)).toEqual(['mapped', 'found', 'own']);
+    expect(sample.bindings.map((binding) => binding.name)).toEqual([
+      'mapped',
+      'found',
+      'own',
+    ]);
     expect(sample.strayReads.map((read) => read.text)).toEqual([
       'found.accessToken',
       'lookup(found)',

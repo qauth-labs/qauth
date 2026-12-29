@@ -20,8 +20,10 @@ const HTML = `
   </div>`;
 
 const button = () => document.querySelector('button') as HTMLButtonElement;
-const copy = () => userEvent.click(page.getByRole('button', { name: 'Copy Trace ID' }));
-const status = () => document.querySelector('[data-copy-status]') as HTMLElement;
+const copy = () =>
+  userEvent.click(page.getByRole('button', { name: 'Copy Trace ID' }));
+const status = () =>
+  document.querySelector('[data-copy-status]') as HTMLElement;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function run(): void {
@@ -42,12 +44,16 @@ describe('the copy script (#708)', () => {
   });
 
   it('shows the button, copies the trace id of its line and says so for a while', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockResolvedValue();
     run();
     expect(button().hidden).toBe(false);
     vi.useFakeTimers();
     await copy();
-    await vi.waitFor(() => expect(status().textContent).toBe('Trace ID copied'));
+    await vi.waitFor(() =>
+      expect(status().textContent).toBe('Trace ID copied')
+    );
     expect(writeText).toHaveBeenCalledWith(TRACE_ID);
     vi.advanceTimersByTime(5000);
     expect(status().textContent).toBe('');

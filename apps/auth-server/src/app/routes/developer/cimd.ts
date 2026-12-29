@@ -47,7 +47,8 @@ const developerBuckets = new WeakMap<object, string>();
  */
 function cimdValidateDeveloperRateLimitKey(request: object): string {
   const key = developerBuckets.get(request);
-  if (key === undefined) throw new Error('the developer of the CIMD validation is not known');
+  if (key === undefined)
+    throw new Error('the developer of the CIMD validation is not known');
   return key;
 }
 
@@ -102,14 +103,19 @@ export function registerDeveloperCimdRoutes(fastify: FastifyInstance): void {
       // The answer depends on the document now: never cached.
       reply.header('Cache-Control', 'no-store');
       if (callsByDeveloper !== undefined) {
-        developerBuckets.set(request, `cimd-validate:developer:${realm.id}:${developerId}`);
+        developerBuckets.set(
+          request,
+          `cimd-validate:developer:${realm.id}:${developerId}`
+        );
         const count = await callsByDeveloper(request);
         if (!count.isAllowed && count.isExceeded) {
           reply.header('retry-after', String(count.ttlInSeconds));
           throw new TooManyRequestsError();
         }
       }
-      return reply.send(await validateCimdUrl(fastify, realm, request.body.url));
+      return reply.send(
+        await validateCimdUrl(fastify, realm, request.body.url)
+      );
     }
   );
 }

@@ -23,7 +23,9 @@ export function seenSinceOf(
   activeSince: number | null,
   { lastSeenIntervalSeconds }: RealmSignOutSettings
 ): number | null {
-  return activeSince === null ? null : activeSince - lastSeenIntervalSeconds * 1000;
+  return activeSince === null
+    ? null
+    : activeSince - lastSeenIntervalSeconds * 1000;
 }
 
 /** The settings of this process, which every node of the deployment shares (#499). */

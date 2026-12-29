@@ -17,19 +17,31 @@ export interface UnclaimedAccountRepositories<Tx> {
      * the account is unclaimed and may be ended (`users_lock_unclaimed`,
      * migration 0104); `false` when it is not.
      */
-    lockUnclaimed(realmId: string, id: string, identifier: string, tx: Tx): Promise<boolean>;
+    lockUnclaimed(
+      realmId: string,
+      id: string,
+      identifier: string,
+      tx: Tx
+    ): Promise<boolean>;
     /**
      * Delete the account with the API keys and clients it owns as a
      * developer, the conditions read again (`users_end_unclaimed`,
      * migration 0104): the successor, a new account id the database allots,
      * or `null` when it deleted nothing.
      */
-    endUnclaimed(realmId: string, id: string, identifier: string, tx: Tx): Promise<string | null>;
+    endUnclaimed(
+      realmId: string,
+      id: string,
+      identifier: string,
+      tx: Tx
+    ): Promise<string | null>;
   };
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type UnclaimedAccountTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type UnclaimedAccountTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** An end done: what the engine asked for, and the id the address's new account takes. */
 export interface UnclaimedAccountEnded extends UnclaimedAccountEnd {
@@ -102,15 +114,30 @@ export function createRepositoryUnclaimedAccounts<Tx, Ending>(
   return Object.freeze({
     async end(input: UnclaimedAccountEnd): Promise<UnclaimedAccountOutcome> {
       const { realmId, userId, identifier } = input;
-      let done: { readonly ended: UnclaimedAccountEnded; readonly read: Ending } | null;
+      let done: {
+        readonly ended: UnclaimedAccountEnded;
+        readonly read: Ending;
+      } | null;
       try {
         done = await transaction(async (tx) => {
-          if (!(await stores.users.lockUnclaimed(realmId, userId, identifier, tx))) return null;
+          if (
+            !(await stores.users.lockUnclaimed(realmId, userId, identifier, tx))
+          )
+            return null;
           const read = await policy.ending(input, tx);
-          const successor = await stores.users.endUnclaimed(realmId, userId, identifier, tx);
+          const successor = await stores.users.endUnclaimed(
+            realmId,
+            userId,
+            identifier,
+            tx
+          );
           if (successor === null) throw new Kept();
-          if (successor === userId) throw new Error('an unclaimed account’s successor is itself');
-          const ended: UnclaimedAccountEnded = Object.freeze({ ...input, successor });
+          if (successor === userId)
+            throw new Error('an unclaimed account’s successor is itself');
+          const ended: UnclaimedAccountEnded = Object.freeze({
+            ...input,
+            successor,
+          });
           await policy.recorded(ended, read, tx);
           return { ended, read };
         });

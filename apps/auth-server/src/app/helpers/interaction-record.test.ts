@@ -15,7 +15,10 @@ import {
  * failing the record's write.
  */
 describe('keepsUpstreamAttributes (#670)', () => {
-  const attribute = (attrKey: string, attrValue: string): KeptUpstreamAttribute => ({
+  const attribute = (
+    attrKey: string,
+    attrValue: string
+  ): KeptUpstreamAttribute => ({
     attrKey,
     attrValue,
     verified: false,
@@ -35,17 +38,29 @@ describe('keepsUpstreamAttributes (#670)', () => {
     ['an empty value, which a plugin may answer', [attribute('nickname', '')]],
     [
       'more than 32 attributes',
-      Array.from({ length: 33 }, (_, index) => attribute(`claim_${index}`, 'x')),
+      Array.from({ length: 33 }, (_, index) =>
+        attribute(`claim_${index}`, 'x')
+      ),
     ],
     [
       'more than the byte budget',
       Array.from({ length: 3 }, (_, index) =>
-        attribute(`claim_${index}`, 'x'.repeat(UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES / 2))
+        attribute(
+          `claim_${index}`,
+          'x'.repeat(UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES / 2)
+        )
       ),
     ],
     [
       'an expiry before 1970',
-      [{ attrKey: 'email', attrValue: 'ada@example.com', verified: true, expiresAt: -1 }],
+      [
+        {
+          attrKey: 'email',
+          attrValue: 'ada@example.com',
+          verified: true,
+          expiresAt: -1,
+        },
+      ],
     ],
   ])('keeps none of %s', (_label, attributes) => {
     expect(keepsUpstreamAttributes(attributes)).toBe(false);
@@ -58,7 +73,11 @@ describe('keepsUpstreamAttributes (#670)', () => {
  * from an account.
  */
 describe('keptMappedAttributes (#713)', () => {
-  const EMAIL = { attrKey: 'email', attrValue: 'ada@example.com', verified: true };
+  const EMAIL = {
+    attrKey: 'email',
+    attrValue: 'ada@example.com',
+    verified: true,
+  };
 
   it('keeps every mapped attribute of an ordinary provider, in order, as the record holds them', () => {
     const mapped = [
@@ -73,8 +92,16 @@ describe('keptMappedAttributes (#713)', () => {
       externalSub: 'corp-user-1',
       iss: 'https://idp.example',
     };
-    const link = { state: 'choosing', ...identity, create: true, attributes: [EMAIL] };
-    expect(upstreamLinkSchema.parse({ ...link, mapped: kept })).toEqual({ ...link, mapped });
+    const link = {
+      state: 'choosing',
+      ...identity,
+      create: true,
+      attributes: [EMAIL],
+    };
+    expect(upstreamLinkSchema.parse({ ...link, mapped: kept })).toEqual({
+      ...link,
+      mapped,
+    });
     // A record of a release before the mappers has none.
     expect(upstreamLinkSchema.parse(link)).toEqual(link);
     // The sign-in to an existing account carries them on, without the provider's own.
@@ -87,13 +114,21 @@ describe('keptMappedAttributes (#713)', () => {
   });
 
   it('leaves out the ones that do not fit beside the attributes, and keeps the ones that do', () => {
-    const own = [{ ...EMAIL, attrValue: 'x'.repeat(UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES - 600) }];
+    const own = [
+      {
+        ...EMAIL,
+        attrValue: 'x'.repeat(UPSTREAM_LINK_ATTRIBUTES_MAX_BYTES - 600),
+      },
+    ];
     const kept = keptMappedAttributes(own, [
       { attribute: 'department', value: 'R'.repeat(255) },
       { attribute: 'team', value: '\u0000'.repeat(255) },
       { attribute: 'givenName', value: 'Ada' },
     ]);
-    expect(kept.map(({ attribute }) => attribute)).toEqual(['department', 'givenName']);
+    expect(kept.map(({ attribute }) => attribute)).toEqual([
+      'department',
+      'givenName',
+    ]);
     expect(
       Buffer.byteLength(JSON.stringify(own), 'utf8') +
         Buffer.byteLength(JSON.stringify(kept), 'utf8')

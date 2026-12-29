@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, primaryKey, text, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { realms } from './core';
 import { EPOCH_MS_NOW } from './sql-helpers';
@@ -41,12 +49,17 @@ export const realmSecrets = pgTable(
     ciphertext: text('ciphertext'),
     /** The `kid` of the `data_at_rest` key that encrypted `ciphertext`; NULL exactly when it is. */
     keyId: varchar('key_id', { length: 255 }),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     primaryKey({ columns: [t.realmId, t.name], name: 'realm_secrets_pk' }),
     // A dotted path of lower camelCase words, as the policy registry writes one.
-    check('realm_secrets_name_form', sql`${t.name} ~ '^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)+$'`),
+    check(
+      'realm_secrets_name_form',
+      sql`${t.name} ~ '^[a-z][a-zA-Z0-9]*(\\.[a-z][a-zA-Z0-9]*)+$'`
+    ),
     check(
       'realm_secrets_value_and_key_together',
       sql`(${t.ciphertext} IS NULL) = (${t.keyId} IS NULL)`

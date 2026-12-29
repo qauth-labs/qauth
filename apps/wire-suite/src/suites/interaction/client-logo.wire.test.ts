@@ -16,20 +16,36 @@ import { expectProblem } from '../../helpers/error-shape';
 const { baseUrl } = wireConfig();
 
 const logo = (clientId: string, digest: string): Promise<Response> =>
-  fetch(serverPath(baseUrl, `/interaction/v1-rc.0/client/${clientId}/logo/${digest}`), {
-    redirect: 'manual',
-  });
+  fetch(
+    serverPath(
+      baseUrl,
+      `/interaction/v1-rc.0/client/${clientId}/logo/${digest}`
+    ),
+    {
+      redirect: 'manual',
+    }
+  );
 
 describe('[GET /interaction/v1-rc.0/client/{clientId}/logo/{digest}] ADR-019 Decision 6 — the logo an admin gave a client', () => {
   it('answers a logo no client has with a problem that is not kept as the image would be', async () => {
     const response = await logo(randomUUID(), randomBytes(32).toString('hex'));
-    expect(response.headers.get('cache-control') ?? '').not.toMatch(/public|immutable/);
-    expect(response.headers.get('set-cookie'), 'the logo sets no cookie').toBeNull();
+    expect(response.headers.get('cache-control') ?? '').not.toMatch(
+      /public|immutable/
+    );
+    expect(
+      response.headers.get('set-cookie'),
+      'the logo sets no cookie'
+    ).toBeNull();
     await expectProblem(response, { status: 404 });
   });
 
   it('refuses a digest that is not the hex of a SHA-256, and a client that is no id', async () => {
-    await expectProblem(await logo(randomUUID(), 'not-a-digest'), { status: 400 });
-    await expectProblem(await logo('not-an-id', randomBytes(32).toString('hex')), { status: 400 });
+    await expectProblem(await logo(randomUUID(), 'not-a-digest'), {
+      status: 400,
+    });
+    await expectProblem(
+      await logo('not-an-id', randomBytes(32).toString('hex')),
+      { status: 400 }
+    );
   });
 });

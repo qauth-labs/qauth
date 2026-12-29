@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 
-import { isKeyCustodyError, type KeyCustodyErrorCode } from '@qauth-labs/server-keys';
+import {
+  isKeyCustodyError,
+  type KeyCustodyErrorCode,
+} from '@qauth-labs/server-keys';
 import {
   encodeKeyAad,
   type KekProvider,
@@ -11,11 +14,22 @@ import {
   type KeyAad,
   runKekProviderContract,
 } from '@qauth-labs/server-keys/custody';
-import { afterAll, beforeAll, describe, expect, it, type TestContext, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  type TestContext,
+  vi,
+} from 'vitest';
 
 import { type SoftHsm, startSoftHsm, type TestToken } from '../testing/softhsm';
 import { createHsmSession, KEY_SCAN_MAX_AGE_MS, OPEN_BACKOFF_MS } from './hsm';
-import { createKekProvider, createPkcs11KekProvider } from './pkcs11-kek-provider';
+import {
+  createKekProvider,
+  createPkcs11KekProvider,
+} from './pkcs11-kek-provider';
 import { type Pkcs11Mechanism, readPkcs11Settings } from './settings';
 import {
   AES_GCM_WRAPPED_BYTES,
@@ -65,7 +79,10 @@ function live(name: string, test: () => Promise<void>, timeout?: number): void {
   );
 }
 
-function env(token: TestToken, extra: Record<string, string> = {}): Record<string, string> {
+function env(
+  token: TestToken,
+  extra: Record<string, string> = {}
+): Record<string, string> {
   return {
     KEK_PKCS11_MODULE: running().modulePath,
     KEK_PKCS11_SLOT: token.slot.toString(),
@@ -102,14 +119,20 @@ function providerAt(
   });
 }
 
-async function expectCode(promise: Promise<unknown>, code: KeyCustodyErrorCode): Promise<Error> {
+async function expectCode(
+  promise: Promise<unknown>,
+  code: KeyCustodyErrorCode
+): Promise<Error> {
   const error = await promise.then(
     () => {
       throw new Error(`expected ${code}, but the call succeeded`);
     },
     (reason: unknown) => reason
   );
-  expect(isKeyCustodyError(error, code), `expected ${code}, got ${String(error)}`).toBe(true);
+  expect(
+    isKeyCustodyError(error, code),
+    `expected ${code}, got ${String(error)}`
+  ).toBe(true);
   return error as Error;
 }
 
@@ -119,7 +142,10 @@ function everythingIn(value: unknown): string {
     inspect(value, { depth: Infinity, showHidden: true, getters: true }),
     JSON.stringify(value, (_key, field: unknown) =>
       field instanceof Error
-        ? Object.assign({}, field, { message: field.message, stack: field.stack })
+        ? Object.assign({}, field, {
+            message: field.message,
+            stack: field.stack,
+          })
         : field
     ),
     String(value),
@@ -156,25 +182,30 @@ describe('the KEK provider contract against SoftHSM', () => {
 });
 
 describe('pkcs11 against SoftHSM', () => {
-  live('wraps with AES-GCM by default, under the key label and its CKA_ID', async () => {
-    const dataKey = randomBytes(32);
+  live(
+    'wraps with AES-GCM by default, under the key label and its CKA_ID',
+    async () => {
+      const dataKey = randomBytes(32);
 
-    const { wrapped, kekRef } = await provider(main).wrap(dataKey, AAD);
+      const { wrapped, kekRef } = await provider(main).wrap(dataKey, AAD);
 
-    expect(kekRef).toBe(`pkcs11:${KEY}#01`);
-    expect(wrapped.length).toBe(AES_GCM_WRAPPED_BYTES);
-    expect(wrapped[0]).toBe(FORMAT_AES_GCM);
-  });
+      expect(kekRef).toBe(`pkcs11:${KEY}#01`);
+      expect(wrapped.length).toBe(AES_GCM_WRAPPED_BYTES);
+      expect(wrapped[0]).toBe(FORMAT_AES_GCM);
+    }
+  );
 
-  live('wraps with AES key wrap when KEK_PKCS11_MECHANISM=aes-key-wrap', async () => {
-    const { wrapped } = await provider(main, { KEK_PKCS11_MECHANISM: 'aes-key-wrap' }).wrap(
-      randomBytes(32),
-      AAD
-    );
+  live(
+    'wraps with AES key wrap when KEK_PKCS11_MECHANISM=aes-key-wrap',
+    async () => {
+      const { wrapped } = await provider(main, {
+        KEK_PKCS11_MECHANISM: 'aes-key-wrap',
+      }).wrap(randomBytes(32), AAD);
 
-    expect(wrapped.length).toBe(AES_KEY_WRAP_WRAPPED_BYTES);
-    expect(wrapped[0]).toBe(FORMAT_AES_KEY_WRAP);
-  });
+      expect(wrapped.length).toBe(AES_KEY_WRAP_WRAPPED_BYTES);
+      expect(wrapped[0]).toBe(FORMAT_AES_KEY_WRAP);
+    }
+  );
 
   for (const mechanism of ['aes-gcm', 'aes-key-wrap'] as const) {
     live(`refuses the wrong associated data (${mechanism})`, async () => {
@@ -186,7 +217,10 @@ describe('pkcs11 against SoftHSM', () => {
         { ...AAD, realmId: '00000000-0000-4000-8000-000000000000' },
         { ...AAD, scopeId: 'scope-1' },
       ]) {
-        await expectCode(kek.unwrap(wrapped, other, kekRef), 'KEY_DECRYPTION_FAILED');
+        await expectCode(
+          kek.unwrap(wrapped, other, kekRef),
+          'KEY_DECRYPTION_FAILED'
+        );
       }
     });
   }
@@ -194,15 +228,21 @@ describe('pkcs11 against SoftHSM', () => {
   live('unwraps both formats, whichever mechanism it wraps with', async () => {
     const dataKey = randomBytes(32);
     const gcm = await provider(main).wrap(dataKey, AAD);
-    const keyWrap = await provider(main, { KEK_PKCS11_MECHANISM: 'aes-key-wrap' }).wrap(
-      dataKey,
-      AAD
-    );
+    const keyWrap = await provider(main, {
+      KEK_PKCS11_MECHANISM: 'aes-key-wrap',
+    }).wrap(dataKey, AAD);
 
-    for (const mechanism of ['aes-gcm', 'aes-key-wrap'] satisfies Pkcs11Mechanism[]) {
+    for (const mechanism of [
+      'aes-gcm',
+      'aes-key-wrap',
+    ] satisfies Pkcs11Mechanism[]) {
       const kek = provider(main, { KEK_PKCS11_MECHANISM: mechanism });
-      expect(Buffer.from(await kek.unwrap(gcm.wrapped, AAD, gcm.kekRef))).toEqual(dataKey);
-      expect(Buffer.from(await kek.unwrap(keyWrap.wrapped, AAD, keyWrap.kekRef))).toEqual(dataKey);
+      expect(
+        Buffer.from(await kek.unwrap(gcm.wrapped, AAD, gcm.kekRef))
+      ).toEqual(dataKey);
+      expect(
+        Buffer.from(await kek.unwrap(keyWrap.wrapped, AAD, keyWrap.kekRef))
+      ).toEqual(dataKey);
     }
   });
 
@@ -210,9 +250,13 @@ describe('pkcs11 against SoftHSM', () => {
     const kek = provider(main);
     const keys = Array.from({ length: 16 }, () => randomBytes(32));
 
-    const wrapped = await Promise.all(keys.map((dataKey) => kek.wrap(dataKey, AAD)));
+    const wrapped = await Promise.all(
+      keys.map((dataKey) => kek.wrap(dataKey, AAD))
+    );
     const opened = await Promise.all(
-      wrapped.map(({ wrapped: bytes, kekRef }) => kek.unwrap(bytes, AAD, kekRef))
+      wrapped.map(({ wrapped: bytes, kekRef }) =>
+        kek.unwrap(bytes, AAD, kekRef)
+      )
     );
 
     expect(opened.map((bytes) => Buffer.from(bytes))).toEqual(keys);
@@ -222,7 +266,10 @@ describe('pkcs11 against SoftHSM', () => {
     const kek = provider(main);
     const { wrapped } = await kek.wrap(randomBytes(32), AAD);
 
-    await expectCode(kek.unwrap(wrapped, AAD, 'pkcs11:another-kek#01'), 'KEK_UNKNOWN_REF');
+    await expectCode(
+      kek.unwrap(wrapped, AAD, 'pkcs11:another-kek#01'),
+      'KEK_UNKNOWN_REF'
+    );
     await expectCode(
       kek.unwrap(wrapped, AAD, 'vault:transit/keys/qauth-kek#v1'),
       'KEK_UNKNOWN_REF'
@@ -233,7 +280,10 @@ describe('pkcs11 against SoftHSM', () => {
     const kek = provider(main);
     const { wrapped } = await kek.wrap(randomBytes(32), AAD);
 
-    await expectCode(kek.unwrap(wrapped, AAD, `pkcs11:${KEY}#09`), 'KEK_UNKNOWN_REF');
+    await expectCode(
+      kek.unwrap(wrapped, AAD, `pkcs11:${KEY}#09`),
+      'KEK_UNKNOWN_REF'
+    );
   });
 
   live('is closed for good once closed', async () => {
@@ -246,70 +296,99 @@ describe('pkcs11 against SoftHSM', () => {
 });
 
 describe('key versions', () => {
-  live('wraps under the highest CKA_ID, and still opens rows of the earlier one', async () => {
-    const token = freshToken();
-    const clock = { now: 0 };
-    const warnings: KekWarning[] = [];
-    const kek = providerAt(token, clock, {}, warnings);
-    const dataKey = randomBytes(32);
-    const first = await kek.wrap(dataKey, AAD);
-    expect(first.kekRef).toBe(`pkcs11:${KEY}#01`);
+  live(
+    'wraps under the highest CKA_ID, and still opens rows of the earlier one',
+    async () => {
+      const token = freshToken();
+      const clock = { now: 0 };
+      const warnings: KekWarning[] = [];
+      const kek = providerAt(token, clock, {}, warnings);
+      const dataKey = randomBytes(32);
+      const first = await kek.wrap(dataKey, AAD);
+      expect(first.kekRef).toBe(`pkcs11:${KEY}#01`);
 
-    token.generateKey({ label: KEY, id: '02' });
-    // Not picked up before the next scan.
-    expect((await kek.wrap(randomBytes(32), AAD)).kekRef).toBe(`pkcs11:${KEY}#01`);
-    clock.now += KEY_SCAN_MAX_AGE_MS;
-    const second = await kek.wrap(dataKey, AAD);
+      token.generateKey({ label: KEY, id: '02' });
+      // Not picked up before the next scan.
+      expect((await kek.wrap(randomBytes(32), AAD)).kekRef).toBe(
+        `pkcs11:${KEY}#01`
+      );
+      clock.now += KEY_SCAN_MAX_AGE_MS;
+      const second = await kek.wrap(dataKey, AAD);
 
-    expect(second.kekRef).toBe(`pkcs11:${KEY}#02`);
-    // A new wrapping version is announced: a planted key would show here.
-    expect(warnings.map((warning) => warning.message)).toEqual([
-      expect.stringMatching(/now wrapped under .* CKA_ID 02, no longer 01/),
-    ]);
-    expect(Buffer.from(await kek.unwrap(first.wrapped, AAD, first.kekRef))).toEqual(dataKey);
-    expect(Buffer.from(await kek.unwrap(second.wrapped, AAD, second.kekRef))).toEqual(dataKey);
-    // A row under one version does not open under the other.
-    await expectCode(kek.unwrap(first.wrapped, AAD, `pkcs11:${KEY}#02`), 'KEY_DECRYPTION_FAILED');
-  });
+      expect(second.kekRef).toBe(`pkcs11:${KEY}#02`);
+      // A new wrapping version is announced: a planted key would show here.
+      expect(warnings.map((warning) => warning.message)).toEqual([
+        expect.stringMatching(/now wrapped under .* CKA_ID 02, no longer 01/),
+      ]);
+      expect(
+        Buffer.from(await kek.unwrap(first.wrapped, AAD, first.kekRef))
+      ).toEqual(dataKey);
+      expect(
+        Buffer.from(await kek.unwrap(second.wrapped, AAD, second.kekRef))
+      ).toEqual(dataKey);
+      // A row under one version does not open under the other.
+      await expectCode(
+        kek.unwrap(first.wrapped, AAD, `pkcs11:${KEY}#02`),
+        'KEY_DECRYPTION_FAILED'
+      );
+    }
+  );
 
-  live('finds a version added since its last scan when a row names it', async () => {
-    const token = freshToken();
-    const clock = { now: 0 };
-    const writer = provider(token);
-    const reader = providerAt(token, clock);
-    await reader.wrap(randomBytes(32), AAD);
+  live(
+    'finds a version added since its last scan when a row names it',
+    async () => {
+      const token = freshToken();
+      const clock = { now: 0 };
+      const writer = provider(token);
+      const reader = providerAt(token, clock);
+      await reader.wrap(randomBytes(32), AAD);
 
-    token.generateKey({ label: KEY, id: '0a' });
-    const dataKey = randomBytes(32);
-    const row = await writer.wrap(dataKey, AAD);
-    expect(row.kekRef).toBe(`pkcs11:${KEY}#0a`);
-    clock.now += 60_000;
+      token.generateKey({ label: KEY, id: '0a' });
+      const dataKey = randomBytes(32);
+      const row = await writer.wrap(dataKey, AAD);
+      expect(row.kekRef).toBe(`pkcs11:${KEY}#0a`);
+      clock.now += 60_000;
 
-    expect(Buffer.from(await reader.unwrap(row.wrapped, AAD, row.kekRef))).toEqual(dataKey);
-  });
+      expect(
+        Buffer.from(await reader.unwrap(row.wrapped, AAD, row.kekRef))
+      ).toEqual(dataKey);
+    }
+  );
 
-  live('refuses to wrap when the newest version is not an AES-256 key', async () => {
-    const token = freshToken();
-    token.generateKey({ label: KEY, id: '02', bytes: 16 });
-    const kek = provider(token);
+  live(
+    'refuses to wrap when the newest version is not an AES-256 key',
+    async () => {
+      const token = freshToken();
+      token.generateKey({ label: KEY, id: '02', bytes: 16 });
+      const kek = provider(token);
 
-    const error = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-    expect(String(error.cause)).toMatch(/CKA_ID 02\) is not 256 bits long/);
-    const health = await kek.health();
-    expect(health.ok).toBe(false);
-    expect(health.reason).toMatch(/^KEK_ACCESS_DENIED: .*not 256 bits long/);
-  });
+      const error = await expectCode(
+        kek.wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
+      );
+      expect(String(error.cause)).toMatch(/CKA_ID 02\) is not 256 bits long/);
+      const health = await kek.health();
+      expect(health.ok).toBe(false);
+      expect(health.reason).toMatch(/^KEK_ACCESS_DENIED: .*not 256 bits long/);
+    }
+  );
 
   live('refuses two keys that share a version', async () => {
     const token = freshToken();
     token.generateKey({ label: KEY, id: '01' });
 
-    const error = await expectCode(provider(token).wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+    const error = await expectCode(
+      provider(token).wrap(randomBytes(32), AAD),
+      'KEK_ACCESS_DENIED'
+    );
     expect(String(error.cause)).toMatch(/shares its CKA_ID/);
   });
 
   live('reports a token without the key', async () => {
-    const token = running().createToken(`qauth-empty-${tokens++}`, 'pin-empty-1');
+    const token = running().createToken(
+      `qauth-empty-${tokens++}`,
+      'pin-empty-1'
+    );
 
     const health = await provider(token).health();
 
@@ -320,13 +399,21 @@ describe('key versions', () => {
   live(
     'refuses to wrap under a key that can leave the HSM, and warns while unwrapping',
     async () => {
-      const token = running().createToken(`qauth-leaky-${tokens++}`, 'pin-leaky-1');
+      const token = running().createToken(
+        `qauth-leaky-${tokens++}`,
+        'pin-leaky-1'
+      );
       token.generateKey({ label: KEY, id: '01', extractable: true });
       const warnings: KekWarning[] = [];
       const kek = provider(token, {}, warnings);
 
-      const error = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-      expect(String(error.cause)).toMatch(/can leave the HSM \(CKA_EXTRACTABLE is true\)/);
+      const error = await expectCode(
+        kek.wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
+      );
+      expect(String(error.cause)).toMatch(
+        /can leave the HSM \(CKA_EXTRACTABLE is true\)/
+      );
 
       // A row wrapped before: made under the key directly.
       const dataKey = randomBytes(32);
@@ -345,7 +432,9 @@ describe('key versions', () => {
       });
       await session.close();
 
-      expect(Buffer.from(await kek.unwrap(wrapped, AAD, `pkcs11:${KEY}#01`))).toEqual(dataKey);
+      expect(
+        Buffer.from(await kek.unwrap(wrapped, AAD, `pkcs11:${KEY}#01`))
+      ).toEqual(dataKey);
       expect(warnings.map((warning) => warning.message)).toEqual([
         expect.stringMatching(/CKA_ID 01 can leave the HSM .*Unwraps go on/),
       ]);
@@ -361,7 +450,9 @@ describe('a dropped session', () => {
     const { wrapped, kekRef } = await kek.wrap(dataKey, AAD);
 
     token.dropSessions();
-    expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+    expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(
+      dataKey
+    );
 
     token.dropSessions();
     expect((await kek.wrap(dataKey, AAD)).kekRef).toBe(kekRef);
@@ -376,7 +467,9 @@ describe('a dropped session', () => {
 
     running().finalize();
 
-    expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+    expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(
+      dataKey
+    );
   });
 });
 
@@ -397,38 +490,53 @@ describe('the PIN', () => {
     const health = await kek.health();
 
     expect(health.ok).toBe(true);
-    for (const shown of [kek, health, warnings]) expect(everythingIn(shown)).not.toContain(PIN);
+    for (const shown of [kek, health, warnings])
+      expect(everythingIn(shown)).not.toContain(PIN);
   });
 
-  live('refuses a wrong PIN as access denied, without either PIN in what it reports', async () => {
-    const warnings: KekWarning[] = [];
-    const pinFile = running().writeFile(`${WRONG}\n`);
-    // A token no session of this process is logged in to: a login is the
-    // application's, so another session's would let any PIN through.
-    const locked = freshToken(PIN);
-    locked.dropSessions();
-    const kek = provider(locked, { KEK_PKCS11_PIN_PATH: pinFile }, warnings);
-    const logins = vi.spyOn(running().pkcs11, 'C_Login');
+  live(
+    'refuses a wrong PIN as access denied, without either PIN in what it reports',
+    async () => {
+      const warnings: KekWarning[] = [];
+      const pinFile = running().writeFile(`${WRONG}\n`);
+      // A token no session of this process is logged in to: a login is the
+      // application's, so another session's would let any PIN through.
+      const locked = freshToken(PIN);
+      locked.dropSessions();
+      const kek = provider(locked, { KEK_PKCS11_PIN_PATH: pinFile }, warnings);
+      const logins = vi.spyOn(running().pkcs11, 'C_Login');
 
-    const wrapError = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-    const unwrapError = await expectCode(
-      kek.unwrap(Buffer.alloc(AES_GCM_WRAPPED_BYTES, FORMAT_AES_GCM), AAD, `pkcs11:${KEY}#01`),
-      'KEK_ACCESS_DENIED'
-    );
-    const health = await kek.health();
+      const wrapError = await expectCode(
+        kek.wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
+      );
+      const unwrapError = await expectCode(
+        kek.unwrap(
+          Buffer.alloc(AES_GCM_WRAPPED_BYTES, FORMAT_AES_GCM),
+          AAD,
+          `pkcs11:${KEY}#01`
+        ),
+        'KEK_ACCESS_DENIED'
+      );
+      const health = await kek.health();
 
-    // One login for the three calls: each try counts against the token.
-    expect(logins).toHaveBeenCalledTimes(1);
-    logins.mockRestore();
-    expect(String(wrapError.cause)).toMatch(/C_Login returned CKR_PIN_INCORRECT/);
-    expect(health).toMatchObject({ ok: false, provider: 'pkcs11' });
-    expect(health.reason).toBe('KEK_ACCESS_DENIED: C_Login returned CKR_PIN_INCORRECT');
-    for (const shown of [wrapError, unwrapError, health, warnings, kek]) {
-      const text = everythingIn(shown);
-      expect(text).not.toContain(WRONG);
-      expect(text).not.toContain(PIN);
+      // One login for the three calls: each try counts against the token.
+      expect(logins).toHaveBeenCalledTimes(1);
+      logins.mockRestore();
+      expect(String(wrapError.cause)).toMatch(
+        /C_Login returned CKR_PIN_INCORRECT/
+      );
+      expect(health).toMatchObject({ ok: false, provider: 'pkcs11' });
+      expect(health.reason).toBe(
+        'KEK_ACCESS_DENIED: C_Login returned CKR_PIN_INCORRECT'
+      );
+      for (const shown of [wrapError, unwrapError, health, warnings, kek]) {
+        const text = everythingIn(shown);
+        expect(text).not.toContain(WRONG);
+        expect(text).not.toContain(PIN);
+      }
     }
-  });
+  );
 });
 
 describe('a refused PIN', () => {
@@ -442,11 +550,17 @@ describe('a refused PIN', () => {
     try {
       await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
       clock.now += 60_000;
-      const held = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+      const held = await expectCode(
+        kek.wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
+      );
       // A second provider of the process holds back too.
       clock.now += 60_000;
       await expectCode(
-        providerAt(token, clock, { KEK_PKCS11_PIN_PATH: pinFile }).wrap(randomBytes(32), AAD),
+        providerAt(token, clock, { KEK_PKCS11_PIN_PATH: pinFile }).wrap(
+          randomBytes(32),
+          AAD
+        ),
         'KEK_ACCESS_DENIED'
       );
 
@@ -457,7 +571,9 @@ describe('a refused PIN', () => {
 
       writeFileSync(pinFile, 'pin-RIGHT-5521\n');
       clock.now += 60_000;
-      expect((await kek.wrap(randomBytes(32), AAD)).kekRef).toBe(`pkcs11:${KEY}#01`);
+      expect((await kek.wrap(randomBytes(32), AAD)).kekRef).toBe(
+        `pkcs11:${KEY}#01`
+      );
       expect(logins).toHaveBeenCalledTimes(2);
     } finally {
       logins.mockRestore();
@@ -466,57 +582,77 @@ describe('a refused PIN', () => {
 });
 
 describe('an HSM that cannot be reached', () => {
-  live('is not called again until the backoff ends, which doubles while it fails', async () => {
-    const clock = { now: 0 };
-    const kek = providerAt(main, clock, { KEK_PKCS11_SLOT: '4243' });
-    const lists = vi.spyOn(running().pkcs11, 'C_GetSlotList');
-    try {
-      await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-      await expectCode(
-        kek.unwrap(Buffer.alloc(61, 1), AAD, `pkcs11:${KEY}#01`),
-        'KEK_ACCESS_DENIED'
-      );
-      expect(lists).toHaveBeenCalledTimes(1);
+  live(
+    'is not called again until the backoff ends, which doubles while it fails',
+    async () => {
+      const clock = { now: 0 };
+      const kek = providerAt(main, clock, { KEK_PKCS11_SLOT: '4243' });
+      const lists = vi.spyOn(running().pkcs11, 'C_GetSlotList');
+      try {
+        await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+        await expectCode(
+          kek.unwrap(Buffer.alloc(61, 1), AAD, `pkcs11:${KEY}#01`),
+          'KEK_ACCESS_DENIED'
+        );
+        expect(lists).toHaveBeenCalledTimes(1);
 
-      clock.now += OPEN_BACKOFF_MS;
-      await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-      expect(lists).toHaveBeenCalledTimes(2);
-      clock.now += OPEN_BACKOFF_MS;
-      await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-      expect(lists).toHaveBeenCalledTimes(2);
-      clock.now += OPEN_BACKOFF_MS;
-      await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-      expect(lists).toHaveBeenCalledTimes(3);
-    } finally {
-      lists.mockRestore();
+        clock.now += OPEN_BACKOFF_MS;
+        await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+        expect(lists).toHaveBeenCalledTimes(2);
+        clock.now += OPEN_BACKOFF_MS;
+        await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+        expect(lists).toHaveBeenCalledTimes(2);
+        clock.now += OPEN_BACKOFF_MS;
+        await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+        expect(lists).toHaveBeenCalledTimes(3);
+      } finally {
+        lists.mockRestore();
+      }
     }
-  });
+  );
 });
 
 describe('the attributes of the KEK', () => {
-  live('refuses a public key, which a session could use without logging in', async () => {
-    const token = running().createToken(`qauth-public-${tokens++}`, 'pin-public-1');
-    token.generateKey({ label: KEY, id: '01', private: false });
+  live(
+    'refuses a public key, which a session could use without logging in',
+    async () => {
+      const token = running().createToken(
+        `qauth-public-${tokens++}`,
+        'pin-public-1'
+      );
+      token.generateKey({ label: KEY, id: '01', private: false });
 
-    const error = await expectCode(provider(token).wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-    expect(String(error.cause)).toMatch(/is a public object, usable without logging in/);
-  });
+      const error = await expectCode(
+        provider(token).wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
+      );
+      expect(String(error.cause)).toMatch(
+        /is a public object, usable without logging in/
+      );
+    }
+  );
 
-  live('wraps under an imported key, warning that its value has been outside the HSM', async () => {
-    const token = running().createToken(`qauth-imported-${tokens++}`, 'pin-imported-1');
-    token.generateKey({ label: KEY, id: '01', value: randomBytes(32) });
-    const warnings: KekWarning[] = [];
-    const kek = provider(token, {}, warnings);
+  live(
+    'wraps under an imported key, warning that its value has been outside the HSM',
+    async () => {
+      const token = running().createToken(
+        `qauth-imported-${tokens++}`,
+        'pin-imported-1'
+      );
+      token.generateKey({ label: KEY, id: '01', value: randomBytes(32) });
+      const warnings: KekWarning[] = [];
+      const kek = provider(token, {}, warnings);
 
-    const { wrapped, kekRef } = await kek.wrap(randomBytes(32), AAD);
-    await kek.unwrap(wrapped, AAD, kekRef);
+      const { wrapped, kekRef } = await kek.wrap(randomBytes(32), AAD);
+      await kek.unwrap(wrapped, AAD, kekRef);
 
-    expect(warnings.map((warning) => warning.message)).toEqual([
-      expect.stringMatching(
-        /CKA_ID 01 has had its value outside the HSM \(CKA_ALWAYS_SENSITIVE is false, CKA_NEVER_EXTRACTABLE is false\)/
-      ),
-    ]);
-  });
+      expect(warnings.map((warning) => warning.message)).toEqual([
+        expect.stringMatching(
+          /CKA_ID 01 has had its value outside the HSM \(CKA_ALWAYS_SENSITIVE is false, CKA_NEVER_EXTRACTABLE is false\)/
+        ),
+      ]);
+    }
+  );
 
   live('refuses a key of another type alone, not the whole label', async () => {
     const token = freshToken();
@@ -525,10 +661,15 @@ describe('the attributes of the KEK', () => {
 
     const { wrapped, kekRef } = await provider(token).wrap(dataKey, AAD);
     expect(kekRef).toBe(`pkcs11:${KEY}#01`);
-    expect(Buffer.from(await provider(token).unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+    expect(
+      Buffer.from(await provider(token).unwrap(wrapped, AAD, kekRef))
+    ).toEqual(dataKey);
 
     token.generateKey({ label: KEY, id: '02', type: 'des3' });
-    const error = await expectCode(provider(token).wrap(dataKey, AAD), 'KEK_ACCESS_DENIED');
+    const error = await expectCode(
+      provider(token).wrap(dataKey, AAD),
+      'KEK_ACCESS_DENIED'
+    );
     expect(String(error.cause)).toMatch(
       /CKA_ID 02\) (is not an AES key|has attributes the token does not give)/
     );
@@ -548,41 +689,53 @@ describe('a version read before', () => {
       // The same version under a second key: neither can say which one a row needs.
       token.generateKey({ label: KEY, id: '0001' });
       clock.now += KEY_SCAN_MAX_AGE_MS;
-      const error = await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_ACCESS_DENIED');
-      expect(String(error.cause)).toMatch(/shares its CKA_ID with another key of the label/);
+      const error = await expectCode(
+        kek.unwrap(wrapped, AAD, kekRef),
+        'KEK_ACCESS_DENIED'
+      );
+      expect(String(error.cause)).toMatch(
+        /shares its CKA_ID with another key of the label/
+      );
 
       token.destroyKeys(KEY, '0001');
       clock.now += KEY_SCAN_MAX_AGE_MS;
-      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(
+        dataKey
+      );
     }
   );
 
-  live('is kept when a scan fails on the device, not marked unusable', async () => {
-    const clock = { now: 0 };
-    const kek = providerAt(main, clock);
-    const dataKey = randomBytes(32);
-    const { wrapped, kekRef } = await kek.wrap(dataKey, AAD);
-    const deviceMemory = Object.assign(new Error('CKR_DEVICE_MEMORY'), {
-      name: 'Pkcs11Error',
-      code: 0x31,
-    });
-    const pkcs11 = running().pkcs11;
-    const read = pkcs11.C_GetAttributeValue.bind(pkcs11);
-    // The key IDs read; the device fails on the attributes after them.
-    const reads = vi
-      .spyOn(pkcs11, 'C_GetAttributeValue')
-      .mockImplementation((session, handle, template) => {
-        if (template.length === 1) return read(session, handle, template);
-        throw deviceMemory;
+  live(
+    'is kept when a scan fails on the device, not marked unusable',
+    async () => {
+      const clock = { now: 0 };
+      const kek = providerAt(main, clock);
+      const dataKey = randomBytes(32);
+      const { wrapped, kekRef } = await kek.wrap(dataKey, AAD);
+      const deviceMemory = Object.assign(new Error('CKR_DEVICE_MEMORY'), {
+        name: 'Pkcs11Error',
+        code: 0x31,
       });
-    try {
-      clock.now += KEY_SCAN_MAX_AGE_MS;
-      await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_UNAVAILABLE');
-    } finally {
-      reads.mockRestore();
+      const pkcs11 = running().pkcs11;
+      const read = pkcs11.C_GetAttributeValue.bind(pkcs11);
+      // The key IDs read; the device fails on the attributes after them.
+      const reads = vi
+        .spyOn(pkcs11, 'C_GetAttributeValue')
+        .mockImplementation((session, handle, template) => {
+          if (template.length === 1) return read(session, handle, template);
+          throw deviceMemory;
+        });
+      try {
+        clock.now += KEY_SCAN_MAX_AGE_MS;
+        await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_UNAVAILABLE');
+      } finally {
+        reads.mockRestore();
+      }
+      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(
+        dataKey
+      );
     }
-    expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
-  });
+  );
 });
 
 describe('a key-wrap object the token does not destroy', () => {
@@ -605,14 +758,18 @@ describe('a key-wrap object the token does not destroy', () => {
       destroys.mockImplementationOnce(() => {
         throw refused;
       });
-      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(
+        dataKey
+      );
       expect(closes).toHaveBeenCalledTimes(2);
 
       destroys.mockImplementation(() => {
         throw refused;
       });
       const error = await expectCode(kek.wrap(dataKey, AAD), 'KEK_UNAVAILABLE');
-      expect(String(error.cause)).toMatch(/^Pkcs11SessionRetiredError: C_DestroyObject returned/);
+      expect(String(error.cause)).toMatch(
+        /^Pkcs11SessionRetiredError: C_DestroyObject returned/
+      );
     } finally {
       destroys.mockRestore();
       closes.mockRestore();
@@ -621,26 +778,34 @@ describe('a key-wrap object the token does not destroy', () => {
 });
 
 describe('closing', () => {
-  live('waits for a call already made, and refuses the calls after it', async () => {
-    const kek = provider(main);
-    const dataKey = randomBytes(32);
+  live(
+    'waits for a call already made, and refuses the calls after it',
+    async () => {
+      const kek = provider(main);
+      const dataKey = randomBytes(32);
 
-    const pending = kek.wrap(dataKey, AAD);
-    const closing = kek.close?.();
-    const { wrapped, kekRef } = await pending;
-    await closing;
+      const pending = kek.wrap(dataKey, AAD);
+      const closing = kek.close?.();
+      const { wrapped, kekRef } = await pending;
+      await closing;
 
-    expect(kekRef).toBe(`pkcs11:${KEY}#01`);
-    await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_UNAVAILABLE');
-    expect(Buffer.from(await provider(main).unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
-  });
+      expect(kekRef).toBe(`pkcs11:${KEY}#01`);
+      await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_UNAVAILABLE');
+      expect(
+        Buffer.from(await provider(main).unwrap(wrapped, AAD, kekRef))
+      ).toEqual(dataKey);
+    }
+  );
 });
 
 describe('a setting the HSM refuses', () => {
   live('a slot that does not exist is access denied', async () => {
     const kek = provider(main, { KEK_PKCS11_SLOT: '4242' });
 
-    const error = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+    const error = await expectCode(
+      kek.wrap(randomBytes(32), AAD),
+      'KEK_ACCESS_DENIED'
+    );
     expect(String(error.cause)).toMatch(/CKR_SLOT_ID_INVALID/);
   });
 
@@ -648,7 +813,10 @@ describe('a setting the HSM refuses', () => {
     const notALibrary = running().writeFile('not a library\n', 0o644);
     const kek = provider(main, { KEK_PKCS11_MODULE: notALibrary });
 
-    const error = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
+    const error = await expectCode(
+      kek.wrap(randomBytes(32), AAD),
+      'KEK_ACCESS_DENIED'
+    );
     expect(String(error.cause)).toMatch(/^Pkcs11CallError: load failed/);
   });
 });

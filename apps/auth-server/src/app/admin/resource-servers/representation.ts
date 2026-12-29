@@ -35,13 +35,16 @@ const isoTime = z.iso.datetime();
 /** One scope of a resource server, as the representation shows it. */
 export const adminResourceServerScopeSchema = z
   .object({
-    scope: z.string().meta({ description: 'The scope value a client asks for.' }),
+    scope: z
+      .string()
+      .meta({ description: 'The scope value a client asks for.' }),
     text: z.record(z.string(), z.string()).meta({
       description:
         'The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches.',
     }),
     sensitive: z.boolean().meta({
-      description: 'Whether the realm flags the scope as sensitive: the consent step marks it.',
+      description:
+        'Whether the realm flags the scope as sensitive: the consent step marks it.',
     }),
   })
   .meta({ id: 'AdminResourceServerScope' });
@@ -49,7 +52,9 @@ export const adminResourceServerScopeSchema = z
 /** The resource server representation. */
 export const adminResourceServerSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the resource server by.' }),
+    id: z.uuid().meta({
+      description: 'The id the admin API names the resource server by.',
+    }),
     resource: z.string().meta({
       description:
         'The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server.',
@@ -62,10 +67,12 @@ export const adminResourceServerSchema = z
       description:
         'Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed.',
     }),
-    accessTokenSigningAlg: protectedResourceAccessTokenAlgSchema.nullable().meta({
-      description:
-        'The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place.',
-    }),
+    accessTokenSigningAlg: protectedResourceAccessTokenAlgSchema
+      .nullable()
+      .meta({
+        description:
+          'The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place.',
+      }),
     name: z.string().nullable().meta({
       description:
         'The name the developer portal and the admin console show for the resource server; null when none was given.',
@@ -79,7 +86,8 @@ export const adminResourceServerSchema = z
         'Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected.',
     }),
     version: z.int().min(1).meta({
-      description: 'Raised by one with every change: the resource server’s ETag.',
+      description:
+        'Raised by one with every change: the resource server’s ETag.',
     }),
     createdAt: isoTime,
     updatedAt: isoTime,
@@ -90,15 +98,23 @@ export const adminResourceServerSchema = z
 export type AdminResourceServer = z.infer<typeof adminResourceServerSchema>;
 
 /** One scope of a resource server, as the admin API shows it. */
-export type AdminResourceServerScope = z.infer<typeof adminResourceServerScopeSchema>;
+export type AdminResourceServerScope = z.infer<
+  typeof adminResourceServerScopeSchema
+>;
 
 /** One `protected_resources` row, as the repository returns it. */
 export type ProtectedResourceRecord = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['protectedResources']['findById']>>
+  Awaited<
+    ReturnType<
+      FastifyInstance['repositories']['protectedResources']['findById']
+    >
+  >
 >;
 
 /** The representation of a stored protected resource: plain copies, never the row's own objects. */
-export function adminResourceServerOf(row: ProtectedResourceRecord): AdminResourceServer {
+export function adminResourceServerOf(
+  row: ProtectedResourceRecord
+): AdminResourceServer {
   return {
     id: row.id,
     resource: row.resource,
@@ -123,13 +139,21 @@ export function adminResourceServerOf(row: ProtectedResourceRecord): AdminResour
  * write, as the opaque value of its `ETag`. An approval approves a request
  * against that version only.
  */
-export function adminResourceServerVersion(server: Pick<AdminResourceServer, 'version'>): string {
+export function adminResourceServerVersion(
+  server: Pick<AdminResourceServer, 'version'>
+): string {
   return String(server.version);
 }
 
 /** A stored algorithm (#1177, #1241): anything but a value the column takes is the realm's own. */
-function signingAlgOfRow(value: unknown): AdminResourceServer['accessTokenSigningAlg'] {
-  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find((algorithm) => algorithm === value) ?? null;
+function signingAlgOfRow(
+  value: unknown
+): AdminResourceServer['accessTokenSigningAlg'] {
+  return (
+    PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find(
+      (algorithm) => algorithm === value
+    ) ?? null
+  );
 }
 
 /**
@@ -137,5 +161,7 @@ function signingAlgOfRow(value: unknown): AdminResourceServer['accessTokenSignin
  * else, so a value no release writes is never read as in force.
  */
 function statusOfRow(value: unknown): AdminResourceServer['status'] {
-  return PROTECTED_RESOURCE_STATUSES.find((status) => status === value) ?? 'disabled';
+  return (
+    PROTECTED_RESOURCE_STATUSES.find((status) => status === value) ?? 'disabled'
+  );
 }

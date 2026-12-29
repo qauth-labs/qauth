@@ -1,4 +1,7 @@
-import type { Interaction, ProfileParams } from '@qauth-labs/shared-interaction-client';
+import type {
+  Interaction,
+  ProfileParams,
+} from '@qauth-labs/shared-interaction-client';
 import { Button, FormField, Heading, Input, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
@@ -51,7 +54,9 @@ export function ProfileScreen({ interactionId, interaction }: ScreenProps) {
         <Text tone="muted">{leadOf(t, purpose)}</Text>
         <Text data-personal-line="" hidden>
           {rich('ceremony.profile.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
       </div>
@@ -76,7 +81,9 @@ export function ProfileScreen({ interactionId, interaction }: ScreenProps) {
             key={field.name}
             field={field}
             enforced={isNew}
-            rejected={params.rejected?.find((entry) => entry.field === field.name)}
+            rejected={params.rejected?.find(
+              (entry) => entry.field === field.name
+            )}
           />
         ))}
         <AnswerAlerts />
@@ -166,13 +173,23 @@ function ProfileField({
     id,
     name: `values.${field.name}`,
     'data-profile-field': field.name,
-    ...(field.required ? (enforced ? { required: true } : { 'aria-required': true }) : {}),
-    ...(describedBy.length === 0 ? {} : { 'aria-describedby': describedBy.join(' ') }),
+    ...(field.required
+      ? enforced
+        ? { required: true }
+        : { 'aria-required': true }
+      : {}),
+    ...(describedBy.length === 0
+      ? {}
+      : { 'aria-describedby': describedBy.join(' ') }),
     ...(rejected === undefined ? {} : { 'aria-invalid': true }),
   } as const;
   return (
     <FormField
-      label={field.required ? field.label : t('ceremony.profile.optional', { label: field.label })}
+      label={
+        field.required
+          ? field.label
+          : t('ceremony.profile.optional', { label: field.label })
+      }
       htmlFor={id}
     >
       {field.type === 'choice' ? (
@@ -187,7 +204,12 @@ function ProfileField({
       ) : field.type === 'date' ? (
         <Input {...control} type="date" min={field.min} max={field.max} />
       ) : (
-        <Input {...control} type="text" inputMode={field.format} maxLength={ANSWER_MAX_LENGTH} />
+        <Input
+          {...control}
+          type="text"
+          inputMode={field.format}
+          maxLength={ANSWER_MAX_LENGTH}
+        />
       )}
       {rejected === undefined ? null : (
         <Text id={`${id}-error`} size="sm" className="text-destructive">
@@ -231,7 +253,9 @@ function ruleOf(t: Translator['t'], field: Field): string | undefined {
   const min = field.min_length ?? 0;
   const max = field.max_length ?? TEXT_MAX_LENGTH;
   if (min > 1) return t('ceremony.profile.rule.between', { min, max });
-  return max < TEXT_MAX_LENGTH ? t('ceremony.profile.rule.up-to', { max }) : undefined;
+  return max < TEXT_MAX_LENGTH
+    ? t('ceremony.profile.rule.up-to', { max })
+    : undefined;
 }
 
 /** Why a field was refused, in words. */
@@ -247,9 +271,13 @@ function refusalOf(
         ? t('ceremony.profile.refused.required.choice')
         : t('ceremony.profile.refused.required');
     case 'too_short':
-      return t('ceremony.profile.refused.too-short', { min: field.min_length ?? 1 });
+      return t('ceremony.profile.refused.too-short', {
+        min: field.min_length ?? 1,
+      });
     case 'too_long':
-      return t('ceremony.profile.refused.too-long', { max: field.max_length ?? TEXT_MAX_LENGTH });
+      return t('ceremony.profile.refused.too-long', {
+        max: field.max_length ?? TEXT_MAX_LENGTH,
+      });
     case 'invalid_format':
       if (field.type === 'date') return t('ceremony.profile.refused.date');
       if (field.format === 'email') return t('ceremony.profile.refused.email');
@@ -267,7 +295,10 @@ function refusalOf(
 }
 
 /** The days a date field takes, for one outside them. */
-function dayRefusal({ t, formatDate }: Pick<Translator, 't' | 'formatDate'>, field: Field): string {
+function dayRefusal(
+  { t, formatDate }: Pick<Translator, 't' | 'formatDate'>,
+  field: Field
+): string {
   // A full date names a day, not a moment: it is that day everywhere.
   const day = (date: string | undefined) =>
     date === undefined
@@ -279,6 +310,7 @@ function dayRefusal({ t, formatDate }: Pick<Translator, 't' | 'formatDate'>, fie
     return t('ceremony.profile.refused.day-between', { min, max });
   }
   if (min !== undefined) return t('ceremony.profile.refused.day-from', { min });
-  if (max !== undefined) return t('ceremony.profile.refused.day-until', { max });
+  if (max !== undefined)
+    return t('ceremony.profile.refused.day-until', { max });
   return t('ceremony.profile.refused.date');
 }

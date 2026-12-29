@@ -7,10 +7,14 @@ describe('lineOf', () => {
   it('says each claim asked for as JSON, in the order asked', () => {
     const claims = { sub: 'user-1', aud: ['web', 'notes'], other: true };
 
-    expect(lineOf(200, claims, ['aud', 'sub'])).toBe('200 aud=["web","notes"] sub="user-1"');
+    expect(lineOf(200, claims, ['aud', 'sub'])).toBe(
+      '200 aud=["web","notes"] sub="user-1"'
+    );
   });
 
   it('says that a claim is not there, and not that it is null', () => {
-    expect(lineOf(200, { roles: null }, ['roles', 'tier'])).toBe('200 roles=null tier=absent');
+    expect(lineOf(200, { roles: null }, ['roles', 'tier'])).toBe(
+      '200 roles=null tier=absent'
+    );
   });
 });

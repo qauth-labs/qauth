@@ -65,7 +65,9 @@ function pluginOf(request: RenderInput): string {
 /** A value as an approver reads it: JSON, capped. */
 function shownValue(value: unknown): string {
   const text = JSON.stringify(value) ?? 'null';
-  return text.length > MAX_RENDERED_VALUE ? `${text.slice(0, MAX_RENDERED_VALUE)}…` : text;
+  return text.length > MAX_RENDERED_VALUE
+    ? `${text.slice(0, MAX_RENDERED_VALUE)}…`
+    : text;
 }
 
 /**
@@ -89,30 +91,36 @@ function renderActivate(request: RenderInput) {
   const body = (request.body ?? {}) as { kid?: unknown };
   return {
     title: `Switch the client assertions of the sign-in plugin ${pluginOf(request)} to its next key in the realm`,
-    fields: [{ label: 'key id (kid) that signs from now on', value: shownValue(body.kid) }],
+    fields: [
+      {
+        label: 'key id (kid) that signs from now on',
+        value: shownValue(body.kid),
+      },
+    ],
   };
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const PLUGIN_KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: PLUGIN_KEY_OPERATION_IDS.import,
-    class: 'security',
-    effects: ['key-custody', 'credential-path'],
-    permissions: ['plugins.security'],
-    description:
-      "Import a private key the provider issued, with the provider's key id, as the realm's client-assertion key for an AuthMethod plugin: checked against the algorithm the plugin's configuration asks for, sealed under the KEK and never returned; a second key waits as next until a switch.",
-    render: renderImport,
-    // The key, as `{ sealed }`.
-    secretMembers: ['/privateKey'],
-  },
-  {
-    id: PLUGIN_KEY_OPERATION_IDS.activate,
-    class: 'security',
-    effects: ['key-custody'],
-    permissions: ['plugins.security'],
-    description:
-      "Switch an AuthMethod plugin's client assertions in a realm to its next key, at once, since the provider already holds the key; the key that signed until then is retired.",
-    render: renderActivate,
-  },
-]);
+export const PLUGIN_KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: PLUGIN_KEY_OPERATION_IDS.import,
+      class: 'security',
+      effects: ['key-custody', 'credential-path'],
+      permissions: ['plugins.security'],
+      description:
+        "Import a private key the provider issued, with the provider's key id, as the realm's client-assertion key for an AuthMethod plugin: checked against the algorithm the plugin's configuration asks for, sealed under the KEK and never returned; a second key waits as next until a switch.",
+      render: renderImport,
+      // The key, as `{ sealed }`.
+      secretMembers: ['/privateKey'],
+    },
+    {
+      id: PLUGIN_KEY_OPERATION_IDS.activate,
+      class: 'security',
+      effects: ['key-custody'],
+      permissions: ['plugins.security'],
+      description:
+        "Switch an AuthMethod plugin's client assertions in a realm to its next key, at once, since the provider already holds the key; the key that signed until then is retired.",
+      render: renderActivate,
+    },
+  ]);

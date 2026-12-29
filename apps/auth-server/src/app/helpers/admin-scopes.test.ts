@@ -32,11 +32,17 @@ describe('admin scopes (#507)', () => {
   });
 
   it('each sit in the reserved qauth: namespace', () => {
-    for (const scope of ADMIN_SCOPE_LIST) expect(isReservedQauthScope(scope)).toBe(true);
+    for (const scope of ADMIN_SCOPE_LIST)
+      expect(isReservedQauthScope(scope)).toBe(true);
   });
 
   it('are not the admin: scopes of other servers', () => {
-    for (const scope of ['admin:read', 'admin:write', 'admin:security', 'admin:org']) {
+    for (const scope of [
+      'admin:read',
+      'admin:write',
+      'admin:security',
+      'admin:org',
+    ]) {
       expect(isReservedQauthScope(scope)).toBe(false);
       expect(permissionClassOfScope(scope)).toBeUndefined();
     }
@@ -79,22 +85,30 @@ describe('permissionClassOfScope', () => {
 
 describe('allowedPermissionClasses — the scopes are independent', () => {
   it('qauth:admin:write allows write and nothing else: not read, not security', () => {
-    expect([...allowedPermissionClasses(['qauth:admin:write'])]).toEqual(['write']);
+    expect([...allowedPermissionClasses(['qauth:admin:write'])]).toEqual([
+      'write',
+    ]);
   });
 
   it('qauth:admin:security allows security and nothing else: not read, not write', () => {
-    expect([...allowedPermissionClasses(['qauth:admin:security'])]).toEqual(['security']);
+    expect([...allowedPermissionClasses(['qauth:admin:security'])]).toEqual([
+      'security',
+    ]);
   });
 
   it('qauth:admin:read allows read and nothing else', () => {
-    expect([...allowedPermissionClasses(['qauth:admin:read'])]).toEqual(['read']);
+    expect([...allowedPermissionClasses(['qauth:admin:read'])]).toEqual([
+      'read',
+    ]);
   });
 
   it('allows each class whose scope is present, and only those', () => {
-    expect(allowedPermissionClasses('qauth:admin:write qauth:admin:security')).toEqual(
-      new Set(['write', 'security'])
+    expect(
+      allowedPermissionClasses('qauth:admin:write qauth:admin:security')
+    ).toEqual(new Set(['write', 'security']));
+    expect(allowedPermissionClasses('openid profile agent:admin')).toEqual(
+      new Set()
     );
-    expect(allowedPermissionClasses('openid profile agent:admin')).toEqual(new Set());
   });
 });
 
@@ -110,6 +124,8 @@ describe('tokenScopeSet', () => {
     expect(tokenScopeSet(['qauth:admin:read', 'qauth:admin:read'])).toEqual(
       new Set(['qauth:admin:read'])
     );
-    expect(tokenScopeSet('qauth:admin:read')).toEqual(new Set(['qauth:admin:read']));
+    expect(tokenScopeSet('qauth:admin:read')).toEqual(
+      new Set(['qauth:admin:read'])
+    );
   });
 });

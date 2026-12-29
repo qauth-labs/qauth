@@ -1,12 +1,22 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { Alert, Button, Heading, Label, Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import { type ChangeEvent, type FormEvent, type ReactNode, useId, useState } from 'react';
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  useId,
+  useState,
+} from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import { PROVIDER_ICON_MAX_BYTES } from '../server/identity-provider-path';
 import { hasPngSignature } from '../server/logo-image';
-import { type DescribedField, NativeCheckbox, NativeSelect } from './administration';
+import {
+  type DescribedField,
+  NativeCheckbox,
+  NativeSelect,
+} from './administration';
 import {
   ALIAS_MAX_LENGTH,
   AUTH_METHODS,
@@ -52,10 +62,12 @@ import { usersHref } from './users';
  */
 
 /** Where the providers are explained: the admin API reference's section of them. */
-export const PROVIDERS_DOCS = 'https://docs.qauth.dev/reference/admin-api/#identity-providers';
+export const PROVIDERS_DOCS =
+  'https://docs.qauth.dev/reference/admin-api/#identity-providers';
 
 /** The page of one provider. */
-export const providerPath = (type: string) => `/identity-providers/${encodeURIComponent(type)}`;
+export const providerPath = (type: string) =>
+  `/identity-providers/${encodeURIComponent(type)}`;
 
 /** A client authentication method's name. Each key is written out, so the catalog check reads it. */
 export function useAuthMethodName(): (method: AuthMethod) => string {
@@ -100,7 +112,9 @@ function useBuiltInIconName(): (name: string | null) => string {
 }
 
 /** A provider's icon, in words: a built-in one's name, an uploaded one, or none. */
-export function useIconText(): (icon: AdminSchemas.AdminUpstreamProviderIcon | null) => string {
+export function useIconText(): (
+  icon: AdminSchemas.AdminUpstreamProviderIcon | null
+) => string {
   const { t } = useTranslator();
   const builtIn = useBuiltInIconName();
   return (icon) =>
@@ -121,11 +135,16 @@ const signsNobodyIn = ({
   oidc,
 }: Pick<AdminSchemas.AdminUpstreamProvider, 'kind' | 'oidc'>): boolean =>
   kind === 'oidc' &&
-  (oidc === null || !sendsSecret(oidc.token_endpoint_auth_method) || !oidc.clientSecretSet);
+  (oidc === null ||
+    !sendsSecret(oidc.token_endpoint_auth_method) ||
+    !oidc.clientSecretSet);
 
 /** Where a provider stands, in words: on or off, and whether the sign-in page lists it. */
 export function useProviderState(): (
-  provider: Pick<AdminSchemas.AdminUpstreamProvider, 'enabled' | 'hidden' | 'kind' | 'oidc'>
+  provider: Pick<
+    AdminSchemas.AdminUpstreamProvider,
+    'enabled' | 'hidden' | 'kind' | 'oidc'
+  >
 ) => string {
   const { t } = useTranslator();
   return (provider) =>
@@ -141,7 +160,8 @@ export function useProviderState(): (
 /** Yes or no, as a diff and a page say it. */
 export function useYesNo(): (value: boolean) => string {
   const { t } = useTranslator();
-  return (value) => (value ? t('admin.providers.yes') : t('admin.providers.no'));
+  return (value) =>
+    value ? t('admin.providers.yes') : t('admin.providers.no');
 }
 
 /** One line of a provider, as its diff and its page show it. */
@@ -170,7 +190,11 @@ export function useProviderLines(): (shown: ShownDraft) => ProviderLine[] {
   const methodName = useAuthMethodName();
   const yesNo = useYesNo();
   return ({ draft, oidc, icon, secret, enabled }) => [
-    { path: 'displayName', label: t('admin.providers.field.name'), value: draft.displayName },
+    {
+      path: 'displayName',
+      label: t('admin.providers.field.name'),
+      value: draft.displayName,
+    },
     ...(oidc
       ? [
           {
@@ -199,7 +223,11 @@ export function useProviderLines(): (shown: ShownDraft) => ProviderLine[] {
                   value: draft.signingAlgorithm,
                 },
               ]),
-          { path: 'clientSecret', label: t('admin.providers.field.secret'), value: secret },
+          {
+            path: 'clientSecret',
+            label: t('admin.providers.field.secret'),
+            value: secret,
+          },
           {
             path: 'scopes',
             label: t('admin.providers.field.scopes'),
@@ -236,7 +264,10 @@ export function useProviderLines(): (shown: ShownDraft) => ProviderLine[] {
                 {
                   path: 'endpoints.userinfo',
                   label: t('admin.providers.field.userinfo'),
-                  value: draft.userinfo === '' ? t('admin.providers.none') : draft.userinfo,
+                  value:
+                    draft.userinfo === ''
+                      ? t('admin.providers.none')
+                      : draft.userinfo,
                   mono: draft.userinfo !== '',
                 },
                 {
@@ -275,7 +306,11 @@ export function useProviderLines(): (shown: ShownDraft) => ProviderLine[] {
           },
         ]
       : []),
-    { path: 'hidden', label: t('admin.providers.field.hidden'), value: yesNo(draft.hidden) },
+    {
+      path: 'hidden',
+      label: t('admin.providers.field.hidden'),
+      value: yesNo(draft.hidden),
+    },
     {
       path: 'marksVerified',
       label: t('admin.providers.field.marks-verified'),
@@ -291,7 +326,10 @@ export function useProviderLines(): (shown: ShownDraft) => ProviderLine[] {
  * loosen, and turning either off tightens; who answers for the people who sign in, and how, is
  * never known to narrow access.
  */
-function lineDirection(path: string, after: ProviderDraft): DescribedField['direction'] {
+function lineDirection(
+  path: string,
+  after: ProviderDraft
+): DescribedField['direction'] {
   switch (path) {
     case 'displayName':
     case 'icon':
@@ -389,7 +427,10 @@ export function useSealSecret(
             },
           },
         },
-        { csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+        {
+          csrf,
+          returnTo: `${window.location.pathname}${window.location.search}`,
+        }
       );
     } catch {
       return { failed: t('admin.step-up.lost') };
@@ -416,7 +457,10 @@ export type FormSubject =
       /** The types the realm holds: an alias among them is taken. */
       readonly taken: readonly string[];
     }
-  | { readonly kind: 'stored'; readonly provider: AdminSchemas.AdminUpstreamProviderDetail };
+  | {
+      readonly kind: 'stored';
+      readonly provider: AdminSchemas.AdminUpstreamProviderDetail;
+    };
 
 /**
  * The form of a provider: its name, its icon and whether the sign-in page lists it; for a generic
@@ -443,7 +487,9 @@ export function ProviderForm({
   const { t } = useTranslator();
   const id = useId();
   const [draft, setDraft] = useState(initial);
-  const [problems, setProblems] = useState<Partial<Record<DraftField, DraftProblem>>>({});
+  const [problems, setProblems] = useState<
+    Partial<Record<DraftField, DraftProblem>>
+  >({});
   const [unlink, setUnlink] = useState(false);
   const [unlinkMissing, setUnlinkMissing] = useState(false);
   const [unchanged, setUnchanged] = useState(false);
@@ -475,9 +521,13 @@ export function ProviderForm({
       case 'url':
         return t('admin.providers.problem.url');
       case 'client-id':
-        return t('admin.providers.problem.client-id', { count: CLIENT_ID_MAX_LENGTH });
+        return t('admin.providers.problem.client-id', {
+          count: CLIENT_ID_MAX_LENGTH,
+        });
       case 'secret':
-        return t('admin.providers.problem.secret', { count: SECRET_MAX_LENGTH });
+        return t('admin.providers.problem.secret', {
+          count: SECRET_MAX_LENGTH,
+        });
       case 'secret-needed':
         return t('admin.providers.problem.secret-needed');
       case 'secret-moved':
@@ -515,7 +565,9 @@ export function ProviderForm({
       data-provider-form
     >
       <Heading level={2} id={`${id}-heading`}>
-        {stored === null ? t('admin.providers.create.form') : t('admin.providers.update.form')}
+        {stored === null
+          ? t('admin.providers.create.form')
+          : t('admin.providers.update.form')}
       </Heading>
       {stored !== null && generic && before === null ? (
         <Alert variant="warning">{t('admin.providers.unreadable')}</Alert>
@@ -591,7 +643,12 @@ export function ProviderForm({
               mono
             />
           </fieldset>
-          <EndpointFields id={id} draft={draft} set={set} problemText={problemText} />
+          <EndpointFields
+            id={id}
+            draft={draft}
+            set={set}
+            problemText={problemText}
+          />
           <AdvancedFields
             id={id}
             draft={draft}
@@ -637,7 +694,9 @@ export function ProviderForm({
       </fieldset>
       {unlinks ? (
         <div data-unlink className="flex flex-col gap-3">
-          <Alert variant="warning">{t('admin.providers.unlink.body', { count: linked })}</Alert>
+          <Alert variant="warning">
+            {t('admin.providers.unlink.body', { count: linked })}
+          </Alert>
           <NativeCheckbox checked={unlink} onChange={setUnlink}>
             {t('admin.providers.unlink.confirm', { count: linked })}
           </NativeCheckbox>
@@ -698,12 +757,17 @@ function AuthenticationFields({
         value={draft.method}
         // A secret typed for one method is not kept for one that sends none.
         onChange={(method) => set({ method: method as AuthMethod, secret: '' })}
-        options={AUTH_METHODS.map((method) => ({ value: method, label: methodName(method) }))}
+        options={AUTH_METHODS.map((method) => ({
+          value: method,
+          label: methodName(method),
+        }))}
         description={t('admin.providers.method-help')}
       />
       {sendsSecret(draft.method) ? (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-secret`}>{t('admin.providers.field.secret')}</Label>
+          <Label htmlFor={`${id}-secret`}>
+            {t('admin.providers.field.secret')}
+          </Label>
           <input
             id={`${id}-secret`}
             type="password"
@@ -711,7 +775,9 @@ function AuthenticationFields({
             value={draft.secret}
             onChange={(event) => set({ secret: event.target.value })}
             aria-describedby={
-              error === undefined ? `${id}-secret-help` : `${id}-secret-error ${id}-secret-help`
+              error === undefined
+                ? `${id}-secret-help`
+                : `${id}-secret-error ${id}-secret-help`
             }
             aria-invalid={error === undefined ? undefined : true}
             className={`${FIELD_CLASS} sm:max-w-96`}
@@ -733,7 +799,10 @@ function AuthenticationFields({
             onChange={(signingAlgorithm) =>
               set({ signingAlgorithm: signingAlgorithm as SigningAlgorithm })
             }
-            options={SIGNING_ALGORITHMS.map((name) => ({ value: name, label: name }))}
+            options={SIGNING_ALGORITHMS.map((name) => ({
+              value: name,
+              label: name,
+            }))}
           />
           <Alert variant="warning">{t('admin.providers.jwt-key')}</Alert>
         </>
@@ -756,7 +825,10 @@ function EndpointFields({
 }) {
   const { t } = useTranslator();
   return (
-    <fieldset className="flex min-w-0 flex-col gap-4" aria-describedby={`${id}-endpoints-help`}>
+    <fieldset
+      className="flex min-w-0 flex-col gap-4"
+      aria-describedby={`${id}-endpoints-help`}
+    >
       <legend className="text-foreground mb-2 font-semibold">
         {t('admin.providers.field.endpoints')}
       </legend>
@@ -854,7 +926,9 @@ function AdvancedFields({
         <NativeSelect
           label={t('admin.providers.field.response-mode')}
           value={draft.responseMode}
-          onChange={(mode) => set({ responseMode: mode === 'form_post' ? 'form_post' : 'query' })}
+          onChange={(mode) =>
+            set({ responseMode: mode === 'form_post' ? 'form_post' : 'query' })
+          }
           options={[
             { value: 'query', label: 'query' },
             { value: 'form_post', label: 'form_post' },
@@ -868,7 +942,10 @@ function AdvancedFields({
           <legend className="text-foreground mb-1 text-sm font-medium">
             {t('admin.providers.field.algorithms')}
           </legend>
-          <p id={`${id}-algorithms-help`} className="text-muted-foreground text-sm">
+          <p
+            id={`${id}-algorithms-help`}
+            className="text-muted-foreground text-sm"
+          >
             {error === undefined ? (
               t('admin.providers.algorithms-help')
             ) : (
@@ -884,7 +961,9 @@ function AdvancedFields({
                   set({
                     idTokenAlgorithms: checked
                       ? [...draft.idTokenAlgorithms, algorithm]
-                      : draft.idTokenAlgorithms.filter((entry) => entry !== algorithm),
+                      : draft.idTokenAlgorithms.filter(
+                          (entry) => entry !== algorithm
+                        ),
                   })
                 }
               >
@@ -934,7 +1013,11 @@ function IconFields({
   const valueOf = (): string => {
     switch (icon.kind) {
       case 'keep':
-        return held === null ? 'none' : uploaded ? 'keep' : `builtin:${held.name ?? ''}`;
+        return held === null
+          ? 'none'
+          : uploaded
+            ? 'keep'
+            : `builtin:${held.name ?? ''}`;
       case 'none':
         return 'none';
       case 'builtin':
@@ -950,7 +1033,13 @@ function IconFields({
     if (next === UPLOAD) set({ icon: { kind: 'pending' } });
     else if (next === 'keep') set({ icon: { kind: 'keep' } });
     else if (next === 'none') set({ icon: { kind: 'none' } });
-    else set({ icon: { kind: 'builtin', name: next.slice('builtin:'.length) as BuiltInIcon } });
+    else
+      set({
+        icon: {
+          kind: 'builtin',
+          name: next.slice('builtin:'.length) as BuiltInIcon,
+        },
+      });
   };
   const chosen = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -991,8 +1080,13 @@ function IconFields({
         onChange={choose}
         options={[
           { value: 'none', label: t('admin.providers.icon.none') },
-          ...(uploaded ? [{ value: 'keep', label: t('admin.providers.icon.uploaded') }] : []),
-          ...names.map((name) => ({ value: `builtin:${name}`, label: builtInName(name) })),
+          ...(uploaded
+            ? [{ value: 'keep', label: t('admin.providers.icon.uploaded') }]
+            : []),
+          ...names.map((name) => ({
+            value: `builtin:${name}`,
+            label: builtInName(name),
+          })),
           { value: UPLOAD, label: t('admin.providers.icon.upload') },
         ]}
         description={t('admin.providers.icon-help')}
@@ -1004,7 +1098,9 @@ function IconFields({
             id={`${id}-file`}
             type="file"
             accept="image/png"
-            aria-describedby={error === undefined ? `${id}-file-help` : `${id}-file-error`}
+            aria-describedby={
+              error === undefined ? `${id}-file-help` : `${id}-file-error`
+            }
             aria-invalid={error === undefined ? undefined : true}
             onChange={(event) => void chosen(event)}
             className="text-foreground file:rounded-control file:border-input file:bg-background file:text-foreground max-w-full text-sm file:me-3 file:min-h-10 file:border file:px-3 file:text-sm"
@@ -1014,7 +1110,11 @@ function IconFields({
               {t('admin.providers.icon.file-help')}
             </p>
           ) : (
-            <p id={`${id}-file-error`} role="alert" className="text-destructive text-sm">
+            <p
+              id={`${id}-file-error`}
+              role="alert"
+              className="text-destructive text-sm"
+            >
               {error}
             </p>
           )}
@@ -1029,7 +1129,9 @@ export function ProvidersNavigation({ view }: { readonly view: ConsoleView }) {
   const { t } = useTranslator();
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-2">
-      <Link href={usersHref(view, '/identity-providers')}>{t('admin.providers.back')}</Link>
+      <Link href={usersHref(view, '/identity-providers')}>
+        {t('admin.providers.back')}
+      </Link>
       <Link href={PROVIDERS_DOCS}>{t('admin.providers.docs')}</Link>
     </p>
   );
@@ -1039,6 +1141,8 @@ export function ProvidersNavigation({ view }: { readonly view: ConsoleView }) {
 export function NoRedirectUri() {
   const { t } = useTranslator();
   return (
-    <Text className="text-muted-foreground text-sm">{t('admin.providers.redirect-uri.none')}</Text>
+    <Text className="text-muted-foreground text-sm">
+      {t('admin.providers.redirect-uri.none')}
+    </Text>
   );
 }

@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
@@ -67,7 +73,9 @@ describe("the apps' binding", () => {
 describe('the flows a browser replay walks', () => {
   it('include the fixture page, under the shared binding', () => {
     const fixture = flows.find(({ id }) => id === 'fixture.revoke-consent');
-    const { binding, files } = readBinding(join(fixture?.folder ?? '', 'binding.yaml'));
+    const { binding, files } = readBinding(
+      join(fixture?.folder ?? '', 'binding.yaml')
+    );
     expect(files.map((file) => relative(WORKSPACE_ROOT, file))).toEqual([
       'apps/ui-checks/fixtures/replay/graphs/revoke-consent/binding.yaml',
       'graphs/bindings/effects.binding.yaml',
@@ -90,7 +98,9 @@ describe('the flows a browser replay walks', () => {
 
   it('find no element by a test id, a CSS class or an element id without saying why', () => {
     const files = new Set(
-      flows.flatMap(({ folder }) => readBinding(join(folder, 'binding.yaml')).files)
+      flows.flatMap(
+        ({ folder }) => readBinding(join(folder, 'binding.yaml')).files
+      )
     );
     expect(files.size).toBeGreaterThan(1);
     for (const file of files) {
@@ -126,15 +136,17 @@ describe('onlyUnbound', () => {
     [['pass', 'error'], false],
   ])('is, of walks that ended %j, %s', (statuses, expected) => {
     const walks = statuses.map((status) => ({ status }));
-    expect(onlyUnbound(JSON.stringify({ schema: 'delurio-replay/0', walks }))).toBe(expected);
+    expect(
+      onlyUnbound(JSON.stringify({ schema: 'delurio-replay/0', walks }))
+    ).toBe(expected);
   });
 });
 
 describe('runsOf', () => {
   const flow = (id: string) => ({ id, folder: id });
   const split = (walks: Record<string, number>) =>
-    runsOf(Object.keys(walks).map(flow), ({ id }) => walks[id] ?? 0).map((run) =>
-      run.map(({ id }) => id)
+    runsOf(Object.keys(walks).map(flow), ({ id }) => walks[id] ?? 0).map(
+      (run) => run.map(({ id }) => id)
     );
 
   it('fills a run to the last walk, and starts another for the next flow', () => {
@@ -144,7 +156,9 @@ describe('runsOf', () => {
   });
 
   it('refuses a flow that no run walks whole', () => {
-    expect(() => split({ a: 201 })).toThrow('a has 201 walks, and a run makes at most 200');
+    expect(() => split({ a: 201 })).toThrow(
+      'a has 201 walks, and a run makes at most 200'
+    );
   });
 
   it('puts every flow of the repository in a run that walks it whole', () => {
@@ -164,7 +178,8 @@ describe('boundFlows', () => {
   let root = '';
   const write = (folder: string, files: Record<string, string>) => {
     mkdirSync(join(root, folder), { recursive: true });
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(root, folder, name), text);
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(root, folder, name), text);
   };
 
   beforeAll(() => {
@@ -176,7 +191,9 @@ describe('boundFlows', () => {
       'binding.yaml': extending('../../account.yaml', 'account.page'),
     });
     write('.', { 'account.yaml': `kind: binding\nextends: ${APPS_BINDING}\n` });
-    write('core/endpoint', { 'binding.yaml': extending(APPS_BINDING, 'core.endpoint') });
+    write('core/endpoint', {
+      'binding.yaml': extending(APPS_BINDING, 'core.endpoint'),
+    });
     write('core/error-page', {
       'ui.yaml': '',
       'binding.yaml': extending('../server.yaml', 'core.error-page'),
@@ -186,6 +203,8 @@ describe('boundFlows', () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   it('takes a flow with screens whose binding comes to the apps, and no other', () => {
-    expect(boundFlows(root)).toEqual([{ id: 'account.page', folder: join(root, 'account/page') }]);
+    expect(boundFlows(root)).toEqual([
+      { id: 'account.page', folder: join(root, 'account/page') },
+    ]);
   });
 });

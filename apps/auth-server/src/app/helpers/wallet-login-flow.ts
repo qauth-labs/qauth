@@ -3,7 +3,10 @@ import { randomBytes } from 'node:crypto';
 import type { PresentedCredential } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
-import { WALLET_LOGIN_FLOW_TTL_MS, WALLET_RETURN_CODE_TTL_MS } from '../constants';
+import {
+  WALLET_LOGIN_FLOW_TTL_MS,
+  WALLET_RETURN_CODE_TTL_MS,
+} from '../constants';
 
 /**
  * Wallet-login flow state (issue #239, ADR-004 / ADR-009).
@@ -141,7 +144,10 @@ const HANDLE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  *   never complete; this value is what lets that flow's poll SAY so instead of
  *   waiting for the deadline.
  */
-export type WalletPresentationSignal = 'received' | 'wallet_error' | 'return_rejected';
+export type WalletPresentationSignal =
+  | 'received'
+  | 'wallet_error'
+  | 'return_rejected';
 
 /** The signal as stored: which one, and when it was written (epoch ms). */
 export interface WalletPresentationSignalRecord {
@@ -346,7 +352,10 @@ export async function readWalletLoginFlow(
       `${WALLET_FLOW_KEY_PREFIX}${handle}`
     );
   } catch (error) {
-    fastify.log.warn({ err: error }, 'wallet-login flow store unavailable; treating as expired');
+    fastify.log.warn(
+      { err: error },
+      'wallet-login flow store unavailable; treating as expired'
+    );
     return null;
   }
 }
@@ -396,9 +405,14 @@ export async function deleteWalletLoginFlow(
   }
 
   try {
-    await fastify.sessionUtils.deleteSession(`${WALLET_FLOW_KEY_PREFIX}${handle}`);
+    await fastify.sessionUtils.deleteSession(
+      `${WALLET_FLOW_KEY_PREFIX}${handle}`
+    );
   } catch (error) {
-    fastify.log.warn({ err: error }, 'failed to delete a wallet-login flow record');
+    fastify.log.warn(
+      { err: error },
+      'failed to delete a wallet-login flow record'
+    );
   }
 }
 
@@ -458,14 +472,22 @@ export async function readWalletPresentationSignalRecord(
   stateHash: string
 ): Promise<WalletPresentationSignalRecord | null> {
   try {
-    const record = await fastify.sessionUtils.getSession<WalletPresentationSignalRecord>(
-      `${WALLET_SIGNAL_KEY_PREFIX}${stateHash}`
-    );
-    if (typeof record?.signal !== 'string' || !KNOWN_SIGNALS.has(record.signal)) return null;
-    const at = typeof record.at === 'number' && Number.isFinite(record.at) ? record.at : 0;
+    const record =
+      await fastify.sessionUtils.getSession<WalletPresentationSignalRecord>(
+        `${WALLET_SIGNAL_KEY_PREFIX}${stateHash}`
+      );
+    if (typeof record?.signal !== 'string' || !KNOWN_SIGNALS.has(record.signal))
+      return null;
+    const at =
+      typeof record.at === 'number' && Number.isFinite(record.at)
+        ? record.at
+        : 0;
     return { signal: record.signal, at };
   } catch (error) {
-    fastify.log.warn({ err: error }, 'wallet presentation signal store unavailable');
+    fastify.log.warn(
+      { err: error },
+      'wallet presentation signal store unavailable'
+    );
     return null;
   }
 }
@@ -561,7 +583,8 @@ export function decideSignalGate(
   }
 
   if (flow.sameDevice === true && via === 'poll') {
-    if (now <= record.at + WALLET_RETURN_CODE_TTL_MS) return { verdict: 'pending' };
+    if (now <= record.at + WALLET_RETURN_CODE_TTL_MS)
+      return { verdict: 'pending' };
     return { verdict: 'rejected', warn: SAME_DEVICE_NOT_FOLLOWED_WARNING };
   }
 
@@ -647,9 +670,14 @@ export async function deleteWalletPresentationSignal(
   stateHash: string
 ): Promise<void> {
   try {
-    await fastify.sessionUtils.deleteSession(`${WALLET_SIGNAL_KEY_PREFIX}${stateHash}`);
+    await fastify.sessionUtils.deleteSession(
+      `${WALLET_SIGNAL_KEY_PREFIX}${stateHash}`
+    );
   } catch (error) {
-    fastify.log.warn({ err: error }, 'failed to delete a wallet presentation signal');
+    fastify.log.warn(
+      { err: error },
+      'failed to delete a wallet presentation signal'
+    );
   }
 }
 
@@ -716,9 +744,10 @@ export async function readWalletPresentationStash(
   stateHash: string
 ): Promise<StashedWalletPresentation['presentations'] | null> {
   try {
-    const record = await fastify.sessionUtils.getSession<StashedWalletPresentation>(
-      `${WALLET_PRESENTATION_KEY_PREFIX}${stateHash}`
-    );
+    const record =
+      await fastify.sessionUtils.getSession<StashedWalletPresentation>(
+        `${WALLET_PRESENTATION_KEY_PREFIX}${stateHash}`
+      );
     if (!record || !Array.isArray(record.presentations)) return null;
     return record.presentations;
   } catch (error) {
@@ -733,9 +762,14 @@ export async function deleteWalletPresentationStash(
   stateHash: string
 ): Promise<void> {
   try {
-    await fastify.sessionUtils.deleteSession(`${WALLET_PRESENTATION_KEY_PREFIX}${stateHash}`);
+    await fastify.sessionUtils.deleteSession(
+      `${WALLET_PRESENTATION_KEY_PREFIX}${stateHash}`
+    );
   } catch (error) {
-    fastify.log.warn({ err: error }, 'failed to delete a stashed wallet presentation');
+    fastify.log.warn(
+      { err: error },
+      'failed to delete a stashed wallet presentation'
+    );
   }
 }
 
@@ -807,11 +841,13 @@ export async function readWalletRequestObject(
   if (!isWalletLoginHandle(handle)) return null;
 
   try {
-    const record = await fastify.sessionUtils.getSession<StoredWalletRequestObject>(
-      `${WALLET_REQUEST_OBJECT_KEY_PREFIX}${handle}`
-    );
+    const record =
+      await fastify.sessionUtils.getSession<StoredWalletRequestObject>(
+        `${WALLET_REQUEST_OBJECT_KEY_PREFIX}${handle}`
+      );
 
-    return typeof record?.requestObject === 'string' && record.requestObject.length > 0
+    return typeof record?.requestObject === 'string' &&
+      record.requestObject.length > 0
       ? record.requestObject
       : null;
   } catch (error) {
@@ -836,9 +872,14 @@ export async function deleteWalletRequestObject(
   handle: string
 ): Promise<void> {
   try {
-    await fastify.sessionUtils.deleteSession(`${WALLET_REQUEST_OBJECT_KEY_PREFIX}${handle}`);
+    await fastify.sessionUtils.deleteSession(
+      `${WALLET_REQUEST_OBJECT_KEY_PREFIX}${handle}`
+    );
   } catch (error) {
-    fastify.log.warn({ err: error }, 'failed to delete a wallet request object');
+    fastify.log.warn(
+      { err: error },
+      'failed to delete a wallet request object'
+    );
   }
 }
 

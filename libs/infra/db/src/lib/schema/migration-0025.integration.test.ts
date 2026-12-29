@@ -16,7 +16,14 @@
  * Requires Docker; self-skips without it. Each case rebuilds the schema from
  * scratch (DROP SCHEMA CASCADE) inside the suite's one database.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -46,7 +53,10 @@ interface JournalEntry {
  */
 function migrationsFolderBefore(idx: number): string {
   const journal = JSON.parse(
-    readFileSync(path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'), 'utf8')
+    readFileSync(
+      path.join(QAUTH_MIGRATIONS_FOLDER, 'meta/_journal.json'),
+      'utf8'
+    )
   ) as { entries: JournalEntry[] };
   const entries = journal.entries.filter((e) => e.idx < idx);
 
@@ -94,7 +104,14 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
   });
 
   beforeEach(async (testCtx) => {
-    if (!dockerUp || !pool || !container || !before0025 || !atIssueBaseline || !through0025) {
+    if (
+      !dockerUp ||
+      !pool ||
+      !container ||
+      !before0025 ||
+      !atIssueBaseline ||
+      !through0025
+    ) {
       testCtx.skip();
       return;
     }
@@ -113,21 +130,27 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
     return container.connectionString;
   }
 
-  function folder(which: 'before0025' | 'atIssueBaseline' | 'through0025'): string {
+  function folder(
+    which: 'before0025' | 'atIssueBaseline' | 'through0025'
+  ): string {
     const result = { before0025, atIssueBaseline, through0025 }[which];
     if (!result) throw new Error('no migrations folder');
     return result;
   }
 
-  async function one(statement: string, params: unknown[] = []): Promise<string> {
+  async function one(
+    statement: string,
+    params: unknown[] = []
+  ): Promise<string> {
     const { rows } = await db().query(statement, params);
     return rows[0].id as string;
   }
 
   async function tableExists(table: string): Promise<boolean> {
-    const { rows } = await db().query(`SELECT to_regclass($1) IS NOT NULL AS present`, [
-      `public.${table}`,
-    ]);
+    const { rows } = await db().query(
+      `SELECT to_regclass($1) IS NOT NULL AS present`,
+      [`public.${table}`]
+    );
     return rows[0].present as boolean;
   }
 
@@ -136,11 +159,16 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
    * has grown past the default realm must upgrade too.
    */
   async function seedEveryTable(): Promise<string[]> {
-    const realmId = await one(`INSERT INTO realms (name) VALUES ('m0025') RETURNING id`);
+    const realmId = await one(
+      `INSERT INTO realms (name) VALUES ('m0025') RETURNING id`
+    );
     const secondRealmId = await one(
       `INSERT INTO realms (name, enabled) VALUES ('m0025-second', false) RETURNING id`
     );
-    const userId = await one(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [realmId]);
+    const userId = await one(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realmId]
+    );
     const credentialId = await one(
       `INSERT INTO user_credentials (user_id, realm_id, provider_type, external_sub, credential_data)
        VALUES ($1, $2, 'password', 'user@example.com', '{"password_hash":"h","email_verified":true}')
@@ -198,11 +226,14 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
       `INSERT INTO roles (realm_id, name) VALUES ($1, 'm0025') RETURNING id`,
       [realmId]
     );
-    await db().query(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, [userId, roleId]);
-    await db().query(`INSERT INTO sessions (user_id, expires_at) VALUES ($1, $2)`, [
-      userId,
-      Date.now() + 60_000,
-    ]);
+    await db().query(
+      `INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`,
+      [userId, roleId]
+    );
+    await db().query(
+      `INSERT INTO sessions (user_id, expires_at) VALUES ($1, $2)`,
+      [userId, Date.now() + 60_000]
+    );
     if (await tableExists('realm_keys')) {
       await db().query(
         `INSERT INTO realm_keys
@@ -236,10 +267,15 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
    * without the two columns 0025 adds, so the comparison asks whether every
    * value that existed before is still there.
    */
-  async function contents(tables: readonly string[]): Promise<Record<string, unknown>> {
+  async function contents(
+    tables: readonly string[]
+  ): Promise<Record<string, unknown>> {
     const result: Record<string, unknown> = {};
     for (const table of tables) {
-      const row = table === 'realms' ? `to_jsonb(t) - 'issuer' - 'is_operator'` : 'to_jsonb(t)';
+      const row =
+        table === 'realms'
+          ? `to_jsonb(t) - 'issuer' - 'is_operator'`
+          : 'to_jsonb(t)';
       const { rows } = await db().query(
         `SELECT count(*)::int AS rows,
                 md5(coalesce(string_agg((${row})::text, '|' ORDER BY (${row})::text), ''))
@@ -258,8 +294,12 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
     return rows[0].n as number;
   }
 
-  async function newRealmColumns(): Promise<{ issuer: string | null; is_operator: boolean }[]> {
-    const { rows } = await db().query(`SELECT issuer, is_operator FROM realms ORDER BY name`);
+  async function newRealmColumns(): Promise<
+    { issuer: string | null; is_operator: boolean }[]
+  > {
+    const { rows } = await db().query(
+      `SELECT issuer, is_operator FROM realms ORDER BY name`
+    );
     return rows;
   }
 
@@ -270,12 +310,18 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
     const before = await contents(tablesBefore);
     // Every table that exists before 0025 holds a row, so "unchanged" below
     // is checked against real data, not empty tables.
-    expect(Object.values(before).every((table) => (table as { rows: number }).rows > 0)).toBe(true);
+    expect(
+      Object.values(before).every(
+        (table) => (table as { rows: number }).rows > 0
+      )
+    ).toBe(true);
 
     await applyQauthMigrations(connectionString(), folder('through0025'));
 
     expect(await appliedMigrations()).toBe(MIGRATION_IDX + 1);
-    expect(await publicTables()).toEqual([...tablesBefore, 'realm_hosts'].sort());
+    expect(await publicTables()).toEqual(
+      [...tablesBefore, 'realm_hosts'].sort()
+    );
     expect(await contents(tablesBefore)).toEqual(before);
     expect(await newRealmColumns()).toEqual([
       { issuer: null, is_operator: false },
@@ -361,16 +407,30 @@ describe('migration 0025 — realm hosts and issuers (seed-then-migrate)', () =>
     // From here on both are permanent, and the second realm cannot also be
     // the operator realm.
     await expect(
-      db().query(`UPDATE realms SET issuer = 'https://other.example.com' WHERE id = $1`, [realmId])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_issuer_permanent' });
+      db().query(
+        `UPDATE realms SET issuer = 'https://other.example.com' WHERE id = $1`,
+        [realmId]
+      )
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_issuer_permanent',
+    });
     await expect(
       db().query(
         `UPDATE realm_hosts SET host = 'other.example.com' WHERE realm_id = $1 AND kind = 'primary'`,
         [realmId]
       )
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realm_hosts_primary_permanent' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realm_hosts_primary_permanent',
+    });
     await expect(
-      db().query(`UPDATE realms SET is_operator = true WHERE id = $1`, [secondRealmId])
-    ).rejects.toMatchObject({ code: '23505', constraint: 'idx_realms_one_operator' });
+      db().query(`UPDATE realms SET is_operator = true WHERE id = $1`, [
+        secondRealmId,
+      ])
+    ).rejects.toMatchObject({
+      code: '23505',
+      constraint: 'idx_realms_one_operator',
+    });
   });
 });

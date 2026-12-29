@@ -28,7 +28,8 @@ export const EVENT_TITLE_PATTERN = /^[A-Z][^\n\r]*[^.\s]$/;
 
 /** A release tag, such as `v0.2.0`. */
 export type ReleaseTag = `v${number}.${number}.${number}`;
-export const RELEASE_TAG_PATTERN = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+export const RELEASE_TAG_PATTERN =
+  /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 /** A JSON value, as a Security Event Token carries one. */
 export type SsfJsonValue =
@@ -80,7 +81,12 @@ export type SsfMemberSource =
 export type SsfSubjectSource = 'subject' | 'client' | 'key' | 'realm';
 
 /** Who invoked the event, as CAEP 1.0 §2 names it in `initiating_entity`. */
-export const INITIATING_ENTITIES = ['admin', 'user', 'policy', 'system'] as const;
+export const INITIATING_ENTITIES = [
+  'admin',
+  'user',
+  'policy',
+  'system',
+] as const;
 export type InitiatingEntity = (typeof INITIATING_ENTITIES)[number];
 
 /**
@@ -200,7 +206,10 @@ export interface EventTypeDefinition<
    * Set when a breaking change replaced the type with a later version. Both
    * are emitted until the deprecation window ends (ADR-018 §5).
    */
-  readonly deprecated?: { readonly since: ReleaseTag; readonly replacedBy: string };
+  readonly deprecated?: {
+    readonly since: ReleaseTag;
+    readonly replacedBy: string;
+  };
 }
 
 /** What a registry entry is written from: everything but the derived `type`. */
@@ -222,7 +231,13 @@ export function defineEventType<
   const Version extends number,
   Data extends z.ZodObject,
   const Rc extends number | undefined = undefined,
->(input: EventTypeInput<Name, Version, Data, Rc>): EventTypeDefinition<Name, Version, Data, Rc> {
-  const type = eventTypeId(input.name, input.version, input.rc) as EventTypeIdOf<Name, Version, Rc>;
+>(
+  input: EventTypeInput<Name, Version, Data, Rc>
+): EventTypeDefinition<Name, Version, Data, Rc> {
+  const type = eventTypeId(
+    input.name,
+    input.version,
+    input.rc
+  ) as EventTypeIdOf<Name, Version, Rc>;
   return Object.freeze({ type, ...input });
 }

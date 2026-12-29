@@ -37,7 +37,9 @@ function authenticated(overrides: Partial<OAuthClientLike> = {}): object {
 describe('the introspection budgets (#750)', () => {
   it("keys a client's budget by its realm and row id, not by its address", () => {
     const request = authenticated();
-    expect(introspectionClientRateLimitKey(request)).toBe('introspect:client:realm-1:row-1');
+    expect(introspectionClientRateLimitKey(request)).toBe(
+      'introspect:client:realm-1:row-1'
+    );
     expect(introspectionCallerOf(request).client.clientId).toBe('notes-rs');
   });
 
@@ -58,26 +60,47 @@ describe('the introspection budgets (#750)', () => {
     const metadata = { registrationType: 'dynamic' };
     expect(countsByAddress(client({ metadata }))).toBe(true);
     expect(countsByAddress(client())).toBe(false);
-    expect(countsByAddress(client({ metadata, introspectionRateLimit: 5 }))).toBe(false);
-    expect(countsByAddress(client({ metadata, tokenEndpointAuthMethod: 'private_key_jwt' }))).toBe(
-      false
-    );
+    expect(
+      countsByAddress(client({ metadata, introspectionRateLimit: 5 }))
+    ).toBe(false);
+    expect(
+      countsByAddress(
+        client({ metadata, tokenEndpointAuthMethod: 'private_key_jwt' })
+      )
+    ).toBe(false);
   });
 
   it('reads no budget before the route found the client', () => {
-    expect(() => introspectionClientRateLimitKey({})).toThrow(/once the route found the client/);
-    expect(() => introspectionBudgetOf({}, 600)).toThrow(/once the route found the client/);
+    expect(() => introspectionClientRateLimitKey({})).toThrow(
+      /once the route found the client/
+    );
+    expect(() => introspectionBudgetOf({}, 600)).toThrow(
+      /once the route found the client/
+    );
   });
 
   it("takes the client's own budget, or the deployment's when it has none", () => {
-    expect(introspectionBudgetOf(authenticated({ introspectionRateLimit: 5 }), 600)).toBe(5);
-    expect(introspectionBudgetOf(authenticated({ introspectionRateLimit: null }), 600)).toBe(600);
+    expect(
+      introspectionBudgetOf(authenticated({ introspectionRateLimit: 5 }), 600)
+    ).toBe(5);
+    expect(
+      introspectionBudgetOf(
+        authenticated({ introspectionRateLimit: null }),
+        600
+      )
+    ).toBe(600);
     expect(introspectionBudgetOf(authenticated(), 600)).toBe(600);
   });
 
   it("falls back to the deployment's budget for a value no row may hold", () => {
-    expect(introspectionBudgetOf(authenticated({ introspectionRateLimit: 0 }), 600)).toBe(600);
-    expect(introspectionBudgetOf(authenticated({ introspectionRateLimit: -1 }), 600)).toBe(600);
-    expect(introspectionBudgetOf(authenticated({ introspectionRateLimit: 1.5 }), 600)).toBe(600);
+    expect(
+      introspectionBudgetOf(authenticated({ introspectionRateLimit: 0 }), 600)
+    ).toBe(600);
+    expect(
+      introspectionBudgetOf(authenticated({ introspectionRateLimit: -1 }), 600)
+    ).toBe(600);
+    expect(
+      introspectionBudgetOf(authenticated({ introspectionRateLimit: 1.5 }), 600)
+    ).toBe(600);
   });
 });

@@ -7,7 +7,11 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
-import { type AccountState, accountStateVersion, readAccount } from './accounts';
+import {
+  type AccountState,
+  accountStateVersion,
+  readAccount,
+} from './accounts';
 import { accountFields, stateOf } from './credential-operations';
 
 /**
@@ -59,11 +63,14 @@ export async function loadSignOutState(
   // imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('A sign-out reads its account only behind the admin pipeline');
+    throw new Error(
+      'A sign-out reads its account only behind the admin pipeline'
+    );
   }
   const { userId } = (input.params ?? {}) as { readonly userId?: unknown };
   // The route's schema holds the path to UUIDs; anything else names nothing.
-  if (typeof userId !== 'string') throw new NotFoundError('User', String(userId));
+  if (typeof userId !== 'string')
+    throw new NotFoundError('User', String(userId));
   const { state } = await readAccount(
     request.server,
     caller.targetRealm.id,
@@ -82,7 +89,10 @@ function renderSignOut(input: RenderInput): RenderedOperation {
   const state = stateOf(input, ACCOUNT_DATA_OPERATION_IDS.sessionsRevokeAll);
   return {
     title: 'Sign an account out everywhere',
-    fields: [...accountFields(state), { label: 'effect', value: SIGN_OUT_EFFECT }],
+    fields: [
+      ...accountFields(state),
+      { label: 'effect', value: SIGN_OUT_EFFECT },
+    ],
   };
 }
 
@@ -113,7 +123,8 @@ export const ACCOUNT_DATA_OPERATION_DEFINITIONS: readonly AdminOperationDefiniti
       description:
         'Sign an account out everywhere, against the version of the account it names: every session ends, each client told by back-channel logout, and every refresh token and unredeemed code of the account is revoked.',
       loadState: loadSignOutState,
-      stateVersion: (state: unknown) => accountStateVersion(state as AccountState),
+      stateVersion: (state: unknown) =>
+        accountStateVersion(state as AccountState),
       render: renderSignOut,
     },
     {

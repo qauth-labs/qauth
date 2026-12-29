@@ -124,7 +124,9 @@ const rs256PrivatePem = `-----BEGIN PRIVATE KEY-----
 ...
 -----END PRIVATE KEY-----`;
 const rs256PrivateKey = await importRs256PrivateKey(rs256PrivatePem);
-const rs256PublicKey = await importRs256PublicKey(derivePublicKeyPemFromPrivate(rs256PrivatePem));
+const rs256PublicKey = await importRs256PublicKey(
+  derivePublicKeyPemFromPrivate(rs256PrivatePem)
+);
 ```
 
 ### Refresh Token Generation
@@ -225,7 +227,12 @@ Signs an access token with the given payload. The protected header carries `typ:
 
 ```typescript
 const token = await signAccessToken(
-  { sub: 'user-123', clientId: 'client-abc', email: 'user@example.com', email_verified: true },
+  {
+    sub: 'user-123',
+    clientId: 'client-abc',
+    email: 'user@example.com',
+    email_verified: true,
+  },
   privateKey,
   'https://auth.example.com',
   900

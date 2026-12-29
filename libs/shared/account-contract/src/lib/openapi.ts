@@ -96,22 +96,32 @@ export const OPENAPI_VERSION = '3.1.0';
 /** The security requirement of every operation: a Bearer token, or a DPoP-bound one. */
 export const ACCOUNT_SECURITY = [{ bearerAuth: [] }, { dpopAuth: [] }] as const;
 
-const NO_STORE = { 'Cache-Control': { $ref: '#/components/headers/CacheControl' } };
+const NO_STORE = {
+  'Cache-Control': { $ref: '#/components/headers/CacheControl' },
+};
 
 // ---------------------------------------------------------------------------
 // Problem examples
 // ---------------------------------------------------------------------------
 
 /** The members a code's document carries beyond the five every document has. */
-const PROBLEM_EXAMPLE_MEMBERS: Partial<Record<AccountProblemCodeName, Record<string, unknown>>> = {
+const PROBLEM_EXAMPLE_MEMBERS: Partial<
+  Record<AccountProblemCodeName, Record<string, unknown>>
+> = {
   validation_error: { errors: [{ pointer: '/limit', reason: 'too_long' }] },
-  unprocessable_content: { errors: [{ pointer: '/fields/department', reason: 'read_only' }] },
+  unprocessable_content: {
+    errors: [{ pointer: '/fields/department', reason: 'read_only' }],
+  },
   weak_password: { reasons: ['too_short', 'breached'] },
-  insufficient_user_authentication: { max_age: FRESH_AUTHENTICATION_MAX_AGE_SECONDS },
+  insufficient_user_authentication: {
+    max_age: FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+  },
 };
 
 /** An example problem document of `code`. */
-export function problemExample(code: AccountProblemCodeName): Record<string, unknown> {
+export function problemExample(
+  code: AccountProblemCodeName
+): Record<string, unknown> {
   const entry = ACCOUNT_PROBLEM_CODES[code];
   return {
     type: problemTypeUri(code),
@@ -131,11 +141,15 @@ export function problemExample(code: AccountProblemCodeName): Record<string, unk
 function errorHeaders(status: number) {
   return {
     ...NO_STORE,
-    ...(status === 401 ? { 'WWW-Authenticate': { $ref: '#/components/headers/Challenge' } } : {}),
+    ...(status === 401
+      ? { 'WWW-Authenticate': { $ref: '#/components/headers/Challenge' } }
+      : {}),
     ...(status === 403
       ? { 'WWW-Authenticate': { $ref: '#/components/headers/ScopeChallenge' } }
       : {}),
-    ...(status === 429 ? { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } } : {}),
+    ...(status === 429
+      ? { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } }
+      : {}),
   };
 }
 
@@ -152,7 +166,10 @@ function errorResponses(operation: AccountOperation) {
           'application/problem+json': {
             schema: ref('Problem'),
             examples: Object.fromEntries(
-              codes.map((code) => [code, { $ref: `#/components/examples/${code}` }])
+              codes.map((code) => [
+                code,
+                { $ref: `#/components/examples/${code}` },
+              ])
             ),
           },
         },
@@ -219,14 +236,16 @@ function listParameters(operation: AccountOperation) {
 }
 
 function parameters(operation: AccountOperation) {
-  const path = Object.entries(operation.pathParameters ?? {}).map(([name, description]) => ({
-    name,
-    in: 'path',
-    required: true,
-    description,
-    schema: uuid(description),
-    example: operation.example.pathParams?.[name],
-  }));
+  const path = Object.entries(operation.pathParameters ?? {}).map(
+    ([name, description]) => ({
+      name,
+      in: 'path',
+      required: true,
+      description,
+      schema: uuid(description),
+      example: operation.example.pathParams?.[name],
+    })
+  );
   const ifMatch = operation.conditional
     ? [
         {
@@ -235,7 +254,12 @@ function parameters(operation: AccountOperation) {
           required: true,
           description:
             'The `ETag` of the resource’s last read. A stale value answers 412, a missing one 428.',
-          schema: { type: 'string', minLength: 2, maxLength: 128, pattern: '^(?:W/)?"[!#-~]*"$' },
+          schema: {
+            type: 'string',
+            minLength: 2,
+            maxLength: 128,
+            pattern: '^(?:W/)?"[!#-~]*"$',
+          },
           example: operation.example.ifMatch,
         },
       ]
@@ -293,7 +317,10 @@ function paths() {
   const result: Record<string, Record<string, unknown>> = {};
   for (const operation of ACCOUNT_OPERATIONS) {
     const path = `${ACCOUNT_API_PREFIX}${operation.path}`;
-    result[path] = { ...result[path], [operation.method]: operationObject(operation) };
+    result[path] = {
+      ...result[path],
+      [operation.method]: operationObject(operation),
+    };
   }
   return result;
 }
@@ -302,7 +329,8 @@ function paths() {
 // The document
 // ---------------------------------------------------------------------------
 
-const bullets = (lines: readonly string[]) => lines.map((line) => `- ${line}`).join('\n');
+const bullets = (lines: readonly string[]) =>
+  lines.map((line) => `- ${line}`).join('\n');
 
 /** `info.description`: what the API is, its rules and its versioning rules. */
 export function documentDescription(): string {
@@ -346,7 +374,10 @@ export function buildAccountOpenApi(): OpenApiDocument {
           'The auth server’s origin for the realm, the issuer’s. A caller’s backend calls it server to server.',
       },
     ],
-    tags: Object.entries(ACCOUNT_TAGS).map(([name, description]) => ({ name, description })),
+    tags: Object.entries(ACCOUNT_TAGS).map(([name, description]) => ({
+      name,
+      description,
+    })),
     paths: paths(),
     components: {
       securitySchemes: {
@@ -371,7 +402,12 @@ export function buildAccountOpenApi(): OpenApiDocument {
         ETag: {
           description:
             'The version of the resource. An update sends it back in `If-Match` (RFC 9110 §13.1.1).',
-          schema: { type: 'string', minLength: 2, maxLength: 128, pattern: '^(?:W/)?"[!#-~]*"$' },
+          schema: {
+            type: 'string',
+            minLength: 2,
+            maxLength: 128,
+            pattern: '^(?:W/)?"[!#-~]*"$',
+          },
         },
         RetryAfter: {
           description: 'How many seconds to wait before trying again.',
@@ -380,12 +416,22 @@ export function buildAccountOpenApi(): OpenApiDocument {
         Challenge: {
           description: `The challenge (RFC 6750 §3): \`Bearer realm="OAuth"\` without a token, with \`error="invalid_token"\` for a refused one, and \`Bearer error="insufficient_user_authentication", max_age="${FRESH_AUTHENTICATION_MAX_AGE_SECONDS}"\` (or \`max_age="0"\`) when fresh authentication is needed (RFC 9470 §3). A DPoP-bound token gets the same under the \`DPoP\` scheme, and \`error="invalid_dpop_proof"\` for a refused proof (RFC 9449 §7.1).`,
           required: true,
-          schema: { type: 'string', minLength: 1, maxLength: 1024, pattern: '^[!-~][ -~]*$' },
+          schema: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 1024,
+            pattern: '^[!-~][ -~]*$',
+          },
         },
         ScopeChallenge: {
           description:
             'With `forbidden`: the `insufficient_scope` challenge, whose `scope` names the scopes the operation needs (RFC 6750 §3.1). Absent with the other codes.',
-          schema: { type: 'string', minLength: 1, maxLength: 1024, pattern: '^[!-~][ -~]*$' },
+          schema: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 1024,
+            pattern: '^[!-~][ -~]*$',
+          },
         },
       },
       schemas: {
@@ -433,10 +479,15 @@ export function buildAccountOpenApi(): OpenApiDocument {
         TextOverrides: textOverridesSchema,
       },
       examples: Object.fromEntries(
-        (Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]).map((code) => [
-          code,
-          { summary: ACCOUNT_PROBLEM_CODES[code].title, value: problemExample(code) },
-        ])
+        (Object.keys(ACCOUNT_PROBLEM_CODES) as AccountProblemCodeName[]).map(
+          (code) => [
+            code,
+            {
+              summary: ACCOUNT_PROBLEM_CODES[code].title,
+              value: problemExample(code),
+            },
+          ]
+        )
       ),
     },
   };

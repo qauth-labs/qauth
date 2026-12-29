@@ -58,7 +58,10 @@ import { isAgentClient } from './client-kind';
 import { unmetClientSignInPolicy } from './client-sign-in-session';
 import { resolveIssuerIdentifier } from './discovery';
 import type { Environment } from './environment-policy';
-import { firstPartyFlowAllowed, firstPartyGateRefusal } from './first-party-gate';
+import {
+  firstPartyFlowAllowed,
+  firstPartyGateRefusal,
+} from './first-party-gate';
 import {
   createInteractionEngines,
   type InteractionEngines,
@@ -134,7 +137,9 @@ export const STORE_RETRY_SECONDS = 5;
 export function requestedFlow(
   body: Readonly<{ prompt?: string; qauth_interaction_type?: string }>
 ): FirstPartyFlow {
-  const prompts = (body.prompt ?? '').split(' ').filter((value) => value.length > 0);
+  const prompts = (body.prompt ?? '')
+    .split(' ')
+    .filter((value) => value.length > 0);
   if (prompts.includes('create')) return 'register';
   if (body.qauth_interaction_type === PASSWORD_RESET_STEP) return 'reset';
   return 'login';
@@ -173,7 +178,9 @@ interface ChallengeRoundState {
 }
 
 /** Read a taken state's round state; `null` when it holds none, or none that reads. */
-export function readChallengeRoundState(state: AuthSessionState): ChallengeRoundState | null {
+export function readChallengeRoundState(
+  state: AuthSessionState
+): ChallengeRoundState | null {
   const parsed = challengeRoundStateSchema.safeParse(state.signIn);
   if (!parsed.success) return null;
   const transaction = readSignInTransaction(parsed.data.transaction);
@@ -219,7 +226,10 @@ export interface ChallengeRoundAnswer {
 
 /** The rounds of the endpoint, over the engines they run. */
 export interface ChallengeRounds {
-  run(request: FastifyRequest, input: ChallengeRoundInput): Promise<ChallengeRoundAnswer>;
+  run(
+    request: FastifyRequest,
+    input: ChallengeRoundInput
+  ): Promise<ChallengeRoundAnswer>;
 }
 
 export type { ChallengeClient } from './authorization-challenge-request';
@@ -242,7 +252,10 @@ type SessionRefusalReason =
   | 'subject_mismatch';
 
 /** Why a round refused its client the flow, as `authorize_challenge.client_rejected` records it. */
-type FlowRefusalReason = 'flow_not_allowed' | 'registration_not_allowed' | 'reset_not_allowed';
+type FlowRefusalReason =
+  | 'flow_not_allowed'
+  | 'registration_not_allowed'
+  | 'reset_not_allowed';
 
 /** A completed sign-in that signed somebody in: neither a registration nor a reset. */
 type SignedIn = Extract<CompletedSignIn, { readonly authTime: number }>;
@@ -262,7 +275,9 @@ function finishedBy(signIn: CompletedSignIn): 'registration' | 'reset' | null {
 
 /** The sign-in, when it signed somebody in. */
 function signedInOf(signIn: CompletedSignIn): SignedIn | null {
-  return signIn.registered === true || signIn.recovered === true ? null : (signIn as SignedIn);
+  return signIn.registered === true || signIn.recovered === true
+    ? null
+    : (signIn as SignedIn);
 }
 
 /**
@@ -274,18 +289,29 @@ export function createChallengeRounds(
   fastify: FastifyInstance,
   options: { readonly engines?: InteractionEngines } = {}
 ): ChallengeRounds {
-  const engines = options.engines ?? createInteractionEngines(fastify, { transport: 'fipa' });
+  const engines =
+    options.engines ?? createInteractionEngines(fastify, { transport: 'fipa' });
 
   return {
     async run(request, input) {
-      const { realm, client, body, endUserIp, peerIp, environment, receivedAt, taken, dpopJkt } =
-        input;
+      const {
+        realm,
+        client,
+        body,
+        endUserIp,
+        peerIp,
+        environment,
+        receivedAt,
+        taken,
+        dpopJkt,
+      } = input;
       const issuer = resolveIssuerIdentifier(realmIssuer(realm));
       const answered = body['qauth_interaction_type'];
       const stepLabel =
         taken === null
           ? INITIAL_STEP
-          : ((answered === undefined ? undefined : fipaStepNameOf(answered)) ?? CONTINUED_STEP);
+          : ((answered === undefined ? undefined : fipaStepNameOf(answered)) ??
+            CONTINUED_STEP);
       const addresses = { ipSource: 'asserted' as const, peerIp };
       const clientEvent = {
         realmId: realm.id,
@@ -297,15 +323,22 @@ export function createChallengeRounds(
       const answer = (
         status: ChallengeRoundAnswer['status'],
         error: string,
-        extra: { readonly retryAfter?: number; readonly authSession?: string } = {}
+        extra: {
+          readonly retryAfter?: number;
+          readonly authSession?: string;
+        } = {}
       ): ChallengeRoundAnswer => ({
         status,
         body: {
           error,
-          ...(extra.authSession === undefined ? {} : { auth_session: extra.authSession }),
+          ...(extra.authSession === undefined
+            ? {}
+            : { auth_session: extra.authSession }),
           iss: issuer,
         },
-        ...(extra.retryAfter === undefined ? {} : { retryAfter: extra.retryAfter }),
+        ...(extra.retryAfter === undefined
+          ? {}
+          : { retryAfter: extra.retryAfter }),
         step: stepLabel,
         outcome: error,
       });
@@ -314,9 +347,17 @@ export function createChallengeRounds(
       const endTransaction = async (): Promise<void> => {
         if (taken === null) return;
         try {
-          await endAuthSession(fastify.redis, realm.id, taken.transactionId, taken.userId);
+          await endAuthSession(
+            fastify.redis,
+            realm.id,
+            taken.transactionId,
+            taken.userId
+          );
         } catch (err) {
-          request.log.error({ err }, 'An auth_session transaction could not be ended');
+          request.log.error(
+            { err },
+            'An auth_session transaction could not be ended'
+          );
         }
       };
 
@@ -333,11 +374,17 @@ export function createChallengeRounds(
           { error, reason, ...addresses },
           clientEvent
         );
-        return answer(status, error, status === 503 ? { retryAfter: STORE_RETRY_SECONDS } : {});
+        return answer(
+          status,
+          error,
+          status === 503 ? { retryAfter: STORE_RETRY_SECONDS } : {}
+        );
       };
 
       /** Refuse the round's session with `invalid_session`, audited, and end its transaction. */
-      const refuseSession = async (reason: SessionRefusalReason): Promise<ChallengeRoundAnswer> => {
+      const refuseSession = async (
+        reason: SessionRefusalReason
+      ): Promise<ChallengeRoundAnswer> => {
         await endTransaction();
         await emitUserEvent(
           request,
@@ -375,7 +422,10 @@ export function createChallengeRounds(
 
       /** Send the app on to a browser, audited, and end the transaction. */
       const redirect = async (
-        reason: ChallengeRedirectReason | 'step_not_offered' | 'step_not_available',
+        reason:
+          | ChallengeRedirectReason
+          | 'step_not_offered'
+          | 'step_not_available',
         flow: FirstPartyFlow
       ): Promise<ChallengeRoundAnswer> => {
         await endTransaction();
@@ -397,7 +447,10 @@ export function createChallengeRounds(
       let roundAnswer: RoundAnswer | null = null;
       if (taken === null) {
         const listed = body['interaction_types_supported'];
-        const listing = listed === undefined ? [] : (readInteractionTypesSupported(listed) ?? []);
+        const listing =
+          listed === undefined
+            ? []
+            : (readInteractionTypesSupported(listed) ?? []);
         const flow = requestedFlow(body);
         roundState = {
           transaction: null,
@@ -411,7 +464,11 @@ export function createChallengeRounds(
         // is ignored, unverified and uncounted, as the engine ignores one to
         // a step it would not ask next. With no listing, the request checks
         // send the app to a browser.
-        if (answered !== undefined && flow !== 'reset' && isFipaServedStep(listing, answered)) {
+        if (
+          answered !== undefined &&
+          flow !== 'reset' &&
+          isFipaServedStep(listing, answered)
+        ) {
           roundAnswer = { step: answered, fields: body, encoding: 'form' };
         }
       } else {
@@ -429,7 +486,11 @@ export function createChallengeRounds(
         const offered = fipaOfferedSteps(stored.step, stored.listing);
         const urn = answered ?? (offered.length === 1 ? offered[0] : undefined);
         if (urn === undefined) {
-          return refuseRequest(400, 'invalid_request', 'interaction_type_missing');
+          return refuseRequest(
+            400,
+            'invalid_request',
+            'interaction_type_missing'
+          );
         }
         try {
           readFipaAnswer(stored.step, stored.listing, urn, body);
@@ -444,43 +505,58 @@ export function createChallengeRounds(
         roundAnswer = { step: urn, fields: body, encoding: 'form' };
       }
       const { listing, request: frozen, flow } = roundState;
-      const roundFlow = (transaction: SignInTransaction | null): FirstPartyFlow =>
-        transaction?.flow ?? flow ?? 'login';
+      const roundFlow = (
+        transaction: SignInTransaction | null
+      ): FirstPartyFlow => transaction?.flow ?? flow ?? 'login';
 
       // Rule 4, the request checks, run by the engine after its limiters.
       let checked: CheckedRound | undefined;
-      engines.checkRequest(request, async (round): Promise<RequestCheckVerdict> => {
-        const result = await checkChallengeRequest(fastify, realm, client, frozen);
-        if (result.kind === 'refuse') {
-          checked = { kind: 'refused', refusal: result };
-          return { kind: 'refuse', code: result.error };
+      engines.checkRequest(
+        request,
+        async (round): Promise<RequestCheckVerdict> => {
+          const result = await checkChallengeRequest(
+            fastify,
+            realm,
+            client,
+            frozen
+          );
+          if (result.kind === 'refuse') {
+            checked = { kind: 'refused', refusal: result };
+            return { kind: 'refuse', code: result.error };
+          }
+          if (result.kind === 'redirect') {
+            checked = { kind: 'redirect', reason: result.reason };
+            return { kind: 'redirect' };
+          }
+          // A registration or a reset proves no authenticator, so it never
+          // meets `max_age` or `prompt=login` (ADR-017 Decision 8).
+          const switching =
+            round.answered === 'register' ||
+            round.answered === 'password_reset';
+          if (
+            result.freshSignIn &&
+            (round.transaction.flow !== undefined || switching)
+          ) {
+            checked = { kind: 'redirect', reason: 'fresh_sign_in' };
+            return { kind: 'redirect' };
+          }
+          // A client that lists no step continues in a browser, FiPA's own
+          // continuation, so a generic FiPA client never dead-ends.
+          if (!result.listed) {
+            checked = { kind: 'redirect', reason: 'no_interaction_types' };
+            return { kind: 'redirect' };
+          }
+          checked = { kind: 'passed', grant: result.grant };
+          return { kind: 'continue' };
         }
-        if (result.kind === 'redirect') {
-          checked = { kind: 'redirect', reason: result.reason };
-          return { kind: 'redirect' };
-        }
-        // A registration or a reset proves no authenticator, so it never
-        // meets `max_age` or `prompt=login` (ADR-017 Decision 8).
-        const switching = round.answered === 'register' || round.answered === 'password_reset';
-        if (result.freshSignIn && (round.transaction.flow !== undefined || switching)) {
-          checked = { kind: 'redirect', reason: 'fresh_sign_in' };
-          return { kind: 'redirect' };
-        }
-        // A client that lists no step continues in a browser, FiPA's own
-        // continuation, so a generic FiPA client never dead-ends.
-        if (!result.listed) {
-          checked = { kind: 'redirect', reason: 'no_interaction_types' };
-          return { kind: 'redirect' };
-        }
-        checked = { kind: 'passed', grant: result.grant };
-        return { kind: 'continue' };
-      });
+      );
 
       // The request checks refuse a hint that is no address, before the
       // engine reads it (rule 6).
       const loginHint = frozen.login_hint;
       const freshSignIn =
-        frozen.max_age !== undefined || (frozen.prompt ?? '').split(' ').includes('login');
+        frozen.max_age !== undefined ||
+        (frozen.prompt ?? '').split(' ').includes('login');
       const ladderIp = ladderEndUserIp({ ip: endUserIp });
       // The steps the engine may offer: those the client listed that this
       // deployment serves, and the identifier, which `login_hint` carries
@@ -491,12 +567,16 @@ export function createChallengeRounds(
         realm: { id: realm.id },
         client: { id: client.clientId },
         ...(loginHint === undefined ? {} : { loginHint }),
-        serves: served.includes('identifier') ? served : [...served, 'identifier'],
+        serves: served.includes('identifier')
+          ? served
+          : [...served, 'identifier'],
         receivedAt,
         ...ladderIp,
         environment: roundEnvironmentOf(environment),
         sendCode: engines.sendCode(request, {
-          ...(ladderIp.endUserIp === undefined ? {} : { endUserIp: ladderIp.endUserIp }),
+          ...(ladderIp.endUserIp === undefined
+            ? {}
+            : { endUserIp: ladderIp.endUserIp }),
           fipaClientId: client.clientId,
         }),
         audit: async (record) => {
@@ -514,12 +594,21 @@ export function createChallengeRounds(
         // registration is offered.
         ...(freshSignIn ? { freshSignIn: true } : {}),
       };
-      const engine = engines.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount);
+      const engine = engines.of(
+        accountPoliciesOf(fastify, realm).requireVerifiedAccount
+      );
       try {
         await noteRoundStart(request);
       } catch (err) {
-        request.log.error({ err }, 'The start of a sign-in round could not be read');
-        return refuseRequest(503, 'temporarily_unavailable', 'sign_in_unavailable');
+        request.log.error(
+          { err },
+          'The start of a sign-in round could not be read'
+        );
+        return refuseRequest(
+          503,
+          'temporarily_unavailable',
+          'sign_in_unavailable'
+        );
       }
       const result: RoundResult = await engines.forRequest(request, () =>
         engine.advance(roundState.transaction, roundAnswer, context)
@@ -533,7 +622,10 @@ export function createChallengeRounds(
           // A registration on an address that has an account signs it in:
           // a sign-in code only for a client whose `flows` list `login`
           // (ADR-017 Decision 2).
-          if (signedInOf(result.signIn) !== null && !firstPartyFlowAllowed(client, 'login')) {
+          if (
+            signedInOf(result.signIn) !== null &&
+            !firstPartyFlowAllowed(client, 'login')
+          ) {
             return refuseClient('flow_not_allowed', 'login');
           }
           // A registration or a reset proves no authenticator, so the engine
@@ -547,7 +639,10 @@ export function createChallengeRounds(
               userId: result.signIn.subject,
             })) !== null
           ) {
-            return redirect('step_not_available', roundFlow(roundState.transaction));
+            return redirect(
+              'step_not_available',
+              roundFlow(roundState.transaction)
+            );
           }
           if (taken !== null) {
             let completed: boolean;
@@ -555,7 +650,11 @@ export function createChallengeRounds(
               completed = await completeAuthSession(fastify.redis, taken);
             } catch (err) {
               request.log.error({ err }, 'The auth_session store failed');
-              return refuseRequest(503, 'temporarily_unavailable', 'session_store_unavailable');
+              return refuseRequest(
+                503,
+                'temporarily_unavailable',
+                'session_store_unavailable'
+              );
             }
             // A replay or a reset ended it while the round ran: no code.
             if (!completed) return refuseSession('ended');
@@ -626,12 +725,18 @@ export function createChallengeRounds(
             case 'transaction_ended':
               // An answer that named another account (ADR-017 Decision 4).
               return refuseSession(
-                result.cause === 'subject_mismatch' ? 'subject_mismatch' : 'transaction_ended'
+                result.cause === 'subject_mismatch'
+                  ? 'subject_mismatch'
+                  : 'transaction_ended'
               );
             case 'throttled':
               return throttle(result.retryAfterSeconds, result.transaction);
             case 'unavailable':
-              return refuseRequest(503, 'temporarily_unavailable', 'sign_in_unavailable');
+              return refuseRequest(
+                503,
+                'temporarily_unavailable',
+                'sign_in_unavailable'
+              );
             case 'invalid_answer':
               return refuseRequest(400, 'invalid_request', 'invalid_answer');
             case 'request_refused':
@@ -641,9 +746,15 @@ export function createChallengeRounds(
               if (result.code === RESET_NOT_ALLOWED)
                 return refuseClient('reset_not_allowed', 'reset');
               if (checked?.kind !== 'refused') {
-                throw new Error(`a round refused with ${result.code} the checks did not give`);
+                throw new Error(
+                  `a round refused with ${result.code} the checks did not give`
+                );
               }
-              return refuseRequest(400, checked.refusal.error, checked.refusal.reason);
+              return refuseRequest(
+                400,
+                checked.refusal.error,
+                checked.refusal.reason
+              );
           }
       }
 
@@ -665,7 +776,9 @@ export function createChallengeRounds(
               signIn,
               ...(dpopJkt === null ? {} : { dpopJkt }),
               ...(subject === undefined ? {} : { userId: subject }),
-              ...(failedStep === undefined ? {} : { failures: { [failedStep]: 1 } }),
+              ...(failedStep === undefined
+                ? {}
+                : { failures: { [failedStep]: 1 } }),
             });
             markAuthSessionRound(request, started.state.transactionId);
             return null;
@@ -680,12 +793,21 @@ export function createChallengeRounds(
             next = await attachAuthSessionUser(fastify.redis, next, subject);
             if (next === null) return refuseSession('subject_mismatch');
           }
-          const bound = await bindAuthSession(fastify.redis, next, Date.now(), handle);
+          const bound = await bindAuthSession(
+            fastify.redis,
+            next,
+            Date.now(),
+            handle
+          );
           // The transaction ended or expired while the round ran.
           return bound === null ? refuseSession('ended') : null;
         } catch (err) {
           request.log.error({ err }, 'The auth_session store failed');
-          return refuseRequest(503, 'temporarily_unavailable', 'session_store_unavailable');
+          return refuseRequest(
+            503,
+            'temporarily_unavailable',
+            'session_store_unavailable'
+          );
         }
       }
 
@@ -704,7 +826,8 @@ export function createChallengeRounds(
           return redirect('step_not_offered', roundFlow(transaction));
         }
         const stored = storedStepOf(offer);
-        const refused = offer.current.error === undefined ? undefined : stored.name;
+        const refused =
+          offer.current.error === undefined ? undefined : stored.name;
         const signIn = {
           transaction,
           step: stored,
@@ -712,7 +835,12 @@ export function createChallengeRounds(
           request: frozen,
           ...(flow === undefined ? {} : { flow }),
         };
-        const failed = await bindNext(signIn, transaction.subject, handle, refused);
+        const failed = await bindNext(
+          signIn,
+          transaction.subject,
+          handle,
+          refused
+        );
         if (failed !== null) return failed;
         return {
           status: 403,
@@ -739,9 +867,17 @@ export function createChallengeRounds(
           request: frozen,
           ...(flow === undefined ? {} : { flow }),
         };
-        const failed = await bindNext(signIn, transaction.subject, handle, undefined);
+        const failed = await bindNext(
+          signIn,
+          transaction.subject,
+          handle,
+          undefined
+        );
         if (failed !== null) return failed;
-        return answer(429, 'temporarily_unavailable', { retryAfter, authSession: handle });
+        return answer(429, 'temporarily_unavailable', {
+          retryAfter,
+          authSession: handle,
+        });
       }
     },
   };
@@ -778,7 +914,8 @@ async function mintChallengeCode(
   const { realm, client, endUserIp, grant, signIn, dpopJkt } = mint;
   const finished = finishedBy(signIn);
   const signedIn = signedInOf(signIn);
-  const expiresAt = Date.now() + (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
+  const expiresAt =
+    Date.now() + (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
   const sessionFields = {
     realmId: realm.id,
     expiresAt,
@@ -810,9 +947,14 @@ async function mintChallengeCode(
         nonce: grant.nonce,
         state: grant.state,
         authTime: signedIn?.authTime ?? null,
-        amr: signedIn !== null && signedIn.amr.length > 0 ? [...signedIn.amr] : null,
+        amr:
+          signedIn !== null && signedIn.amr.length > 0
+            ? [...signedIn.amr]
+            : null,
         upstream: signedIn?.upstream ?? null,
-        ...(signedIn?.upstream === undefined ? {} : { silentSignIn: signedIn.silent === true }),
+        ...(signedIn?.upstream === undefined
+          ? {}
+          : { silentSignIn: signedIn.silent === true }),
         // No new `acr` (ADR-017 Decision 10).
         assuranceLevel: null,
         sessionExpiresAt: expiresAt,
@@ -837,14 +979,17 @@ async function mintChallengeCode(
     );
     // The session was written in this transaction, so nothing can have
     // ended it.
-    if (minted === 'session_ended') throw new Error('a challenge code lost the session it wrote');
+    if (minted === 'session_ended')
+      throw new Error('a challenge code lost the session it wrote');
     await emitUserEvent(
       request,
       'urn:qauth:event:consent.administrative:v1-rc.0',
       {
         basis: grant.administrativeConsent.basis,
         scopes: [...grant.administrativeConsent.scopes],
-        ...(grant.resources.length > 0 ? { resources: [...grant.resources] } : {}),
+        ...(grant.resources.length > 0
+          ? { resources: [...grant.resources] }
+          : {}),
         path: '/oauth/authorize-challenge',
       },
       { ...userEvent, tx }

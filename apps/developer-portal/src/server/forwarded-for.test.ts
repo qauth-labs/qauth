@@ -15,21 +15,33 @@ describe('withForwardedFor', () => {
   /** The headers a token request leaves with, while `address` is served. */
   async function sentFor(address: string | undefined): Promise<Headers> {
     getRequestIP.mockReturnValue(address);
-    const send = vi.fn(async (_input: string, _init?: RequestInit) => new Response('{}'));
+    const send = vi.fn(
+      async (_input: string, _init?: RequestInit) => new Response('{}')
+    );
     await withForwardedFor(send)('https://id.example/oauth/token', {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': 'x' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-forwarded-for': 'x',
+      },
       body: 'a=b',
     });
-    expect(send.mock.calls[0]?.[1]).toMatchObject({ method: 'POST', body: 'a=b' });
+    expect(send.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      body: 'a=b',
+    });
     return new Headers(send.mock.calls[0]?.[1]?.headers);
   }
 
   it('sends the one address, and keeps the request as it is', async () => {
     const headers = await sentFor('203.0.113.7');
     expect(headers.get('x-forwarded-for')).toBe('203.0.113.7');
-    expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded');
-    expect((await sentFor('::ffff:203.0.113.7')).get('x-forwarded-for')).toBe('203.0.113.7');
+    expect(headers.get('content-type')).toBe(
+      'application/x-www-form-urlencoded'
+    );
+    expect((await sentFor('::ffff:203.0.113.7')).get('x-forwarded-for')).toBe(
+      '203.0.113.7'
+    );
   });
 
   it('adds no header when no visitor is served', async () => {

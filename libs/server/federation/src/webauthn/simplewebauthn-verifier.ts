@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
+import {
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
 import {
   convertAAGUIDToString,
   cose,
@@ -65,7 +68,9 @@ import type {
  */
 export function createSimpleWebAuthnVerifier(): WebAuthnVerifier {
   return {
-    async verifyRegistration(check: RegistrationCheck): Promise<VerifiedRegistration> {
+    async verifyRegistration(
+      check: RegistrationCheck
+    ): Promise<VerifiedRegistration> {
       const clientData = readClientData(check.response.response.clientDataJSON);
       assertClientData(clientData, 'webauthn.create', check);
 
@@ -75,11 +80,18 @@ export function createSimpleWebAuthnVerifier(): WebAuthnVerifier {
       const parsed = parseAuthData(authData);
       assertAuthenticatorData(parsed, check);
 
-      if (!parsed.credentialID || !parsed.credentialPublicKey || !parsed.aaguid) {
+      if (
+        !parsed.credentialID ||
+        !parsed.credentialPublicKey ||
+        !parsed.aaguid
+      ) {
         throw new WebAuthnRejection('malformed-response');
       }
       const credentialId = isoBase64URL.fromBuffer(parsed.credentialID);
-      if (credentialId !== check.response.id || check.response.rawId !== check.response.id) {
+      if (
+        credentialId !== check.response.id ||
+        check.response.rawId !== check.response.id
+      ) {
         throw new WebAuthnRejection('malformed-response');
       }
       const algorithm = credentialAlgorithm(parsed.credentialPublicKey);
@@ -109,7 +121,8 @@ export function createSimpleWebAuthnVerifier(): WebAuthnVerifier {
       } catch (error) {
         throw new WebAuthnRejection('attestation-invalid', { cause: error });
       }
-      if (!verified.verified) throw new WebAuthnRejection('attestation-invalid');
+      if (!verified.verified)
+        throw new WebAuthnRejection('attestation-invalid');
 
       return {
         credentialId,
@@ -130,10 +143,15 @@ export function createSimpleWebAuthnVerifier(): WebAuthnVerifier {
       const clientData = readClientData(check.response.response.clientDataJSON);
       assertClientData(clientData, 'webauthn.get', check);
 
-      const parsed = parseAuthData(decodeBytes(check.response.response.authenticatorData));
+      const parsed = parseAuthData(
+        decodeBytes(check.response.response.authenticatorData)
+      );
       assertAuthenticatorData(parsed, check);
 
-      if (check.response.id !== check.credential.id || check.response.rawId !== check.response.id) {
+      if (
+        check.response.id !== check.credential.id ||
+        check.response.rawId !== check.response.id
+      ) {
         throw new WebAuthnRejection('credential-mismatch');
       }
 
@@ -212,7 +230,8 @@ function readClientData(encoded: string): ClientData {
     throw new WebAuthnRejection('malformed-response', { cause: error });
   }
   const parsed = clientDataSchema.safeParse(json);
-  if (!parsed.success) throw new WebAuthnRejection('malformed-response', { cause: parsed.error });
+  if (!parsed.success)
+    throw new WebAuthnRejection('malformed-response', { cause: parsed.error });
   return parsed.data;
 }
 
@@ -222,7 +241,8 @@ function assertClientData(
   expectedType: 'webauthn.create' | 'webauthn.get',
   check: Pick<RegistrationCheck, 'expectedChallenge' | 'expectedOrigins'>
 ): void {
-  if (clientData.type !== expectedType) throw new WebAuthnRejection('ceremony-mismatch');
+  if (clientData.type !== expectedType)
+    throw new WebAuthnRejection('ceremony-mismatch');
   if (!constantTimeEqual(clientData.challenge, check.expectedChallenge)) {
     throw new WebAuthnRejection('challenge-mismatch');
   }
@@ -244,10 +264,15 @@ interface DecodedAttestation {
 }
 
 /** Refuse a statement other than `none`, or `packed` without a certificate. */
-function assertUncertifiedAttestation(fmt: string, attStmt: DecodedAttestation['attStmt']): void {
+function assertUncertifiedAttestation(
+  fmt: string,
+  attStmt: DecodedAttestation['attStmt']
+): void {
   if (fmt === 'none' || (fmt === 'packed' && !attStmt.has('x5c'))) return;
   throw new WebAuthnRejection('attestation-invalid', {
-    cause: new Error('the attestation statement is not accepted: "none" was asked for'),
+    cause: new Error(
+      'the attestation statement is not accepted: "none" was asked for'
+    ),
   });
 }
 
@@ -257,7 +282,11 @@ function decodeRegistrationAttestation(encoded: string): DecodedAttestation {
     const fmt = attestationObject.get('fmt');
     const attStmt: unknown = attestationObject.get('attStmt');
     const authData = attestationObject.get('authData');
-    if (typeof fmt !== 'string' || !(attStmt instanceof Map) || !(authData instanceof Uint8Array)) {
+    if (
+      typeof fmt !== 'string' ||
+      !(attStmt instanceof Map) ||
+      !(authData instanceof Uint8Array)
+    ) {
       throw new Error('attestation object lacks fmt, attStmt or authData');
     }
     return { fmt, attStmt, authData };
@@ -280,7 +309,9 @@ function assertAuthenticatorData(
   parsed: ParsedAuthData,
   check: Pick<RegistrationCheck, 'expectedRpId' | 'requireUserVerification'>
 ): void {
-  const expectedHash = createHash('sha256').update(check.expectedRpId, 'ascii').digest();
+  const expectedHash = createHash('sha256')
+    .update(check.expectedRpId, 'ascii')
+    .digest();
   if (
     parsed.rpIdHash.length !== expectedHash.length ||
     !timingSafeEqual(parsed.rpIdHash, expectedHash)
@@ -292,17 +323,21 @@ function assertAuthenticatorData(
     throw new WebAuthnRejection('user-not-verified');
   }
   // WebAuthn Level 3 §6.1: a credential that is not backup eligible cannot be backed up.
-  if (parsed.flags.bs && !parsed.flags.be) throw new WebAuthnRejection('malformed-response');
+  if (parsed.flags.bs && !parsed.flags.be)
+    throw new WebAuthnRejection('malformed-response');
 }
 
 function credentialAlgorithm(publicKey: Uint8Array): WebAuthnAlgorithm {
   let alg: unknown;
   try {
-    alg = decodeCredentialPublicKey(new Uint8Array(publicKey)).get(cose.COSEKEYS.alg);
+    alg = decodeCredentialPublicKey(new Uint8Array(publicKey)).get(
+      cose.COSEKEYS.alg
+    );
   } catch (error) {
     throw new WebAuthnRejection('malformed-response', { cause: error });
   }
-  if (!isWebAuthnAlgorithm(alg)) throw new WebAuthnRejection('unsupported-algorithm');
+  if (!isWebAuthnAlgorithm(alg))
+    throw new WebAuthnRejection('unsupported-algorithm');
   return alg;
 }
 

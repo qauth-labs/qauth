@@ -13,9 +13,12 @@
     }
   };
   const apply = (theme) =>
-    theme ? root.setAttribute('data-theme', theme) : root.removeAttribute('data-theme');
+    theme
+      ? root.setAttribute('data-theme', theme)
+      : root.removeAttribute('data-theme');
   const isDark = () =>
-    (root.getAttribute('data-theme') || (media.matches ? 'dark' : '')) === 'dark';
+    (root.getAttribute('data-theme') || (media.matches ? 'dark' : '')) ===
+    'dark';
   try {
     const saved = localStorage.getItem(key);
     if (saved === 'light' || saved === 'dark') apply(saved);
@@ -37,6 +40,7 @@
     show();
     toggle.hidden = false;
   };
-  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', wire);
+  if (document.readyState === 'loading')
+    addEventListener('DOMContentLoaded', wire);
   else wire();
 })();

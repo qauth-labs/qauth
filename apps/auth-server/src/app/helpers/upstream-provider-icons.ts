@@ -42,7 +42,10 @@ interface BuiltInImage {
 const BUILT_IN: ReadonlyMap<string, BuiltInImage> = new Map(
   Object.entries(BUILT_IN_UPSTREAM_PROVIDER_ICONS).map(([name, base64]) => {
     const image = Buffer.from(base64, 'base64');
-    return [name, { image, sha256: createHash('sha256').update(image).digest('hex') }];
+    return [
+      name,
+      { image, sha256: createHash('sha256').update(image).digest('hex') },
+    ];
   })
 );
 
@@ -55,7 +58,9 @@ const BUILT_IN_BY_DIGEST: ReadonlyMap<string, Buffer> = new Map(
  * none. A name this server does not know (a row a newer server wrote) is no
  * icon, never a broken one.
  */
-export function upstreamProviderIconDigest(row: UpstreamProviderIconColumns): string | undefined {
+export function upstreamProviderIconDigest(
+  row: UpstreamProviderIconColumns
+): string | undefined {
   // Loose: a row read from before migration 0124 has neither column.
   if (row.iconSha256 != null) return row.iconSha256;
   return row.iconName == null ? undefined : BUILT_IN.get(row.iconName)?.sha256;
@@ -83,6 +88,8 @@ export function upstreamProviderIconUrl(
 }
 
 /** The PNG of the built-in icon with the digest `sha256`, or `undefined` when none has it. */
-export function builtInUpstreamProviderIcon(sha256: string): Buffer | undefined {
+export function builtInUpstreamProviderIcon(
+  sha256: string
+): Buffer | undefined {
   return BUILT_IN_BY_DIGEST.get(sha256);
 }

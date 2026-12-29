@@ -89,42 +89,49 @@ export function passkeyFirstStarter(
     engines ??= createInteractionEngines(fastify, { tasks });
     const built = engines;
     const clientId = query.client_id;
-    const eventClientId = clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null;
+    const eventClientId =
+      clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null;
     const environment = await roundEnvironment(fastify, realm, clientId);
     const result = await built.forRequest(request, () =>
-      built.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount).advance(null, null, {
-        realm: { id: realm.id },
-        client: { id: clientId },
-        // `prompt=create` (#640): the rounds are a registration's, from this one.
-        ...(query.prompt === 'create' ? { flow: 'register' as const } : {}),
-        // The interaction of an authorization request: the person may switch
-        // between a sign-in and a registration (#1079), as on every round
-        // the Interaction API runs for it; never on one that asks for a
-        // set-up (`qauth_action`, #1108), which registers nobody.
-        ...(asksForSetUp(query) ? {} : { switchFlows: true }),
-        ...(query.prompt === 'login' || query.max_age !== undefined ? { freshSignIn: true } : {}),
-        // A set-up: a fresh sign-in, and the passkey it binds (#1108).
-        ...actionRoundOf(query),
-        receivedAt: Date.now(),
-        ...ladderEndUserIp(request),
-        environment,
-        // The first round answers nothing, so it starts no provider; the
-        // starter only tells the engine that this transport can, so the
-        // providers are offered beside the passkey. The answer round starts
-        // the one picked, with its own starter.
-        startUpstream: async () => {
-          throw new Error('the first sign-in round starts no upstream provider');
-        },
-        audit: async (record) => {
-          const event = signInAuditEvent(record);
-          await emitUserEvent(request, event.type, event.data, {
-            realmId: realm.id,
-            clientId: eventClientId,
-            userId: event.userId,
-            actor: 'user',
-          });
-        },
-      })
+      built
+        .of(accountPoliciesOf(fastify, realm).requireVerifiedAccount)
+        .advance(null, null, {
+          realm: { id: realm.id },
+          client: { id: clientId },
+          // `prompt=create` (#640): the rounds are a registration's, from this one.
+          ...(query.prompt === 'create' ? { flow: 'register' as const } : {}),
+          // The interaction of an authorization request: the person may switch
+          // between a sign-in and a registration (#1079), as on every round
+          // the Interaction API runs for it; never on one that asks for a
+          // set-up (`qauth_action`, #1108), which registers nobody.
+          ...(asksForSetUp(query) ? {} : { switchFlows: true }),
+          ...(query.prompt === 'login' || query.max_age !== undefined
+            ? { freshSignIn: true }
+            : {}),
+          // A set-up: a fresh sign-in, and the passkey it binds (#1108).
+          ...actionRoundOf(query),
+          receivedAt: Date.now(),
+          ...ladderEndUserIp(request),
+          environment,
+          // The first round answers nothing, so it starts no provider; the
+          // starter only tells the engine that this transport can, so the
+          // providers are offered beside the passkey. The answer round starts
+          // the one picked, with its own starter.
+          startUpstream: async () => {
+            throw new Error(
+              'the first sign-in round starts no upstream provider'
+            );
+          },
+          audit: async (record) => {
+            const event = signInAuditEvent(record);
+            await emitUserEvent(request, event.type, event.data, {
+              realmId: realm.id,
+              clientId: eventClientId,
+              userId: event.userId,
+              actor: 'user',
+            });
+          },
+        })
     );
     if (result.kind !== 'step') {
       fastify.log.warn(
@@ -134,7 +141,8 @@ export function passkeyFirstStarter(
       return null;
     }
     const decided = decisionOf(reply, result, Date.now());
-    if (decided.kind !== 'step' || decided.signInTransaction == null) return null;
+    if (decided.kind !== 'step' || decided.signInTransaction == null)
+      return null;
     return {
       step: decided.step,
       personal: decided.personal ?? {},

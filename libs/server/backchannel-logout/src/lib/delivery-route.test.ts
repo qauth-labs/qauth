@@ -1,5 +1,8 @@
 import { EgressError, type EgressRequest } from '@qauth-labs/server-egress';
-import type { Delivery, DeliverySigner } from '@qauth-labs/server-event-delivery';
+import type {
+  Delivery,
+  DeliverySigner,
+} from '@qauth-labs/server-event-delivery';
 import { type EventEnvelope, getEventType } from '@qauth-labs/shared-events';
 import { assert, describe, expect, it, vi } from 'vitest';
 
@@ -24,7 +27,9 @@ const EVENT_ID = '0192a000-0000-7000-8000-0000000000ee';
 const DELIVERY_ID = '0192a000-0000-7000-8000-0000000000dd';
 const NOW = Date.UTC(2026, 10, 4, 9, 0, 0);
 
-function client(overrides: Partial<BackchannelLogoutClient> = {}): BackchannelLogoutClient {
+function client(
+  overrides: Partial<BackchannelLogoutClient> = {}
+): BackchannelLogoutClient {
   return {
     id: CLIENT_ROW,
     realmId: REALM,
@@ -61,7 +66,10 @@ const delivery: Delivery = {
   attempt: 1,
 };
 
-function egressError(reason: 'address' | 'scheme' | 'timeout', outcome: 'blocked' | 'failed') {
+function egressError(
+  reason: 'address' | 'scheme' | 'timeout',
+  outcome: 'blocked' | 'failed'
+) {
   return new EgressError({
     reason,
     outcome,
@@ -74,7 +82,9 @@ function egressError(reason: 'address' | 'scheme' | 'timeout', outcome: 'blocked
 function setup(
   options: {
     found?: BackchannelLogoutClient | undefined;
-    respond?: (request: EgressRequest) => Promise<{ status: number; body?: Buffer }>;
+    respond?: (
+      request: EgressRequest
+    ) => Promise<{ status: number; body?: Buffer }>;
   } = {}
 ) {
   const found = 'found' in options ? options.found : client();
@@ -83,7 +93,9 @@ function setup(
     findForDelivery: vi.fn(async () => found),
   };
   const request = vi.fn(async (call: EgressRequest) => {
-    const answer = options.respond ? await options.respond(call) : { status: 200 };
+    const answer = options.respond
+      ? await options.respond(call)
+      : { status: 200 };
     return {
       status: answer.status,
       headers: {},
@@ -97,14 +109,20 @@ function setup(
     signEventToken: vi.fn(async () => ({ token: 'signed.logout.token' })),
     decrypt: vi.fn(),
   };
-  const route = createBackchannelLogoutRoute({ clients, egress: { request }, now: () => NOW });
+  const route = createBackchannelLogoutRoute({
+    clients,
+    egress: { request },
+    now: () => NOW,
+  });
   const context = { signal: new AbortController().signal, signer };
   return { route, clients, request, signer, context };
 }
 
 describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, #624)', () => {
   it('names an event type the registry defines', () => {
-    expect(getEventType(CLIENT_SESSION_ENDED_EVENT)?.name).toBe('user.client_session_ended');
+    expect(getEventType(CLIENT_SESSION_ENDED_EVENT)?.name).toBe(
+      'user.client_session_ended'
+    );
   });
 
   it('lists each realm with a client that has a URI, and leaves the client to the event that names it', async () => {
@@ -199,11 +217,15 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     await route.deliver(delivery, ended(), context);
 
     expect(request.mock.calls[0]?.[0].url).toBe(uri);
-    expect(request.mock.calls[0]?.[0].body).toBe('logout_token=signed.logout.token');
+    expect(request.mock.calls[0]?.[0].body).toBe(
+      'logout_token=signed.logout.token'
+    );
   });
 
   it('lets only a URI an admin set use the egress allowlist (ADR-019 Decision 8)', async () => {
-    const { route, request, context } = setup({ found: client({ uriSource: 'admin' }) });
+    const { route, request, context } = setup({
+      found: client({ uriSource: 'admin' }),
+    });
 
     await route.deliver(delivery, ended(), context);
 
@@ -241,7 +263,11 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
 
     const [first, second] = signEventToken.mock.calls.map(
       (call) =>
-        (call as unknown as [{ claims: { jti: string; iat: number; exp: number } }])[0].claims
+        (
+          call as unknown as [
+            { claims: { jti: string; iat: number; exp: number } },
+          ]
+        )[0].claims
     );
     assert.isDefined(first);
     assert.isDefined(second);
@@ -272,8 +298,13 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
   });
 
   it('a 204 delivers, as an OP should be prepared to accept (§2.8)', async () => {
-    const { route, context } = setup({ respond: async () => ({ status: 204 }) });
-    expect(await route.deliver(delivery, ended(), context)).toEqual({ ok: true, statusCode: 204 });
+    const { route, context } = setup({
+      respond: async () => ({ status: 204 }),
+    });
+    expect(await route.deliver(delivery, ended(), context)).toEqual({
+      ok: true,
+      statusCode: 204,
+    });
   });
 
   it('a URI the egress client refuses for its address is retried, since the name may resolve elsewhere later', async () => {
@@ -324,7 +355,9 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
       },
     });
 
-    await expect(route.deliver(delivery, ended(), context)).rejects.toThrow('bug');
+    await expect(route.deliver(delivery, ended(), context)).rejects.toThrow(
+      'bug'
+    );
   });
 
   it.each([
@@ -347,7 +380,12 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
       ended(),
       'realm_mismatch',
     ],
-    ['an event of another realm', {}, ended({ realm: OTHER_REALM }), 'realm_mismatch'],
+    [
+      'an event of another realm',
+      {},
+      ended({ realm: OTHER_REALM }),
+      'realm_mismatch',
+    ],
     [
       'an event that names another client',
       {},
@@ -366,17 +404,20 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
       ended({ data: { reason: 'sign_out' } } as Partial<EventEnvelope>),
       'sid_unavailable',
     ],
-  ])('sends nothing to %s, and does not retry', async (_label, options, event, errorClass) => {
-    const { route, request, signer, context } = setup(options);
+  ])(
+    'sends nothing to %s, and does not retry',
+    async (_label, options, event, errorClass) => {
+      const { route, request, signer, context } = setup(options);
 
-    expect(await route.deliver(delivery, event, context)).toEqual({
-      ok: false,
-      errorClass,
-      retry: false,
-    });
-    expect(signer.signEventToken).not.toHaveBeenCalled();
-    expect(request).not.toHaveBeenCalled();
-  });
+      expect(await route.deliver(delivery, event, context)).toEqual({
+        ok: false,
+        errorClass,
+        retry: false,
+      });
+      expect(signer.signEventToken).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+    }
+  );
 
   it('sends sub alone to a client that does not need sid, when the event has none', async () => {
     const { route, signer, context } = setup();

@@ -10,7 +10,10 @@
       "inputs": [
         "default",
         "^default",
-        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
         "{workspaceRoot}/libs/sdk/resource-guard/src/**/*",
         "{workspaceRoot}/.oxlintrc.json",
         "{workspaceRoot}/tools/oxlint/**/*",

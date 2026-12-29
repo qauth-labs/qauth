@@ -35,9 +35,10 @@ const cursorSchema = z.strictObject({
 
 /** The cursor of the page after the row at `position`, for the list `list`. */
 export function encodeCursor(list: string, position: PagePosition): string {
-  return Buffer.from(JSON.stringify({ l: list, t: position.at, i: position.id }), 'utf8').toString(
-    'base64url'
-  );
+  return Buffer.from(
+    JSON.stringify({ l: list, t: position.at, i: position.id }),
+    'utf8'
+  ).toString('base64url');
 }
 
 /**
@@ -78,7 +79,9 @@ export async function readPage<Row, Item>(
   read: (page: { limit: number; after?: PagePosition }) => Promise<Row[]>
 ): Promise<Page<Item>> {
   const after =
-    options.cursor === undefined ? undefined : decodeCursor(options.list, options.cursor);
+    options.cursor === undefined
+      ? undefined
+      : decodeCursor(options.list, options.cursor);
   const rows = await read({
     limit: options.limit + 1,
     ...(after === undefined ? {} : { after }),

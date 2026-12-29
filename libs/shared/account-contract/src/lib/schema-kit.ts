@@ -54,7 +54,12 @@ export const DISPLAY_TEXT_PATTERN = `^[^<>\\p{C}\\p{Z}${FILLERS}](?:[^<>\\p{C}\\
  */
 export type DisplaySource = 'realm' | 'server' | 'account' | 'declared';
 
-export const DISPLAY_SOURCES: readonly DisplaySource[] = ['realm', 'server', 'account', 'declared'];
+export const DISPLAY_SOURCES: readonly DisplaySource[] = [
+  'realm',
+  'server',
+  'account',
+  'declared',
+];
 
 /** A bounded display value; see the module comment. */
 export function displayText(
@@ -77,7 +82,14 @@ export function displayText(
  * address in `Sent to <account></account>`. A name alone, never an attribute: the page renders
  * each one, so none is markup of the answer.
  */
-export const MESSAGE_TAGS = ['account', 'code', 'strong', 'terms', 'wait', 'when'] as const;
+export const MESSAGE_TAGS = [
+  'account',
+  'code',
+  'strong',
+  'terms',
+  'wait',
+  'when',
+] as const;
 
 const MESSAGE_TAG = `</?(?:${MESSAGE_TAGS.join('|')})>`;
 
@@ -107,7 +119,8 @@ export function dateTime(description: string): JsonSchema {
     type: 'string',
     format: 'date-time',
     maxLength: 30,
-    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$',
+    pattern:
+      '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$',
     description,
   };
 }
@@ -118,7 +131,8 @@ export function host(description: string): JsonSchema {
     type: 'string',
     minLength: 1,
     maxLength: 253,
-    pattern: '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+    pattern:
+      '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
     description,
   };
 }
@@ -132,19 +146,28 @@ const URI_CHARACTERS = '[!#-;=?-\\[\\]-~]';
  * lower case, so `JavaScript:` is refused by the pattern and `javascript:` by
  * the `not`.
  */
-export function absoluteUri(maxLength: number, description: string): JsonSchema {
+export function absoluteUri(
+  maxLength: number,
+  description: string
+): JsonSchema {
   return {
     type: 'string',
     format: 'uri',
     maxLength,
     pattern: `^[a-z][a-z0-9+.-]*:${URI_CHARACTERS}+$`,
-    not: { type: 'string', pattern: '^(?:javascript|data|vbscript|file|blob):' },
+    not: {
+      type: 'string',
+      pattern: '^(?:javascript|data|vbscript|file|blob):',
+    },
     description,
   };
 }
 
 /** A string from a closed set. */
-export function closedEnum(values: readonly string[], description: string): JsonSchema {
+export function closedEnum(
+  values: readonly string[],
+  description: string
+): JsonSchema {
   return { type: 'string', enum: [...values], description };
 }
 
@@ -160,7 +183,13 @@ export function extensibleEnum(
   maxLength: number,
   description: string
 ): JsonSchema {
-  return { type: 'string', maxLength, pattern, 'x-extensible-enum': [...values], description };
+  return {
+    type: 'string',
+    maxLength,
+    pattern,
+    'x-extensible-enum': [...values],
+    description,
+  };
 }
 
 /**
@@ -178,7 +207,10 @@ export function object(
   description?: string,
   rules: readonly JsonSchema[] = []
 ): JsonSchema {
-  return { ...openObject(properties, required, description, rules), additionalProperties: false };
+  return {
+    ...openObject(properties, required, description, rules),
+    additionalProperties: false,
+  };
 }
 
 /**
@@ -193,7 +225,8 @@ export function openObject(
   rules: readonly JsonSchema[] = []
 ): JsonSchema {
   for (const name of required) {
-    if (!(name in properties)) throw new Error(`required member ${name} is not declared`);
+    if (!(name in properties))
+      throw new Error(`required member ${name} is not declared`);
   }
   return {
     type: 'object',
@@ -218,7 +251,10 @@ export function whenEquals(
 ): JsonSchema {
   return {
     if: {
-      properties: { [member]: values.length === 1 ? { const: values[0] } : { enum: [...values] } },
+      properties: {
+        [member]:
+          values.length === 1 ? { const: values[0] } : { enum: [...values] },
+      },
       required: [member],
     },
     then,

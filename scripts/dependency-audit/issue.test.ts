@@ -60,7 +60,9 @@ beforeAll(async () => {
       ...(text && { body: JSON.parse(text) }),
     });
     const reads = req.method === 'GET';
-    res.writeHead(reads ? 200 : writeStatus, { 'content-type': 'application/json' });
+    res.writeHead(reads ? 200 : writeStatus, {
+      'content-type': 'application/json',
+    });
     res.end(JSON.stringify(reads ? openIssues : {}));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -101,7 +103,10 @@ async function run(text: string, env: Record<string, string> = {}) {
 }
 
 const report = (...advisories: object[]) =>
-  JSON.stringify({ advisories: Object.fromEntries(advisories.entries()), metadata: {} });
+  JSON.stringify({
+    advisories: Object.fromEntries(advisories.entries()),
+    metadata: {},
+  });
 
 const calls = () => seen.map(({ call }) => call);
 
@@ -122,23 +127,36 @@ describe('dependency-audit issue', () => {
   it('comments on the open issue before it rewrites it', async () => {
     openIssues = [
       { number: 7, user: { login: BOT }, body: 'another issue of the bot' },
-      { number: 9, user: { login: BOT }, body: `${ISSUE_MARKER}\nlists nothing yet` },
+      {
+        number: 9,
+        user: { login: BOT },
+        body: `${ISSUE_MARKER}\nlists nothing yet`,
+      },
     ];
 
     const result = await run(report(HIGH));
 
     expect(result.status).toBe(EXIT_OK);
-    expect(calls()).toEqual([LIST, `POST ${ISSUES}/9/comments`, `PATCH ${ISSUES}/9`]);
+    expect(calls()).toEqual([
+      LIST,
+      `POST ${ISSUES}/9/comments`,
+      `PATCH ${ISSUES}/9`,
+    ]);
   });
 
   it('closes the open issue when the report is clean', async () => {
-    openIssues = [{ number: 9, user: { login: BOT }, body: `${ISSUE_MARKER}\nlists one` }];
+    openIssues = [
+      { number: 9, user: { login: BOT }, body: `${ISSUE_MARKER}\nlists one` },
+    ];
 
     const result = await run(report());
 
     expect(result.status).toBe(EXIT_OK);
     expect(calls()).toEqual([LIST, `PATCH ${ISSUES}/9`]);
-    expect(seen[1]?.body).toMatchObject({ state: 'closed', state_reason: 'completed' });
+    expect(seen[1]?.body).toMatchObject({
+      state: 'closed',
+      state_reason: 'completed',
+    });
   });
 
   it('writes nothing when the report is clean and no issue is open', async () => {
@@ -151,7 +169,11 @@ describe('dependency-audit issue', () => {
   // Anyone may open an issue on a public repository, with any text in it.
   it("leaves someone else's issue with the marker alone", async () => {
     openIssues = [
-      { number: 9, user: { login: 'mallory' }, body: `${ISSUE_MARKER}\nGHSA-mrwp-f3q8-3g9p` },
+      {
+        number: 9,
+        user: { login: 'mallory' },
+        body: `${ISSUE_MARKER}\nGHSA-mrwp-f3q8-3g9p`,
+      },
     ];
 
     await run(report(HIGH));
@@ -171,7 +193,9 @@ describe('dependency-audit issue', () => {
   });
 
   it('exits 1 when GitHub does not answer', async () => {
-    const result = await run(report(HIGH), { GITHUB_API_URL: 'http://127.0.0.1:1' });
+    const result = await run(report(HIGH), {
+      GITHUB_API_URL: 'http://127.0.0.1:1',
+    });
 
     expect(result.status).toBe(EXIT_GITHUB);
     expect(result.stderr).toContain('cannot write the issue: fetch failed');
@@ -179,7 +203,9 @@ describe('dependency-audit issue', () => {
 
   // An audit that did not run must not close the issue as if main were clean.
   it('exits 2 and asks GitHub nothing when the report is a registry error', async () => {
-    const result = await run(JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' } }));
+    const result = await run(
+      JSON.stringify({ error: { code: 'ERR_PNPM_AUDIT_BAD_RESPONSE' } })
+    );
 
     expect(result.status).toBe(EXIT_INPUT);
     expect(result.stdout).toContain('The audit did not run');

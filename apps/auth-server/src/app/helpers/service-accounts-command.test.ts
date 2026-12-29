@@ -1,4 +1,7 @@
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -68,30 +71,49 @@ describe('parseServiceAccountsArguments', () => {
         ],
         noFile
       )
-    ).toMatchObject({ grants: [{ role: 'account-closer', realm: 'customers' }] });
+    ).toMatchObject({
+      grants: [{ role: 'account-closer', realm: 'customers' }],
+    });
   });
 
   it('reads an inline key set from the file --jwks names', () => {
     const read = vi.fn(() => JSON.stringify({ keys: [KEY] }));
     expect(
       parseServiceAccountsArguments(
-        ['create', '--name=ci', '--client-id=ci', '--jwks=/etc/qauth/ci.jwks.json'],
+        [
+          'create',
+          '--name=ci',
+          '--client-id=ci',
+          '--jwks=/etc/qauth/ci.jwks.json',
+        ],
         read
       )
-    ).toEqual({ kind: 'create', name: 'ci', clientId: 'ci', jwks: { keys: [KEY] }, grants: [] });
+    ).toEqual({
+      kind: 'create',
+      name: 'ci',
+      clientId: 'ci',
+      jwks: { keys: [KEY] },
+      grants: [],
+    });
     expect(read).toHaveBeenCalledWith('/etc/qauth/ci.jwks.json');
   });
 
   it('reads disable, enable, list and help', () => {
-    expect(parseServiceAccountsArguments(['disable', '--name', 'ci'], noFile)).toEqual({
+    expect(
+      parseServiceAccountsArguments(['disable', '--name', 'ci'], noFile)
+    ).toEqual({
       kind: 'disable',
       name: 'ci',
     });
-    expect(parseServiceAccountsArguments(['enable', '--name=ci'], noFile)).toEqual({
+    expect(
+      parseServiceAccountsArguments(['enable', '--name=ci'], noFile)
+    ).toEqual({
       kind: 'enable',
       name: 'ci',
     });
-    expect(parseServiceAccountsArguments(['list'], noFile)).toEqual({ kind: 'list' });
+    expect(parseServiceAccountsArguments(['list'], noFile)).toEqual({
+      kind: 'list',
+    });
     for (const argv of [[], ['--help'], ['help']]) {
       expect(parseServiceAccountsArguments(argv, noFile)).toBe('help');
     }
@@ -99,13 +121,35 @@ describe('parseServiceAccountsArguments', () => {
 
   it.each([
     [['remove', '--name=ci']],
-    [['create', '--client-id=ci', '--jwks-uri=https://ci.example.com/jwks.json']],
+    [
+      [
+        'create',
+        '--client-id=ci',
+        '--jwks-uri=https://ci.example.com/jwks.json',
+      ],
+    ],
     [['create', '--name=ci', '--jwks-uri=https://ci.example.com/jwks.json']],
     // Exactly one source of keys, never a secret.
     [['create', '--name=ci', '--client-id=ci']],
-    [['create', '--name=ci', '--client-id=ci', '--jwks=a', '--jwks-uri=https://x.example/j']],
+    [
+      [
+        'create',
+        '--name=ci',
+        '--client-id=ci',
+        '--jwks=a',
+        '--jwks-uri=https://x.example/j',
+      ],
+    ],
     [['create', '--name=ci', '--client-id=ci', '--client-secret=s3cr3t']],
-    [['create', '--name=ci', '--name=other', '--client-id=ci', '--jwks-uri=https://x.example/j']],
+    [
+      [
+        'create',
+        '--name=ci',
+        '--name=other',
+        '--client-id=ci',
+        '--jwks-uri=https://x.example/j',
+      ],
+    ],
     [
       [
         'create',
@@ -115,7 +159,15 @@ describe('parseServiceAccountsArguments', () => {
         '--grant=owner@*',
       ],
     ],
-    [['create', '--name=ci', '--client-id=ci', '--jwks-uri=https://x.example/j', '--grant=viewer']],
+    [
+      [
+        'create',
+        '--name=ci',
+        '--client-id=ci',
+        '--jwks-uri=https://x.example/j',
+        '--grant=viewer',
+      ],
+    ],
     // The unattended deletion is granted on one realm, never on every realm (#1090).
     [
       [
@@ -129,7 +181,9 @@ describe('parseServiceAccountsArguments', () => {
     [['disable']],
     [['disable', '--name']],
   ])('refuses %j before anything connects', (argv) => {
-    expect(() => parseServiceAccountsArguments(argv, noFile)).toThrow(ServiceAccountsUsageError);
+    expect(() => parseServiceAccountsArguments(argv, noFile)).toThrow(
+      ServiceAccountsUsageError
+    );
   });
 
   it('refuses a --jwks file that is not a JWK Set', () => {
@@ -145,26 +199,36 @@ describe('parseServiceAccountsArguments', () => {
 });
 
 /** A server whose operator realm is {@link OPERATOR}, with a realm named `tenant`. */
-function server(options: { operator?: boolean; createError?: Error; enabled?: boolean } = {}) {
+function server(
+  options: { operator?: boolean; createError?: Error; enabled?: boolean } = {}
+) {
   const appendAdminAudit = vi.fn(async () => ({}));
-  const createAccount = vi.fn(async (input: { name: string; clientId: string }) => {
-    if (options.createError) throw options.createError;
-    return {
-      serviceAccount: { id: 'sa-1', name: input.name, enabled: true },
-      userId: 'robot-user',
-      client: { id: 'client-row-1', clientId: input.clientId },
-    };
-  });
-  const createGrant = vi.fn(async (grant: { targetRealmId: string | null }) => ({
-    id: `grant-${grant.targetRealmId ?? 'all'}`,
-  }));
+  const createAccount = vi.fn(
+    async (input: { name: string; clientId: string }) => {
+      if (options.createError) throw options.createError;
+      return {
+        serviceAccount: { id: 'sa-1', name: input.name, enabled: true },
+        userId: 'robot-user',
+        client: { id: 'client-row-1', clientId: input.clientId },
+      };
+    }
+  );
+  const createGrant = vi.fn(
+    async (grant: { targetRealmId: string | null }) => ({
+      id: `grant-${grant.targetRealmId ?? 'all'}`,
+    })
+  );
   const setEnabled = vi.fn(async () => ({}));
   const fastify = {
-    db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)) },
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)),
+    },
     repositories: {
       realms: {
         findOperator: vi.fn(async () =>
-          options.operator === false ? undefined : { id: OPERATOR, isOperator: true }
+          options.operator === false
+            ? undefined
+            : { id: OPERATOR, isOperator: true }
         ),
         findByName: vi.fn(async (name: string) =>
           name === 'tenant' ? { id: TENANT, name } : undefined
@@ -174,11 +238,18 @@ function server(options: { operator?: boolean; createError?: Error; enabled?: bo
         create: createAccount,
         findByName: vi.fn(async (_realmId: string, name: string) =>
           name === 'ci'
-            ? { id: 'sa-1', name: 'ci', enabled: options.enabled ?? true, userId: 'robot-user' }
+            ? {
+                id: 'sa-1',
+                name: 'ci',
+                enabled: options.enabled ?? true,
+                userId: 'robot-user',
+              }
             : undefined
         ),
         setEnabled,
-        list: vi.fn(async () => [{ id: 'sa-1', name: 'ci', enabled: true, userId: 'robot-user' }]),
+        list: vi.fn(async () => [
+          { id: 'sa-1', name: 'ci', enabled: true, userId: 'robot-user' },
+        ]),
       },
       adminGrants: { create: createGrant },
       adminAuditLog: { appendAdminAudit },
@@ -275,7 +346,11 @@ describe('runServiceAccountsCommand', () => {
         diff: {
           change: {
             before: null,
-            after: expect.objectContaining({ name: 'ci', userId: 'robot-user', clientId: 'ci' }),
+            after: expect.objectContaining({
+              name: 'ci',
+              userId: 'robot-user',
+              clientId: 'ci',
+            }),
           },
           annotations: {},
         },
@@ -332,7 +407,12 @@ describe('runServiceAccountsCommand', () => {
     requestDigest: null,
     traceId: null,
   });
-  const state = (enabled: boolean) => ({ id: 'sa-1', name: 'ci', userId: 'robot-user', enabled });
+  const state = (enabled: boolean) => ({
+    id: 'sa-1',
+    name: 'ci',
+    userId: 'robot-user',
+    enabled,
+  });
 
   it('disables a service account by name, and records it in the same transaction', async () => {
     const { fastify, setEnabled, appendAdminAudit } = server();
@@ -352,7 +432,9 @@ describe('runServiceAccountsCommand', () => {
   });
 
   it('enables a disabled service account, and records it', async () => {
-    const { fastify, setEnabled, appendAdminAudit } = server({ enabled: false });
+    const { fastify, setEnabled, appendAdminAudit } = server({
+      enabled: false,
+    });
     const enabled = run(fastify, { kind: 'enable', name: 'ci' });
     await expect(enabled.done).resolves.toBe(0);
     expect(setEnabled).toHaveBeenCalledWith(OPERATOR, 'sa-1', true, TX);
@@ -374,7 +456,9 @@ describe('runServiceAccountsCommand', () => {
     await expect(already.done).resolves.toBe(0);
     expect(already.out.join('\n')).toContain('nothing changed');
     expect(setEnabled).not.toHaveBeenCalled();
-    expect(appendAdminAudit.mock.calls).toEqual([[TX, switchRow('serviceAccounts.enable', null)]]);
+    expect(appendAdminAudit.mock.calls).toEqual([
+      [TX, switchRow('serviceAccounts.enable', null)],
+    ]);
   });
 
   it('refuses an unknown service account, and records nothing', async () => {
@@ -390,7 +474,9 @@ describe('runServiceAccountsCommand', () => {
   // operations that change who administers.
   it('names only operations the admin operation registry reserves, with the administration effect', () => {
     for (const id of Object.values(SERVICE_ACCOUNT_OPERATIONS)) {
-      const reserved = RESERVED_OPERATIONS.find((operation) => operation.id === id);
+      const reserved = RESERVED_OPERATIONS.find(
+        (operation) => operation.id === id
+      );
       expect(reserved, id).toBeDefined();
       expect(reserved?.effects, id).toContain('administration');
     }

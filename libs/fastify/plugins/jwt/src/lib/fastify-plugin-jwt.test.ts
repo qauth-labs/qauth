@@ -6,7 +6,10 @@ import {
   type webcrypto,
 } from 'node:crypto';
 
-import { jwsSigningInputDigest, type SignatureAlgorithm } from '@qauth-labs/core-crypto';
+import {
+  jwsSigningInputDigest,
+  type SignatureAlgorithm,
+} from '@qauth-labs/core-crypto';
 import {
   createTestSigner,
   type TestSigner,
@@ -114,23 +117,40 @@ async function createRealms(
     id: await signer.addRealm({
       issuer: ISSUER_A,
       rs256: options.rs256 === true,
-      ...(options.hybridSigning === true ? {} : { ed25519PrivateKey: realmAKey }),
+      ...(options.hybridSigning === true
+        ? {}
+        : { ed25519PrivateKey: realmAKey }),
       ...(options.hybridCompanion === undefined
         ? {}
         : { hybridCompanion: options.hybridCompanion }),
-      ...(options.mlDsaTokenKeys === undefined ? {} : { mlDsaTokenKeys: options.mlDsaTokenKeys }),
+      ...(options.mlDsaTokenKeys === undefined
+        ? {}
+        : { mlDsaTokenKeys: options.mlDsaTokenKeys }),
       ...(options.hashBased === true ? { hashBased: true } : {}),
     }),
     issuer: ISSUER_A,
   };
-  const b = { id: await signer.addRealm({ issuer: ISSUER_B }), issuer: ISSUER_B };
+  const b = {
+    id: await signer.addRealm({ issuer: ISSUER_B }),
+    issuer: ISSUER_B,
+  };
   const realmAKeyKid =
     options.hybridSigning === true
       ? undefined
-      : (await signer.signer.getVerificationKeys('local', a.id, 'token_signing')).find(
-          (key) => key.algorithm === 'EdDSA'
-        )?.kid;
-  return { signer, a, b, realmAKey, ...(realmAKeyKid === undefined ? {} : { realmAKeyKid }) };
+      : (
+          await signer.signer.getVerificationKeys(
+            'local',
+            a.id,
+            'token_signing'
+          )
+        ).find((key) => key.algorithm === 'EdDSA')?.kid;
+  return {
+    signer,
+    a,
+    b,
+    realmAKey,
+    ...(realmAKeyKid === undefined ? {} : { realmAKeyKid }),
+  };
 }
 
 /**
@@ -144,14 +164,19 @@ async function buildTestApp(
   const app = Fastify({ logger: false });
   await app.register(jwtPlugin, {
     signer: realms.signer.signer,
-    requestRealm: (request) => (request.headers['x-test-realm'] === 'b' ? realms.b : realms.a),
+    requestRealm: (request) =>
+      request.headers['x-test-realm'] === 'b' ? realms.b : realms.a,
     accessTokenLifespan: 900,
     refreshTokenLifespan: 86400,
     // Realm A's key came from a key variable, as before #491.
-    ...(realms.realmAKeyKid === undefined ? {} : { kidlessKeyIds: [realms.realmAKeyKid] }),
+    ...(realms.realmAKeyKid === undefined
+      ? {}
+      : { kidlessKeyIds: [realms.realmAKeyKid] }),
     // Hybrid signing needs the store of the ML-DSA-65 halves (#1187): an empty
     // one, unless the test passes its own.
-    ...(options.hybridSigningEnabled === true ? { pqcSignatureLookup: async () => undefined } : {}),
+    ...(options.hybridSigningEnabled === true
+      ? { pqcSignatureLookup: async () => undefined }
+      : {}),
     ...options,
   });
   await registerTestErrorHandler(app);
@@ -170,7 +195,11 @@ async function activeKid(
   realm: TokenRealm,
   algorithm: string
 ): Promise<string> {
-  const keys = await realms.signer.signer.getVerificationKeys('local', realm.id, 'token_signing');
+  const keys = await realms.signer.signer.getVerificationKeys(
+    'local',
+    realm.id,
+    'token_signing'
+  );
   const key = keys.find((candidate) => candidate.algorithm === algorithm);
   if (key === undefined) throw new Error(`no ${algorithm} key`);
   return key.kid;
@@ -189,7 +218,11 @@ async function signWithPem(
   } = {}
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const jwt = new SignJWT({ sub: 'user-1', client_id: 'client-1', jti: claims.jti ?? 'jti-1' })
+  const jwt = new SignJWT({
+    sub: 'user-1',
+    client_id: 'client-1',
+    jti: claims.jti ?? 'jti-1',
+  })
     .setProtectedHeader({
       alg: 'EdDSA',
       ...(claims.typ === undefined ? {} : { typ: claims.typ }),
@@ -383,7 +416,9 @@ describe('signing through the signer (#491)', () => {
         kid: await activeKid(realms, realms.a, 'EdDSA'),
         typ: 'at+jwt',
       });
-      expect(header(tokenB)['kid']).toBe(await activeKid(realms, realms.b, 'EdDSA'));
+      expect(header(tokenB)['kid']).toBe(
+        await activeKid(realms, realms.b, 'EdDSA')
+      );
       expect(header(tokenA)['kid']).not.toBe(header(tokenB)['kid']);
       expect(payload(tokenA)).toMatchObject({
         iss: ISSUER_A,
@@ -415,7 +450,9 @@ describe('signing through the signer (#491)', () => {
       const claims = payload(token);
       expect((claims['exp'] as number) - (claims['iat'] as number)).toBe(900);
       const clampedClaims = payload(clamped);
-      expect((clampedClaims['exp'] as number) - (clampedClaims['iat'] as number)).toBe(60);
+      expect(
+        (clampedClaims['exp'] as number) - (clampedClaims['iat'] as number)
+      ).toBe(60);
     } finally {
       await app.close();
     }
@@ -441,7 +478,9 @@ describe('signing through the signer (#491)', () => {
 
       expect(payload(capped)['exp']).toBe(now + 30);
       const laterClaims = payload(later);
-      expect((laterClaims['exp'] as number) - (laterClaims['iat'] as number)).toBe(120);
+      expect(
+        (laterClaims['exp'] as number) - (laterClaims['iat'] as number)
+      ).toBe(120);
       expect(payload(capped)).not.toHaveProperty('expiresNotAfter');
     } finally {
       await app.close();
@@ -501,7 +540,9 @@ describe('signing through the signer (#491)', () => {
         clientId: 'client-1',
       });
       await expect(
-        jwtVerify(token, createLocalJWKSet(jwksA as JSONWebKeySet), { issuer: ISSUER_A })
+        jwtVerify(token, createLocalJWKSet(jwksA as JSONWebKeySet), {
+          issuer: ISSUER_A,
+        })
       ).resolves.toBeDefined();
       await expect(
         jwtVerify(token, createLocalJWKSet(jwksB as JSONWebKeySet))
@@ -526,9 +567,9 @@ describe('signing through the signer (#491)', () => {
         kid: await activeKid(plain, plain.a, 'EdDSA'),
         typ: 'JWT',
       });
-      expect(await plainApp.jwtUtils.getIdTokenSigningAlgValuesSupported(plain.a)).toEqual([
-        'EdDSA',
-      ]);
+      expect(
+        await plainApp.jwtUtils.getIdTokenSigningAlgValuesSupported(plain.a)
+      ).toEqual(['EdDSA']);
 
       const rsaIdToken = await rsaApp.jwtUtils.signIdToken(withRs256.a, {
         sub: 'user-1',
@@ -546,14 +587,13 @@ describe('signing through the signer (#491)', () => {
         nonce: 'n-1',
         token_use: 'id',
       });
-      expect(await rsaApp.jwtUtils.getIdTokenSigningAlgValuesSupported(withRs256.a)).toEqual([
-        'RS256',
-        'EdDSA',
-      ]);
+      expect(
+        await rsaApp.jwtUtils.getIdTokenSigningAlgValuesSupported(withRs256.a)
+      ).toEqual(['RS256', 'EdDSA']);
       // The other realm has no RS256 key: EdDSA ID tokens there.
-      expect(await rsaApp.jwtUtils.getIdTokenSigningAlgValuesSupported(withRs256.b)).toEqual([
-        'EdDSA',
-      ]);
+      expect(
+        await rsaApp.jwtUtils.getIdTokenSigningAlgValuesSupported(withRs256.b)
+      ).toEqual(['EdDSA']);
 
       const jwks = await rsaApp.jwtUtils.getJwks(withRs256.a);
       await expect(
@@ -574,7 +614,11 @@ describe('signing through the signer (#491)', () => {
     try {
       const token = await app.jwtUtils.signAccessToken(
         realms.a,
-        { sub: 'user-1', clientId: 'client-1', aud: 'https://legacy.example/api' },
+        {
+          sub: 'user-1',
+          clientId: 'client-1',
+          aud: 'https://legacy.example/api',
+        },
         { algorithm: 'RS256' }
       );
       expect(header(token)).toEqual({
@@ -602,12 +646,12 @@ describe('signing through the signer (#491)', () => {
 
       // QAuth's own verifiers take no RS256 access token: not as a bearer,
       // not in introspection's check.
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toThrow(
-        JWTInvalidError
-      );
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).rejects.toThrow(JWTInvalidError);
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toThrow(JWTInvalidError);
       const response = await app.inject({
         method: 'GET',
         url: '/protected',
@@ -647,12 +691,24 @@ describe('signing through the signer (#491)', () => {
     const realms = await createRealms({ rs256: true });
     const app = await buildTestApp(realms);
     try {
-      await app.jwtUtils.signAccessToken(realms.a, { sub: 'user-1', clientId: 'client-1' });
-      await app.jwtUtils.signIdToken(realms.a, { sub: 'user-1', audience: 'client-1' });
+      await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      await app.jwtUtils.signIdToken(realms.a, {
+        sub: 'user-1',
+        audience: 'client-1',
+      });
       const reads = realms.signer.storeReads.length;
 
-      await app.jwtUtils.signAccessToken(realms.a, { sub: 'user-2', clientId: 'client-1' });
-      await app.jwtUtils.signIdToken(realms.a, { sub: 'user-2', audience: 'client-1' });
+      await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-2',
+        clientId: 'client-1',
+      });
+      await app.jwtUtils.signIdToken(realms.a, {
+        sub: 'user-2',
+        audience: 'client-1',
+      });
       expect(realms.signer.storeReads.slice(reads)).toEqual([]);
     } finally {
       await app.close();
@@ -667,22 +723,33 @@ describe('verifying with the realm keys (#491)', () => {
     expect(realms.realmAKeyKid).toBe(importedKid);
     const app = await buildTestApp(realms, { kidlessKeyIds: [importedKid] });
     try {
-      const legacy = await signWithPem(realms.realmAKey, { iss: ISSUER_A, aud: 'client-1' });
+      const legacy = await signWithPem(realms.realmAKey, {
+        iss: ISSUER_A,
+        aud: 'client-1',
+      });
       expect(header(legacy)).not.toHaveProperty('kid');
 
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, legacy)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, legacy)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         iss: ISSUER_A,
       });
       // Not in another realm: its keys did not sign it.
       await expect(
-        app.jwtUtils.verifyAccessToken({ ...realms.b, issuer: ISSUER_A }, legacy)
+        app.jwtUtils.verifyAccessToken(
+          { ...realms.b, issuer: ISSUER_A },
+          legacy
+        )
       ).rejects.toThrow(JWTInvalidError);
       // A key no variable imported is never tried for a token without a kid.
-      const other = await signWithPem(ed25519Pem(), { iss: ISSUER_A, aud: 'client-1' });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, other)).rejects.toThrow(
-        JWTInvalidError
-      );
+      const other = await signWithPem(ed25519Pem(), {
+        iss: ISSUER_A,
+        aud: 'client-1',
+      });
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, other)
+      ).rejects.toThrow(JWTInvalidError);
     } finally {
       await app.close();
     }
@@ -690,15 +757,18 @@ describe('verifying with the realm keys (#491)', () => {
 
   it('verifies no token without a kid when no imported key is named, nor with a generated key', async () => {
     const realms = await createRealms();
-    const legacy = await signWithPem(realms.realmAKey, { iss: ISSUER_A, aud: 'client-1' });
+    const legacy = await signWithPem(realms.realmAKey, {
+      iss: ISSUER_A,
+      aud: 'client-1',
+    });
     // Realm B's key was generated by the store: it never signed a token without a kid.
     const generatedKid = await activeKid(realms, realms.b, 'EdDSA');
     for (const kidlessKeyIds of [[], [generatedKid]]) {
       const app = await buildTestApp(realms, { kidlessKeyIds });
       try {
-        await expect(app.jwtUtils.verifyAccessToken(realms.a, legacy)).rejects.toThrow(
-          'no key of this realm verifies it'
-        );
+        await expect(
+          app.jwtUtils.verifyAccessToken(realms.a, legacy)
+        ).rejects.toThrow('no key of this realm verifies it');
       } finally {
         await app.close();
       }
@@ -713,17 +783,17 @@ describe('verifying with the realm keys (#491)', () => {
         iss: ISSUER_A,
         kid: 'no-such-key',
       });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, unknownKid)).rejects.toThrow(
-        'no key of this realm verifies it'
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, unknownKid)
+      ).rejects.toThrow('no key of this realm verifies it');
 
       const rsaKid = await signWithPem(realms.realmAKey, {
         iss: ISSUER_A,
         kid: await activeKid(realms, realms.a, 'RS256'),
       });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, rsaKid)).rejects.toThrow(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, rsaKid)
+      ).rejects.toThrow(JWTInvalidError);
     } finally {
       await app.close();
     }
@@ -740,15 +810,17 @@ describe('verifying with the realm keys (#491)', () => {
           sub: 'user-1',
           clientId: 'client-1',
         });
-        await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toBeDefined();
+        await expect(
+          app.jwtUtils.verifyAccessToken(realms.a, token)
+        ).resolves.toBeDefined();
 
         // The key that made the signature, so only its status can refuse it.
         const kid = await activeKid(realms, realms.a, 'EdDSA');
         expect(header(token)['kid']).toBe(kid);
         realms.signer.setKeyStatus(realms.a.id, kid, status);
-        await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toThrow(
-          'no key of this realm verifies it'
-        );
+        await expect(
+          app.jwtUtils.verifyAccessToken(realms.a, token)
+        ).rejects.toThrow('no key of this realm verifies it');
       } finally {
         await app.close();
       }
@@ -763,12 +835,15 @@ describe('verifying with the realm keys (#491)', () => {
     });
     try {
       const mlDsaKid = await activeKid(realms, realms.a, 'ML-DSA-65');
-      const token = await signWithPem(ed25519Pem(), { iss: ISSUER_A, kid: mlDsaKid });
+      const token = await signWithPem(ed25519Pem(), {
+        iss: ISSUER_A,
+        kid: mlDsaKid,
+      });
       expect(header(token)).toMatchObject({ alg: 'EdDSA', kid: mlDsaKid });
       // Refused at key selection, before any signature is checked.
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toThrow(
-        'no key of this realm verifies it'
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).rejects.toThrow('no key of this realm verifies it');
     } finally {
       await app.close();
     }
@@ -795,9 +870,9 @@ describe('verifying with the realm keys (#491)', () => {
       await expect(
         app.jwtUtils.verifyAccessToken(realms.a, await expired('at+jwt'))
       ).rejects.toBeInstanceOf(JWTExpiredError);
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, await expired('JWT'))).rejects.toThrow(
-        'not an access token'
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, await expired('JWT'))
+      ).rejects.toThrow('not an access token');
     } finally {
       await app.close();
     }
@@ -807,10 +882,13 @@ describe('verifying with the realm keys (#491)', () => {
     const realms = await createRealms();
     const app = await buildTestApp(realms);
     try {
-      const foreign = await signWithPem(realms.realmAKey, { iss: ISSUER_B, typ: 'at+jwt' });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, foreign)).rejects.toThrow(
-        JWTInvalidError
-      );
+      const foreign = await signWithPem(realms.realmAKey, {
+        iss: ISSUER_B,
+        typ: 'at+jwt',
+      });
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, foreign)
+      ).rejects.toThrow(JWTInvalidError);
     } finally {
       await app.close();
     }
@@ -825,10 +903,14 @@ describe('verifying with the realm keys (#491)', () => {
         clientId: 'client-1',
       });
       await expect(
-        app.jwtUtils.verifyAccessToken(realms.a, token, { audience: 'client-1' })
+        app.jwtUtils.verifyAccessToken(realms.a, token, {
+          audience: 'client-1',
+        })
       ).resolves.toMatchObject({ sub: 'user-1' });
       await expect(
-        app.jwtUtils.verifyAccessToken(realms.a, token, { audience: 'client-2' })
+        app.jwtUtils.verifyAccessToken(realms.a, token, {
+          audience: 'client-2',
+        })
       ).rejects.toThrow(JWTInvalidError);
     } finally {
       await app.close();
@@ -838,7 +920,10 @@ describe('verifying with the realm keys (#491)', () => {
 
 describe('verifying across a rotation (#492)', () => {
   /** The `kid`s of the realm's JWKS. */
-  async function jwksKids(app: FastifyInstance, realm: TokenRealm): Promise<unknown[]> {
+  async function jwksKids(
+    app: FastifyInstance,
+    realm: TokenRealm
+  ): Promise<unknown[]> {
     return (await app.jwtUtils.getJwks(realm)).keys.map((key) => key['kid']);
   }
 
@@ -871,8 +956,12 @@ describe('verifying across a rotation (#492)', () => {
         clientId: 'client-1',
       });
       expect(header(after)['kid']).toBe(newKid);
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, after)).resolves.toBeDefined();
-      expect(await jwksKids(app, realms.a)).toEqual(expect.arrayContaining([oldKid, newKid]));
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, after)
+      ).resolves.toBeDefined();
+      expect(await jwksKids(app, realms.a)).toEqual(
+        expect.arrayContaining([oldKid, newKid])
+      );
     } finally {
       await app.close();
     }
@@ -886,12 +975,16 @@ describe('verifying across a rotation (#492)', () => {
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await realms.signer.rotateTokenKeys(realms.a.id, { retiredRetentionMs: 0 });
+      await realms.signer.rotateTokenKeys(realms.a.id, {
+        retiredRetentionMs: 0,
+      });
 
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, before)).rejects.toThrow(
-        'no key of this realm verifies it'
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, before)
+      ).rejects.toThrow('no key of this realm verifies it');
+      expect(await jwksKids(app, realms.a)).not.toContain(
+        header(before)['kid']
       );
-      expect(await jwksKids(app, realms.a)).not.toContain(header(before)['kid']);
     } finally {
       await app.close();
     }
@@ -901,10 +994,15 @@ describe('verifying across a rotation (#492)', () => {
     const realms = await createRealms({ refreshIntervalMs: 0 });
     const app = await buildTestApp(realms);
     try {
-      const legacy = await signWithPem(realms.realmAKey, { iss: ISSUER_A, aud: 'client-1' });
+      const legacy = await signWithPem(realms.realmAKey, {
+        iss: ISSUER_A,
+        aud: 'client-1',
+      });
       expect(header(legacy)).not.toHaveProperty('kid');
       await realms.signer.rotateTokenKeys(realms.a.id);
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, legacy)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, legacy)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
     } finally {
@@ -916,18 +1014,26 @@ describe('verifying across a rotation (#492)', () => {
     const realms = await createRealms({ refreshIntervalMs: 0 });
     const app = await buildTestApp(realms);
     try {
-      const legacy = await signWithPem(realms.realmAKey, { iss: ISSUER_A, aud: 'client-1' });
-      await realms.signer.rotateTokenKeys(realms.a.id, { retiredRetentionMs: 0 });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, legacy)).rejects.toThrow(
-        'no key of this realm verifies it'
-      );
+      const legacy = await signWithPem(realms.realmAKey, {
+        iss: ISSUER_A,
+        aud: 'client-1',
+      });
+      await realms.signer.rotateTokenKeys(realms.a.id, {
+        retiredRetentionMs: 0,
+      });
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, legacy)
+      ).rejects.toThrow('no key of this realm verifies it');
     } finally {
       await app.close();
     }
   });
 
   it('verifies both halves of a hybrid token signed before a rotation of the pair', async () => {
-    const realms = await createRealms({ hybridSigning: true, refreshIntervalMs: 0 });
+    const realms = await createRealms({
+      hybridSigning: true,
+      refreshIntervalMs: 0,
+    });
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
       enabledSignatureAlgorithms: PQC_ENABLED,
@@ -942,10 +1048,15 @@ describe('verifying across a rotation (#492)', () => {
       expect(rotation.retired.map((key) => key.kid).sort()).toEqual(
         [header(before.token)['kid'], header(before.token)['pqc_kid']].sort()
       );
-      expect(rotation.activated.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+      expect(rotation.activated.map((key) => key.algorithm)).toEqual([
+        'EdDSA',
+        'ML-DSA-65',
+      ]);
 
       await expect(
-        app.jwtUtils.verifyHybridAccessToken(realms.a, before, { requirePqc: true })
+        app.jwtUtils.verifyHybridAccessToken(realms.a, before, {
+          requirePqc: true,
+        })
       ).resolves.toMatchObject({ sub: 'user-1' });
 
       const [activated, activatedPqc] = rotation.activated;
@@ -958,7 +1069,9 @@ describe('verifying across a rotation (#492)', () => {
         pqc_kid: activatedPqc?.kid,
       });
       await expect(
-        app.jwtUtils.verifyHybridAccessToken(realms.a, after, { requirePqc: true })
+        app.jwtUtils.verifyHybridAccessToken(realms.a, after, {
+          requirePqc: true,
+        })
       ).resolves.toMatchObject({ sub: 'user-1' });
     } finally {
       await app.close();
@@ -967,7 +1080,10 @@ describe('verifying across a rotation (#492)', () => {
 });
 
 describe('publishing a next key before it signs (#494)', () => {
-  async function jwksOf(app: FastifyInstance, realm: TokenRealm): Promise<JSONWebKeySet> {
+  async function jwksOf(
+    app: FastifyInstance,
+    realm: TokenRealm
+  ): Promise<JSONWebKeySet> {
     return (await app.jwtUtils.getJwks(realm)) as JSONWebKeySet;
   }
 
@@ -981,10 +1097,15 @@ describe('publishing a next key before it signs (#494)', () => {
     const app = await buildTestApp(realms);
     try {
       const sign = () =>
-        app.jwtUtils.signAccessToken(realms.a, { sub: 'user-1', clientId: 'client-1' });
+        app.jwtUtils.signAccessToken(realms.a, {
+          sub: 'user-1',
+          clientId: 'client-1',
+        });
       const oldKid = header(await sign())['kid'];
 
-      const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id);
+      const { prepublished } = await realms.signer.prepublishTokenKeys(
+        realms.a.id
+      );
       expect(prepublished.map((key) => key.algorithm)).toEqual(['EdDSA']);
       const nextKid = prepublished[0]?.kid;
       assert.isDefined(nextKid);
@@ -994,11 +1115,15 @@ describe('publishing a next key before it signs (#494)', () => {
       expect(kidsOf(cached)).toEqual(expect.arrayContaining([oldKid, nextKid]));
       expect(kidsOf(await jwksOf(app, realms.b))).not.toContain(nextKid);
       expect(header(await sign())['kid']).toBe(oldKid);
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['EdDSA']);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['EdDSA']);
 
       // The rotation activates it rather than creating another key.
       const rotation = await realms.signer.rotateTokenKeys(realms.a.id);
-      expect(rotation.activated).toEqual([{ kid: nextKid, algorithm: 'EdDSA' }]);
+      expect(rotation.activated).toEqual([
+        { kid: nextKid, algorithm: 'EdDSA' },
+      ]);
       expect(rotation.retired.map((key) => key.kid)).toEqual([oldKid]);
 
       const after = await sign();
@@ -1006,7 +1131,9 @@ describe('publishing a next key before it signs (#494)', () => {
       await expect(
         jwtVerify(after, createLocalJWKSet(cached), { issuer: ISSUER_A })
       ).resolves.toBeDefined();
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, after)).resolves.toBeDefined();
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, after)
+      ).resolves.toBeDefined();
     } finally {
       await app.close();
     }
@@ -1018,9 +1145,9 @@ describe('publishing a next key before it signs (#494)', () => {
     try {
       await realms.signer.prepublishTokenKeys(realms.a.id);
       const before = kidsOf(await jwksOf(app, realms.a));
-      await expect(realms.signer.prepublishTokenKeys(realms.a.id)).rejects.toThrow(
-        'The realm already has a next EdDSA key'
-      );
+      await expect(
+        realms.signer.prepublishTokenKeys(realms.a.id)
+      ).rejects.toThrow('The realm already has a next EdDSA key');
       expect(kidsOf(await jwksOf(app, realms.a))).toEqual(before);
     } finally {
       await app.close();
@@ -1031,37 +1158,55 @@ describe('publishing a next key before it signs (#494)', () => {
     const realms = await createRealms({ refreshIntervalMs: 0 });
     const app = await buildTestApp(realms);
     try {
-      const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id, {
-        algorithm: 'RS256',
-      });
+      const { prepublished } = await realms.signer.prepublishTokenKeys(
+        realms.a.id,
+        {
+          algorithm: 'RS256',
+        }
+      );
       const rs256Kid = prepublished[0]?.kid;
       assert.isDefined(rs256Kid);
       expect(kidsOf(await jwksOf(app, realms.a))).toContain(rs256Kid);
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['EdDSA']);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['EdDSA']);
 
-      const rotation = await realms.signer.rotateTokenKeys(realms.a.id, { algorithm: 'RS256' });
-      expect(rotation.activated).toEqual([{ kid: rs256Kid, algorithm: 'RS256' }]);
-      expect(rotation.retired).toEqual([]);
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
-        'RS256',
-        'EdDSA',
+      const rotation = await realms.signer.rotateTokenKeys(realms.a.id, {
+        algorithm: 'RS256',
+      });
+      expect(rotation.activated).toEqual([
+        { kid: rs256Kid, algorithm: 'RS256' },
       ]);
+      expect(rotation.retired).toEqual([]);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['RS256', 'EdDSA']);
       // Realm B never had an RS256 key.
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)
+      ).toEqual(['EdDSA']);
     } finally {
       await app.close();
     }
   });
 
   it('pre-publishes and activates both keys of a hybrid pair together', async () => {
-    const realms = await createRealms({ hybridSigning: true, refreshIntervalMs: 0 });
+    const realms = await createRealms({
+      hybridSigning: true,
+      refreshIntervalMs: 0,
+    });
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
       enabledSignatureAlgorithms: PQC_ENABLED,
     });
     try {
-      const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id);
-      expect(prepublished.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+      const { prepublished } = await realms.signer.prepublishTokenKeys(
+        realms.a.id
+      );
+      expect(prepublished.map((key) => key.algorithm)).toEqual([
+        'EdDSA',
+        'ML-DSA-65',
+      ]);
       expect(kidsOf(await jwksOf(app, realms.a))).toEqual(
         expect.arrayContaining(prepublished.map((key) => key.kid))
       );
@@ -1083,8 +1228,13 @@ describe('publishing a next key before it signs (#494)', () => {
   });
 
   it('refuses to activate a next key that would split the active hybrid pair', async () => {
-    const realms = await createRealms({ hybridSigning: true, refreshIntervalMs: 0 });
-    const { prepublished } = await realms.signer.prepublishTokenKeys(realms.a.id);
+    const realms = await createRealms({
+      hybridSigning: true,
+      refreshIntervalMs: 0,
+    });
+    const { prepublished } = await realms.signer.prepublishTokenKeys(
+      realms.a.id
+    );
     // Only the EdDSA half is still `next`, as for a key created without
     // hybrid signing: its activation would leave the old ML-DSA-65 key active.
     const [, nextPqc] = prepublished;
@@ -1099,7 +1249,11 @@ describe('publishing a next key before it signs (#494)', () => {
       'the rotation would split the active pair'
     );
     expect(
-      await realms.signer.signer.getVerificationKeys('local', realms.a.id, 'token_signing')
+      await realms.signer.signer.getVerificationKeys(
+        'local',
+        realms.a.id,
+        'token_signing'
+      )
     ).toEqual(before);
   });
 });
@@ -1130,7 +1284,10 @@ describe('the plugin holds no private key (#491)', () => {
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await app.jwtUtils.signIdToken(realms.a, { sub: 'user-1', audience: 'client-1' });
+      await app.jwtUtils.signIdToken(realms.a, {
+        sub: 'user-1',
+        audience: 'client-1',
+      });
       await app.jwtUtils.verifyAccessToken(realms.a, token);
 
       // Every key the plugin imported is a public key that only verifies.
@@ -1145,7 +1302,8 @@ describe('the plugin holds no private key (#491)', () => {
       const seen = new Set<unknown>();
       const privateKeys: unknown[] = [];
       const walk = (value: unknown): void => {
-        if (value === null || typeof value !== 'object' || seen.has(value)) return;
+        if (value === null || typeof value !== 'object' || seen.has(value))
+          return;
         seen.add(value);
         if (
           (value instanceof CryptoKey && value.type === 'private') ||
@@ -1176,7 +1334,9 @@ describe('a signer that only reads published keys (a process without the signer 
 
     const refuse = (): Promise<never> =>
       Promise.reject(
-        new TemporarilyUnavailableError(60, { reason: 'signer_service_not_reachable' })
+        new TemporarilyUnavailableError(60, {
+          reason: 'signer_service_not_reachable',
+        })
       );
     const verifyOnly = await buildTestApp({
       ...realms,
@@ -1192,26 +1352,36 @@ describe('a signer that only reads published keys (a process without the signer 
     });
     try {
       await expect(
-        verifyOnly.jwtUtils.signAccessToken(realms.a, { sub: 'user-1', clientId: 'client-1' })
+        verifyOnly.jwtUtils.signAccessToken(realms.a, {
+          sub: 'user-1',
+          clientId: 'client-1',
+        })
       ).rejects.toBeInstanceOf(TemporarilyUnavailableError);
       await expect(
-        verifyOnly.jwtUtils.signIdToken(realms.a, { sub: 'user-1', audience: 'client-1' })
+        verifyOnly.jwtUtils.signIdToken(realms.a, {
+          sub: 'user-1',
+          audience: 'client-1',
+        })
       ).rejects.toBeInstanceOf(TemporarilyUnavailableError);
 
-      await expect(verifyOnly.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        verifyOnly.jwtUtils.verifyAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         iss: ISSUER_A,
       });
-      await expect(verifyOnly.jwtUtils.verifyAccessToken(realms.b, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      await expect(
+        verifyOnly.jwtUtils.verifyAccessToken(realms.b, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       const response = await verifyOnly.inject({
         method: 'GET',
         url: '/protected',
         headers: { authorization: `Bearer ${token}` },
       });
       expect(response.statusCode).toBe(200);
-      expect((await verifyOnly.jwtUtils.getJwks(realms.a)).keys.length).toBeGreaterThan(0);
+      expect(
+        (await verifyOnly.jwtUtils.getJwks(realms.a)).keys.length
+      ).toBeGreaterThan(0);
     } finally {
       await verifyOnly.close();
     }
@@ -1259,15 +1429,23 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
       expect(payload(hybrid.token)['iss']).toBe(ISSUER_A);
 
       await expect(
-        app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, { requirePqc: true })
-      ).resolves.toMatchObject({ sub: 'user-1' });
-      await expect(
-        app.jwtUtils.verifyHybridAccessToken({ ...realms.b, issuer: ISSUER_A }, hybrid, {
+        app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, {
           requirePqc: true,
         })
+      ).resolves.toMatchObject({ sub: 'user-1' });
+      await expect(
+        app.jwtUtils.verifyHybridAccessToken(
+          { ...realms.b, issuer: ISSUER_A },
+          hybrid,
+          {
+            requirePqc: true,
+          }
+        )
       ).rejects.toThrow();
       // The bearer token is an ordinary Ed25519 JWS that verifies classically too.
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, hybrid.token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, hybrid.token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
     } finally {
@@ -1284,7 +1462,11 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
     try {
       const hybrid = await app.jwtUtils.signHybridAccessToken(
         realms.a,
-        { sub: 'user-1', clientId: 'client-1', aud: 'https://legacy.example/api' },
+        {
+          sub: 'user-1',
+          clientId: 'client-1',
+          aud: 'https://legacy.example/api',
+        },
         { algorithm: 'RS256' }
       );
       const keys = await realms.signer.signer.getVerificationKeys(
@@ -1292,7 +1474,9 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
         realms.a.id,
         'token_signing'
       );
-      const rs256 = keys.find((key) => key.algorithm === 'RS256' && key.status === 'active');
+      const rs256 = keys.find(
+        (key) => key.algorithm === 'RS256' && key.status === 'active'
+      );
       const partner = keys.find(
         (key) => key.algorithm === 'ML-DSA-65' && key.pairId === rs256?.pairId
       );
@@ -1305,7 +1489,9 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
         pqc_kid: partner?.kid,
       });
       // Its own set, never the EdDSA key's.
-      const eddsa = keys.find((key) => key.algorithm === 'EdDSA' && key.status === 'active');
+      const eddsa = keys.find(
+        (key) => key.algorithm === 'EdDSA' && key.status === 'active'
+      );
       expect(rs256?.pairId).toEqual(expect.any(String));
       expect(rs256?.pairId).not.toBe(eddsa?.pairId);
       await expect(
@@ -1314,7 +1500,9 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
           { sub: 'user-1', clientId: 'client-1' },
           { algorithm: 'ML-DSA-65' }
         )
-      ).rejects.toThrow('signHybridAccessToken: ML-DSA-65 signs no hybrid access token');
+      ).rejects.toThrow(
+        'signHybridAccessToken: ML-DSA-65 signs no hybrid access token'
+      );
     } finally {
       await app.close();
     }
@@ -1336,7 +1524,9 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
       });
       expect(header(idToken.token)['typ']).toBe('JWT');
       await expect(
-        app.jwtUtils.verifyHybridAccessToken(realms.a, idToken, { requirePqc: true })
+        app.jwtUtils.verifyHybridAccessToken(realms.a, idToken, {
+          requirePqc: true,
+        })
       ).rejects.toThrow('not an access token');
     } finally {
       await app.close();
@@ -1349,7 +1539,10 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
     try {
       expect(app.jwtUtils.isHybridSigningEnabled()).toBe(false);
       await expect(
-        app.jwtUtils.signHybridAccessToken(realms.a, { sub: 'user-1', clientId: 'client-1' })
+        app.jwtUtils.signHybridAccessToken(realms.a, {
+          sub: 'user-1',
+          clientId: 'client-1',
+        })
       ).rejects.toThrow('Hybrid signing is not enabled on this server.');
       await expect(
         app.jwtUtils.verifyHybridAccessToken(
@@ -1383,7 +1576,8 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const entries = new Map<string, StoredPqcSignature>();
     const legacy = new Map<string, StoredPqcSignature>();
     const lookup = vi.fn(
-      async ({ digest, jti }: PqcSignatureLookupKeys) => entries.get(digest) ?? legacy.get(jti)
+      async ({ digest, jti }: PqcSignatureLookupKeys) =>
+        entries.get(digest) ?? legacy.get(jti)
     );
     return { entries, legacy, lookup };
   }
@@ -1405,7 +1599,8 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     });
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
-      enabledSignatureAlgorithms: options.enabledSignatureAlgorithms ?? PQC_ENABLED,
+      enabledSignatureAlgorithms:
+        options.enabledSignatureAlgorithms ?? PQC_ENABLED,
       pqcSignatureLookup: store.lookup,
     });
     return { realms, app };
@@ -1421,7 +1616,12 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     realm: TokenRealm,
     store: ReturnType<typeof signatureStore>,
     options: { legacy?: boolean } = {}
-  ): Promise<{ token: string; jti: string; digest: string; pqcSignature: string }> {
+  ): Promise<{
+    token: string;
+    jti: string;
+    digest: string;
+    pqcSignature: string;
+  }> {
     const hybrid = await app.jwtUtils.signHybridAccessToken(realm, {
       sub: 'user-1',
       clientId: 'client-1',
@@ -1433,15 +1633,26 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       pqcAlg: hybrid.pqcAlg,
       ...(hybrid.pqcHbsSignature === undefined || hybrid.pqcHbsAlg === undefined
         ? {}
-        : { pqcHbsSignature: hybrid.pqcHbsSignature, pqcHbsAlg: hybrid.pqcHbsAlg }),
+        : {
+            pqcHbsSignature: hybrid.pqcHbsSignature,
+            pqcHbsAlg: hybrid.pqcHbsAlg,
+          }),
     };
     if (options.legacy === true) store.legacy.set(jti, stored);
     else store.entries.set(digest, stored);
-    return { token: hybrid.token, jti, digest, pqcSignature: hybrid.pqcSignature };
+    return {
+      token: hybrid.token,
+      jti,
+      digest,
+      pqcSignature: hybrid.pqcSignature,
+    };
   }
 
   /** An access token signed by the realm's Ed25519 key alone, with `claims`. */
-  function ed25519Only(realms: TestRealms, claims: Record<string, unknown>): Promise<string> {
+  function ed25519Only(
+    realms: TestRealms,
+    claims: Record<string, unknown>
+  ): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     return realms.signer.signer.signJws('local', {
       realmId: realms.a.id,
@@ -1485,13 +1696,17 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
   it('is the classical check with hybrid signing off, and never reads the store', async () => {
     const realms = await createRealms();
     const store = signatureStore();
-    const app = await buildTestApp(realms, { pqcSignatureLookup: store.lookup });
+    const app = await buildTestApp(realms, {
+      pqcSignatureLookup: store.lookup,
+    });
     try {
       const token = await app.jwtUtils.signAccessToken(realms.a, {
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       expect((await callProtected(app, token)).statusCode).toBe(200);
@@ -1508,7 +1723,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       const { token, jti, digest } = await issueHybrid(app, realms.a, store);
       // The claims are shaped as the classical check shapes them: routes
       // read `clientId`, never the raw `client_id`.
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         clientId: 'client-1',
         jti,
@@ -1526,9 +1743,13 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const store = signatureStore();
     const { realms, app } = await hybridApp(store);
     try {
-      const { token, jti } = await issueHybrid(app, realms.a, store, { legacy: true });
+      const { token, jti } = await issueHybrid(app, realms.a, store, {
+        legacy: true,
+      });
       expect(store.entries.size).toBe(0);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         jti,
       });
@@ -1548,7 +1769,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       });
       expect(header(token)['pqc_alg']).toBeUndefined();
       // The downgrade every route accepted before #1187.
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toBeDefined();
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).resolves.toBeDefined();
 
       const refused = app.jwtUtils.verifyOwnAccessToken(realms.a, token);
       await expect(refused).rejects.toBeInstanceOf(JWTInvalidError);
@@ -1568,8 +1791,13 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const { realms, app } = await hybridApp(store);
     try {
       const real = await issueHybrid(app, realms.a, store, { legacy: true });
-      const forged = await ed25519Only(realms, { sub: 'someone-else', jti: real.jti });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, forged)).resolves.toBeDefined();
+      const forged = await ed25519Only(realms, {
+        sub: 'someone-else',
+        jti: real.jti,
+      });
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, forged)
+      ).resolves.toBeDefined();
 
       const refused = app.jwtUtils.verifyOwnAccessToken(realms.a, forged);
       await expect(refused).rejects.toBeInstanceOf(JWTInvalidError);
@@ -1591,9 +1819,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       const secondStored = store.entries.get(second.digest);
       if (secondStored === undefined) throw new Error('nothing stored');
       store.entries.set(first.digest, secondStored);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, first.token)).rejects.toThrow(
-        'ML-DSA signature does not verify'
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, first.token)
+      ).rejects.toThrow('ML-DSA signature does not verify');
     } finally {
       await app.close();
     }
@@ -1603,13 +1831,20 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const store = signatureStore();
     const { realms, app } = await hybridApp(store);
     try {
-      const { token, digest, pqcSignature } = await issueHybrid(app, realms.a, store);
+      const { token, digest, pqcSignature } = await issueHybrid(
+        app,
+        realms.a,
+        store
+      );
       const bytes = Buffer.from(pqcSignature, 'base64url');
       bytes[0] = (bytes[0] ?? 0) ^ 0xff;
-      store.entries.set(digest, { pqcSignature: bytes.toString('base64url'), pqcAlg: 'ML-DSA-65' });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      store.entries.set(digest, {
+        pqcSignature: bytes.toString('base64url'),
+        pqcAlg: 'ML-DSA-65',
+      });
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       expect((await callProtected(app, token)).statusCode).toBe(401);
     } finally {
       await app.close();
@@ -1622,9 +1857,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     try {
       const token = await ed25519Only(realms, {});
       expect(payload(token)['jti']).toBeUndefined();
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
-        'carries no jti'
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toThrow('carries no jti');
       expect(store.lookup).not.toHaveBeenCalled();
     } finally {
       await app.close();
@@ -1648,7 +1883,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
         clientId: 'client-1',
       });
       expect(decodeProtectedHeader(token).kid).toBe(realms.realmAKeyKid);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       expect((await callProtected(app, token)).statusCode).toBe(200);
@@ -1663,9 +1900,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const { realms, app } = await hybridApp(store);
     try {
       const token = await ed25519Only(realms, { jti: 'forged-1' });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
-        'no ML-DSA signature is stored'
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toThrow('no ML-DSA signature is stored');
       expect(store.lookup).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
@@ -1677,10 +1914,14 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const { realms, app } = await hybridApp(store);
     try {
       const now = Math.floor(Date.now() / 1000);
-      const token = await ed25519Only(realms, { jti: 'expired-1', iat: now - 3600, exp: now - 60 });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTExpiredError
-      );
+      const token = await ed25519Only(realms, {
+        jti: 'expired-1',
+        iat: now - 3600,
+        exp: now - 60,
+      });
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTExpiredError);
       expect(store.lookup).not.toHaveBeenCalled();
     } finally {
       await app.close();
@@ -1695,10 +1936,12 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       const outage = new Error('connection refused');
       store.lookup.mockRejectedValue(outage);
 
-      const failure = await app.jwtUtils.verifyOwnAccessToken(realms.a, token).then(
-        () => undefined,
-        (error: unknown) => error
-      );
+      const failure = await app.jwtUtils
+        .verifyOwnAccessToken(realms.a, token)
+        .then(
+          () => undefined,
+          (error: unknown) => error
+        );
       expect(failure).toBeInstanceOf(PqcSignatureUnavailableError);
       expect((failure as Error).cause).toBe(outage);
       // requireJwt lets it through: the route answers 503, not 200.
@@ -1707,7 +1950,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       // An error the store already raised as this one passes as it is.
       const tagged = new PqcSignatureUnavailableError();
       store.lookup.mockRejectedValue(tagged);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBe(tagged);
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBe(tagged);
     } finally {
       await app.close();
     }
@@ -1721,16 +1966,18 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
         ({ headers: { authorization: `Bearer ${token}` } }) as FastifyRequest;
       const policy = { acceptIssuer: () => true };
       const { token } = await issueHybrid(app, realms.a, store);
-      await expect(app.verifyRequestAccessToken(request(token), policy)).resolves.toMatchObject({
+      await expect(
+        app.verifyRequestAccessToken(request(token), policy)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       const classical = await app.jwtUtils.signAccessToken(realms.a, {
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await expect(app.verifyRequestAccessToken(request(classical), policy)).rejects.toThrow(
-        'no ML-DSA signature is stored'
-      );
+      await expect(
+        app.verifyRequestAccessToken(request(classical), policy)
+      ).rejects.toThrow('no ML-DSA signature is stored');
     } finally {
       await app.close();
     }
@@ -1738,7 +1985,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
   it('checks the ML-DSA-87 half of a realm whose pair has an ML-DSA-87 partner (#1198)', async () => {
     const store = signatureStore();
-    const { realms, app } = await hybridApp(store, { hybridCompanion: 'ML-DSA-87' });
+    const { realms, app } = await hybridApp(store, {
+      hybridCompanion: 'ML-DSA-87',
+    });
     try {
       const { token, digest } = await issueHybrid(app, realms.a, store);
       const pqcKid = header(token)['pqc_kid'];
@@ -1756,7 +2005,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
         publicJwk: { kty: 'AKP', alg: 'ML-DSA-87' },
       });
 
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       expect((await callProtected(app, token)).statusCode).toBe(200);
@@ -1767,20 +2018,22 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
   it('refuses a token whose stored signature names another parameter set than its signed pqc_alg (#1198)', async () => {
     const store = signatureStore();
-    const { realms, app } = await hybridApp(store, { hybridCompanion: 'ML-DSA-87' });
+    const { realms, app } = await hybridApp(store, {
+      hybridCompanion: 'ML-DSA-87',
+    });
     try {
       const { token, digest } = await issueHybrid(app, realms.a, store);
       const stored = store.entries.get(digest);
       if (stored === undefined) throw new Error('nothing stored');
 
       store.entries.set(digest, { ...stored, pqcAlg: 'ML-DSA-65' });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       store.entries.set(digest, { ...stored, pqcAlg: 'ML-DSA-44' });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
-        'of no ML-DSA parameter set this server verifies'
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toThrow('of no ML-DSA parameter set this server verifies');
       expect((await callProtected(app, token)).statusCode).toBe(401);
     } finally {
       await app.close();
@@ -1795,9 +2048,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     });
     try {
       const { token } = await issueHybrid(app, realms.a, store);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       expect((await callProtected(app, token)).statusCode).toBe(401);
     } finally {
       await app.close();
@@ -1822,7 +2075,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       // FIPS 205: 17088 bytes, 22784 characters of base64url.
       expect(store.entries.get(digest)?.pqcHbsSignature).toHaveLength(22784);
       expect(store.entries.get(digest)?.pqcHbsAlg).toBe('SLH-DSA-SHA2-128f');
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       expect((await callProtected(app, token)).statusCode).toBe(200);
@@ -1842,28 +2097,38 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       const other = await issueHybrid(app, realms.a, store);
       const stored = store.entries.get(digest);
       const otherStored = store.entries.get(other.digest);
-      if (stored === undefined || otherStored === undefined) throw new Error('nothing stored');
-      const { pqcHbsSignature: _signature, pqcHbsAlg: _alg, ...withoutHbs } = stored;
+      if (stored === undefined || otherStored === undefined)
+        throw new Error('nothing stored');
+      const {
+        pqcHbsSignature: _signature,
+        pqcHbsAlg: _alg,
+        ...withoutHbs
+      } = stored;
 
       // Missing: the ML-DSA signature alone is not enough.
       store.entries.set(digest, withoutHbs);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       expect((await callProtected(app, token)).statusCode).toBe(401);
       // Bad: another token's hash-based signature.
-      store.entries.set(digest, { ...stored, pqcHbsSignature: otherStored.pqcHbsSignature });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      store.entries.set(digest, {
+        ...stored,
+        pqcHbsSignature: otherStored.pqcHbsSignature,
+      });
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       // Of an algorithm this server does not verify.
       store.entries.set(digest, { ...stored, pqcHbsAlg: 'SLH-DSA-SHAKE-128f' });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
-        'of no SLH-DSA parameter set this server verifies'
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toThrow('of no SLH-DSA parameter set this server verifies');
       // The entry restored, the token verifies again.
       store.entries.set(digest, stored);
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
     } finally {
@@ -1880,9 +2145,9 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     try {
       const { token } = await issueHybrid(app, realms.a, store);
       store.lookup.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        PqcSignatureUnavailableError
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(PqcSignatureUnavailableError);
     } finally {
       await app.close();
     }
@@ -1913,30 +2178,46 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       // signature.
       const { token } = await issueHybrid(app, realms.a, store);
       expect(header(token)).not.toHaveProperty('pqc_hbs_alg');
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
 
-      const keys = await signer.getVerificationKeys('local', realms.a.id, 'token_signing');
-      const pairId = keys.find((key) => key.kid === header(token)['kid'])?.pairId;
-      if (pairId === undefined || pairId === null) throw new Error('the token key has no set');
+      const keys = await signer.getVerificationKeys(
+        'local',
+        realms.a.id,
+        'token_signing'
+      );
+      const pairId = keys.find(
+        (key) => key.kid === header(token)['kid']
+      )?.pairId;
+      if (pairId === undefined || pairId === null)
+        throw new Error('the token key has no set');
       const slhKey = (set: string): VerificationKey => ({
         kid: 'slh-of-the-set',
         algorithm: 'SLH-DSA-SHA2-128f',
         status: 'active',
-        publicJwk: { kty: 'AKP', alg: 'SLH-DSA-SHA2-128f', kid: 'slh-of-the-set', pub: 'AA' },
+        publicJwk: {
+          kty: 'AKP',
+          alg: 'SLH-DSA-SHA2-128f',
+          kid: 'slh-of-the-set',
+          pub: 'AA',
+        },
         pairId: set,
       });
 
       // The realm's keys now list an SLH-DSA key in the set of the token's
       // `kid`: the token lacks a signature its set makes, and is refused.
       extra = [slhKey(pairId)];
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTInvalidError);
       // An SLH-DSA key of another set does not bind it.
       extra = [slhKey('0193a3c0-0000-7000-8000-000000000000')];
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
     } finally {
@@ -1955,7 +2236,11 @@ describe('requireJwt and DPoP (RFC 9449 §7, #480)', () => {
   const JKT = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
 
   async function buildDpopApp(
-    verifyDpopProof?: (request: unknown, token: string, claims: { cnf?: unknown }) => Promise<void>
+    verifyDpopProof?: (
+      request: unknown,
+      token: string,
+      claims: { cnf?: unknown }
+    ) => Promise<void>
   ) {
     const realms = await createRealms();
     const app = await buildTestApp(
@@ -2011,9 +2296,11 @@ describe('requireJwt and DPoP (RFC 9449 §7, #480)', () => {
 
   it('accepts a bound token under the DPoP scheme once the proof check passes', async () => {
     const calls: Array<{ token: string; cnf: unknown }> = [];
-    const { app, sign } = await buildDpopApp(async (_request, token, claims) => {
-      calls.push({ token, cnf: claims.cnf });
-    });
+    const { app, sign } = await buildDpopApp(
+      async (_request, token, claims) => {
+        calls.push({ token, cnf: claims.cnf });
+      }
+    );
     try {
       const token = await sign(true);
       const response = await app.inject({
@@ -2022,7 +2309,10 @@ describe('requireJwt and DPoP (RFC 9449 §7, #480)', () => {
         headers: { authorization: `DPoP ${token}` },
       });
       expect(response.statusCode).toBe(200);
-      expect(response.json()).toMatchObject({ sub: 'user-1', cnf: { jkt: JKT } });
+      expect(response.json()).toMatchObject({
+        sub: 'user-1',
+        cnf: { jkt: JKT },
+      });
       expect(calls).toEqual([{ token, cnf: { jkt: JKT } }]);
     } finally {
       await app.close();
@@ -2058,7 +2348,9 @@ describe('requireJwt and DPoP (RFC 9449 §7, #480)', () => {
         headers: { authorization: `DPoP ${await sign(false)}` },
       });
       expect(response.statusCode).toBe(401);
-      expect(response.json().error).toBe('The access token is not bound to a DPoP key');
+      expect(response.json().error).toBe(
+        'The access token is not bound to a DPoP key'
+      );
       expect(called).toBe(false);
     } finally {
       await app.close();
@@ -2078,7 +2370,9 @@ describe('requireJwt and DPoP (RFC 9449 §7, #480)', () => {
         try {
           const token = await sign(true);
           await expect(
-            app.verifyRequestAccessToken(requestWith('DPoP', token), { requireDpop: route })
+            app.verifyRequestAccessToken(requestWith('DPoP', token), {
+              requireDpop: route,
+            })
           ).resolves.toMatchObject({ cnf: { jkt: JKT } });
           expect(route).toHaveBeenLastCalledWith(
             expect.anything(),
@@ -2099,10 +2393,15 @@ describe('requireJwt and DPoP (RFC 9449 §7, #480)', () => {
       try {
         for (const bound of [true, false]) {
           await expect(
-            app.verifyRequestAccessToken(requestWith('Bearer', await sign(bound)), {
-              requireDpop: route,
-            })
-          ).rejects.toThrow('This resource takes a DPoP-bound access token only');
+            app.verifyRequestAccessToken(
+              requestWith('Bearer', await sign(bound)),
+              {
+                requireDpop: route,
+              }
+            )
+          ).rejects.toThrow(
+            'This resource takes a DPoP-bound access token only'
+          );
         }
         expect(route).not.toHaveBeenCalled();
       } finally {
@@ -2198,10 +2497,14 @@ describe('RFC 9068 typ rollout switch (#283)', () => {
       });
 
       await expect(
-        app.jwtUtils.verifyAccessToken(realms.a, accessToken, { audience: 'client-1' })
+        app.jwtUtils.verifyAccessToken(realms.a, accessToken, {
+          audience: 'client-1',
+        })
       ).resolves.toMatchObject({ sub: 'user-1' });
       await expect(
-        app.jwtUtils.verifyAccessToken(realms.a, idToken, { audience: 'client-1' })
+        app.jwtUtils.verifyAccessToken(realms.a, idToken, {
+          audience: 'client-1',
+        })
       ).rejects.toThrow(/typ is not at\+jwt/);
     } finally {
       await app.close();
@@ -2213,7 +2516,9 @@ describe('RFC 9068 typ rollout switch (#283)', () => {
     const app = await buildTestApp(realms);
     try {
       const legacy = await signWithPem(realms.realmAKey, { iss: ISSUER_A });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, legacy)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, legacy)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
     } finally {
@@ -2226,9 +2531,9 @@ describe('RFC 9068 typ rollout switch (#283)', () => {
     const app = await buildTestApp(realms, { requireAccessTokenTyp: true });
     try {
       const legacy = await signWithPem(realms.realmAKey, { iss: ISSUER_A });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, legacy)).rejects.toThrow(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, legacy)
+      ).rejects.toThrow(JWTInvalidError);
 
       // ...and strict mode does not over-reject: a properly typed token still
       // passes under the same setting.
@@ -2236,7 +2541,9 @@ describe('RFC 9068 typ rollout switch (#283)', () => {
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, good)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, good)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
     } finally {
@@ -2300,14 +2607,19 @@ describe('verifyRequestAccessToken policy (#509)', () => {
     const { app, realms } = await appWith();
     try {
       const typless = await signWithPem(realms.realmAKey, { iss: ISSUER_A });
-      await expect(app.verifyRequestAccessToken(requestWith(typless))).resolves.toMatchObject({
+      await expect(
+        app.verifyRequestAccessToken(requestWith(typless))
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       await expect(
         app.verifyRequestAccessToken(requestWith(typless), { requireTyp: true })
       ).rejects.toThrow(JWTInvalidError);
 
-      const typed = await signWithPem(realms.realmAKey, { iss: ISSUER_A, typ: 'at+jwt' });
+      const typed = await signWithPem(realms.realmAKey, {
+        iss: ISSUER_A,
+        typ: 'at+jwt',
+      });
       await expect(
         app.verifyRequestAccessToken(requestWith(typed), { requireTyp: true })
       ).resolves.toMatchObject({ sub: 'user-1' });
@@ -2319,10 +2631,13 @@ describe('verifyRequestAccessToken policy (#509)', () => {
   it('pins the realm issuer when the policy names no issuer rule', async () => {
     const { app, realms } = await appWith();
     try {
-      const foreign = await signWithPem(realms.realmAKey, { iss: OTHER_ISSUER, typ: 'at+jwt' });
-      await expect(app.verifyRequestAccessToken(requestWith(foreign))).rejects.toThrow(
-        JWTInvalidError
-      );
+      const foreign = await signWithPem(realms.realmAKey, {
+        iss: OTHER_ISSUER,
+        typ: 'at+jwt',
+      });
+      await expect(
+        app.verifyRequestAccessToken(requestWith(foreign))
+      ).rejects.toThrow(JWTInvalidError);
     } finally {
       await app.close();
     }
@@ -2336,7 +2651,9 @@ describe('verifyRequestAccessToken policy (#509)', () => {
         seen.push([issuer, request]);
         return issuer === OTHER_ISSUER;
       };
-      const request = requestWith(await signWithPem(realms.realmAKey, { iss: OTHER_ISSUER }));
+      const request = requestWith(
+        await signWithPem(realms.realmAKey, { iss: OTHER_ISSUER })
+      );
       await expect(
         app.verifyRequestAccessToken(request, { acceptIssuer: acceptOther })
       ).resolves.toMatchObject({ iss: OTHER_ISSUER });
@@ -2344,7 +2661,9 @@ describe('verifyRequestAccessToken policy (#509)', () => {
 
       const own = await signWithPem(realms.realmAKey, { iss: ISSUER_A });
       await expect(
-        app.verifyRequestAccessToken(requestWith(own), { acceptIssuer: acceptOther })
+        app.verifyRequestAccessToken(requestWith(own), {
+          acceptIssuer: acceptOther,
+        })
       ).rejects.toThrow('Access token issuer is not accepted here');
     } finally {
       await app.close();
@@ -2364,7 +2683,9 @@ describe('verifyRequestAccessToken policy (#509)', () => {
         clientId: 'client-1',
       });
       await expect(
-        app.verifyRequestAccessToken(requestWith(tokenOfB), { acceptIssuer: acceptAny })
+        app.verifyRequestAccessToken(requestWith(tokenOfB), {
+          acceptIssuer: acceptAny,
+        })
       ).rejects.toThrow(JWTInvalidError);
       expect(calls).toBe(0);
     } finally {
@@ -2382,12 +2703,16 @@ describe('verifyRequestAccessToken policy (#509)', () => {
       };
       const noIssuer = await signWithPem(realms.realmAKey, {});
       await expect(
-        app.verifyRequestAccessToken(requestWith(noIssuer), { acceptIssuer: acceptAny })
+        app.verifyRequestAccessToken(requestWith(noIssuer), {
+          acceptIssuer: acceptAny,
+        })
       ).rejects.toThrow(JWTInvalidError);
 
       const forged = await signWithPem(ed25519Pem(), { iss: ISSUER_A });
       await expect(
-        app.verifyRequestAccessToken(requestWith(forged), { acceptIssuer: acceptAny })
+        app.verifyRequestAccessToken(requestWith(forged), {
+          acceptIssuer: acceptAny,
+        })
       ).rejects.toThrow(JWTInvalidError);
       expect(calls).toBe(0);
     } finally {
@@ -2404,9 +2729,9 @@ describe('verifyRequestAccessToken policy (#509)', () => {
         typ: 'at+jwt',
         jti: 'jti-revoked',
       });
-      await expect(app.verifyRequestAccessToken(requestWith(revoked), policy)).rejects.toThrow(
-        'Token has been revoked'
-      );
+      await expect(
+        app.verifyRequestAccessToken(requestWith(revoked), policy)
+      ).rejects.toThrow('Token has been revoked');
       // No credential is not a refused token (RFC 6750 §3.1), under a policy too.
       await expect(
         app.verifyRequestAccessToken({ headers: {} } as FastifyRequest, policy)
@@ -2446,8 +2771,16 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
       realmId: realm.id,
       purpose: 'token_signing',
       typ: options.typ ?? 'JWT',
-      ...(options.algorithm === undefined ? {} : { algorithm: options.algorithm }),
-      claims: { sub: 'user-1', aud: 'client-1', iat: now, exp: now + 900, ...options.claims },
+      ...(options.algorithm === undefined
+        ? {}
+        : { algorithm: options.algorithm }),
+      claims: {
+        sub: 'user-1',
+        aud: 'client-1',
+        iat: now,
+        exp: now + 900,
+        ...options.claims,
+      },
     });
   }
 
@@ -2456,14 +2789,18 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
     return { iat: now - 3600, exp: now - 1800 };
   }
 
-  async function refused(promise: Promise<unknown>, message?: string): Promise<void> {
+  async function refused(
+    promise: Promise<unknown>,
+    message?: string
+  ): Promise<void> {
     const error = await promise.then(
       () => undefined,
       (caught: unknown) => caught
     );
     expect(error).toBeInstanceOf(JWTInvalidError);
     expect(error).not.toBeInstanceOf(JWTExpiredError);
-    if (message !== undefined) expect((error as Error).message).toContain(message);
+    if (message !== undefined)
+      expect((error as Error).message).toContain(message);
   }
 
   it('verifies an EdDSA ID token signIdToken made, with its sid', async () => {
@@ -2476,7 +2813,9 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
         sid: 'session-1',
       });
       expect(header(idToken)['alg']).toBe('EdDSA');
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         aud: ['client-1'],
         sid: 'session-1',
@@ -2500,10 +2839,16 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
         kid: await activeKid(realms, realms.a, 'RS256'),
       });
       const hint = await app.jwtUtils.verifyIdTokenHint(realms.a, idToken);
-      expect(hint).toMatchObject({ sub: 'user-1', aud: ['client-1'], expired: false });
+      expect(hint).toMatchObject({
+        sub: 'user-1',
+        aud: ['client-1'],
+        expired: false,
+      });
       expect('sid' in hint).toBe(false);
       // Twice: the second call takes the imported RSA key from the cache.
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toBeDefined();
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+      ).resolves.toBeDefined();
     } finally {
       await app.close();
     }
@@ -2514,9 +2859,15 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
     const app = await buildTestApp(realms);
     try {
       for (const algorithm of ['EdDSA', 'RS256'] as const) {
-        const claims = { ...expiredClaims(), aud: ['client-1', 'client-2'], sid: 'session-1' };
+        const claims = {
+          ...expiredClaims(),
+          aud: ['client-1', 'client-2'],
+          sid: 'session-1',
+        };
         const token = await signed(realms, realms.a, { algorithm, claims });
-        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, token)).resolves.toEqual({
+        await expect(
+          app.jwtUtils.verifyIdTokenHint(realms.a, token)
+        ).resolves.toEqual({
           sub: 'user-1',
           aud: ['client-1', 'client-2'],
           sid: 'session-1',
@@ -2540,7 +2891,12 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
         const fromB = await signed(realms, realms.b, { claims });
         await refused(app.jwtUtils.verifyIdTokenHint(realms.a, fromB));
         // Realm B's key, checked under realm A's issuer.
-        await refused(app.jwtUtils.verifyIdTokenHint({ id: realms.b.id, issuer: ISSUER_A }, fromB));
+        await refused(
+          app.jwtUtils.verifyIdTokenHint(
+            { id: realms.b.id, issuer: ISSUER_A },
+            fromB
+          )
+        );
       }
     } finally {
       await app.close();
@@ -2604,7 +2960,9 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
     });
     const app = await buildTestApp(realms);
     try {
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, legacy)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, legacy)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         expired: false,
       });
@@ -2623,7 +2981,8 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
     const realms = await createRealms();
     const app = await buildTestApp(realms);
     try {
-      const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      const encode = (value: unknown) =>
+        Buffer.from(JSON.stringify(value)).toString('base64url');
       const claims = encode({ iss: ISSUER_A, sub: 'user-1', aud: 'client-1' });
       const kid = await activeKid(realms, realms.a, 'EdDSA');
       for (const alg of ['none', 'HS256', 'ES256', 'ML-DSA-65']) {
@@ -2646,7 +3005,12 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
       // Realm A's own key signs them all, under its kid and issuer: only `typ` differs.
       const kid = await activeKid(realms, realms.a, 'EdDSA');
       for (const exp of [undefined, Math.floor(Date.now() / 1000) - 1800]) {
-        for (const typ of ['at+jwt', 'oauth-id-jag+jwt', 'logout+jwt', undefined]) {
+        for (const typ of [
+          'at+jwt',
+          'oauth-id-jag+jwt',
+          'logout+jwt',
+          undefined,
+        ]) {
           const token = await signWithPem(realms.realmAKey, {
             iss: ISSUER_A,
             kid,
@@ -2654,7 +3018,10 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
             ...(typ === undefined ? {} : { typ }),
             ...(exp === undefined ? {} : { exp }),
           });
-          await refused(app.jwtUtils.verifyIdTokenHint(realms.a, token), 'not an ID token');
+          await refused(
+            app.jwtUtils.verifyIdTokenHint(realms.a, token),
+            'not an ID token'
+          );
         }
         // The control: the same token typed `JWT` passes.
         const idToken = await signWithPem(realms.realmAKey, {
@@ -2664,7 +3031,9 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
           typ: 'JWT',
           ...(exp === undefined ? {} : { exp }),
         });
-        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+        await expect(
+          app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+        ).resolves.toMatchObject({
           expired: exp !== undefined,
         });
       }
@@ -2672,7 +3041,10 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await refused(app.jwtUtils.verifyIdTokenHint(realms.a, accessToken), 'not an ID token');
+      await refused(
+        app.jwtUtils.verifyIdTokenHint(realms.a, accessToken),
+        'not an ID token'
+      );
     } finally {
       await app.close();
     }
@@ -2684,7 +3056,10 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
     try {
       for (const claims of [{ sub: '' }, { aud: [] }, { aud: 7 }, { sid: 1 }]) {
         await refused(
-          app.jwtUtils.verifyIdTokenHint(realms.a, await signed(realms, realms.a, { claims })),
+          app.jwtUtils.verifyIdTokenHint(
+            realms.a,
+            await signed(realms, realms.a, { claims })
+          ),
           'malformed claims'
         );
       }
@@ -2703,13 +3078,17 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
       denied,
       state,
       check: {
-        isDenied: (realmId: string, kid: string) => denied.has(`${realmId} ${kid}`),
+        isDenied: (realmId: string, kid: string) =>
+          denied.has(`${realmId} ${kid}`),
         isCurrent: () => state.current,
       },
     };
   }
 
-  async function invalid(promise: Promise<unknown>, message: string): Promise<void> {
+  async function invalid(
+    promise: Promise<unknown>,
+    message: string
+  ): Promise<void> {
     const error = await promise.then(
       () => undefined,
       (caught: unknown) => caught
@@ -2727,13 +3106,18 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
         sub: 'user-1',
         clientId: 'client-1',
       });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       const kid = String(header(token)['kid']);
       list.denied.add(`${realms.a.id} ${kid}`);
 
-      await invalid(app.jwtUtils.verifyAccessToken(realms.a, token), 'was retired');
+      await invalid(
+        app.jwtUtils.verifyAccessToken(realms.a, token),
+        'was retired'
+      );
       const response = await app.inject({
         method: 'GET',
         url: '/protected',
@@ -2742,9 +3126,14 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
       expect(response.statusCode).toBe(401);
       expect(response.json()).toMatchObject({ code: 'INVALID_ACCESS_TOKEN' });
       // The same kid in another realm is another key.
-      const other = await app.jwtUtils.signAccessToken(realms.b, { sub: 'user-2', clientId: 'c' });
+      const other = await app.jwtUtils.signAccessToken(realms.b, {
+        sub: 'user-2',
+        clientId: 'c',
+      });
       list.denied.add(`${realms.b.id} ${kid}`);
-      await expect(app.jwtUtils.verifyAccessToken(realms.b, other)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.b, other)
+      ).resolves.toMatchObject({
         sub: 'user-2',
       });
     } finally {
@@ -2758,11 +3147,16 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
     const app = await buildTestApp(realms, { keyDenylist: list.check });
     try {
       const token = await signWithPem(realms.realmAKey, { iss: ISSUER_A });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       list.denied.add(`${realms.a.id} ${String(realms.realmAKeyKid)}`);
-      await invalid(app.jwtUtils.verifyAccessToken(realms.a, token), 'was retired');
+      await invalid(
+        app.jwtUtils.verifyAccessToken(realms.a, token),
+        'was retired'
+      );
     } finally {
       await app.close();
     }
@@ -2778,7 +3172,10 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
         clientId: 'client-1',
       });
       list.state.current = false;
-      await invalid(app.jwtUtils.verifyAccessToken(realms.a, token), 'cannot be checked');
+      await invalid(
+        app.jwtUtils.verifyAccessToken(realms.a, token),
+        'cannot be checked'
+      );
       const response = await app.inject({
         method: 'GET',
         url: '/protected',
@@ -2787,11 +3184,13 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
       expect(response.statusCode).toBe(401);
       // Told apart from a token that is not valid, for a caller that must not
       // answer that the token is dead.
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTKeyUncheckedError
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTKeyUncheckedError);
       list.state.current = true;
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toBeDefined();
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).resolves.toBeDefined();
     } finally {
       await app.close();
     }
@@ -2807,11 +3206,16 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
         audience: 'client-1',
         sid: 'session-1',
       });
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       list.denied.add(`${realms.a.id} ${String(header(idToken)['kid'])}`);
-      await invalid(app.jwtUtils.verifyIdTokenHint(realms.a, idToken), 'was retired');
+      await invalid(
+        app.jwtUtils.verifyIdTokenHint(realms.a, idToken),
+        'was retired'
+      );
     } finally {
       await app.close();
     }
@@ -2831,11 +3235,15 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
         clientId: 'client-1',
       });
       await expect(
-        app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, { requirePqc: true })
+        app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, {
+          requirePqc: true,
+        })
       ).resolves.toMatchObject({ sub: 'user-1' });
       list.denied.add(`${realms.a.id} ${String(header(hybrid.token)['kid'])}`);
       await invalid(
-        app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, { requirePqc: true }),
+        app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, {
+          requirePqc: true,
+        }),
         'was retired'
       );
     } finally {
@@ -2852,14 +3260,20 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
         iss: ISSUER_A,
         exp: Math.floor(Date.now() / 1000) - 60,
       });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toBeInstanceOf(
-        JWTExpiredError
-      );
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).rejects.toBeInstanceOf(JWTExpiredError);
       list.state.current = false;
-      await invalid(app.jwtUtils.verifyAccessToken(realms.a, token), 'cannot be checked');
+      await invalid(
+        app.jwtUtils.verifyAccessToken(realms.a, token),
+        'cannot be checked'
+      );
       list.state.current = true;
       list.denied.add(`${realms.a.id} ${String(realms.realmAKeyKid)}`);
-      await invalid(app.jwtUtils.verifyAccessToken(realms.a, token), 'was retired');
+      await invalid(
+        app.jwtUtils.verifyAccessToken(realms.a, token),
+        'was retired'
+      );
     } finally {
       await app.close();
     }
@@ -2868,17 +3282,28 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
 
 describe('a realm that signs with ES384 (#1245)', () => {
   /** Realm A signs with P-384 keys, realm B with Ed25519 ones. */
-  async function es384Realms(options: { hybridSigning?: boolean } = {}): Promise<TestRealms> {
-    const signer = createTestSigner({ hybridSigning: options.hybridSigning === true });
+  async function es384Realms(
+    options: { hybridSigning?: boolean } = {}
+  ): Promise<TestRealms> {
+    const signer = createTestSigner({
+      hybridSigning: options.hybridSigning === true,
+    });
     const a = {
       id: await signer.addRealm({ issuer: ISSUER_A, es384: true }),
       issuer: ISSUER_A,
     };
-    const b = { id: await signer.addRealm({ issuer: ISSUER_B }), issuer: ISSUER_B };
+    const b = {
+      id: await signer.addRealm({ issuer: ISSUER_B }),
+      issuer: ISSUER_B,
+    };
     return { signer, a, b, realmAKey: '' };
   }
 
-  function callProtected(app: FastifyInstance, token: string, realm: 'a' | 'b' = 'a') {
+  function callProtected(
+    app: FastifyInstance,
+    token: string,
+    realm: 'a' | 'b' = 'a'
+  ) {
     return app.inject({
       method: 'GET',
       url: '/protected',
@@ -2902,10 +3327,14 @@ describe('a realm that signs with ES384 (#1245)', () => {
         kid: await activeKid(realms, realms.a, 'ES384'),
         typ: 'at+jwt',
       });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.a, token)
+      ).resolves.toMatchObject({
         sub: 'user-1',
       });
       const response = await callProtected(app, token);
@@ -2934,12 +3363,21 @@ describe('a realm that signs with ES384 (#1245)', () => {
       });
       const jwks = await app.jwtUtils.getJwks(realms.a);
       const jwk = jwks.keys.find((key) => key.kid === header(token)['kid']);
-      expect(jwk).toMatchObject({ kty: 'EC', crv: 'P-384', alg: 'ES384', use: 'sig' });
-      expect(jwk).not.toHaveProperty('d');
-      const verified = await jwtVerify(token, createLocalJWKSet(jwks as JSONWebKeySet), {
-        issuer: ISSUER_A,
-        algorithms: ['ES384'],
+      expect(jwk).toMatchObject({
+        kty: 'EC',
+        crv: 'P-384',
+        alg: 'ES384',
+        use: 'sig',
       });
+      expect(jwk).not.toHaveProperty('d');
+      const verified = await jwtVerify(
+        token,
+        createLocalJWKSet(jwks as JSONWebKeySet),
+        {
+          issuer: ISSUER_A,
+          algorithms: ['ES384'],
+        }
+      );
       expect(verified.payload['sub']).toBe('user-1');
     } finally {
       await app.close();
@@ -2951,10 +3389,14 @@ describe('a realm that signs with ES384 (#1245)', () => {
     const app = await buildTestApp(realms);
     try {
       const kid = await activeKid(realms, realms.a, 'ES384');
-      const forged = await signWithPem(ed25519Pem(), { iss: ISSUER_A, kid, typ: 'at+jwt' });
-      await expect(app.jwtUtils.verifyAccessToken(realms.a, forged)).rejects.toThrow(
-        'no key of this realm verifies it'
-      );
+      const forged = await signWithPem(ed25519Pem(), {
+        iss: ISSUER_A,
+        kid,
+        typ: 'at+jwt',
+      });
+      await expect(
+        app.jwtUtils.verifyAccessToken(realms.a, forged)
+      ).rejects.toThrow('no key of this realm verifies it');
       expect((await callProtected(app, forged)).statusCode).toBe(401);
     } finally {
       await app.close();
@@ -2971,7 +3413,9 @@ describe('a realm that signs with ES384 (#1245)', () => {
         sid: 'session-1',
       });
       expect(header(idToken)).toMatchObject({ alg: 'ES384', typ: 'JWT' });
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+      ).resolves.toMatchObject({
         expired: false,
       });
     } finally {
@@ -2989,22 +3433,36 @@ describe('a realm that signs with ES384 (#1245)', () => {
       signer: {
         ...signer,
         async getVerificationKeys(caller, realmId, purpose) {
-          const keys = await signer.getVerificationKeys(caller, realmId, purpose);
+          const keys = await signer.getVerificationKeys(
+            caller,
+            realmId,
+            purpose
+          );
           if (realmId !== realms.a.id) return keys;
-          const replaced = await signer.getVerificationKeys(caller, realms.b.id, purpose);
-          return [...keys, ...replaced.map((key) => ({ ...key, status: 'retired' as const }))];
+          const replaced = await signer.getVerificationKeys(
+            caller,
+            realms.b.id,
+            purpose
+          );
+          return [
+            ...keys,
+            ...replaced.map((key) => ({ ...key, status: 'retired' as const })),
+          ];
         },
       },
     });
     try {
       // No key, no algorithm: a realm advertises ES384 only once it holds a
       // P-384 key, and an Ed25519 realm's document does not change.
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['ES384']);
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
-      expect(await moved.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
-        'ES384',
-        'EdDSA',
-      ]);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['ES384']);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)
+      ).toEqual(['EdDSA']);
+      expect(
+        await moved.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['ES384', 'EdDSA']);
     } finally {
       await app.close();
       await moved.close();
@@ -3018,10 +3476,17 @@ describe('a realm that signs with ES384 (#1245)', () => {
       const realms: TestRealms = {
         signer,
         a: {
-          id: await signer.addRealm({ issuer: ISSUER_A, es384: true, hybridCompanion: pqcAlg }),
+          id: await signer.addRealm({
+            issuer: ISSUER_A,
+            es384: true,
+            hybridCompanion: pqcAlg,
+          }),
           issuer: ISSUER_A,
         },
-        b: { id: await signer.addRealm({ issuer: ISSUER_B }), issuer: ISSUER_B },
+        b: {
+          id: await signer.addRealm({ issuer: ISSUER_B }),
+          issuer: ISSUER_B,
+        },
         realmAKey: '',
       };
       const entries = new Map<string, StoredPqcSignature>();
@@ -3035,14 +3500,21 @@ describe('a realm that signs with ES384 (#1245)', () => {
           sub: 'user-1',
           clientId: 'client-1',
         });
-        expect(header(hybrid.token)).toMatchObject({ alg: 'ES384', pqc_alg: pqcAlg });
+        expect(header(hybrid.token)).toMatchObject({
+          alg: 'ES384',
+          pqc_alg: pqcAlg,
+        });
         expect(hybrid.pqcAlg).toBe(pqcAlg);
         await expect(
-          app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, { requirePqc: true })
+          app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, {
+            requirePqc: true,
+          })
         ).resolves.toMatchObject({ sub: 'user-1' });
 
         // Nothing stored: the ES384 half alone is never enough here.
-        await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, hybrid.token)).rejects.toThrow();
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(realms.a, hybrid.token)
+        ).rejects.toThrow();
         entries.set(jwsSigningInputDigest(hybrid.token), {
           pqcSignature: hybrid.pqcSignature,
           pqcAlg: hybrid.pqcAlg,
@@ -3059,9 +3531,9 @@ describe('a realm that signs with ES384 (#1245)', () => {
           pqcSignature: hybrid.pqcSignature,
           pqcAlg: hybrid.pqcAlg,
         });
-        await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, other.token)).rejects.toThrow(
-          JWTInvalidError
-        );
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(realms.a, other.token)
+        ).rejects.toThrow(JWTInvalidError);
       } finally {
         await app.close();
       }
@@ -3079,7 +3551,11 @@ describe('plain ML-DSA tokens (#1241)', () => {
     'ES384',
   ];
 
-  async function mlDsaKid(realms: TestRealms, realm: TokenRealm, algorithm: string) {
+  async function mlDsaKid(
+    realms: TestRealms,
+    realm: TokenRealm,
+    algorithm: string
+  ) {
     const keys = await realms.signer.signer.getVerificationKeys(
       'local',
       realm.id,
@@ -3092,7 +3568,9 @@ describe('plain ML-DSA tokens (#1241)', () => {
 
   it("signs a client's ML-DSA-65 ID token that OpenSSL verifies against the realm JWKS", async () => {
     const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-65'] });
-    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    const app = await buildTestApp(realms, {
+      enabledSignatureAlgorithms: ML_DSA_ENABLED,
+    });
     try {
       const idToken = await app.jwtUtils.signIdToken(
         realms.a,
@@ -3101,7 +3579,11 @@ describe('plain ML-DSA tokens (#1241)', () => {
       );
       const kid = await mlDsaKid(realms, realms.a, 'ML-DSA-65');
       expect(header(idToken)).toEqual({ alg: 'ML-DSA-65', kid, typ: 'JWT' });
-      expect(payload(idToken)).toMatchObject({ iss: ISSUER_A, aud: 'client-1', nonce: 'n-1' });
+      expect(payload(idToken)).toMatchObject({
+        iss: ISSUER_A,
+        aud: 'client-1',
+        nonce: 'n-1',
+      });
 
       const jwks = await app.jwtUtils.getJwks(realms.a);
       const jwk = jwks.keys.find((candidate) => candidate.kid === kid);
@@ -3109,7 +3591,11 @@ describe('plain ML-DSA tokens (#1241)', () => {
       const [encodedHeader, encodedPayload, signature] = idToken.split('.');
       assert.isDefined(signature);
       const publicKey = createPublicKey({
-        key: { kty: 'AKP', alg: 'ML-DSA-65', pub: jwk?.['pub'] } as webcrypto.JsonWebKey,
+        key: {
+          kty: 'AKP',
+          alg: 'ML-DSA-65',
+          pub: jwk?.['pub'],
+        } as webcrypto.JsonWebKey,
         format: 'jwk',
       });
       expect(
@@ -3123,7 +3609,11 @@ describe('plain ML-DSA tokens (#1241)', () => {
 
       // The end-session endpoint takes it back as an id_token_hint.
       const hint = await app.jwtUtils.verifyIdTokenHint(realms.a, idToken);
-      expect(hint).toMatchObject({ sub: 'user-1', aud: ['client-1'], expired: false });
+      expect(hint).toMatchObject({
+        sub: 'user-1',
+        aud: ['client-1'],
+        expired: false,
+      });
     } finally {
       await app.close();
     }
@@ -3131,7 +3621,9 @@ describe('plain ML-DSA tokens (#1241)', () => {
 
   it('signs the realm ID token, header unchanged, for a client that names no algorithm', async () => {
     const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-65'] });
-    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    const app = await buildTestApp(realms, {
+      enabledSignatureAlgorithms: ML_DSA_ENABLED,
+    });
     try {
       const idToken = await app.jwtUtils.signIdToken(realms.a, {
         sub: 'user-1',
@@ -3149,11 +3641,17 @@ describe('plain ML-DSA tokens (#1241)', () => {
 
   it('refuses an algorithm the realm holds no key of, never signing with another', async () => {
     const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-65'] });
-    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    const app = await buildTestApp(realms, {
+      enabledSignatureAlgorithms: ML_DSA_ENABLED,
+    });
     try {
       for (const algorithm of ['ES384', 'RS256', 'ML-DSA-87'] as const) {
         await expect(
-          app.jwtUtils.signIdToken(realms.a, { sub: 'user-1', audience: 'client-1' }, { algorithm })
+          app.jwtUtils.signIdToken(
+            realms.a,
+            { sub: 'user-1', audience: 'client-1' },
+            { algorithm }
+          )
         ).rejects.toThrow();
       }
     } finally {
@@ -3162,26 +3660,32 @@ describe('plain ML-DSA tokens (#1241)', () => {
   });
 
   it('lists the ML-DSA sets the realm signs ID tokens with, after its classical ones', async () => {
-    const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-87', 'ML-DSA-44'] });
-    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
-    const without = await buildTestApp(realms, { enabledSignatureAlgorithms: ['EdDSA'] });
+    const realms = await createRealms({
+      mlDsaTokenKeys: ['ML-DSA-87', 'ML-DSA-44'],
+    });
+    const app = await buildTestApp(realms, {
+      enabledSignatureAlgorithms: ML_DSA_ENABLED,
+    });
+    const without = await buildTestApp(realms, {
+      enabledSignatureAlgorithms: ['EdDSA'],
+    });
     try {
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
-        'EdDSA',
-        'ML-DSA-44',
-        'ML-DSA-87',
-      ]);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['EdDSA', 'ML-DSA-44', 'ML-DSA-87']);
       expect(await app.jwtUtils.getIdTokenSigningAlgorithms(realms.a)).toEqual([
         'EdDSA',
         'ML-DSA-44',
         'ML-DSA-87',
       ]);
       // A realm with no such key lists what it did before.
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
+      expect(
+        await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)
+      ).toEqual(['EdDSA']);
       // An operator mode that enables no ML-DSA lists none.
-      expect(await without.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
-        'EdDSA',
-      ]);
+      expect(
+        await without.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)
+      ).toEqual(['EdDSA']);
     } finally {
       await app.close();
       await without.close();
@@ -3189,7 +3693,10 @@ describe('plain ML-DSA tokens (#1241)', () => {
   });
 
   it("verifies a resource's ML-DSA-87 access token as one of its own, with no stored signature, hybrid signing on", async () => {
-    const realms = await createRealms({ hybridSigning: true, mlDsaTokenKeys: ['ML-DSA-87'] });
+    const realms = await createRealms({
+      hybridSigning: true,
+      mlDsaTokenKeys: ['ML-DSA-87'],
+    });
     const lookup = vi.fn(async () => undefined);
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
@@ -3208,7 +3715,11 @@ describe('plain ML-DSA tokens (#1241)', () => {
         typ: 'at+jwt',
       });
       const claims = await app.jwtUtils.verifyOwnAccessToken(realms.a, token);
-      expect(claims).toMatchObject({ sub: 'user-1', clientId: 'client-1', iss: ISSUER_A });
+      expect(claims).toMatchObject({
+        sub: 'user-1',
+        clientId: 'client-1',
+        iss: ISSUER_A,
+      });
       expect(lookup).not.toHaveBeenCalled();
       // Never as the classical half of a hybrid token.
       await expect(
@@ -3219,9 +3730,9 @@ describe('plain ML-DSA tokens (#1241)', () => {
         )
       ).rejects.toThrow(JWTInvalidError);
       // Not in another realm, and not where the operator enables no ML-DSA.
-      await expect(app.jwtUtils.verifyOwnAccessToken(realms.b, token)).rejects.toThrow(
-        JWTInvalidError
-      );
+      await expect(
+        app.jwtUtils.verifyOwnAccessToken(realms.b, token)
+      ).rejects.toThrow(JWTInvalidError);
     } finally {
       await app.close();
     }
@@ -3242,9 +3753,9 @@ describe('plain ML-DSA tokens (#1241)', () => {
         { algorithm: 'ML-DSA-87' }
       );
       await signingApp.close();
-      await expect(classicalOnly.jwtUtils.verifyAccessToken(signing.a, token)).rejects.toThrow(
-        JWTInvalidError
-      );
+      await expect(
+        classicalOnly.jwtUtils.verifyAccessToken(signing.a, token)
+      ).rejects.toThrow(JWTInvalidError);
     } finally {
       await classicalOnly.close();
     }
@@ -3262,7 +3773,10 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
   const ENABLED = [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] as const;
 
   async function hybridHintApp(
-    options: { rs256?: boolean; lookup?: JwtPluginOptions['pqcSignatureLookup'] } = {}
+    options: {
+      rs256?: boolean;
+      lookup?: JwtPluginOptions['pqcSignatureLookup'];
+    } = {}
   ) {
     const realms = await createRealms({
       hybridSigning: true,
@@ -3272,7 +3786,8 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
       enabledSignatureAlgorithms: ENABLED,
-      pqcSignatureLookup: options.lookup ?? (async ({ digest }) => entries.get(digest)),
+      pqcSignatureLookup:
+        options.lookup ?? (async ({ digest }) => entries.get(digest)),
     });
     return { realms, app, entries };
   }
@@ -3292,7 +3807,10 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
       pqcAlg: signed.pqcAlg,
       ...(signed.pqcHbsSignature === undefined || signed.pqcHbsAlg === undefined
         ? {}
-        : { pqcHbsSignature: signed.pqcHbsSignature, pqcHbsAlg: signed.pqcHbsAlg }),
+        : {
+            pqcHbsSignature: signed.pqcHbsSignature,
+            pqcHbsAlg: signed.pqcHbsAlg,
+          }),
     });
   }
 
@@ -3309,18 +3827,26 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
           audience: 'client-1',
           sid: 'session-1',
         });
-        expect(header(signed.token)).toMatchObject({ alg, pqc_alg: signed.pqcAlg });
+        expect(header(signed.token)).toMatchObject({
+          alg,
+          pqc_alg: signed.pqcAlg,
+        });
         expect(typeof decodeJwt(signed.token).jti).toBe('string');
 
         // Nothing kept: the classical check passes, the hint names its client.
-        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject(
-          { sub: 'user-1', aud: ['client-1'], sid: 'session-1', fullyVerified: false }
-        );
+        await expect(
+          app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)
+        ).resolves.toMatchObject({
+          sub: 'user-1',
+          aud: ['client-1'],
+          sid: 'session-1',
+          fullyVerified: false,
+        });
 
         keep(entries, signed.token, signed);
-        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject(
-          { sub: 'user-1', fullyVerified: true }
-        );
+        await expect(
+          app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)
+        ).resolves.toMatchObject({ sub: 'user-1', fullyVerified: true });
 
         // Another token's signature, kept under this token's digest, does not verify.
         const other = await app.jwtUtils.signHybridIdToken(realms.a, {
@@ -3328,7 +3854,9 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
           audience: 'client-1',
         });
         keep(entries, other.token, signed);
-        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, other.token)).resolves.toMatchObject({
+        await expect(
+          app.jwtUtils.verifyIdTokenHint(realms.a, other.token)
+        ).resolves.toMatchObject({
           fullyVerified: false,
         });
       } finally {
@@ -3347,10 +3875,18 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
         realmId: realms.a.id,
         purpose: 'token_signing',
         typ: 'JWT',
-        claims: { sub: 'user-1', aud: 'client-1', iat: now, exp: now + 900, jti: 'j-1' },
+        claims: {
+          sub: 'user-1',
+          aud: 'client-1',
+          iat: now,
+          exp: now + 900,
+          jti: 'j-1',
+        },
       });
       expect(header(classical)['pqc_alg']).toBeUndefined();
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, classical)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, classical)
+      ).resolves.toMatchObject({
         sub: 'user-1',
         fullyVerified: false,
       });
@@ -3395,10 +3931,18 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
             purpose: 'token_signing',
             typ: 'JWT',
             algorithm: alg,
-            claims: { sub: 'user-1', aud: 'client-1', sid: 'session-1', iat, exp },
+            claims: {
+              sub: 'user-1',
+              aud: 'client-1',
+              sid: 'session-1',
+              iat,
+              exp,
+            },
           });
           expect(header(token)).toMatchObject({ alg });
-          await expect(app.jwtUtils.verifyIdTokenHint(realms.a, token)).resolves.toMatchObject({
+          await expect(
+            app.jwtUtils.verifyIdTokenHint(realms.a, token)
+          ).resolves.toMatchObject({
             sub: 'user-1',
             sid: 'session-1',
             expired,
@@ -3419,10 +3963,18 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
       const signed = await realms.signer.signer.signHybrid('local', {
         realmId: realms.a.id,
         typ: 'JWT',
-        claims: { sub: 'user-1', aud: 'client-1', iat: now - 3600, exp: now - 1800, jti: 'j-2' },
+        claims: {
+          sub: 'user-1',
+          aud: 'client-1',
+          iat: now - 3600,
+          exp: now - 1800,
+          jti: 'j-2',
+        },
       });
       keep(entries, signed.token, signed);
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)
+      ).resolves.toMatchObject({
         expired: true,
         fullyVerified: false,
       });
@@ -3441,7 +3993,9 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
         sub: 'user-1',
         audience: 'client-1',
       });
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)
+      ).resolves.toMatchObject({
         fullyVerified: false,
       });
       expect(lookup).toHaveBeenCalled();
@@ -3458,7 +4012,9 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
         sub: 'user-1',
         audience: 'client-1',
       });
-      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+      await expect(
+        app.jwtUtils.verifyIdTokenHint(realms.a, idToken)
+      ).resolves.toMatchObject({
         fullyVerified: true,
       });
     } finally {

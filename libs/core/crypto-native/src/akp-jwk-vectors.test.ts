@@ -40,9 +40,15 @@ const throwawaySeed = (label: string) =>
 
 /** The seed of each valid key, by its kid. */
 const SEEDS: Readonly<Record<string, Buffer>> = {
-  'throwaway-test-akp-jwk-ml-dsa-44-1': throwawaySeed('akp-jwk ml-dsa-44 key 1'),
-  'throwaway-test-akp-jwk-ml-dsa-65-1': throwawaySeed('akp-jwk ml-dsa-65 key 1'),
-  'throwaway-test-akp-jwk-ml-dsa-87-1': throwawaySeed('akp-jwk ml-dsa-87 key 1'),
+  'throwaway-test-akp-jwk-ml-dsa-44-1': throwawaySeed(
+    'akp-jwk ml-dsa-44 key 1'
+  ),
+  'throwaway-test-akp-jwk-ml-dsa-65-1': throwawaySeed(
+    'akp-jwk ml-dsa-65 key 1'
+  ),
+  'throwaway-test-akp-jwk-ml-dsa-87-1': throwawaySeed(
+    'akp-jwk ml-dsa-87 key 1'
+  ),
   'throwaway-test-rfc9964-example-ml-dsa-44': Buffer.alloc(32),
   'throwaway-test-rfc9964-example-ml-dsa-65': Buffer.alloc(32),
   'throwaway-test-rfc9964-example-ml-dsa-87': Buffer.alloc(32),
@@ -50,12 +56,15 @@ const SEEDS: Readonly<Record<string, Buffer>> = {
 
 const algOf = (vector: VectorCase): MlDsaAlgorithm => {
   const alg = vector.input.jwk.alg;
-  if (!isMlDsaAlgorithm(alg)) throw new Error(`${vector.id}: not a native parameter set`);
+  if (!isMlDsaAlgorithm(alg))
+    throw new Error(`${vector.id}: not a native parameter set`);
   return alg;
 };
 
 /** The valid keys of the parameter sets the native backend has. */
-const validCases = file.cases.filter((c) => c.expected.valid && isMlDsaAlgorithm(c.input.jwk.alg));
+const validCases = file.cases.filter(
+  (c) => c.expected.valid && isMlDsaAlgorithm(c.input.jwk.alg)
+);
 
 /** The raw public key of each native parameter set, in bytes (FIPS 204, Table 2). */
 const PUBLIC_KEY_LENGTHS: Readonly<Record<MlDsaAlgorithm, number>> = {
@@ -76,14 +85,19 @@ const wrongLengthCases = file.cases.filter((c) => {
   );
 });
 
-const MESSAGE = new TextEncoder().encode('qauth test-vectors pqc/akp-jwk native cross-check');
+const MESSAGE = new TextEncoder().encode(
+  'qauth test-vectors pqc/akp-jwk native cross-check'
+);
 
 const suite = isNativeAddonAvailable() ? describe : describe.skip;
 
 describe('the AKP JWK vectors the native cross-check reads', () => {
   it('hold a valid key of every native parameter set, each with a known seed, and wrong lengths', () => {
     for (const alg of ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] as const) {
-      expect(validCases.filter((c) => algOf(c) === alg).length, alg).toBeGreaterThanOrEqual(2);
+      expect(
+        validCases.filter((c) => algOf(c) === alg).length,
+        alg
+      ).toBeGreaterThanOrEqual(2);
     }
     for (const vector of validCases) {
       expect(SEEDS[String(vector.input.jwk.kid)], vector.id).toBeDefined();
@@ -95,13 +109,17 @@ describe('the AKP JWK vectors the native cross-check reads', () => {
     for (const vector of validCases) {
       const noble = getSignatureBackend(algOf(vector), [algOf(vector)]);
       const seed = SEEDS[String(vector.input.jwk.kid)] ?? Buffer.alloc(0);
-      const derived = deriveMlDsaPublicKey(noble.importKey(seed.toString('base64url'), 'private'));
+      const derived = deriveMlDsaPublicKey(
+        noble.importKey(seed.toString('base64url'), 'private')
+      );
       expect(noble.exportKey(derived), vector.id).toBe(vector.input.jwk.pub);
     }
   });
 
   it('record this cross-check in the file', () => {
-    expect(file.source).toContain('The native backend (libs/core/crypto-native)');
+    expect(file.source).toContain(
+      'The native backend (libs/core/crypto-native)'
+    );
   });
 });
 
@@ -113,16 +131,23 @@ suite('pqc/akp-jwk vectors under the native ML-DSA backends', () => {
     const seed = SEEDS[String(vector.input.jwk.kid)] ?? Buffer.alloc(0);
     const pub = String(vector.input.jwk.pub);
 
-    const signature = native.sign(native.importKey(seed.toString('base64url'), 'private'), MESSAGE);
+    const signature = native.sign(
+      native.importKey(seed.toString('base64url'), 'private'),
+      MESSAGE
+    );
 
-    expect(() => native.verify(native.importKey(pub, 'public'), MESSAGE, signature)).not.toThrow();
-    expect(() => noble.verify(noble.importKey(pub, 'public'), MESSAGE, signature)).not.toThrow();
+    expect(() =>
+      native.verify(native.importKey(pub, 'public'), MESSAGE, signature)
+    ).not.toThrow();
+    expect(() =>
+      noble.verify(noble.importKey(pub, 'public'), MESSAGE, signature)
+    ).not.toThrow();
   });
 
   it.each(wrongLengthCases)('$id: the native import refuses pub', (vector) => {
     const native = NATIVE_ML_DSA_BACKENDS[algOf(vector)];
-    expect(() => native.importKey(String(vector.input.jwk.pub), 'public')).toThrow(
-      /public key must be/
-    );
+    expect(() =>
+      native.importKey(String(vector.input.jwk.pub), 'public')
+    ).toThrow(/public key must be/);
   });
 });

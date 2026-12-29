@@ -2,7 +2,10 @@ import { PSEUDO_LOCALE } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ADDRESSES_PREVIEWS, type AddressesPreview } from '../../components/addresses-data';
+import {
+  ADDRESSES_PREVIEWS,
+  type AddressesPreview,
+} from '../../components/addresses-data';
 import { ProfilePage } from '../../components/profile';
 import {
   DETAILS_PREVIEWS,
@@ -38,7 +41,9 @@ const isDetailsPreview = (value: unknown): value is DetailsPreview =>
   typeof value === 'string' && Object.hasOwn(DETAILS_PREVIEWS, value);
 
 /** The section's search: `state` in the checks' build alone, nothing in any other. */
-function profileSearch(search: Record<string, unknown>): { state?: ProfilePreview } {
+function profileSearch(search: Record<string, unknown>): {
+  state?: ProfilePreview;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
   return state === 'loading' ||
@@ -50,13 +55,16 @@ function profileSearch(search: Record<string, unknown>): { state?: ProfilePrevie
 }
 
 /** The section's data, on the server alone: the account API's answers, in part a state the checks show. */
-const section = createServerOnlyFn(async (preview: LoadedPreview | undefined) => {
-  const loaded = await loadProfileSection();
-  if (!STATE_PREVIEW || preview === undefined) return loaded;
-  if (preview === 'plain') return { ...loaded, profile: PREVIEW_NO_DETAILS };
-  if (preview === 'languages') return { ...loaded, languages: ['en', PSEUDO_LOCALE] };
-  return { ...loaded, addresses: ADDRESSES_PREVIEWS[preview] };
-});
+const section = createServerOnlyFn(
+  async (preview: LoadedPreview | undefined) => {
+    const loaded = await loadProfileSection();
+    if (!STATE_PREVIEW || preview === undefined) return loaded;
+    if (preview === 'plain') return { ...loaded, profile: PREVIEW_NO_DETAILS };
+    if (preview === 'languages')
+      return { ...loaded, languages: ['en', PSEUDO_LOCALE] };
+    return { ...loaded, addresses: ADDRESSES_PREVIEWS[preview] };
+  }
+);
 
 /**
  * The profile section, `/profile` (#690, #698): the person's details and
@@ -83,13 +91,19 @@ function ProfileRoute() {
   const loaded = Route.useLoaderData();
   const { csrf } = useConsoleView();
   const { state } = Route.useSearch();
-  if (STATE_PREVIEW && state === 'loading') return <SectionPending section="profile" />;
-  if (STATE_PREVIEW && state === 'error') return <SectionFailed section="profile" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <SectionPending section="profile" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <SectionFailed section="profile" />;
   return (
     <ProfilePage
       {...loaded}
       csrf={csrf}
-      preview={STATE_PREVIEW && isDetailsPreview(state) ? DETAILS_PREVIEWS[state] : undefined}
+      preview={
+        STATE_PREVIEW && isDetailsPreview(state)
+          ? DETAILS_PREVIEWS[state]
+          : undefined
+      }
     />
   );
 }

@@ -57,9 +57,14 @@ const LABELS: Record<string, string> = {
 const table = page.getByRole('table', { name: 'The changes this save makes' });
 const saveButton = page.getByRole('button', { name: 'Save changes' });
 const dialog = page.getByRole('dialog');
-const continueButton = page.getByRole('button', { name: 'Continue to approval' });
+const continueButton = page.getByRole('button', {
+  name: 'Continue to approval',
+});
 
-async function renderDiff(preview: ChangePreviewData, props: Partial<DiffBeforeSaveProps> = {}) {
+async function renderDiff(
+  preview: ChangePreviewData,
+  props: Partial<DiffBeforeSaveProps> = {}
+) {
   const onSave = vi.fn();
   const onStart = vi.fn();
   const onCancel = vi.fn();
@@ -154,7 +159,9 @@ describe('DiffBeforeSave', () => {
       ...TIGHTENING,
       changes: [{ ...CHANGE, path: 'bruteForce.maxAttempts' }],
     });
-    await expect.element(page.getByRole('rowheader')).toHaveTextContent('bruteForce.maxAttempts');
+    await expect
+      .element(page.getByRole('rowheader'))
+      .toHaveTextContent('bruteForce.maxAttempts');
   });
 
   it('opens the step-up dialog for a loosening change, and saves nothing itself', async () => {
@@ -163,7 +170,9 @@ describe('DiffBeforeSave', () => {
       .element(page.getByRole('status'))
       .toMatchTextContent('This save is a security change.');
     await userEvent.click(saveButton);
-    await expect.element(page.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+    await expect
+      .element(page.getByRole('dialog', { name: 'Approve this change' }))
+      .toBeVisible();
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -248,7 +257,9 @@ describe('DiffBeforeSave', () => {
       '  Ticket OPS-12: the vendor’s app cannot meet 15.  '
     );
     await userEvent.click(continueButton);
-    expect(onStart).toHaveBeenCalledWith('Ticket OPS-12: the vendor’s app cannot meet 15.');
+    expect(onStart).toHaveBeenCalledWith(
+      'Ticket OPS-12: the vendor’s app cannot meet 15.'
+    );
     await userEvent.click(page.getByRole('button', { name: 'Cancel' }));
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(save).toHaveFocus();
@@ -258,7 +269,9 @@ describe('DiffBeforeSave', () => {
     await renderDiff({ ...TIGHTENING, changes: [] });
     await expect.element(saveButton).toBeDisabled();
     await expect.element(page.getByRole('table')).not.toBeInTheDocument();
-    expect(document.body.textContent).toContain('Nothing to save: no setting changed.');
+    expect(document.body.textContent).toContain(
+      'Nothing to save: no setting changed.'
+    );
   });
 
   it('shows a save in progress and a failed save', async () => {
@@ -268,8 +281,12 @@ describe('DiffBeforeSave', () => {
     });
     await expect.element(saveButton).toHaveAttribute('aria-busy', 'true');
     const alert = page.getByRole('alert');
-    await expect.element(alert).toMatchTextContent('The changes were not saved.');
-    await expect.element(alert).toMatchTextContent('The realm changed meanwhile.');
+    await expect
+      .element(alert)
+      .toMatchTextContent('The changes were not saved.');
+    await expect
+      .element(alert)
+      .toMatchTextContent('The realm changed meanwhile.');
     await expect.element(alert).toMatchTextContent('Trace ID: t-1');
   });
 });

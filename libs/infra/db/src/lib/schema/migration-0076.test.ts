@@ -44,20 +44,29 @@ describe('migration 0076 (the kid denylist of emergency key retirement)', () => 
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0075', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0075_logout_only_sessions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0075_logout_only_sessions'
+    );
   });
 
   it('chains its snapshot from the one before', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
   });
 
   it('creates one new table and its realm foreign key, and touches no other table', () => {
@@ -76,7 +85,9 @@ describe('migration 0076 (the kid denylist of emergency key retirement)', () => 
       'CONSTRAINT "realm_key_denylist_pk" PRIMARY KEY("realm_id","kid")'
     );
     const config = getTableConfig(realmKeyDenylist);
-    expect(config.foreignKeys.map((fk) => fk.reference().foreignTable)).toHaveLength(1);
+    expect(
+      config.foreignKeys.map((fk) => fk.reference().foreignTable)
+    ).toHaveLength(1);
     expect(statements.join('\n')).not.toContain('"realm_keys"');
   });
 });

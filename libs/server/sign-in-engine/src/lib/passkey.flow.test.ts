@@ -1,4 +1,7 @@
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import { describe, expect, it } from 'vitest';
 
 import { signInPolicy } from '../testing/fakes';
@@ -43,7 +46,11 @@ const OTHER_PASSKEY = 'credential-of-another';
 const LONG = 24 * 60 * MINUTE;
 
 /** What the graph's main story leaves open, and most walks do not turn on. */
-const SETTLED: Given = { passkeyNew: false, settledBeyondPassword: false, realmOffers: true };
+const SETTLED: Given = {
+  passkeyNew: false,
+  settledBeyondPassword: false,
+  realmOffers: true,
+};
 
 const METHODS = {
   both: ['password', 'passkey'],
@@ -70,7 +77,8 @@ function apply(world: FlowWorld, now: Given): void {
     });
   }
   // A new one, which the sign-in does not ask for (`core.totp`).
-  if (now['otherFactor'] === true) others.push({ type: 'totp', disabled: false, newUntil });
+  if (now['otherFactor'] === true)
+    others.push({ type: 'totp', disabled: false, newUntil });
   world.change({
     enabled: now['accountEnabled'] !== false,
     verified: now['accountVerified'] !== false,
@@ -91,7 +99,8 @@ function arrange(given: Given): FlowWorld {
     disabled: false,
   });
   // The provider refuses an assertion without user verification; this one lets it through to the step.
-  if (given['assertion'] === 'unverified') world.passkeys.forceUserVerified = false;
+  if (given['assertion'] === 'unverified')
+    world.passkeys.forceUserVerified = false;
   apply(world, given);
   const missing = [
     ...(given['servesGet'] === false ? (['webauthn_get'] as const) : []),
@@ -138,7 +147,8 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
       // Whoever holds a passkey saved the codes that came with it.
       if (given['passkeyBound'] === true) await savedCodes(world);
       let now = given;
-      const password = given['password'] === 'wrong' ? 'not the password at all' : PASSWORD;
+      const password =
+        given['password'] === 'wrong' ? 'not the password at all' : PASSWORD;
       const plays: Readonly<Record<string, Play>> = {
         ROUND: () => null,
         ASSERTION: (at) =>
@@ -151,7 +161,8 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
                 : PASSKEY
           ),
         PASSWORD: async (at) => {
-          if (given['settledBeyondPassword'] !== true) return answer('password', { password });
+          if (given['settledBeyondPassword'] !== true)
+            return answer('password', { password });
           // A recovery code stands in for an authenticator app, which is removed in the same round.
           const [code = ''] = await savedCodes(at);
           at.change({ others: [{ type: 'totp', disabled: false }] });
@@ -170,7 +181,11 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
             given['registration'] !== 'refused'
           ),
         MALFORMED: (at) =>
-          answer(currentStep(at), { webauthn_response: 7, password: 7, login_hint: 7 }),
+          answer(currentStep(at), {
+            webauthn_response: 7,
+            password: 7,
+            login_hint: 7,
+          }),
       };
       const last = await play(world, plan, plays, {
         first: () => null,
@@ -181,7 +196,8 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
         },
         meanwhile: row.meanwhile,
       });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
+      if (row.reason !== undefined)
+        expect(world.records.at(-1)?.reason).toBe(row.reason);
       row.check?.(world);
       const goesOn = GOES_ON[row.ends];
       if (goesOn === undefined) return flowAnswer(last);
@@ -197,8 +213,10 @@ const down =
     expect(reported).toEqual([port]);
 const notVerified = ({ passkeys }: FlowWorld) =>
   expect(passkeys.calls).not.toContain('verifyAssertion');
-const readsNobody = ({ directory }: FlowWorld) => expect(directory.reads).toEqual([]);
-const notBound = ({ passkeys }: FlowWorld) => expect(passkeys.bindings).toEqual([]);
+const readsNobody = ({ directory }: FlowWorld) =>
+  expect(directory.reads).toEqual([]);
+const notBound = ({ passkeys }: FlowWorld) =>
+  expect(passkeys.bindings).toEqual([]);
 const signedInWith =
   (...amr: string[]) =>
   ({ last }: FlowWorld) =>
@@ -227,36 +245,39 @@ describe(`${id}, the first response`, () => {
       ends: 'offeringPasskeyFirst',
       check: readsNobody,
     },
-    'asks for the identifier where the realm starts there, and again while no answer comes': {
-      given: { passkeyFirst: false },
-      events: ['ROUND'],
-      ends: 'offeringIdentifierFirst',
-      check: readsNobody,
-    },
+    'asks for the identifier where the realm starts there, and again while no answer comes':
+      {
+        given: { passkeyFirst: false },
+        events: ['ROUND'],
+        ends: 'offeringIdentifierFirst',
+        check: readsNobody,
+      },
     'has no step for a client that serves none the realm allows': {
       given: { servesGet: false, realmMethods: 'passkeyOnly' },
       events: [],
       ends: 'stepNotAvailable',
       check: readsNobody,
     },
-    'is the password alone for a hinted person where the realm allows no passkey': {
-      given: { loginHint: 'given', realmMethods: 'passwordOnly' },
-      events: [],
-      ends: 'passwordAloneOffer',
-      check: readsNobody,
-    },
+    'is the password alone for a hinted person where the realm allows no passkey':
+      {
+        given: { loginHint: 'given', realmMethods: 'passwordOnly' },
+        events: [],
+        ends: 'passwordAloneOffer',
+        check: readsNobody,
+      },
     'is the identifier alone where the realm allows no passkey': {
       given: { realmMethods: 'passwordOnly' },
       events: [],
       ends: 'identifierAloneOffer',
       check: readsNobody,
     },
-    'is the identifier alone where the realm starts there and the client serves no passkey': {
-      given: { servesGet: false, passkeyFirst: false },
-      events: [],
-      ends: 'identifierAloneOffer',
-      check: readsNobody,
-    },
+    'is the identifier alone where the realm starts there and the client serves no passkey':
+      {
+        given: { servesGet: false, passkeyFirst: false },
+        events: [],
+        ends: 'identifierAloneOffer',
+        check: readsNobody,
+      },
     'is the password where only the client serves no passkey': {
       given: { servesGet: false },
       events: [],
@@ -275,7 +296,10 @@ describe(`${id}, the first response`, () => {
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, an answer to the first response`, () => {
   walks({
-    'may be another step than the passkey': { events: ['OTHER'], ends: 'otherStepAnswered' },
+    'may be another step than the passkey': {
+      events: ['OTHER'],
+      ends: 'otherStepAnswered',
+    },
     'may be the identifier': {
       given: { passkeyFirst: false },
       events: ['OTHER'],
@@ -303,9 +327,16 @@ describe(`${id}, an answer to the first response`, () => {
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, a passkey`, () => {
-  const OFF = { event: 'ASSERTION', then: { realmMethods: 'passwordOnly' } } as const;
+  const OFF = {
+    event: 'ASSERTION',
+    then: { realmMethods: 'passwordOnly' },
+  } as const;
   walks({
-    'signs in': { events: ['ASSERTION'], ends: 'completed', check: signedInWith('pop', 'mfa') },
+    'signs in': {
+      events: ['ASSERTION'],
+      ends: 'completed',
+      check: signedInWith('pop', 'mfa'),
+    },
     'signs in beside the identifier': {
       given: { passkeyFirst: false },
       events: ['ASSERTION'],
@@ -462,20 +493,29 @@ describe(`${id}, the passkey a password still owes`, () => {
     },
     'is not read once the account was disabled': {
       given: HINTED,
-      events: ['PASSWORD', { event: 'ASSERTION', then: { accountEnabled: false } }],
+      events: [
+        'PASSWORD',
+        { event: 'ASSERTION', then: { accountEnabled: false } },
+      ],
       ends: 'ended',
       reason: 'account_disabled',
       check: notVerified,
     },
     'is not read once the realm turned passkeys off, and still owed': {
       given: HINTED,
-      events: ['PASSWORD', { event: 'ASSERTION', then: { realmMethods: 'passwordOnly' } }],
+      events: [
+        'PASSWORD',
+        { event: 'ASSERTION', then: { realmMethods: 'passwordOnly' } },
+      ],
       ends: 'passkeyUnavailable',
       check: notVerified,
     },
     'is not read once the realm turned the proved password off': {
       given: HINTED,
-      events: ['PASSWORD', { event: 'ASSERTION', then: { realmMethods: 'passkeyOnly' } }],
+      events: [
+        'PASSWORD',
+        { event: 'ASSERTION', then: { realmMethods: 'passkeyOnly' } },
+      ],
       ends: 'ended',
       reason: 'method_not_allowed',
       check: notVerified,
@@ -492,13 +532,24 @@ describe(`${id}, the passkey a password still owes`, () => {
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the passkey offered after a password`, () => {
-  const ALONE = { loginHint: 'given', passkeyBound: false, passkeyUsable: false } as const;
+  const ALONE = {
+    loginHint: 'given',
+    passkeyBound: false,
+    passkeyUsable: false,
+  } as const;
   const since = (then: Given): readonly WalkEvent[] => [
     'PASSWORD',
     { event: 'REGISTRATION', then },
   ];
   /** The answer, with the offer still standing. */
-  const ANSWERED = ['PASSWORD', 'DONE', 'DONE', 'DONE', 'REGISTRATION', 'DONE'] as const;
+  const ANSWERED = [
+    'PASSWORD',
+    'DONE',
+    'DONE',
+    'DONE',
+    'REGISTRATION',
+    'DONE',
+  ] as const;
   walks({
     'is offered again while no answer comes': {
       given: ALONE,
@@ -518,7 +569,11 @@ describe(`${id}, the passkey offered after a password`, () => {
       meanwhile: ({ passkeys }) => failNext(passkeys, 'startRegistration'),
       check: down('passkeys'),
     },
-    'may be declined': { given: ALONE, events: ['PASSWORD', 'DECLINE'], ends: 'completed' },
+    'may be declined': {
+      given: ALONE,
+      events: ['PASSWORD', 'DECLINE'],
+      ends: 'completed',
+    },
     'is refused when it is no attestation': {
       given: ALONE,
       events: ['PASSWORD', 'MALFORMED'],
@@ -614,10 +669,16 @@ describe(`${id}, the passkey offered after a password`, () => {
     },
     'is not bound when the password gets too old while it is verified': {
       given: ALONE,
-      events: [...ANSWERED, 'DONE', { event: 'DONE', then: { authAge: 'stale' } }],
+      events: [
+        ...ANSWERED,
+        'DONE',
+        { event: 'DONE', then: { authAge: 'stale' } },
+      ],
       ends: 'completed',
       meanwhile: ({ passkeys, clock }) =>
-        beforeNext(passkeys, 'verifyRegistration', () => clock.advance(6 * MINUTE)),
+        beforeNext(passkeys, 'verifyRegistration', () =>
+          clock.advance(6 * MINUTE)
+        ),
       check: notBound,
     },
     'is refused when the realm holds it already': {

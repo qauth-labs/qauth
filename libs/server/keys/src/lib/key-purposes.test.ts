@@ -44,11 +44,16 @@ const ADR_019_PURPOSES = [
 const PURPOSE_COLUMN_LENGTH = 64;
 const ALGORITHM_COLUMN_LENGTH = 32;
 
-const entries = Object.entries(KEY_PURPOSES) as [string, KeyPurposeDefinition][];
+const entries = Object.entries(KEY_PURPOSES) as [
+  string,
+  KeyPurposeDefinition,
+][];
 
 describe('KEY_PURPOSES', () => {
   it('holds exactly the purposes of ADR-019 Decision 9', () => {
-    expect(Object.keys(KEY_PURPOSES).sort()).toEqual([...ADR_019_PURPOSES].sort());
+    expect(Object.keys(KEY_PURPOSES).sort()).toEqual(
+      [...ADR_019_PURPOSES].sort()
+    );
   });
 
   describe.each(entries)('%s', (name, definition) => {
@@ -74,7 +79,9 @@ describe('KEY_PURPOSES', () => {
         expect(KEY_ALGORITHMS).toContain(algorithm);
         expect(KEY_ALGORITHM_KINDS[algorithm]).toBe(definition.kind);
       }
-      expect(new Set(definition.algorithms).size).toBe(definition.algorithms.length);
+      expect(new Set(definition.algorithms).size).toBe(
+        definition.algorithms.length
+      );
     });
 
     it('defaults to one of its algorithms', () => {
@@ -82,7 +89,8 @@ describe('KEY_PURPOSES', () => {
     });
 
     it('is never published when it is symmetric', () => {
-      if (definition.kind === 'symmetric') expect(definition.published).toBe(false);
+      if (definition.kind === 'symmetric')
+        expect(definition.published).toBe(false);
     });
 
     it('names a hybrid companion only among its own algorithms, beside an ES384 default (#1195)', () => {
@@ -94,7 +102,9 @@ describe('KEY_PURPOSES', () => {
       expect(definition.defaultAlgorithm).toBe('ES384');
       expect(definition.hybridCompanion).not.toBe(definition.defaultAlgorithm);
       // The default companion is one of the companions a realm may choose.
-      expect(hybridCompanionsOf(definition)).toContain(definition.hybridCompanion);
+      expect(hybridCompanionsOf(definition)).toContain(
+        definition.hybridCompanion
+      );
       for (const companion of hybridCompanionsOf(definition)) {
         expect(definition.algorithms).toContain(companion);
         expect(companion).not.toBe(definition.defaultAlgorithm);
@@ -135,7 +145,9 @@ describe('KEY_PURPOSES', () => {
   });
 
   it('scopes webhook signing, upstream client assertions and upstream app identities, and nothing else', () => {
-    const scoped = entries.filter(([, definition]) => definition.scoped).map(([name]) => name);
+    const scoped = entries
+      .filter(([, definition]) => definition.scoped)
+      .map(([name]) => name);
     expect(scoped.sort()).toEqual([
       'agent_upstream_identity',
       'upstream_client_assertion',
@@ -144,12 +156,18 @@ describe('KEY_PURPOSES', () => {
   });
 
   it('pairs token and event signing for hybrid signing, with ML-DSA-87 by default (ADR-005, #1195, #1235)', () => {
-    const hybrid = entries.filter(([, definition]) => definition.hybridCompanion !== undefined);
-    expect(hybrid.map(([name, definition]) => [name, definition.hybridCompanion])).toEqual([
+    const hybrid = entries.filter(
+      ([, definition]) => definition.hybridCompanion !== undefined
+    );
+    expect(
+      hybrid.map(([name, definition]) => [name, definition.hybridCompanion])
+    ).toEqual([
       ['token_signing', 'ML-DSA-87'],
       ['event_signing', 'ML-DSA-87'],
     ]);
-    expect(KEY_PURPOSES.event_signing.hashBasedCompanion).toBe('SLH-DSA-SHA2-128f');
+    expect(KEY_PURPOSES.event_signing.hashBasedCompanion).toBe(
+      'SLH-DSA-SHA2-128f'
+    );
   });
 
   it('lets every classical token and event key lead a set of its own, RS256 included (#1235)', () => {
@@ -158,7 +176,12 @@ describe('KEY_PURPOSES', () => {
       for (const algorithm of ['EdDSA', 'ES384', 'RS256']) {
         expect(leadsHybridSet(definition, algorithm)).toBe(true);
       }
-      for (const algorithm of ['ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f', 'ES256']) {
+      for (const algorithm of [
+        'ML-DSA-65',
+        'ML-DSA-87',
+        'SLH-DSA-SHA2-128f',
+        'ES256',
+      ]) {
         expect(leadsHybridSet(definition, algorithm)).toBe(false);
       }
       // RS256 is a key place of its own, beside the lead place.
@@ -182,8 +205,13 @@ describe('KEY_PURPOSES', () => {
     expect(isHybridCompanion(definition, 'ML-DSA-65')).toBe(true);
     expect(isHybridCompanion(definition, 'EdDSA')).toBe(false);
     // The event key's sets take the same companions (#1235).
-    expect(isHybridCompanion(KEY_PURPOSES.event_signing, 'ML-DSA-65')).toBe(true);
-    expect(hybridCompanionsOf(KEY_PURPOSES.event_signing)).toEqual(['ML-DSA-65', 'ML-DSA-87']);
+    expect(isHybridCompanion(KEY_PURPOSES.event_signing, 'ML-DSA-65')).toBe(
+      true
+    );
+    expect(hybridCompanionsOf(KEY_PURPOSES.event_signing)).toEqual([
+      'ML-DSA-65',
+      'ML-DSA-87',
+    ]);
   });
 
   it('signs tokens and events with EdDSA or ES384, one at a time (#1245)', () => {
@@ -205,11 +233,15 @@ describe('KEY_PURPOSES', () => {
     // Only the two purposes whose keys the mode chooses take ES384.
     expect(
       entries
-        .filter(([, definition]) => (definition.algorithms as readonly string[]).includes('ES384'))
+        .filter(([, definition]) =>
+          (definition.algorithms as readonly string[]).includes('ES384')
+        )
         .map(([name]) => name)
     ).toEqual(['token_signing', 'event_signing']);
     // A purpose with one lead keeps its algorithms apart.
-    expect(shareKeyPlace(KEY_PURPOSES.cookie_hmac, 'HS256', 'HS256')).toBe(true);
+    expect(shareKeyPlace(KEY_PURPOSES.cookie_hmac, 'HS256', 'HS256')).toBe(
+      true
+    );
     expect(leadAlgorithmsOf(KEY_PURPOSES.cookie_hmac)).toEqual(['HS256']);
   });
 
@@ -224,11 +256,19 @@ describe('KEY_PURPOSES', () => {
   ])(
     'takes the default key and companion from the mode %j (#1245)',
     (enabled, algorithm, companion) => {
-      expect(defaultAlgorithmOf(KEY_PURPOSES.token_signing, enabled)).toBe(algorithm);
-      expect(defaultCompanionOf(KEY_PURPOSES.token_signing, enabled)).toBe(companion);
+      expect(defaultAlgorithmOf(KEY_PURPOSES.token_signing, enabled)).toBe(
+        algorithm
+      );
+      expect(defaultCompanionOf(KEY_PURPOSES.token_signing, enabled)).toBe(
+        companion
+      );
       // Every other purpose keeps its own default.
-      expect(defaultAlgorithmOf(KEY_PURPOSES.oid4vp_request_signing, enabled)).toBe('ES256');
-      expect(defaultAlgorithmOf(KEY_PURPOSES.cookie_hmac, enabled)).toBe('HS256');
+      expect(
+        defaultAlgorithmOf(KEY_PURPOSES.oid4vp_request_signing, enabled)
+      ).toBe('ES256');
+      expect(defaultAlgorithmOf(KEY_PURPOSES.cookie_hmac, enabled)).toBe(
+        'HS256'
+      );
     }
   );
 
@@ -254,7 +294,9 @@ describe('KEY_PURPOSES', () => {
   it('rotates every automatic purpose on the 90-day default', () => {
     for (const [, definition] of entries) {
       if (definition.rotation.mode === 'automatic') {
-        expect(definition.rotation.periodDays).toBe(DEFAULT_KEY_ROTATION_PERIOD_DAYS);
+        expect(definition.rotation.periodDays).toBe(
+          DEFAULT_KEY_ROTATION_PERIOD_DAYS
+        );
       }
     }
     expect(DEFAULT_KEY_ROTATION_PERIOD_DAYS).toBe(90);
@@ -275,23 +317,33 @@ describe('KEY_PURPOSES', () => {
   });
 
   it('shows the secret of webhook signing once, and of no other purpose', () => {
-    const shown = entries.filter(([, definition]) => definition.secretShownOnce === true);
+    const shown = entries.filter(
+      ([, definition]) => definition.secretShownOnce === true
+    );
 
     expect(shown.map(([name]) => name)).toEqual(['webhook_signing']);
     for (const [, definition] of shown) {
-      expect(definition).toMatchObject({ kind: 'symmetric', scoped: true, published: false });
+      expect(definition).toMatchObject({
+        kind: 'symmetric',
+        scoped: true,
+        published: false,
+      });
     }
   });
 
   it('defaults the rotation windows to ADR-019: 7 days published before signing, 14 after', () => {
     expect(DEFAULT_KEY_PREPUBLISH_DAYS).toBe(7);
     expect(DEFAULT_KEY_RETIRED_RETENTION_DAYS).toBe(14);
-    expect(DEFAULT_KEY_PREPUBLISH_DAYS).toBeLessThan(DEFAULT_KEY_ROTATION_PERIOD_DAYS);
+    expect(DEFAULT_KEY_PREPUBLISH_DAYS).toBeLessThan(
+      DEFAULT_KEY_ROTATION_PERIOD_DAYS
+    );
   });
 
   it('pins the algorithms the wire depends on', () => {
     expect(KEY_PURPOSES.oid4vp_request_signing.algorithms).toEqual(['ES256']);
-    expect(KEY_PURPOSES.oid4vp_response_encryption.algorithms).toEqual(['ECDH-ES']);
+    expect(KEY_PURPOSES.oid4vp_response_encryption.algorithms).toEqual([
+      'ECDH-ES',
+    ]);
     expect(KEY_PURPOSES.token_signing.defaultAlgorithm).toBe('ES384');
     expect(KEY_PURPOSES.token_signing.algorithms).toContain('EdDSA');
     expect(KEY_PURPOSES.token_signing.algorithms).toContain('RS256');
@@ -304,16 +356,21 @@ describe('KEY_PURPOSES', () => {
 // import this table; this keeps the two lists equal.
 describe('the purposes key.emergency_retired names', () => {
   it('are exactly the published purposes', () => {
-    const definition = getEventType('urn:qauth:event:key.emergency_retired:v1-rc.0');
-    if (definition === undefined) throw new Error('key.emergency_retired is not registered');
-    const purpose = (dataJsonSchema(definition)['properties'] as Record<string, unknown>)[
-      'purpose'
-    ] as Record<string, unknown>;
+    const definition = getEventType(
+      'urn:qauth:event:key.emergency_retired:v1-rc.0'
+    );
+    if (definition === undefined)
+      throw new Error('key.emergency_retired is not registered');
+    const purpose = (
+      dataJsonSchema(definition)['properties'] as Record<string, unknown>
+    )['purpose'] as Record<string, unknown>;
     const published = Object.entries(KEY_PURPOSES)
       .filter(([, rule]) => rule.published)
       .map(([name]) => name);
     expect(published.length).toBeGreaterThan(0);
-    expect([...(purpose['x-extensible-enum'] as string[])].sort()).toEqual(published.sort());
+    expect([...(purpose['x-extensible-enum'] as string[])].sort()).toEqual(
+      published.sort()
+    );
   });
 });
 
@@ -342,7 +399,13 @@ describe('isKeyPurpose', () => {
   });
 
   it('refuses unknown names and inherited object members', () => {
-    for (const name of ['', 'TOKEN_SIGNING', 'token-signing', 'constructor', 'toString']) {
+    for (const name of [
+      '',
+      'TOKEN_SIGNING',
+      'token-signing',
+      'constructor',
+      'toString',
+    ]) {
       expect(isKeyPurpose(name)).toBe(false);
     }
   });

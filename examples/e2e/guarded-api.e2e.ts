@@ -13,7 +13,10 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   app = await buildGuardedApi({ issuer: stack.issuer, resource: stack.apiUrl });
-  await app.listen({ host: '127.0.0.1', port: Number(new URL(stack.apiUrl).port) });
+  await app.listen({
+    host: '127.0.0.1',
+    port: Number(new URL(stack.apiUrl).port),
+  });
 });
 
 afterAll(async () => {
@@ -33,14 +36,20 @@ const call = (path: string, accessToken?: string, init: RequestInit = {}) =>
   fetch(`${stack.apiUrl}${path}`, {
     ...init,
     headers: {
-      ...(accessToken === undefined ? {} : { authorization: `Bearer ${accessToken}` }),
-      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(accessToken === undefined
+        ? {}
+        : { authorization: `Bearer ${accessToken}` }),
+      ...(init.body === undefined
+        ? {}
+        : { 'content-type': 'application/json' }),
     },
   });
 
 describe('the guarded API', () => {
   it('serves its protected resource metadata (RFC 9728)', async () => {
-    const response = await fetch(`${stack.apiUrl}/.well-known/oauth-protected-resource`);
+    const response = await fetch(
+      `${stack.apiUrl}/.well-known/oauth-protected-resource`
+    );
     expect(response.status).toBe(200);
     const metadata = (await response.json()) as Record<string, unknown>;
     expect(metadata['resource']).toBe(stack.apiUrl);
@@ -75,7 +84,9 @@ describe('the guarded API', () => {
       body: JSON.stringify({ text: 'refused' }),
     });
     expect(write.status).toBe(403);
-    expect(write.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+    expect(write.headers.get('www-authenticate')).toContain(
+      'error="insufficient_scope"'
+    );
   });
 
   it('writes with notes:write, and names the caller', async () => {
@@ -89,9 +100,13 @@ describe('the guarded API', () => {
     const notes = (await (await call('/notes', accessToken)).json()) as {
       notes: { text: string }[];
     };
-    expect(notes.notes.map((note) => note.text)).toEqual(['hello from client_credentials']);
+    expect(notes.notes.map((note) => note.text)).toEqual([
+      'hello from client_credentials',
+    ]);
 
-    const whoami = (await (await call('/whoami', accessToken)).json()) as Record<string, unknown>;
+    const whoami = (await (
+      await call('/whoami', accessToken)
+    ).json()) as Record<string, unknown>;
     expect(whoami['clientId']).toBe(stack.apiCaller.clientId);
     expect(whoami['actors']).toEqual([]);
     expect(whoami['dpopBound']).toBe(false);

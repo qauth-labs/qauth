@@ -43,9 +43,9 @@ describe('assertAttestingIssuersUsable — schema-valid but runtime-unusable (#3
   ])('refuses the boot on an issuer identity carrying %s', (_label, issuer) => {
     // Each of these satisfies `z.url({ protocol: /^https$/ })`, so the env
     // schema already let it through — this is the second rule set running.
-    expect(() => assertAttestingIssuersUsable({ [issuer]: 'iso_18045_high' })).toThrow(
-      REFUSAL_CLASS
-    );
+    expect(() =>
+      assertAttestingIssuersUsable({ [issuer]: 'iso_18045_high' })
+    ).toThrow(REFUSAL_CLASS);
   });
 
   it('refuses a grade this build does not order', () => {
@@ -58,7 +58,9 @@ describe('assertAttestingIssuersUsable — schema-valid but runtime-unusable (#3
 
   it('accepts a canonicalizable identity, so a correct deployment still boots', () => {
     expect(() =>
-      assertAttestingIssuersUsable({ 'https://pid.issuer.example': 'iso_18045_high' })
+      assertAttestingIssuersUsable({
+        'https://pid.issuer.example': 'iso_18045_high',
+      })
     ).not.toThrow();
   });
 
@@ -78,7 +80,9 @@ describe('assertAttestingIssuersUsable — schema-valid but runtime-unusable (#3
     // operator copy; the operator-written value travels on `details`.
     const error: Error | undefined = (() => {
       try {
-        assertAttestingIssuersUsable({ 'https://pid.issuer.example?x=1': 'iso_18045_high' });
+        assertAttestingIssuersUsable({
+          'https://pid.issuer.example?x=1': 'iso_18045_high',
+        });
         return undefined;
       } catch (caught) {
         return caught as Error;

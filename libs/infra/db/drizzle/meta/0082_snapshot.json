@@ -7012,7 +7012,12 @@
     "public.admin_actor_kind": {
       "name": "admin_actor_kind",
       "schema": "public",
-      "values": ["human_admin", "service_account", "break_glass_operator", "host_operator"]
+      "values": [
+        "human_admin",
+        "service_account",
+        "break_glass_operator",
+        "host_operator"
+      ]
     },
     "public.admin_audit_outcome": {
       "name": "admin_audit_outcome",
@@ -7032,7 +7037,15 @@
     "public.audit_event_type": {
       "name": "audit_event_type",
       "schema": "public",
-      "values": ["auth", "token", "client", "security", "user", "realm", "agent"]
+      "values": [
+        "auth",
+        "token",
+        "client",
+        "security",
+        "user",
+        "realm",
+        "agent"
+      ]
     },
     "public.code_challenge_method": {
       "name": "code_challenge_method",
@@ -7083,7 +7096,12 @@
     "public.token_endpoint_auth_method": {
       "name": "token_endpoint_auth_method",
       "schema": "public",
-      "values": ["client_secret_post", "client_secret_basic", "private_key_jwt", "none"]
+      "values": [
+        "client_secret_post",
+        "client_secret_basic",
+        "private_key_jwt",
+        "none"
+      ]
     }
   },
   "schemas": {},

@@ -10,7 +10,12 @@ import { redirectTarget } from './redirect-target';
  */
 
 /** The hosts a plain `http` redirect URI may name (RFC 8252 §7.3). */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', '[::1]', '::1', 'localhost']);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  '127.0.0.1',
+  '[::1]',
+  '::1',
+  'localhost',
+]);
 
 /**
  * An RFC 8252 §7.1 private-use URI scheme: "a URI scheme based on a domain
@@ -42,7 +47,11 @@ export function redirectUriSchemeAllowed(
   } catch {
     return false;
   }
-  if (protocol === 'https:' || protocol === 'http:' || PRIVATE_USE_SCHEME.test(protocol)) {
+  if (
+    protocol === 'https:' ||
+    protocol === 'http:' ||
+    PRIVATE_USE_SCHEME.test(protocol)
+  ) {
     return true;
   }
   // `URL.protocol` is lower-cased and ends with the colon.
@@ -108,7 +117,8 @@ export function redirectUriProblem(
   options: RedirectUriProblemOptions
 ): RedirectUriProblem | undefined {
   const formProblem = redirectUriFormProblem(uri, allowedCustomSchemes);
-  if (formProblem !== undefined || !options.authorizationResponse) return formProblem;
+  if (formProblem !== undefined || !options.authorizationResponse)
+    return formProblem;
   // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929): the server adds the
   // response's parameters to this query, so one already in it makes the
   // response ambiguous.
@@ -132,13 +142,19 @@ function redirectUriFormProblem(
   // endpoint trims the requested redirect_uri and refuses one with such a
   // character inside it, so a registered URI that holds one could never match.
   if (/[\t\n\r]/.test(uri)) {
-    return { rule: 'line_break', description: 'redirect_uri must not contain a tab or line break' };
+    return {
+      rule: 'line_break',
+      description: 'redirect_uri must not contain a tab or line break',
+    };
   }
   // Checked before the parse: `new URL()` is quadratic in the distinct
   // non-ASCII characters of a host, and a registration may carry twenty URIs.
   // An RFC 3986 URI is ASCII; an IDN host is written in its `xn--` form.
   if (!URI_CHARACTERS.test(uri)) {
-    return { rule: 'characters', description: 'redirect_uri must be printable ASCII' };
+    return {
+      rule: 'characters',
+      description: 'redirect_uri must be printable ASCII',
+    };
   }
 
   let parsed: URL;
@@ -150,7 +166,10 @@ function redirectUriFormProblem(
 
   // RFC 6749 §3.1.2.
   if (parsed.hash && parsed.hash.length > 0) {
-    return { rule: 'fragment', description: 'redirect_uri must not include a fragment' };
+    return {
+      rule: 'fragment',
+      description: 'redirect_uri must not include a fragment',
+    };
   }
 
   if (redirectTarget(uri) === undefined) {
@@ -165,7 +184,8 @@ function redirectUriFormProblem(
     if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
       return {
         rule: 'http_not_loopback',
-        description: 'http:// redirect_uri is only permitted for loopback addresses',
+        description:
+          'http:// redirect_uri is only permitted for loopback addresses',
       };
     }
     return undefined;

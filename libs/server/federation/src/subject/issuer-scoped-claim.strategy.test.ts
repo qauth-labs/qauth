@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { validatedFixtureCredential } from '../../testing/subject-resolution.fixture';
 import { createIssuerScopedClaimStrategy } from './issuer-scoped-claim.strategy';
-import { deriveIssuerScopedSubject, deriveWalletBinding } from './subject-binding';
+import {
+  deriveIssuerScopedSubject,
+  deriveWalletBinding,
+} from './subject-binding';
 import type {
   SubjectAccountCandidate,
   SubjectAccountLookup,
@@ -21,7 +24,11 @@ const OTHER_ISSUER = 'https://issuer.example.com';
 const SUBJECT_CLAIM = 'employee_number';
 const BINDING_CLAIMS = ['family_name', 'given_name'];
 
-const EMPLOYEE_CLAIMS = { given_name: 'Alice', family_name: 'Doe', employee_number: 'E-12345' };
+const EMPLOYEE_CLAIMS = {
+  given_name: 'Alice',
+  family_name: 'Doe',
+  employee_number: 'E-12345',
+};
 
 interface LookupTables {
   readonly asserted?: Record<string, readonly SubjectAccountCandidate[]>;
@@ -53,7 +60,12 @@ function contextOf(
   lookup: SubjectAccountLookup,
   overrides: Partial<SubjectResolutionContext> = {}
 ): SubjectResolutionContext {
-  return { realmId: REALM, assertedIdentifier: 'alice@example.com', lookup, ...overrides };
+  return {
+    realmId: REALM,
+    assertedIdentifier: 'alice@example.com',
+    lookup,
+    ...overrides,
+  };
 }
 
 function strategy() {
@@ -71,14 +83,21 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         issuer: OPTED_IN_ISSUER,
         claims: EMPLOYEE_CLAIMS,
       });
-      const subject = deriveIssuerScopedSubject(credential, SUBJECT_CLAIM) as string;
+      const subject = deriveIssuerScopedSubject(
+        credential,
+        SUBJECT_CLAIM
+      ) as string;
       const lookup = lookupOf({
         wallet: { [subject]: [{ userId: 'user-1', walletBinding: null }] },
         // The account's own identifier, which the user asserted.
-        asserted: { 'alice@example.com': [{ userId: 'user-1', walletBinding: null }] },
+        asserted: {
+          'alice@example.com': [{ userId: 'user-1', walletBinding: null }],
+        },
       });
 
-      await expect(strategy().resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'user-1',
       });
@@ -98,7 +117,10 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         issuer: OTHER_ISSUER,
         claims: EMPLOYEE_CLAIMS,
       });
-      const subject = deriveIssuerScopedSubject(enrolled, SUBJECT_CLAIM) as string;
+      const subject = deriveIssuerScopedSubject(
+        enrolled,
+        SUBJECT_CLAIM
+      ) as string;
 
       const lookup = lookupOf({
         wallet: { [subject]: [{ userId: 'user-1', walletBinding: null }] },
@@ -126,7 +148,10 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         issuer: { identifier: OPTED_IN_ISSUER, keyResolution: 'x5c' },
       } as unknown as typeof credential;
 
-      const subject = deriveIssuerScopedSubject(credential, SUBJECT_CLAIM) as string;
+      const subject = deriveIssuerScopedSubject(
+        credential,
+        SUBJECT_CLAIM
+      ) as string;
       const lookup = lookupOf({
         wallet: { [subject]: [{ userId: 'user-1', walletBinding: null }] },
       });
@@ -152,13 +177,18 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
           'alice@example.com': [
             {
               userId: 'user-1',
-              walletBinding: deriveWalletBinding(credential, [...BINDING_CLAIMS].sort()) as string,
+              walletBinding: deriveWalletBinding(
+                credential,
+                [...BINDING_CLAIMS].sort()
+              ) as string,
             },
           ],
         },
       });
 
-      await expect(strategy().resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'user-1',
       });
@@ -173,7 +203,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       });
       const lookup = lookupOf({});
 
-      await expect(strategy().resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'no-match',
       });
       expect(lookup.walletCalls).toEqual([]);
@@ -197,13 +229,18 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
           'alice@example.com': [
             {
               userId: 'user-1',
-              walletBinding: deriveWalletBinding(enrolled, [...BINDING_CLAIMS].sort()) as string,
+              walletBinding: deriveWalletBinding(
+                enrolled,
+                [...BINDING_CLAIMS].sort()
+              ) as string,
             },
           ],
         },
       });
 
-      await expect(strategy().resolve(impostor, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(impostor, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'rejected',
       });
     });
@@ -216,7 +253,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         claims: EMPLOYEE_CLAIMS,
       });
 
-      await expect(strategy().resolve(credential, contextOf(lookupOf({})))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookupOf({})))
+      ).resolves.toEqual({
         kind: 'no-match',
       });
     });
@@ -226,7 +265,10 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         issuer: OPTED_IN_ISSUER,
         claims: EMPLOYEE_CLAIMS,
       });
-      const subject = deriveIssuerScopedSubject(credential, SUBJECT_CLAIM) as string;
+      const subject = deriveIssuerScopedSubject(
+        credential,
+        SUBJECT_CLAIM
+      ) as string;
       const lookup = lookupOf({
         wallet: {
           [subject]: [
@@ -236,7 +278,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         },
       });
 
-      await expect(strategy().resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'ambiguous',
       });
     });
@@ -281,7 +325,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       const { credential, subject } = await subjectOf();
       const lookup = lookupOf({
         wallet: { [subject]: [{ userId: 'holder', walletBinding: null }] },
-        asserted: { 'alice@example.com': [{ userId: 'holder', walletBinding: null }] },
+        asserted: {
+          'alice@example.com': [{ userId: 'holder', walletBinding: null }],
+        },
       });
 
       await expect(
@@ -299,7 +345,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       const { credential, subject } = await subjectOf();
       const lookup = lookupOf({
         wallet: { [subject]: [{ userId: 'holder', walletBinding: null }] },
-        asserted: { 'starter@example.com': [{ userId: 'starter', walletBinding: null }] },
+        asserted: {
+          'starter@example.com': [{ userId: 'starter', walletBinding: null }],
+        },
       });
 
       const outcome = await strategy().resolve(
@@ -319,7 +367,11 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         otherIssuer,
         contextOf(
           lookupOf({
-            asserted: { 'alice@example.com': [{ userId: 'someone', walletBinding: 'wb1:not-it' }] },
+            asserted: {
+              'alice@example.com': [
+                { userId: 'someone', walletBinding: 'wb1:not-it' },
+              ],
+            },
           })
         )
       );
@@ -346,10 +398,14 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       const { credential, subject } = await subjectOf();
       const found = lookupOf({
         wallet: { [subject]: [{ userId: 'holder', walletBinding: null }] },
-        asserted: { 'starter@example.com': [{ userId: 'starter', walletBinding: null }] },
+        asserted: {
+          'starter@example.com': [{ userId: 'starter', walletBinding: null }],
+        },
       });
       const missing = lookupOf({
-        asserted: { 'starter@example.com': [{ userId: 'starter', walletBinding: null }] },
+        asserted: {
+          'starter@example.com': [{ userId: 'starter', walletBinding: null }],
+        },
       });
 
       await strategy().resolve(
@@ -372,23 +428,26 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       ['empty', ''],
       ['blank', '   '],
       ['an isc1: value', 'isc1:abc'],
-    ])('refuses before any lookup when the asserted identifier is %s', async (_label, asserted) => {
-      const { credential, subject } = await subjectOf();
-      const lookup = lookupOf({
-        wallet: { [subject]: [{ userId: 'holder', walletBinding: null }] },
-      });
+    ])(
+      'refuses before any lookup when the asserted identifier is %s',
+      async (_label, asserted) => {
+        const { credential, subject } = await subjectOf();
+        const lookup = lookupOf({
+          wallet: { [subject]: [{ userId: 'holder', walletBinding: null }] },
+        });
 
-      await expect(
-        strategy().resolve(
-          credential,
-          asserted === undefined
-            ? { realmId: REALM, lookup }
-            : contextOf(lookup, { assertedIdentifier: asserted })
-        )
-      ).resolves.toEqual({ kind: 'rejected' });
-      expect(lookup.walletCalls).toEqual([]);
-      expect(lookup.assertedCalls).toEqual([]);
-    });
+        await expect(
+          strategy().resolve(
+            credential,
+            asserted === undefined
+              ? { realmId: REALM, lookup }
+              : contextOf(lookup, { assertedIdentifier: asserted })
+          )
+        ).resolves.toEqual({ kind: 'rejected' });
+        expect(lookup.walletCalls).toEqual([]);
+        expect(lookup.assertedCalls).toEqual([]);
+      }
+    );
 
     it('accepts the account when another account also holds a credential on the identifier', async () => {
       // Membership, not "the sole account": another row on the same
@@ -404,7 +463,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         },
       });
 
-      await expect(strategy().resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'matched',
         userId: 'holder',
       });
@@ -416,7 +477,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       const lookup: SubjectAccountLookup = {
         byAssertedIdentifier: () => Promise.reject(new Error('store down')),
         byWalletSubject: async (_realmId, externalSub) =>
-          externalSub === subject ? [{ userId: 'holder', walletBinding: null }] : [],
+          externalSub === subject
+            ? [{ userId: 'holder', walletBinding: null }]
+            : [],
       };
 
       await expect(
@@ -430,11 +493,15 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       const lookup = lookupOf({
         wallet: { [subject]: [{ userId: 'holder', walletBinding: null }] },
         asserted: {
-          'alice@example.com': [{ userId: '', walletBinding: null }] as SubjectAccountCandidate[],
+          'alice@example.com': [
+            { userId: '', walletBinding: null },
+          ] as SubjectAccountCandidate[],
         },
       });
 
-      await expect(strategy().resolve(credential, contextOf(lookup))).resolves.toEqual({
+      await expect(
+        strategy().resolve(credential, contextOf(lookup))
+      ).resolves.toEqual({
         kind: 'rejected',
       });
     });
@@ -447,9 +514,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         claims: EMPLOYEE_CLAIMS,
       });
 
-      expect(strategy().deriveExternalSub(credential, contextOf(lookupOf({})))).toBe(
-        deriveIssuerScopedSubject(credential, SUBJECT_CLAIM)
-      );
+      expect(
+        strategy().deriveExternalSub(credential, contextOf(lookupOf({})))
+      ).toBe(deriveIssuerScopedSubject(credential, SUBJECT_CLAIM));
     });
 
     it('falls back to the asserted identifier when it does not', async () => {
@@ -458,9 +525,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         claims: EMPLOYEE_CLAIMS,
       });
 
-      expect(strategy().deriveExternalSub(credential, contextOf(lookupOf({})))).toBe(
-        'alice@example.com'
-      );
+      expect(
+        strategy().deriveExternalSub(credential, contextOf(lookupOf({})))
+      ).toBe('alice@example.com');
     });
   });
 
@@ -475,7 +542,10 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         issuer: OPTED_IN_ISSUER,
         claims: { ...EMPLOYEE_CLAIMS, employee_number: 'E-VICTIM' },
       });
-      return deriveIssuerScopedSubject(victimCredential, SUBJECT_CLAIM) as string;
+      return deriveIssuerScopedSubject(
+        victimCredential,
+        SUBJECT_CLAIM
+      ) as string;
     }
 
     it('refuses (not no-match) a presentation that asserts an isc1: identifier', async () => {
@@ -489,7 +559,10 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       const lookup = lookupOf({});
 
       await expect(
-        strategy().resolve(attackerCredential, contextOf(lookup, { assertedIdentifier: subject }))
+        strategy().resolve(
+          attackerCredential,
+          contextOf(lookup, { assertedIdentifier: subject })
+        )
       ).resolves.toEqual({ kind: 'rejected' });
       // No lookup was keyed on the victim's subject, and nothing can be enrolled.
       expect(lookup.assertedCalls).toEqual([]);
@@ -511,7 +584,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
       expect(
         strategy().deriveExternalSub(
           attackerCredential,
-          contextOf(lookupOf({}), { assertedIdentifier: `  ${subject.toUpperCase()} ` })
+          contextOf(lookupOf({}), {
+            assertedIdentifier: `  ${subject.toUpperCase()} `,
+          })
         )
       ).toBeNull();
     });
@@ -567,9 +642,9 @@ describe('createIssuerScopedClaimStrategy (ADR-009 §2)', () => {
         fallback: { bindingClaims: BINDING_CLAIMS },
       });
 
-      expect(configured.deriveExternalSub(credential, contextOf(lookupOf({})))).toBe(
-        deriveIssuerScopedSubject(credential, SUBJECT_CLAIM)
-      );
+      expect(
+        configured.deriveExternalSub(credential, contextOf(lookupOf({})))
+      ).toBe(deriveIssuerScopedSubject(credential, SUBJECT_CLAIM));
     });
   });
 });

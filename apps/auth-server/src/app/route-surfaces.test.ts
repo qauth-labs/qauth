@@ -25,10 +25,16 @@ import Fastify, {
   type LightMyRequestResponse,
   type RouteOptions,
 } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import type { RealmHostLookup, RealmHostMatch } from './helpers/realm-host-cache';
+import type {
+  RealmHostLookup,
+  RealmHostMatch,
+} from './helpers/realm-host-cache';
 import { routeSurfaceProblem } from './helpers/route-surface';
 import { UI_ASSET_FILES, UI_STYLESHEET_URL } from './helpers/ui-assets';
 
@@ -58,9 +64,14 @@ function maximalEnvironment(): Record<string, string> {
   return {
     NODE_ENV: 'test',
     JWT_ISSUER: 'https://auth.example.com',
-    JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    JWT_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
-    SESSION_COOKIE_SECRET: 'route-surfaces-session-secret-of-at-least-32-characters',
+    JWT_PRIVATE_KEY: privateKey
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString(),
+    JWT_PUBLIC_KEY: publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString(),
+    SESSION_COOKIE_SECRET:
+      'route-surfaces-session-secret-of-at-least-32-characters',
     EMAIL_PROVIDER: 'mock',
     EMAIL_FROM_ADDRESS: 'no-reply@auth.example.com',
     EMAIL_BASE_URL: 'https://auth.example.com',
@@ -176,7 +187,10 @@ beforeAll(async () => {
 
   // Imported after the environment is set: `config/env.ts` parses it at load.
   const { app } = await import('./app');
-  const instance = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } });
+  const instance = Fastify({
+    logger: false,
+    routerOptions: { ignoreTrailingSlash: true },
+  });
   instance.setValidatorCompiler(validatorCompiler);
   instance.setSerializerCompiler(serializerCompiler);
   await instance.register(async (scope) => {
@@ -217,7 +231,9 @@ describe('route surface classes of the assembled app (#486)', () => {
   });
 
   it('gives every route a surface class', () => {
-    const problems = routes.map((route) => routeSurfaceProblem(route)).filter(Boolean);
+    const problems = routes
+      .map((route) => routeSurfaceProblem(route))
+      .filter(Boolean);
     expect(problems).toEqual([]);
   });
 
@@ -235,7 +251,9 @@ describe('route surface classes of the assembled app (#486)', () => {
 
   it('classes /health and /ready, and nothing else, as none', () => {
     const none = routes.filter((route) => route.config?.surface === 'none');
-    expect(new Set(none.map((route) => route.url))).toEqual(new Set(['/health', '/ready']));
+    expect(new Set(none.map((route) => route.url))).toEqual(
+      new Set(['/health', '/ready'])
+    );
   });
 });
 
@@ -263,17 +281,25 @@ describe('request bodies of the assembled app', () => {
     for (const { route, label } of bodyRoutes()) {
       // A route's own hook runs before the rate limiter's: what it refuses is
       // counted only when it counts itself.
-      const own = route.onRequest !== undefined && [route.onRequest].flat().length > 0;
+      const own =
+        route.onRequest !== undefined && [route.onRequest].flat().length > 0;
       expect(own, label).toBe(COUNTS_ITSELF.has(label));
       if (own) continue;
       // The account API's plugin counts all of its routes, in one `onRequest`
       // hook (`account-request-counts.ts`).
-      if (route.config?.rateLimit === false && route.url.startsWith('/account/v1-rc.1/')) continue;
+      if (
+        route.config?.rateLimit === false &&
+        route.url.startsWith('/account/v1-rc.1/')
+      )
+        continue;
       // A provider's form is counted by the sign-in it names, once it is read. The
       // ceiling before that is an `onRequest` hook of the plugin
       // (`upstreamPostCeiling`, tested in `routes/upstream.test.ts`).
       if (route.url.startsWith('/upstream/')) continue;
-      const limit = route.config?.rateLimit as false | { hook?: string } | undefined;
+      const limit = route.config?.rateLimit as
+        | false
+        | { hook?: string }
+        | undefined;
       expect(limit, label).not.toBe(false);
       expect((limit || {}).hook ?? 'onRequest', label).toBe('onRequest');
     }
@@ -282,16 +308,29 @@ describe('request bodies of the assembled app', () => {
   it('keeps the account API out of the general count per address, which its console would share', () => {
     // Its OpenAPI document is public, and no console reads it.
     const account = routes.filter(
-      ({ url }) => url.startsWith('/account/v1-rc.1/') && !url.endsWith('/openapi.json')
+      ({ url }) =>
+        url.startsWith('/account/v1-rc.1/') && !url.endsWith('/openapi.json')
     );
     expect(account.length).toBeGreaterThan(30);
-    const shared = account.filter(({ config }) => config?.rateLimit === undefined);
-    expect(shared.map(({ method, url }) => `${String(method)} ${url}`).join()).toBe('');
+    const shared = account.filter(
+      ({ config }) => config?.rateLimit === undefined
+    );
+    expect(
+      shared.map(({ method, url }) => `${String(method)} ${url}`).join()
+    ).toBe('');
   });
 
   it('bounds the forms of the OAuth endpoints', () => {
-    for (const url of ['token', 'introspect', 'revoke', 'device_authorization', 'userinfo']) {
-      const found = bodyRoutes().find(({ label }) => label === `POST /oauth/${url}`);
+    for (const url of [
+      'token',
+      'introspect',
+      'revoke',
+      'device_authorization',
+      'userinfo',
+    ]) {
+      const found = bodyRoutes().find(
+        ({ label }) => label === `POST /oauth/${url}`
+      );
       expect(found?.route.bodyLimit, url).toBe(64 * 1024);
     }
   });
@@ -331,19 +370,26 @@ function booted(): FastifyInstance {
 
 /** The `Access-Control-*` header fields of an answer. */
 function corsHeaders(response: LightMyRequestResponse): string[] {
-  return Object.keys(response.headers).filter((name) => name.startsWith('access-control-'));
+  return Object.keys(response.headers).filter((name) =>
+    name.startsWith('access-control-')
+  );
 }
 
 /** A path a route's URL pattern serves: each parameter, and a wildcard, becomes `x`. */
 function concretePath(url: string): string {
   return url
     .split('/')
-    .map((segment) => (segment === '*' || segment.includes(':') ? 'x' : segment))
+    .map((segment) =>
+      segment === '*' || segment.includes(':') ? 'x' : segment
+    )
     .join('/');
 }
 
 /** A CORS preflight from {@link SPA_ORIGIN}, announcing `method`. */
-function preflight(url: string, method: string): Promise<LightMyRequestResponse> {
+function preflight(
+  url: string,
+  method: string
+): Promise<LightMyRequestResponse> {
   return booted().inject({
     method: 'OPTIONS',
     url,
@@ -360,7 +406,10 @@ const NO_CORS_API_ROUTES = new Set(['POST /oauth/authorize-challenge']);
 
 /** Whether a route is out of CORS: every browser route, and the API routes listed above. */
 function outOfCors(route: RouteOptions, method: string): boolean {
-  return route.config?.surface === 'browser' || NO_CORS_API_ROUTES.has(`${method} ${route.url}`);
+  return (
+    route.config?.surface === 'browser' ||
+    NO_CORS_API_ROUTES.has(`${method} ${route.url}`)
+  );
 }
 
 describe('no CORS on the browser surface of the assembled app (#930)', () => {
@@ -368,7 +417,9 @@ describe('no CORS on the browser surface of the assembled app (#930)', () => {
     for (const route of routes) {
       const label = `${String(route.method)} ${route.url}`;
       expect(route.config?.cors, label).toBe(
-        [route.method].flat().some((method) => outOfCors(route, method)) ? false : undefined
+        [route.method].flat().some((method) => outOfCors(route, method))
+          ? false
+          : undefined
       );
     }
   });
@@ -386,7 +437,9 @@ describe('no CORS on the browser surface of the assembled app (#930)', () => {
           expect(corsHeaders(response), label).toEqual([]);
         } else {
           expect(response.statusCode, label).toBe(204);
-          expect(response.headers['access-control-allow-origin'], label).toBe(SPA_ORIGIN);
+          expect(response.headers['access-control-allow-origin'], label).toBe(
+            SPA_ORIGIN
+          );
         }
       }
     }
@@ -409,12 +462,17 @@ describe('no route under /ui/ in the assembled app (#709; ADR-019 Decision 5)', 
     expect(urls).toContain('/assets/ui/:file');
   });
 
-  it.each(['/ui', '/ui/login', '/UI/login', '/Ui/:page', '//ui/login', '/ui/*', '/ui-next/login'])(
-    'would report %s',
-    (url) => {
-      expect(isCeremonyPath(url)).toBe(true);
-    }
-  );
+  it.each([
+    '/ui',
+    '/ui/login',
+    '/UI/login',
+    '/Ui/:page',
+    '//ui/login',
+    '/ui/*',
+    '/ui-next/login',
+  ])('would report %s', (url) => {
+    expect(isCeremonyPath(url)).toBe(true);
+  });
 
   it.each([
     ['GET', '/ui/login'],
@@ -427,13 +485,18 @@ describe('no route under /ui/ in the assembled app (#709; ADR-019 Decision 5)', 
     ['POST', '/ui/verify'],
     ['GET', '/ui/interaction/x'],
     ['GET', '/ui/'],
-  ] as const)('answers 404 to %s %s, and sets no cookie', async (method, url) => {
-    const response = await booted().inject({ method, url });
-    expect(response.statusCode).toBe(404);
-    // The router's own answer: no route took the request.
-    expect(response.json()).toMatchObject({ message: `Route ${method}:${url} not found` });
-    expect(response.headers['set-cookie']).toBeUndefined();
-  });
+  ] as const)(
+    'answers 404 to %s %s, and sets no cookie',
+    async (method, url) => {
+      const response = await booted().inject({ method, url });
+      expect(response.statusCode).toBe(404);
+      // The router's own answer: no route took the request.
+      expect(response.json()).toMatchObject({
+        message: `Route ${method}:${url} not found`,
+      });
+      expect(response.headers['set-cookie']).toBeUndefined();
+    }
+  );
 });
 
 describe('the server-rendered pages’ stylesheet and fonts (#472)', () => {
@@ -448,9 +511,16 @@ describe('the server-rendered pages’ stylesheet and fonts (#472)', () => {
 
       expect(response.statusCode, url).toBe(200);
       expect(response.headers['x-content-type-options'], url).toBe('nosniff');
-      expect(response.headers['cross-origin-resource-policy'], url).toBe('same-origin');
-      expect(response.headers['cache-control'], url).toBe('public, max-age=31536000, immutable');
-      expect(response.headers['access-control-allow-origin'], url).toBeUndefined();
+      expect(response.headers['cross-origin-resource-policy'], url).toBe(
+        'same-origin'
+      );
+      expect(response.headers['cache-control'], url).toBe(
+        'public, max-age=31536000, immutable'
+      );
+      expect(
+        response.headers['access-control-allow-origin'],
+        url
+      ).toBeUndefined();
     }
   );
 });
@@ -460,7 +530,10 @@ describe('the authorization endpoint answers no CORS (OAuth 2.1 draft-17 §3.1)'
     for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
       const response = await preflight('/oauth/authorize', method);
       expect(response.statusCode, method).toBe(404);
-      expect(response.headers['access-control-allow-origin'], method).toBeUndefined();
+      expect(
+        response.headers['access-control-allow-origin'],
+        method
+      ).toBeUndefined();
       expect(corsHeaders(response), method).toEqual([]);
     }
   });
@@ -474,7 +547,10 @@ describe('the authorization endpoint answers no CORS (OAuth 2.1 draft-17 §3.1)'
     const post = await booted().inject({
       method: 'POST',
       url: '/oauth/authorize',
-      headers: { origin: SPA_ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        origin: SPA_ORIGIN,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
       payload: '',
     });
     for (const [label, response] of [
@@ -483,8 +559,13 @@ describe('the authorization endpoint answers no CORS (OAuth 2.1 draft-17 §3.1)'
     ] as const) {
       // The endpoint itself answered: its schema refused the empty request.
       expect(response.statusCode, label).toBe(400);
-      expect(response.json(), label).toMatchObject({ error: 'invalid_request' });
-      expect(response.headers['access-control-allow-origin'], label).toBeUndefined();
+      expect(response.json(), label).toMatchObject({
+        error: 'invalid_request',
+      });
+      expect(
+        response.headers['access-control-allow-origin'],
+        label
+      ).toBeUndefined();
       expect(corsHeaders(response), label).toEqual([]);
     }
   });
@@ -499,7 +580,10 @@ describe('the token endpoint keeps CORS for a browser-based application (#930)',
     const token = await booted().inject({
       method: 'POST',
       url: '/oauth/token',
-      headers: { origin: SPA_ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        origin: SPA_ORIGIN,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
       payload: '',
     });
     expect(token.statusCode).toBe(400);

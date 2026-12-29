@@ -20,16 +20,30 @@ const CSRF = 'check-value';
 
 beforeEach(() => window.history.replaceState(null, '', '/'));
 
-const inEnglish = (node: React.ReactNode) => <I18nProvider locale="en">{node}</I18nProvider>;
+const inEnglish = (node: React.ReactNode) => (
+  <I18nProvider locale="en">{node}</I18nProvider>
+);
 
 describe('the resumed action (the shell, back from a new sign-in)', () => {
   it('asks the server once to repeat the kept action, takes the id out of the address, and says how it went', async () => {
-    window.history.replaceState(null, '', '/security?tab=password&resume=AAAAAAAAAAAAAAAAAAAAAA');
-    const post = vi.fn<ActionPost>(async () => ({ kind: 'done', name: 'test.change', data: null }));
-    const screen = await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
+    window.history.replaceState(
+      null,
+      '',
+      '/security?tab=password&resume=AAAAAAAAAAAAAAAAAAAAAA'
+    );
+    const post = vi.fn<ActionPost>(async () => ({
+      kind: 'done',
+      name: 'test.change',
+      data: null,
+    }));
+    const screen = await render(
+      inEnglish(<ResumedAction csrf={CSRF} post={post} />)
+    );
     await screen.rerender(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
 
-    await expect.poll(() => screen.container.textContent).toContain(en.t('account.action.done'));
+    await expect
+      .poll(() => screen.container.textContent)
+      .toContain(en.t('account.action.done'));
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith({
       csrf: CSRF,
@@ -37,22 +51,40 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
       action: 'resume',
       id: 'AAAAAAAAAAAAAAAAAAAAAA',
     });
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/security?tab=password');
+    expect(`${window.location.pathname}${window.location.search}`).toBe(
+      '/security?tab=password'
+    );
   });
 
   it('follows a renewal at once, and names a password change once it is read back (#685)', async () => {
-    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
-    const url = '/auth/login?returnTo=%2Fsecurity%3Fresume%3DBBBBBBBBBBBBBBBBBBBBBB';
-    const renewing = vi.fn<ActionPost>(async () => ({ kind: 'renewSignIn', url }));
+    window.history.replaceState(
+      null,
+      '',
+      '/security?resume=AAAAAAAAAAAAAAAAAAAAAA'
+    );
+    const url =
+      '/auth/login?returnTo=%2Fsecurity%3Fresume%3DBBBBBBBBBBBBBBBBBBBBBB';
+    const renewing = vi.fn<ActionPost>(async () => ({
+      kind: 'renewSignIn',
+      url,
+    }));
     const navigate = vi.fn();
     const first = await render(
-      inEnglish(<ResumedAction csrf={CSRF} post={renewing} navigate={navigate} />)
+      inEnglish(
+        <ResumedAction csrf={CSRF} post={renewing} navigate={navigate} />
+      )
     );
-    await expect.poll(() => first.container.querySelector(`a[href="${url}"]`)).not.toBeNull();
+    await expect
+      .poll(() => first.container.querySelector(`a[href="${url}"]`))
+      .not.toBeNull();
     expect(navigate).toHaveBeenCalledWith(url);
 
     await first.unmount();
-    window.history.replaceState(null, '', '/security?renewed=BBBBBBBBBBBBBBBBBBBBBB');
+    window.history.replaceState(
+      null,
+      '',
+      '/security?renewed=BBBBBBBBBBBBBBBBBBBBBB'
+    );
     const read = vi.fn<ActionPost>(async () => ({
       kind: 'done',
       name: 'password.change',
@@ -68,7 +100,11 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
   });
 
   it('never says a renewed change was not made when its result is gone (#685)', async () => {
-    window.history.replaceState(null, '', '/security?tab=password&renewed=BBBBBBBBBBBBBBBBBBBBBB');
+    window.history.replaceState(
+      null,
+      '',
+      '/security?tab=password&renewed=BBBBBBBBBBBBBBBBBBBBBB'
+    );
     const post = vi.fn<ActionPost>(async () => ({ kind: 'closed' }));
     const screen = await render(
       inEnglish(<ResumedAction csrf={CSRF} post={post} navigate={vi.fn()} />)
@@ -83,7 +119,9 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
       id: 'BBBBBBBBBBBBBBBBBBBBBB',
     });
     expect(window.location.search).toBe('?tab=password');
-    expect(screen.container.textContent).not.toContain(en.t('account.action.closed'));
+    expect(screen.container.textContent).not.toContain(
+      en.t('account.action.closed')
+    );
   });
 
   const ID = 'AAAAAAAAAAAAAAAAAAAAAA';
@@ -93,11 +131,18 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     const post = vi.fn<ActionPost>(async (body) =>
       body['confirmed'] === true
         ? { kind: 'done', name: 'addressChange.start', data: null }
-        : { kind: 'confirm', id: ID, name: 'addressChange.start', detail: 'new@example.com' }
+        : {
+            kind: 'confirm',
+            id: ID,
+            name: 'addressChange.start',
+            detail: 'new@example.com',
+          }
     );
     await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
 
-    const question = page.getByRole('region', { name: en.t('account.action.confirm.heading') });
+    const question = page.getByRole('region', {
+      name: en.t('account.action.confirm.heading'),
+    });
     await expect.element(question).toHaveFocus();
     for (const text of [
       en.t('account.action.confirm.what.address-start'),
@@ -108,9 +153,13 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     }
     expect(post).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(page.getByRole('button', { name: en.t('account.action.confirm.yes') }));
+    await userEvent.click(
+      page.getByRole('button', { name: en.t('account.action.confirm.yes') })
+    );
 
-    await expect.element(page.getByText(en.t('account.action.done'))).toBeVisible();
+    await expect
+      .element(page.getByText(en.t('account.action.done')))
+      .toBeVisible();
     expect(post).toHaveBeenLastCalledWith({
       csrf: CSRF,
       returnTo: '/addresses',
@@ -129,9 +178,13 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     );
     await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
 
-    await userEvent.click(page.getByRole('button', { name: en.t('account.action.confirm.no') }));
+    await userEvent.click(
+      page.getByRole('button', { name: en.t('account.action.confirm.no') })
+    );
 
-    await expect.element(page.getByText(en.t('account.action.cancelled'))).toBeVisible();
+    await expect
+      .element(page.getByText(en.t('account.action.cancelled')))
+      .toBeVisible();
     expect(post).toHaveBeenCalledTimes(2);
     expect(post).toHaveBeenLastCalledWith({
       csrf: CSRF,
@@ -144,7 +197,9 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
   it('does nothing on a page that came back with no action to resume', async () => {
     window.history.replaceState(null, '', '/security');
     const post = vi.fn<ActionPost>();
-    const screen = await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
+    const screen = await render(
+      inEnglish(<ResumedAction csrf={CSRF} post={post} />)
+    );
     expect(post).not.toHaveBeenCalled();
     expect(screen.container.innerHTML).toBe('');
   });
@@ -154,10 +209,16 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     const post = vi.fn<ActionPost>(async () => {
       throw new TypeError('network');
     });
-    const screen = await render(inEnglish(<ResumedAction csrf={CSRF} post={post} />));
+    const screen = await render(
+      inEnglish(<ResumedAction csrf={CSRF} post={post} />)
+    );
     await expect
       .poll(() => screen.container.textContent)
-      .toContain(en.t('account.action.undecided', { errorCode: 'account_console_unreachable' }));
+      .toContain(
+        en.t('account.action.undecided', {
+          errorCode: 'account_console_unreachable',
+        })
+      );
   });
 
   /** A page under the shell that words the refusals of `name` on its own form. */
@@ -167,7 +228,11 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
   }
 
   it('hands a refusal to the page that words its action, and says nothing of it itself (#685)', async () => {
-    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    window.history.replaceState(
+      null,
+      '',
+      '/security?resume=AAAAAAAAAAAAAAAAAAAAAA'
+    );
     const refused: ActionResult = {
       kind: 'refused',
       status: 422,
@@ -177,7 +242,10 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     };
     const screen = await render(
       inEnglish(
-        <ResumedAction csrf={CSRF} post={vi.fn<ActionPost>(async () => refused)}>
+        <ResumedAction
+          csrf={CSRF}
+          post={vi.fn<ActionPost>(async () => refused)}
+        >
           <Claiming name="password.change" />
         </ResumedAction>
       )
@@ -190,7 +258,11 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
   });
 
   it('says a refusal itself when no page words its action', async () => {
-    window.history.replaceState(null, '', '/security?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    window.history.replaceState(
+      null,
+      '',
+      '/security?resume=AAAAAAAAAAAAAAAAAAAAAA'
+    );
     const refused: ActionResult = {
       kind: 'refused',
       status: 404,
@@ -199,7 +271,10 @@ describe('the resumed action (the shell, back from a new sign-in)', () => {
     };
     const screen = await render(
       inEnglish(
-        <ResumedAction csrf={CSRF} post={vi.fn<ActionPost>(async () => refused)}>
+        <ResumedAction
+          csrf={CSRF}
+          post={vi.fn<ActionPost>(async () => refused)}
+        >
           <Claiming name="password.change" />
         </ResumedAction>
       )
@@ -217,13 +292,20 @@ describe('what a finished action says', () => {
     const undecided: ActionResult[] = [
       { kind: 'refused', status: 502, code: 'account_api_unavailable' },
       UNREACHABLE,
-      { kind: 'refused', status: 504, code: 'unknown', name: 'password.change' },
+      {
+        kind: 'refused',
+        status: 504,
+        code: 'unknown',
+        name: 'password.change',
+      },
     ];
     const screen = await render(inEnglish(null));
     for (const result of undecided) {
       await screen.rerender(inEnglish(<ActionOutcome result={result} />));
       await expect
-        .poll(() => screen.container.textContent, { message: JSON.stringify(result) })
+        .poll(() => screen.container.textContent, {
+          message: JSON.stringify(result),
+        })
         .toBe(
           en.t('account.action.undecided', {
             errorCode: result.kind === 'refused' ? result.code : '',
@@ -233,12 +315,16 @@ describe('what a finished action says', () => {
     // The account API's own refusal, with its code, is a change not made.
     await screen.rerender(
       inEnglish(
-        <ActionOutcome result={{ kind: 'refused', status: 503, code: 'service_unavailable' }} />
+        <ActionOutcome
+          result={{ kind: 'refused', status: 503, code: 'service_unavailable' }}
+        />
       )
     );
     await expect
       .poll(() => screen.container.textContent)
-      .toBe(en.t('account.action.refused', { errorCode: 'service_unavailable' }));
+      .toBe(
+        en.t('account.action.refused', { errorCode: 'service_unavailable' })
+      );
   });
 });
 
@@ -249,27 +335,40 @@ describe('a section’s action', () => {
     readonly seen: ActionState[];
     readonly results: ActionResult[];
   }) {
-    const { state, run } = useAccountAction(CSRF, { post: props.post, navigate: props.navigate });
+    const { state, run } = useAccountAction(CSRF, {
+      post: props.post,
+      navigate: props.navigate,
+    });
     props.seen.push(state);
     return (
       <button
         type="button"
-        onClick={() => void run('test.change', { note: 'n' }).then((r) => props.results.push(r))}
+        onClick={() =>
+          void run('test.change', { note: 'n' }).then((r) =>
+            props.results.push(r)
+          )
+        }
       >
         run
       </button>
     );
   }
 
-  const press = () => userEvent.click(page.getByRole('button', { name: 'run' }));
+  const press = () =>
+    userEvent.click(page.getByRole('button', { name: 'run' }));
 
   it('follows a fresh-authentication challenge to the sign-in it names, coming back to this page', async () => {
     window.history.replaceState(null, '', '/security?tab=password');
-    const url = '/auth/login?maxAge=300&returnTo=%2Fsecurity%3Ftab%3Dpassword%26resume%3Dx';
+    const url =
+      '/auth/login?maxAge=300&returnTo=%2Fsecurity%3Ftab%3Dpassword%26resume%3Dx';
     const post = vi.fn<ActionPost>(async () => ({ kind: 'signInAgain', url }));
     const navigate = vi.fn();
     const seen: ActionState[] = [];
-    await render(inEnglish(<Probe post={post} navigate={navigate} seen={seen} results={[]} />));
+    await render(
+      inEnglish(
+        <Probe post={post} navigate={navigate} seen={seen} results={[]} />
+      )
+    );
     await press();
     await expect.poll(() => navigate.mock.calls).toEqual([[url]]);
     expect(post).toHaveBeenCalledWith({
@@ -285,7 +384,11 @@ describe('a section’s action', () => {
     const url = '/auth/login?returnTo=%2F%3Fresume%3Dx';
     const post = vi.fn<ActionPost>(async () => ({ kind: 'renewSignIn', url }));
     const navigate = vi.fn();
-    await render(inEnglish(<Probe post={post} navigate={navigate} seen={[]} results={[]} />));
+    await render(
+      inEnglish(
+        <Probe post={post} navigate={navigate} seen={[]} results={[]} />
+      )
+    );
     await press();
     await expect.poll(() => navigate.mock.calls).toEqual([[url]]);
   });
@@ -296,7 +399,11 @@ describe('a section’s action', () => {
     });
     const seen: ActionState[] = [];
     const results: ActionResult[] = [];
-    await render(inEnglish(<Probe post={post} navigate={vi.fn()} seen={seen} results={results} />));
+    await render(
+      inEnglish(
+        <Probe post={post} navigate={vi.fn()} seen={seen} results={results} />
+      )
+    );
     await press();
     await expect.poll(() => results).toEqual([UNREACHABLE]);
     expect(seen.at(-1)).toEqual({ kind: 'finished', result: UNREACHABLE });
@@ -315,17 +422,28 @@ describe('the post to the action route', () => {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
-    expect(await postAction({ action: 'resume', id: 'x' })).toEqual({ kind: 'closed' });
+    expect(await postAction({ action: 'resume', id: 'x' })).toEqual({
+      kind: 'closed',
+    });
   });
 
   it('reads a 401 as signed out, and an answer that is not the route’s as the console unreachable', async () => {
     answer(null, { status: 401 });
     expect(await postAction({})).toEqual({ kind: 'signedOut' });
-    answer('<html>error</html>', { status: 500, headers: { 'content-type': 'text/html' } });
+    answer('<html>error</html>', {
+      status: 500,
+      headers: { 'content-type': 'text/html' },
+    });
     expect(await postAction({})).toEqual({ ...UNREACHABLE, status: 500 });
-    answer('Payload too large', { status: 413, headers: { 'content-type': 'text/plain' } });
+    answer('Payload too large', {
+      status: 413,
+      headers: { 'content-type': 'text/plain' },
+    });
     expect(await postAction({})).toEqual({ ...UNREACHABLE, status: 413 });
-    answer('{', { status: 200, headers: { 'content-type': 'application/json' } });
+    answer('{', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
     expect(await postAction({})).toEqual(UNREACHABLE);
     vi.stubGlobal(
       'fetch',

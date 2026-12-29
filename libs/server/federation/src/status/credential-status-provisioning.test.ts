@@ -10,9 +10,9 @@ const BOTH = { trustAnchors: true, uriAllowlist: true } as const;
 
 describe('assertCredentialStatusProvisioned — the boot gate (#297/#378)', () => {
   it('refuses haip-1.0 when nothing is provisioned', () => {
-    expect(() => assertCredentialStatusProvisioned(VERIFIER_PROFILES['haip-1.0'])).toThrow(
-      /requires credential revocation checking/
-    );
+    expect(() =>
+      assertCredentialStatusProvisioned(VERIFIER_PROFILES['haip-1.0'])
+    ).toThrow(/requires credential revocation checking/);
   });
 
   it('defaults to the refusing answer, so a caller that forgets to thread it fails closed', () => {
@@ -20,7 +20,9 @@ describe('assertCredentialStatusProvisioned — the boot gate (#297/#378)', () =
       trustAnchors: false,
       uriAllowlist: false,
     });
-    expect(() => assertCredentialStatusProvisioned(VERIFIER_PROFILES['haip-1.0'])).toThrow();
+    expect(() =>
+      assertCredentialStatusProvisioned(VERIFIER_PROFILES['haip-1.0'])
+    ).toThrow();
   });
 
   it('names the anchors when only the allowlist is provisioned', () => {

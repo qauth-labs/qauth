@@ -3,14 +3,20 @@ import { Alert, CopyField } from '@qauth-labs/ui';
 import { decodeToken, numericDate, TIME_CLAIMS } from './jwt-decode';
 
 /** The members of a token response the console shows as tokens, in order. */
-const TOKEN_MEMBERS: readonly { readonly member: string; readonly label: string }[] = [
+const TOKEN_MEMBERS: readonly {
+  readonly member: string;
+  readonly label: string;
+}[] = [
   { member: 'access_token', label: 'access token' },
   { member: 'id_token', label: 'ID token' },
   { member: 'refresh_token', label: 'refresh token' },
 ];
 
 /** A JSON object as the page shows it: two-space indents, and each NumericDate as a time too. */
-function shown(object: Readonly<Record<string, unknown>>, times: boolean): string {
+function shown(
+  object: Readonly<Record<string, unknown>>,
+  times: boolean
+): string {
   const text = JSON.stringify(object, null, 2);
   if (!times) return text;
   const notes = TIME_CLAIMS.flatMap((claim) => {
@@ -26,7 +32,13 @@ function shown(object: Readonly<Record<string, unknown>>, times: boolean): strin
  * signature is not checked: the page says what the token holds, not that it
  * is genuine.
  */
-export function FlowTestToken({ label, token }: { label: string; token: string }) {
+export function FlowTestToken({
+  label,
+  token,
+}: {
+  label: string;
+  token: string;
+}) {
   const decoded = decodeToken(token);
   return (
     <section aria-label={`Test token: ${label}`} className="space-y-3">
@@ -39,19 +51,32 @@ export function FlowTestToken({ label, token }: { label: string; token: string }
       <CopyField label={label} value={token} />
       {decoded.kind === 'jws' ? (
         <>
-          <CopyField label={`${label} header`} value={shown(decoded.header, false)} multiline />
-          <CopyField label={`${label} claims`} value={shown(decoded.payload, true)} multiline />
+          <CopyField
+            label={`${label} header`}
+            value={shown(decoded.header, false)}
+            multiline
+          />
+          <CopyField
+            label={`${label} claims`}
+            value={shown(decoded.payload, true)}
+            multiline
+          />
         </>
       ) : decoded.kind === 'jwe' ? (
         <>
           <p className="text-body text-sm">
             This token is encrypted (a JWE): only its header can be read here.
           </p>
-          <CopyField label={`${label} header`} value={shown(decoded.header, false)} multiline />
+          <CopyField
+            label={`${label} header`}
+            value={shown(decoded.header, false)}
+            multiline
+          />
         </>
       ) : (
         <p className="text-body text-sm">
-          This token is not a JWT, so there is nothing to decode: only the realm can read it.
+          This token is not a JWT, so there is nothing to decode: only the realm
+          can read it.
         </p>
       )}
     </section>
@@ -75,9 +100,10 @@ export function FlowTestResponse({
   return (
     <div className="space-y-6">
       <Alert variant="warning" title="These are test tokens.">
-        They are real tokens of your client, issued for this run. Decoding happens in your browser
-        and checks no signature. Keep them out of anything you share, and revoke the refresh token
-        from the client’s page when you are done.
+        They are real tokens of your client, issued for this run. Decoding
+        happens in your browser and checks no signature. Keep them out of
+        anything you share, and revoke the refresh token from the client’s page
+        when you are done.
       </Alert>
       <CopyField
         label="token response"

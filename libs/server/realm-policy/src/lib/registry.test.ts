@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { PolicyDefinitionError, policyField, type PolicyFieldAnnotations } from './field';
+import {
+  PolicyDefinitionError,
+  policyField,
+  type PolicyFieldAnnotations,
+} from './field';
 import { createPolicyRegistry, type PolicyGroupShape } from './registry';
 
-const DOC = { summary: 'A setting for this test.', link: 'https://docs.qauth.dev/reference/' };
+const DOC = {
+  summary: 'A setting for this test.',
+  link: 'https://docs.qauth.dev/reference/',
+};
 
 const lifetime = (overrides: Partial<PolicyFieldAnnotations<number>> = {}) =>
   policyField(z.number().int().positive(), {
@@ -36,17 +43,23 @@ describe('registerPolicyGroup', () => {
   it('refuses a second group with a clashing name', () => {
     const registry = createPolicyRegistry();
     registry.registerPolicyGroup('sessions', { idleSeconds: lifetime() });
-    expect(() => registry.registerPolicyGroup('sessions', { maxSeconds: lifetime() })).toThrow(
-      new PolicyDefinitionError('a policy group named "sessions" is already registered')
+    expect(() =>
+      registry.registerPolicyGroup('sessions', { maxSeconds: lifetime() })
+    ).toThrow(
+      new PolicyDefinitionError(
+        'a policy group named "sessions" is already registered'
+      )
     );
-    expect(() => registry.registerPolicyGroup('Sessions', { maxSeconds: lifetime() })).toThrow(
-      PolicyDefinitionError
-    );
-    expect(() => registry.registerPolicyGroup('sessionS', { maxSeconds: lifetime() })).toThrow(
-      /differs only in case from the registered group "sessions"/
-    );
+    expect(() =>
+      registry.registerPolicyGroup('Sessions', { maxSeconds: lifetime() })
+    ).toThrow(PolicyDefinitionError);
+    expect(() =>
+      registry.registerPolicyGroup('sessionS', { maxSeconds: lifetime() })
+    ).toThrow(/differs only in case from the registered group "sessions"/);
     expect(registry.groups()).toEqual(['sessions']);
-    expect(registry.fields().map((entry) => entry.path)).toEqual(['sessions.idleSeconds']);
+    expect(registry.fields().map((entry) => entry.path)).toEqual([
+      'sessions.idleSeconds',
+    ]);
   });
 
   it.each([
@@ -57,10 +70,25 @@ describe('registerPolicyGroup', () => {
       /lower camelCase/,
     ],
     ['an empty group', 'empty', {}, /at least one field/],
-    ['a member that is neither a field nor a group', 'odd', { a: 5 }, /made by policyField/],
-    ['a member given as a list', 'odd', { a: [lifetime()] }, /made by policyField/],
+    [
+      'a member that is neither a field nor a group',
+      'odd',
+      { a: 5 },
+      /made by policyField/,
+    ],
+    [
+      'a member given as a list',
+      'odd',
+      { a: [lifetime()] },
+      /made by policyField/,
+    ],
     ['an empty nested group', 'nested', { inner: {} }, /at least one field/],
-    ['a member name with a dot', 'odd', { 'a.b': lifetime() }, /lower camelCase/],
+    [
+      'a member name with a dot',
+      'odd',
+      { 'a.b': lifetime() },
+      /lower camelCase/,
+    ],
     [
       'members that differ only in case',
       'odd',
@@ -81,9 +109,9 @@ describe('registerPolicyGroup', () => {
     ],
   ])('refuses %s', (_name, name, shape, message) => {
     const registry = createPolicyRegistry();
-    expect(() => registry.registerPolicyGroup(name, shape as unknown as PolicyGroupShape)).toThrow(
-      message
-    );
+    expect(() =>
+      registry.registerPolicyGroup(name, shape as unknown as PolicyGroupShape)
+    ).toThrow(message);
     expect(registry.groups()).toEqual([]);
   });
 
@@ -91,12 +119,12 @@ describe('registerPolicyGroup', () => {
     'refuses %s, which Object.prototype already has, as a group or a member name',
     (name) => {
       const registry = createPolicyRegistry();
-      expect(() => registry.registerPolicyGroup(name, { a: lifetime() })).toThrow(
-        /Object\.prototype/
-      );
-      expect(() => registry.registerPolicyGroup('sessions', { [name]: lifetime() })).toThrow(
-        /Object\.prototype/
-      );
+      expect(() =>
+        registry.registerPolicyGroup(name, { a: lifetime() })
+      ).toThrow(/Object\.prototype/);
+      expect(() =>
+        registry.registerPolicyGroup('sessions', { [name]: lifetime() })
+      ).toThrow(/Object\.prototype/);
       expect(registry.groups()).toEqual([]);
     }
   );
@@ -104,13 +132,13 @@ describe('registerPolicyGroup', () => {
   it('holds a field from another copy of the library, or a forged one, to the same rules', () => {
     const registry = createPolicyRegistry();
     const forged = { ...lifetime(), securityWhen: 'loosening-or-widening' };
-    expect(() => registry.registerPolicyGroup('sessions', { maxSeconds: forged as never })).toThrow(
-      /sessions\.maxSeconds: securityWhen "loosening-or-widening"/
-    );
+    expect(() =>
+      registry.registerPolicyGroup('sessions', { maxSeconds: forged as never })
+    ).toThrow(/sessions\.maxSeconds: securityWhen "loosening-or-widening"/);
     const silentSecret = { ...secret(), securityWhen: 'never', effects: [] };
-    expect(() => registry.registerPolicyGroup('sessions', { key: silentSecret as never })).toThrow(
-      /sessions\.key: a secret field/
-    );
+    expect(() =>
+      registry.registerPolicyGroup('sessions', { key: silentSecret as never })
+    ).toThrow(/sessions\.key: a secret field/);
     expect(registry.groups()).toEqual([]);
     // A copy that keeps the rules is accepted: the brand is shared across copies.
     registry.registerPolicyGroup('sessions', { maxSeconds: { ...lifetime() } });
@@ -153,7 +181,9 @@ describe('registerPolicyGroup', () => {
     registry.registerPolicyGroup('sessions', { required: field as never });
     expect(reads).toBe(1);
     // true to false loosens a true-is-stricter field, so it is a security change.
-    expect(registry.diffPolicies({}, { sessions: { required: false } }).changes).toEqual([
+    expect(
+      registry.diffPolicies({}, { sessions: { required: false } }).changes
+    ).toEqual([
       expect.objectContaining({ direction: 'loosening', class: 'security' }),
     ]);
   });
@@ -161,7 +191,9 @@ describe('registerPolicyGroup', () => {
   it('keeps a secret secret when the value given is turned into a plain field after registration', () => {
     const registry = createPolicyRegistry();
     const field: Record<string, unknown> = { ...secret() };
-    registry.registerPolicyGroup('sessions', { upstream: { clientSecret: field as never } });
+    registry.registerPolicyGroup('sessions', {
+      upstream: { clientSecret: field as never },
+    });
     Object.assign(field, { secret: false, securityWhen: 'never', effects: [] });
     const diff = registry.diffPolicies(
       {},
@@ -181,7 +213,9 @@ describe('registerPolicyGroup', () => {
 
   it('refuses a seed key that already seeds another field, and registers nothing of the group', () => {
     const registry = createPolicyRegistry();
-    registry.registerPolicyGroup('first', { a: lifetime({ seedEnv: 'TEST_LIFETIME' }) });
+    registry.registerPolicyGroup('first', {
+      a: lifetime({ seedEnv: 'TEST_LIFETIME' }),
+    });
     expect(() =>
       registry.registerPolicyGroup('second', {
         b: lifetime(),
@@ -214,19 +248,26 @@ describe('registerPolicyGroup', () => {
       tokens: { accessSeconds: 60 },
       sessions: { maxSeconds: 7200, upstream: {} },
     });
-    expect(registry.diffPolicies({}, { sessions: { maxSeconds: 7200 } }).changes).toEqual([
+    expect(
+      registry.diffPolicies({}, { sessions: { maxSeconds: 7200 } }).changes
+    ).toEqual([
       expect.objectContaining({
         path: 'sessions.maxSeconds',
         direction: 'loosening',
         class: 'security',
       }),
     ]);
-    expect(registry.toRepresentation({}, ['sessions.upstream.clientSecret'])).toEqual({
+    expect(
+      registry.toRepresentation({}, ['sessions.upstream.clientSecret'])
+    ).toEqual({
       tokens: { accessSeconds: 60 },
       sessions: { maxSeconds: 3600, upstream: { clientSecretSet: true } },
     });
     const json = registry.toJsonSchema('representation');
-    expect(Object.keys(json['properties'] as object)).toEqual(['tokens', 'sessions']);
+    expect(Object.keys(json['properties'] as object)).toEqual([
+      'tokens',
+      'sessions',
+    ]);
   });
 });
 
@@ -235,13 +276,17 @@ describe('createPolicyRegistry', () => {
     expect(createPolicyRegistry({ version: '1-rc.3' }).version).toBe('1-rc.3');
     expect(createPolicyRegistry({ version: '1' }).version).toBe('1');
     for (const version of ['v1', '1.0', '1-rc', '1-rc.01', '01', '']) {
-      expect(() => createPolicyRegistry({ version }), version).toThrow(PolicyDefinitionError);
+      expect(() => createPolicyRegistry({ version }), version).toThrow(
+        PolicyDefinitionError
+      );
     }
   });
 
   it('refuses a view it does not know, and parsing the representation', () => {
     const registry = createPolicyRegistry();
     expect(() => registry.schema('patch' as never)).toThrow(/not a view/);
-    expect(() => registry.parse({}, 'representation' as never)).toThrow(/cannot be parsed/);
+    expect(() => registry.parse({}, 'representation' as never)).toThrow(
+      /cannot be parsed/
+    );
   });
 });

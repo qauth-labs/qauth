@@ -61,7 +61,8 @@ export const USERS_OPERATIONS = [
 ] as const;
 
 /** A UUID, as the admin API names an account and a role. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A day as the day filters take it: `YYYY-MM-DD`. */
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -187,7 +188,9 @@ const TAB_SET: ReadonlySet<string> = new Set(USER_TABS);
 /** The tab `?tab=` names: the overview unless it names another tab. */
 export function userTabOf(url: URL | undefined): UserTab {
   const tab = url?.searchParams.get('tab');
-  return tab !== null && tab !== undefined && TAB_SET.has(tab) ? (tab as UserTab) : 'overview';
+  return tab !== null && tab !== undefined && TAB_SET.has(tab)
+    ? (tab as UserTab)
+    : 'overview';
 }
 
 /**
@@ -262,9 +265,17 @@ export type UserView =
   | ListFailure;
 
 /** `value` as one line of text of at most `max` characters, trimmed; `undefined` for anything else. */
-function textOf(value: string | null | undefined, max: number): string | undefined {
+function textOf(
+  value: string | null | undefined,
+  max: number
+): string | undefined {
   const text = value?.trim();
-  if (text === undefined || text === '' || text.length > max || CONTROL.test(text)) {
+  if (
+    text === undefined ||
+    text === '' ||
+    text.length > max ||
+    CONTROL.test(text)
+  ) {
     return undefined;
   }
   return text;
@@ -285,12 +296,20 @@ export function filtersOf(params: URLSearchParams): UserFilters {
   const role = params.get('role');
   const attribute = textOf(params.get('attribute'), 255);
   const attributeValue =
-    attribute === undefined ? undefined : textOf(params.get('attributeValue'), 1024);
+    attribute === undefined
+      ? undefined
+      : textOf(params.get('attributeValue'), 1024);
   const entries: [keyof UserFilters, string | undefined][] = [
     ['q', textOf(params.get('q'), 255)],
-    ['enabled', enabled === 'true' || enabled === 'false' ? enabled : undefined],
+    [
+      'enabled',
+      enabled === 'true' || enabled === 'false' ? enabled : undefined,
+    ],
     ['credentialType', textOf(params.get('credentialType'), 64)],
-    ['role', role !== null && UUID_PATTERN.test(role) ? role.toLowerCase() : undefined],
+    [
+      'role',
+      role !== null && UUID_PATTERN.test(role) ? role.toLowerCase() : undefined,
+    ],
     ['attribute', attribute],
     ['attributeValue', attributeValue],
     ['createdFrom', dayOf(params.get('createdFrom'))],
@@ -298,7 +317,9 @@ export function filtersOf(params: URLSearchParams): UserFilters {
     ['signedInFrom', dayOf(params.get('signedInFrom'))],
     ['signedInTo', dayOf(params.get('signedInTo'))],
   ];
-  return Object.fromEntries(entries.filter(([, value]) => value !== undefined)) as UserFilters;
+  return Object.fromEntries(
+    entries.filter(([, value]) => value !== undefined)
+  ) as UserFilters;
 }
 
 /** The start of `day` in UTC, as the admin API takes a time. */
@@ -316,23 +337,30 @@ export function listQueryOf(filters: UserFilters): Record<string, string> {
   const query: Record<string, string> = {};
   if (filters.q !== undefined) query['q'] = filters.q;
   if (filters.enabled !== undefined) query['enabled'] = filters.enabled;
-  if (filters.credentialType !== undefined) query['credentialType'] = filters.credentialType;
+  if (filters.credentialType !== undefined)
+    query['credentialType'] = filters.credentialType;
   if (filters.role !== undefined) query['role'] = filters.role;
   if (filters.attribute !== undefined) query['attribute'] = filters.attribute;
-  if (filters.attributeValue !== undefined) query['attributeValue'] = filters.attributeValue;
-  if (filters.createdFrom !== undefined) query['createdAfter'] = startOf(filters.createdFrom);
-  if (filters.createdTo !== undefined) query['createdBefore'] = dayAfter(filters.createdTo);
+  if (filters.attributeValue !== undefined)
+    query['attributeValue'] = filters.attributeValue;
+  if (filters.createdFrom !== undefined)
+    query['createdAfter'] = startOf(filters.createdFrom);
+  if (filters.createdTo !== undefined)
+    query['createdBefore'] = dayAfter(filters.createdTo);
   if (filters.signedInFrom !== undefined) {
     query['lastSignInAfter'] = startOf(filters.signedInFrom);
   }
-  if (filters.signedInTo !== undefined) query['lastSignInBefore'] = dayAfter(filters.signedInTo);
+  if (filters.signedInTo !== undefined)
+    query['lastSignInBefore'] = dayAfter(filters.signedInTo);
   return query;
 }
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(url: URL | undefined): string | undefined {
   const cursor = url?.searchParams.get('cursor');
-  return cursor !== null && cursor !== undefined && /^[\x21-\x7e]{1,512}$/.test(cursor)
+  return cursor !== null &&
+    cursor !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(cursor)
     ? cursor
     : undefined;
 }
@@ -340,7 +368,9 @@ function cursorOf(url: URL | undefined): string | undefined {
 /** What `?done=` says the change before this page load did, or `null`. */
 function doneOf(url: URL | undefined): UsersDone | null {
   const done = url?.searchParams.get('done');
-  return done !== null && done !== undefined && DONE_SET.has(done) ? (done as UsersDone) : null;
+  return done !== null && done !== undefined && DONE_SET.has(done)
+    ? (done as UsersDone)
+    : null;
 }
 
 /** The most pages of roles the role filter reads: 1,000 roles of a realm and its clients. */
@@ -363,10 +393,14 @@ async function realmRoles(
       for (let read = 0; read < ROLE_PAGES; read += 1) {
         const page = await admin.roles.list({
           path: { realmId },
-          query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+          query: {
+            limit: LIST_LIMIT,
+            ...(cursor === undefined ? {} : { cursor }),
+          },
         });
         for (const role of page.data.items) {
-          if (role.client_id === null) options.push({ id: role.id, name: role.name });
+          if (role.client_id === null)
+            options.push({ id: role.id, name: role.name });
         }
         if (page.data.nextCursor === null) break;
         cursor = page.data.nextCursor;
@@ -383,13 +417,19 @@ async function realmRoles(
 /** A page of one of the account's lists, read with `read`, starting at `cursor`. */
 async function tabList<T>(
   read: (query: { limit: number; cursor?: string }) => Promise<{
-    readonly data: { readonly items: readonly T[]; readonly nextCursor: string | null };
+    readonly data: {
+      readonly items: readonly T[];
+      readonly nextCursor: string | null;
+    };
   }>,
   cursor: string | undefined,
   what: string
 ): Promise<TabList<T>> {
   try {
-    const page = await read({ limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) });
+    const page = await read({
+      limit: LIST_LIMIT,
+      ...(cursor === undefined ? {} : { cursor }),
+    });
     return {
       kind: 'shown',
       items: page.data.items,
@@ -505,7 +545,8 @@ export async function loadUser(userId: string): Promise<UserView> {
     // The admin API answers 404 for an account the realm does not hold, and for a realm no
     // grant of the admin's covers: the realm selector offers only realms the admin reaches, so
     // a 404 here is the account's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the account');
   }
 }

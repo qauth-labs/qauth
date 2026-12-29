@@ -29,7 +29,11 @@ type OutcomePreview = keyof typeof OUTCOME_PREVIEWS;
  * the page's loading and error states, each account of `RECOVERY_CODES_PREVIEWS`
  * in place of the signed-in person's, and each state of `OUTCOME_PREVIEWS`.
  */
-type RecoveryCodesState = 'loading' | 'error' | RecoveryCodesPreview | OutcomePreview;
+type RecoveryCodesState =
+  | 'loading'
+  | 'error'
+  | RecoveryCodesPreview
+  | OutcomePreview;
 
 const isCodesPreview = (value: unknown): value is RecoveryCodesPreview =>
   typeof value === 'string' && Object.hasOwn(RECOVERY_CODES_PREVIEWS, value);
@@ -38,7 +42,9 @@ const isOutcomePreview = (value: unknown): value is OutcomePreview =>
   typeof value === 'string' && Object.hasOwn(OUTCOME_PREVIEWS, value);
 
 /** The page's search: `state` in the checks' build alone, nothing in any other. */
-function recoveryCodesSearch(search: Record<string, unknown>): { state?: RecoveryCodesState } {
+function recoveryCodesSearch(search: Record<string, unknown>): {
+  state?: RecoveryCodesState;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
   return state === 'loading' ||
@@ -50,17 +56,22 @@ function recoveryCodesSearch(search: Record<string, unknown>): { state?: Recover
 }
 
 /** The page's data, on the server alone: the account API's answers, or a state the checks show. */
-const recoveryCodes = createServerOnlyFn((preview: RecoveryCodesPreview | undefined) =>
-  STATE_PREVIEW && preview !== undefined
-    ? Promise.resolve(RECOVERY_CODES_PREVIEWS[preview])
-    : loadRecoveryCodes()
+const recoveryCodes = createServerOnlyFn(
+  (preview: RecoveryCodesPreview | undefined) =>
+    STATE_PREVIEW && preview !== undefined
+      ? Promise.resolve(RECOVERY_CODES_PREVIEWS[preview])
+      : loadRecoveryCodes()
 );
 
 /**
  * The page's loading state, under its heading and its way back, or its error
  * state, which brings its own heading and names the request's trace id.
  */
-function RecoveryCodesState({ state }: { readonly state: 'loading' | 'error' }) {
+function RecoveryCodesState({
+  state,
+}: {
+  readonly state: 'loading' | 'error';
+}) {
   const traceId = useTraceId();
   if (state === 'error') return <SectionError traceId={traceId} />;
   return (
@@ -100,10 +111,19 @@ function RecoveryCodesRoute() {
   const loaded = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <RecoveryCodesState state="loading" />;
-  if (STATE_PREVIEW && state === 'error') return <RecoveryCodesState state="error" />;
-  const preview = STATE_PREVIEW && isOutcomePreview(state) ? OUTCOME_PREVIEWS[state] : undefined;
+  if (STATE_PREVIEW && state === 'loading')
+    return <RecoveryCodesState state="loading" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <RecoveryCodesState state="error" />;
+  const preview =
+    STATE_PREVIEW && isOutcomePreview(state)
+      ? OUTCOME_PREVIEWS[state]
+      : undefined;
   return (
-    <RecoveryCodesPage codes={loaded} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <RecoveryCodesPage
+      codes={loaded}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

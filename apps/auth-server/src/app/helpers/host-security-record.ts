@@ -35,7 +35,9 @@ type AdminAuditLog = Repositories['adminAuditLog'];
 export type HostAuditEntry = Parameters<AdminAuditLog['appendAdminAudit']>[1];
 
 /** The transaction the run's approval is used up in, which its record commits in. */
-export type HostRecordTransaction = Parameters<AdminAuditLog['appendAdminAudit']>[0];
+export type HostRecordTransaction = Parameters<
+  AdminAuditLog['appendAdminAudit']
+>[0];
 
 /** An event as the event store takes it. */
 export type HostSecurityEvent = Parameters<Repositories['events']['emit']>[1];
@@ -70,11 +72,18 @@ export function eventActorOf(actor: SecurityOperationActor) {
  */
 export function checkHostSecurityRecord(record: HostSecurityRecord): void {
   const { audit, events } = record;
-  if (audit.actorKind !== 'break_glass_operator' || audit.operationClass !== 'security') {
-    throw new TypeError("A host record is a security operation by this host's operator");
+  if (
+    audit.actorKind !== 'break_glass_operator' ||
+    audit.operationClass !== 'security'
+  ) {
+    throw new TypeError(
+      "A host record is a security operation by this host's operator"
+    );
   }
   if (events.length === 0) {
-    throw new TypeError('A host run is announced by at least one critical security event');
+    throw new TypeError(
+      'A host run is announced by at least one critical security event'
+    );
   }
   for (const event of events) {
     const definition = getEventType(event.type);
@@ -84,13 +93,22 @@ export function checkHostSecurityRecord(record: HostSecurityRecord): void {
       definition.severity !== 'critical' ||
       definition.security !== true
     ) {
-      throw new TypeError(`${event.type} is not a critical security event of the admin category`);
+      throw new TypeError(
+        `${event.type} is not a critical security event of the admin category`
+      );
     }
     if (event.realm !== audit.realmId) {
-      throw new TypeError(`${event.type} is announced in another realm than the run's audit row`);
+      throw new TypeError(
+        `${event.type} is announced in another realm than the run's audit row`
+      );
     }
-    if (event.actor?.type !== 'operator_cli' || event.actor.id !== audit.actorId) {
-      throw new TypeError(`${event.type} names another actor than the run's audit row`);
+    if (
+      event.actor?.type !== 'operator_cli' ||
+      event.actor.id !== audit.actorId
+    ) {
+      throw new TypeError(
+        `${event.type} names another actor than the run's audit row`
+      );
     }
   }
 }

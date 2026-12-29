@@ -19,7 +19,10 @@ import {
   displayedClient,
   sessionClientsOf,
 } from '../users/account-data';
-import { requesterOf, requiredActionRequesterSchema } from '../users/required-actions';
+import {
+  requesterOf,
+  requiredActionRequesterSchema,
+} from '../users/required-actions';
 
 /**
  * WHAT THE ADMIN API SHOWS OF A REALM'S SESSIONS (ADR-020 §3 and its
@@ -41,7 +44,9 @@ import { requesterOf, requiredActionRequesterSchema } from '../users/required-ac
 type Sessions = FastifyInstance['repositories']['sessions'];
 type LiveRow = Awaited<ReturnType<Sessions['listLiveForRealm']>>[number];
 type SessionRow = LiveRow['session'];
-type DeliveryRow = Awaited<ReturnType<Sessions['listLogoutDeliveries']>>[number];
+type DeliveryRow = Awaited<
+  ReturnType<Sessions['listLogoutDeliveries']>
+>[number];
 
 /** The sessions `realms.sessions.list` answers. */
 export const REALM_SESSION_STATES = ['live', 'ended'] as const;
@@ -61,15 +66,20 @@ export const adminSessionLogoutDeliverySchema = z
     queuedAt: timestamp,
     attempts: z.int().min(0),
     nextAttemptAt: timestamp.nullable().meta({
-      description: 'When the next attempt is due; null while it is queued and once it is over.',
+      description:
+        'When the next attempt is due; null while it is queued and once it is over.',
     }),
     lastStatusCode: z.int().nullable().meta({
-      description: 'The HTTP status the client last answered; null when it answered none.',
+      description:
+        'The HTTP status the client last answered; null when it answered none.',
     }),
     lastError: z.string().nullable().meta({
-      description: 'Why the last attempt failed, as a short class such as timeout.',
+      description:
+        'Why the last attempt failed, as a short class such as timeout.',
     }),
-    finishedAt: timestamp.nullable().meta({ description: 'When it was delivered or given up.' }),
+    finishedAt: timestamp
+      .nullable()
+      .meta({ description: 'When it was delivered or given up.' }),
   })
   .meta({ id: 'AdminSessionLogoutDelivery' });
 
@@ -122,7 +132,9 @@ export const adminRealmSessionSchema = z
   .meta({ id: 'AdminRealmSession' });
 
 /** What `realms.sessions.list` answers. */
-export const adminRealmSessionListSchema = pageSchema(adminRealmSessionSchema).meta({
+export const adminRealmSessionListSchema = pageSchema(
+  adminRealmSessionSchema
+).meta({
   id: 'AdminRealmSessionList',
 });
 
@@ -135,7 +147,8 @@ export const adminRealmSessionRevocationSchema = z
         'admin: realms.sessions.revokeAll started it. key_retired: keys.retire did, for the sessions the key served.',
     }),
     retiredKid: z.string().nullable().meta({
-      description: 'The kid of the retired key, for key_retired; null otherwise.',
+      description:
+        'The kid of the retired key, for key_retired; null otherwise.',
     }),
     activeSince: timestamp.nullable().meta({
       description:
@@ -145,7 +158,10 @@ export const adminRealmSessionRevocationSchema = z
       description:
         'running: sessions are still being ended. completed: no session it covers is left. A run whose server stops is taken over by another within two minutes; it never ends half way.',
     }),
-    total: z.int().min(0).meta({ description: 'The sessions it covered when it started.' }),
+    total: z
+      .int()
+      .min(0)
+      .meta({ description: 'The sessions it covered when it started.' }),
     ended: z.int().min(0).meta({
       description:
         'The sessions it ended so far. It may stay below total, when a session ended some other way first.',
@@ -154,7 +170,9 @@ export const adminRealmSessionRevocationSchema = z
       description:
         'The sign-ins whose refresh tokens it revoked: all of them at once when it started, and those a session opened before it was reached, as it completes.',
     }),
-    requestedBy: requiredActionRequesterSchema.meta({ description: 'The admin who asked for it.' }),
+    requestedBy: requiredActionRequesterSchema.meta({
+      description: 'The admin who asked for it.',
+    }),
     startedAt: timestamp,
     updatedAt: timestamp.meta({ description: 'When it last ended sessions.' }),
     finishedAt: timestamp.nullable(),
@@ -162,11 +180,17 @@ export const adminRealmSessionRevocationSchema = z
   .meta({ id: 'AdminRealmSessionRevocation' });
 
 export type AdminRealmSession = z.infer<typeof adminRealmSessionSchema>;
-export type AdminRealmSessionRevocation = z.infer<typeof adminRealmSessionRevocationSchema>;
-type AdminSessionLogoutDelivery = z.infer<typeof adminSessionLogoutDeliverySchema>;
+export type AdminRealmSessionRevocation = z.infer<
+  typeof adminRealmSessionRevocationSchema
+>;
+type AdminSessionLogoutDelivery = z.infer<
+  typeof adminSessionLogoutDeliverySchema
+>;
 
 /** A sign-out's record, as the admin API shows it. */
-export function adminRealmSessionRevocationOf(record: RealmSignOut): AdminRealmSessionRevocation {
+export function adminRealmSessionRevocationOf(
+  record: RealmSignOut
+): AdminRealmSessionRevocation {
   return {
     id: record.id,
     reason: record.reason,
@@ -184,7 +208,10 @@ export function adminRealmSessionRevocationOf(record: RealmSignOut): AdminRealmS
 }
 
 /** The address of a sign-out, as the answer that started it names it. */
-export function revocationLocation(realmId: string, revocationId: string): string {
+export function revocationLocation(
+  realmId: string,
+  revocationId: string
+): string {
   return `/admin/v1-rc.0/realms/${realmId}/session-revocations/${revocationId}`;
 }
 
@@ -216,7 +243,8 @@ export async function pageRealmSessions(
   const live = page.state === 'live';
   const names = new Map<string, string | null>();
   let clients: ReadonlyMap<string, AdminUserClient> = new Map();
-  let deliveries: ReadonlyMap<string, readonly AdminSessionLogoutDelivery[]> = new Map();
+  let deliveries: ReadonlyMap<string, readonly AdminSessionLogoutDelivery[]> =
+    new Map();
   return readPage(
     {
       // Each list's cursors are its own: they hold a different time.
@@ -230,7 +258,10 @@ export async function pageRealmSessions(
       item: ({ session, clients: served }: ListedRow): AdminRealmSession => ({
         sessionId: session.id,
         state: page.state,
-        user: { id: session.userId, displayName: names.get(session.userId) ?? null },
+        user: {
+          id: session.userId,
+          displayName: names.get(session.userId) ?? null,
+        },
         kind: session.kind,
         signedInAt: rfc3339(session.authTime),
         createdAt: rfc3339(session.createdAt),
@@ -259,10 +290,13 @@ export async function pageRealmSessions(
             {
               limit: keyset.limit,
               now: page.now,
-              defaultMaxLifespanMs: page.settings.defaultMaxLifespanSeconds * 1000,
+              defaultMaxLifespanMs:
+                page.settings.defaultMaxLifespanSeconds * 1000,
               ...(keyset.after === undefined
                 ? {}
-                : { after: { createdAt: keyset.after.at, id: keyset.after.id } }),
+                : {
+                    after: { createdAt: keyset.after.at, id: keyset.after.id },
+                  }),
             },
             tx
           )
@@ -273,7 +307,12 @@ export async function pageRealmSessions(
                 limit: keyset.limit,
                 ...(keyset.after === undefined
                   ? {}
-                  : { after: { revokedAt: keyset.after.at, id: keyset.after.id } }),
+                  : {
+                      after: {
+                        revokedAt: keyset.after.at,
+                        id: keyset.after.id,
+                      },
+                    }),
               },
               tx
             )
@@ -281,7 +320,11 @@ export async function pageRealmSessions(
       const shown = rows.slice(0, page.limit);
       const people = [...new Set(shown.map(({ session }) => session.userId))];
       if (people.length > 0) {
-        for (const row of await server.repositories.users.findProfileNames(realmId, people, tx)) {
+        for (const row of await server.repositories.users.findProfileNames(
+          realmId,
+          people,
+          tx
+        )) {
           names.set(row.id, joinedNameOf(row) ?? null);
         }
       }
@@ -307,11 +350,19 @@ async function deliveriesOf(
   tx: DataTransaction
 ): Promise<ReadonlyMap<string, readonly AdminSessionLogoutDelivery[]>> {
   if (sessionIds.length === 0) return new Map();
-  const rows = await server.repositories.sessions.listLogoutDeliveries(realmId, sessionIds, tx);
+  const rows = await server.repositories.sessions.listLogoutDeliveries(
+    realmId,
+    sessionIds,
+    tx
+  );
   const clients = new Map<string, AdminUserClient>();
   // One read per client, not per delivery: a page's sessions share a few.
   for (const clientId of new Set(rows.map((row) => row.clientId))) {
-    const client = await server.repositories.oauthClients.findByClientId(realmId, clientId, tx);
+    const client = await server.repositories.oauthClients.findByClientId(
+      realmId,
+      clientId,
+      tx
+    );
     clients.set(
       clientId,
       displayedClient(
@@ -338,14 +389,18 @@ async function deliveriesOf(
   return bySession;
 }
 
-function deliveryOf(row: DeliveryRow, client: AdminUserClient): AdminSessionLogoutDelivery {
+function deliveryOf(
+  row: DeliveryRow,
+  client: AdminUserClient
+): AdminSessionLogoutDelivery {
   const { delivery } = row;
   return {
     client,
     status: delivery?.status ?? 'queued',
     queuedAt: rfc3339(row.queuedAt),
     attempts: delivery?.attempts ?? 0,
-    nextAttemptAt: delivery?.status === 'pending' ? rfc3339(delivery.nextAttemptAt) : null,
+    nextAttemptAt:
+      delivery?.status === 'pending' ? rfc3339(delivery.nextAttemptAt) : null,
     lastStatusCode: delivery?.lastStatusCode ?? null,
     lastError: delivery?.lastErrorClass ?? null,
     finishedAt: rfc3339OrNull(delivery?.finishedAt ?? null),

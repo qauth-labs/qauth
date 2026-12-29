@@ -2,7 +2,11 @@ import { Alert, Button, Link } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { type ChangeEvent, useId, useState } from 'react';
 
-import { hasPngSignature, LOGO_MAX_BYTES, LOGO_MEDIA_TYPE } from '../server/logo-image';
+import {
+  hasPngSignature,
+  LOGO_MAX_BYTES,
+  LOGO_MEDIA_TYPE,
+} from '../server/logo-image';
 import type { LogoChange, LogoResult } from '../server/logo-store';
 import { ConfirmRemoval } from './user-credentials';
 
@@ -151,8 +155,10 @@ export function LogoField<Logo extends ShownLogo>({
 
   const upload = async (file: File) => {
     // Refused at once, with nothing sent: a file that is not a PNG, or one over 256 KiB.
-    if (file.type !== LOGO_MEDIA_TYPE) return failed(t('admin.brand.logo.not-png'));
-    if (file.size > LOGO_MAX_BYTES) return failed(t('admin.brand.logo.too-large'));
+    if (file.type !== LOGO_MEDIA_TYPE)
+      return failed(t('admin.brand.logo.not-png'));
+    if (file.size > LOGO_MAX_BYTES)
+      return failed(t('admin.brand.logo.too-large'));
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(await file.arrayBuffer());
@@ -219,7 +225,10 @@ export function LogoField<Logo extends ShownLogo>({
       )}
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={inputId} className="text-foreground text-sm font-medium">
+          <label
+            htmlFor={inputId}
+            className="text-foreground text-sm font-medium"
+          >
             {texts.upload}
           </label>
           <input
@@ -244,10 +253,14 @@ export function LogoField<Logo extends ShownLogo>({
           </Button>
         )}
       </div>
-      {state.kind === 'busy' ? <Alert variant="info">{t('admin.brand.logo.saving')}</Alert> : null}
+      {state.kind === 'busy' ? (
+        <Alert variant="info">{t('admin.brand.logo.saving')}</Alert>
+      ) : null}
       {state.kind === 'done' ? (
         <Alert variant="success">
-          {state.removed ? t('admin.brand.logo.removed') : t('admin.brand.logo.saved')}
+          {state.removed
+            ? t('admin.brand.logo.removed')
+            : t('admin.brand.logo.saved')}
         </Alert>
       ) : null}
       {state.kind === 'failed' ? (

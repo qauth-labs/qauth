@@ -375,7 +375,14 @@ kind: ui
 id: account.revoke-consent
 flow: account.revoke-consent
 nodes:
-  revoke: { type: action, intent: destructive, label: 'Remove access', in: [idle], emits: REVOKE }
+  revoke:
+    {
+      type: action,
+      intent: destructive,
+      label: 'Remove access',
+      in: [idle],
+      emits: REVOKE,
+    }
   ask: { type: alertdialog, in: [asking, pending] }
   title:
     type: text
@@ -387,8 +394,22 @@ nodes:
     token: color.feedback.error
     in: [asking.error]
     text: 'Access was not removed. Try again.'
-  confirm: { type: action, intent: confirm, label: 'Remove', in: [asking], emits: CONFIRM }
-  cancel: { type: action, intent: dismiss, label: 'Cancel', in: [asking], emits: CANCEL }
+  confirm:
+    {
+      type: action,
+      intent: confirm,
+      label: 'Remove',
+      in: [asking],
+      emits: CONFIRM,
+    }
+  cancel:
+    {
+      type: action,
+      intent: dismiss,
+      label: 'Cancel',
+      in: [asking],
+      emits: CANCEL,
+    }
   busy: { type: status, in: [pending], text: 'Removing access' }
   done: { type: status, in: [revoked], text: 'Access removed' }
 edges:

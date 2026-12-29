@@ -19,7 +19,10 @@ import {
 import { CREDENTIAL_STATUS_REJECTION_MESSAGE } from '../status/credential-status-rejection';
 import { createStatusEndpointBreaker } from '../status/status-endpoint-breaker';
 import { createStatusListTrustAnchors } from '../status/status-list-chain';
-import { createHttpsStatusListFetch, type StatusListFetch } from '../status/status-list-fetch';
+import {
+  createHttpsStatusListFetch,
+  type StatusListFetch,
+} from '../status/status-list-fetch';
 import { STATUS_LIST_TOKEN_TYP } from '../status/status-list-spec';
 import { createStatusListUriAllowlist } from '../status/status-list-uri';
 import {
@@ -27,7 +30,10 @@ import {
   startTestStatusEndpoint,
   type TestStatusEndpoint,
 } from '../status/test/status-endpoint-fixtures';
-import { encodeStatusList, signStatusListToken } from '../status/test/status-list-fixtures';
+import {
+  encodeStatusList,
+  signStatusListToken,
+} from '../status/test/status-list-fixtures';
 import { createTestCertificate } from '../status/test/x509-fixtures';
 import { issuerTrustRejection } from '../trust/issuer-trust-rejection';
 import { isPresentationValidationRejection } from './presentation-rejection';
@@ -95,7 +101,11 @@ const validity = {
   notAfter: new Date(Date.now() + 30 * 24 * 3_600_000),
 };
 
-const root = createTestCertificate({ subject: 'QAuth Status Test Root', ca: true, ...validity });
+const root = createTestCertificate({
+  subject: 'QAuth Status Test Root',
+  ca: true,
+  ...validity,
+});
 const statusSigner = createTestCertificate({
   subject: 'status.issuer.example',
   issuer: root,
@@ -124,7 +134,10 @@ function statusListToken(): string {
 }
 
 /** The `status` claim a credential carries, as an issuer would sign it. */
-function statusClaim(idx: number, uri: string = STATUS_LIST_URI): Record<string, unknown> {
+function statusClaim(
+  idx: number,
+  uri: string = STATUS_LIST_URI
+): Record<string, unknown> {
   return { status_list: { idx, uri } };
 }
 
@@ -151,7 +164,8 @@ function statusHarness(
 ): StatusHarness {
   const audit: CredentialStatusAuditEvent[] = [];
   const fetches = vi.fn(
-    fetchImpl ?? (async () => ({ outcome: 'ok' as const, token: statusListToken() }))
+    fetchImpl ??
+      (async () => ({ outcome: 'ok' as const, token: statusListToken() }))
   );
   // Starts at the real clock so the fixture certificates and the token's `exp`
   // are live; only the CACHE horizon is what a test moves.
@@ -163,7 +177,9 @@ function statusHarness(
     fetch: fetches as unknown as StatusListFetch,
     onAudit: (event) => audit.push(event),
     now: () => clock,
-    ...(options.realBreaker === true ? { breaker: createStatusEndpointBreaker() } : {}),
+    ...(options.realBreaker === true
+      ? { breaker: createStatusEndpointBreaker() }
+      : {}),
   });
 
   return {
@@ -188,7 +204,8 @@ async function transportAnswered(answer?: {
   contentType?: string;
 }): Promise<StatusListFetch> {
   const endpoint = await startTestStatusEndpoint((socket) => {
-    if (answer !== undefined) socket.end(httpResponseBytes(answer.body, answer));
+    if (answer !== undefined)
+      socket.end(httpResponseBytes(answer.body, answer));
   });
   endpoints.push(endpoint);
   return createHttpsStatusListFetch(endpoint.request);
@@ -211,8 +228,16 @@ async function present(issued: IssuedSdJwtVc): Promise<string> {
 }
 
 /** Validate through the real entry point. */
-async function validate(presentation: string, context: PresentationValidationContext) {
-  return validateSdJwtVcPresentation(presentation, 'pid', TEST_CREDENTIAL_QUERY, context);
+async function validate(
+  presentation: string,
+  context: PresentationValidationContext
+) {
+  return validateSdJwtVcPresentation(
+    presentation,
+    'pid',
+    TEST_CREDENTIAL_QUERY,
+    context
+  );
 }
 
 /**
@@ -294,13 +319,18 @@ describe('#297 at the #234 seam — a bit is actually read (#378)', () => {
     );
 
     expect(fetches.mock.calls).toHaveLength(1);
-    expect((fetches.mock.calls[0]?.[0] as { uri: string } | undefined)?.uri).toBe(STATUS_LIST_URI);
+    expect(
+      (fetches.mock.calls[0]?.[0] as { uri: string } | undefined)?.uri
+    ).toBe(STATUS_LIST_URI);
   });
 
   it.each([
     ['INVALID (revoked)', IDX.revoked],
     ['SUSPENDED', IDX.suspended],
-    ['an application-specific value this deployment has no meaning for', IDX.unknown],
+    [
+      'an application-specific value this deployment has no meaning for',
+      IDX.unknown,
+    ],
   ])('REFUSES a credential whose bit is %s', async (_label, idx) => {
     const { checker } = statusHarness();
     const issued = await issueWithStatus(statusClaim(idx));
@@ -337,7 +367,9 @@ describe('#297 at the #234 seam — a bit is actually read (#378)', () => {
 
     expect(refusalShape(revoked)).toEqual(refusalShape(untrusted));
     // Named individually as well, so a failure says WHICH property drifted.
-    expect((revoked as Error).constructor).toBe((untrusted as Error).constructor);
+    expect((revoked as Error).constructor).toBe(
+      (untrusted as Error).constructor
+    );
     expect((revoked as Error).message).toBe((untrusted as Error).message);
     expect((revoked as { statusCode?: number }).statusCode).toBe(401);
     expect((revoked as { code?: string }).code).toBe('INVALID_CREDENTIALS');
@@ -380,7 +412,9 @@ describe('#297 at the #234 seam — a bit is actually read (#378)', () => {
     );
 
     expect(isPresentationValidationRejection(error)).toBe(false);
-    expect(CREDENTIAL_STATUS_REJECTION_MESSAGE).toBe(issuerTrustRejection().message);
+    expect(CREDENTIAL_STATUS_REJECTION_MESSAGE).toBe(
+      issuerTrustRejection().message
+    );
   });
 
   it('never produces a ValidatedCredential for a revoked credential', async () => {
@@ -409,7 +443,9 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
    * circuit is an immediate REJECTION, the same one a failed fetch produces. It
    * makes the failure cheaper, never more permissive."*
    */
-  async function expectRefusedWith(fetchImpl: StatusListFetch): Promise<unknown> {
+  async function expectRefusedWith(
+    fetchImpl: StatusListFetch
+  ): Promise<unknown> {
     const { checker } = statusHarness(fetchImpl);
     const issued = await issueWithStatus(statusClaim(IDX.live));
 
@@ -425,7 +461,9 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
     // The shipping transport, dialling an endpoint that never answers. Only the
     // budget is shortened, so that the test need not sit out the default one.
     const fetchToken = await transportAnswered();
-    const error = await expectRefusedWith(({ uri }) => fetchToken({ uri, timeoutMs: 50 }));
+    const error = await expectRefusedWith(({ uri }) =>
+      fetchToken({ uri, timeoutMs: 50 })
+    );
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
     expect((error as Error).message).toBe(CREDENTIAL_STATUS_REJECTION_MESSAGE);
@@ -445,7 +483,11 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
     // reported as "unverifiable token", hiding a misconfiguration behind a
     // security refusal — but either way it is a refusal, never a pass.
     const error = await expectRefusedWith(
-      await transportAnswered({ status: 200, body: statusListToken(), contentType: 'text/html' })
+      await transportAnswered({
+        status: 200,
+        body: statusListToken(),
+        contentType: 'text/html',
+      })
     );
 
     expect(error).toBeInstanceOf(InvalidCredentialsError);
@@ -486,7 +528,10 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
     // outbound calls.
     const { checker, fetches } = statusHarness();
     const issued = await issueWithStatus(
-      statusClaim(IDX.live, 'https://169-254-169-254.metadata.example/latest/meta-data/')
+      statusClaim(
+        IDX.live,
+        'https://169-254-169-254.metadata.example/latest/meta-data/'
+      )
     );
 
     const error = await refusalOf(
@@ -507,7 +552,9 @@ describe('#297 fail-closed — an endpoint that cannot answer refuses the login'
     );
     const issued = await issueWithStatus(statusClaim(IDX.live));
     const presentation = await present(issued);
-    const context = fixtureValidationContext(issued, NONCE, { credentialStatus: checker });
+    const context = fixtureValidationContext(issued, NONCE, {
+      credentialStatus: checker,
+    });
 
     // Five consecutive failures trip the per-origin breaker.
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -606,8 +653,14 @@ describe('#297 postures — VerifierProfile.requireCredentialStatus is finally r
   });
 
   it.each([
-    ['a mechanism that is not status_list', { some_other_mechanism: { id: 1 } }],
-    ['a status_list with a negative index', { status_list: { idx: -1, uri: STATUS_LIST_URI } }],
+    [
+      'a mechanism that is not status_list',
+      { some_other_mechanism: { id: 1 } },
+    ],
+    [
+      'a status_list with a negative index',
+      { status_list: { idx: -1, uri: STATUS_LIST_URI } },
+    ],
     ['a status_list with no uri', { status_list: { idx: 0 } }],
     ['a status_list with no idx', { status_list: { uri: STATUS_LIST_URI } }],
   ])(
@@ -645,7 +698,9 @@ describe('#297 postures — VerifierProfile.requireCredentialStatus is finally r
     const error = await refusalOf(
       validate(
         await present(issued),
-        fixtureValidationContext(issued, NONCE, { requireCredentialStatus: true })
+        fixtureValidationContext(issued, NONCE, {
+          requireCredentialStatus: true,
+        })
       )
     );
 
@@ -653,7 +708,9 @@ describe('#297 postures — VerifierProfile.requireCredentialStatus is finally r
     if (!isPresentationValidationRejection(error)) return;
     expect(error.reason).toBe('credential-status-unestablished');
     // Still the same thing on the wire.
-    expect(refusalShape(error.toClientError())).toEqual(refusalShape(issuerTrustRejection()));
+    expect(refusalShape(error.toClientError())).toEqual(
+      refusalShape(issuerTrustRejection())
+    );
   });
 
   it('reports not-required, and fetches nothing, when no checker is wired and none is required', async () => {
@@ -704,7 +761,9 @@ describe('#297 ordering — nothing is dialled on behalf of an unverified creden
     const impostor = await issueWithStatus(statusClaim(IDX.live));
 
     // A real presentation, validated against the OTHER issuer's published key.
-    const error = await refusalOf(validate(await present(impostor), contextFor(issued)));
+    const error = await refusalOf(
+      validate(await present(impostor), contextFor(issued))
+    );
 
     expect(isPresentationValidationRejection(error)).toBe(true);
     if (isPresentationValidationRejection(error)) {
@@ -803,7 +862,9 @@ describe('#297 ordering — nothing is dialled on behalf of an unverified creden
       selectiveClaims: { status: statusClaim(IDX.live) },
     });
 
-    const error = await refusalOf(validate(await present(issued), contextFor(issued)));
+    const error = await refusalOf(
+      validate(await present(issued), contextFor(issued))
+    );
 
     expect(isPresentationValidationRejection(error)).toBe(true);
     if (isPresentationValidationRejection(error)) {
@@ -828,7 +889,9 @@ describe('#297 ordering — nothing is dialled on behalf of an unverified creden
     );
 
     expect(validated.assurance.statusChecked).toBe('checked');
-    expect((fetches.mock.calls[0]?.[0] as { uri: string } | undefined)?.uri).toBe(STATUS_LIST_URI);
+    expect(
+      (fetches.mock.calls[0]?.[0] as { uri: string } | undefined)?.uri
+    ).toBe(STATUS_LIST_URI);
     // `status` is not a claim a consumer receives; it is machinery this gate
     // consumed. It survives into `claims` only because it is not stripped —
     // asserted so a future change to the stripped set is a deliberate one.
@@ -890,20 +953,23 @@ describe('#297 audit — every check is countable, accepted ones included', () =
     ['a suspended bit', IDX.suspended, 'suspended'],
     ['an unrecognised bit', IDX.unknown, 'status-unknown'],
     ['an index past the end', 9_999, 'index-out-of-range'],
-  ])('distinguishes %s server-side while the wire stays uniform', async (_label, idx, reason) => {
-    const { checker, audit } = statusHarness();
-    const issued = await issueWithStatus(statusClaim(idx));
+  ])(
+    'distinguishes %s server-side while the wire stays uniform',
+    async (_label, idx, reason) => {
+      const { checker, audit } = statusHarness();
+      const issued = await issueWithStatus(statusClaim(idx));
 
-    const error = await refusalOf(
-      validate(
-        await present(issued),
-        fixtureValidationContext(issued, NONCE, { credentialStatus: checker })
-      )
-    );
+      const error = await refusalOf(
+        validate(
+          await present(issued),
+          fixtureValidationContext(issued, NONCE, { credentialStatus: checker })
+        )
+      );
 
-    expect(audit.at(-1)?.reason).toBe(reason);
-    expect(refusalShape(error)).toEqual(refusalShape(issuerTrustRejection()));
-  });
+      expect(audit.at(-1)?.reason).toBe(reason);
+      expect(refusalShape(error)).toEqual(refusalShape(issuerTrustRejection()));
+    }
+  );
 
   it('emits an event for a check that never left the process', async () => {
     // `status-required-but-absent`: no URI, no fetch, and still counted — the
@@ -1008,11 +1074,9 @@ describe('#297 the checker INSTANCE owns cache and coalescing — not the call s
 
     const validated = await validations;
 
-    expect(validated.map((credential) => credential.assurance.statusChecked)).toEqual([
-      'checked',
-      'checked',
-      'checked',
-    ]);
+    expect(
+      validated.map((credential) => credential.assurance.statusChecked)
+    ).toEqual(['checked', 'checked', 'checked']);
     expect(fetches).toHaveBeenCalledTimes(1);
   });
 
@@ -1024,16 +1088,24 @@ describe('#297 the checker INSTANCE owns cache and coalescing — not the call s
     // and a failing endpoint is a refusal rather than a licence to reuse it.
     let healthy = true;
     const { checker, fetches, advance } = statusHarness(async () =>
-      healthy ? { outcome: 'ok', token: statusListToken() } : { outcome: 'failed' }
+      healthy
+        ? { outcome: 'ok', token: statusListToken() }
+        : { outcome: 'failed' }
     );
 
     const live = await issueWithStatus(statusClaim(IDX.live));
     const presentation = await present(live);
-    const context = fixtureValidationContext(live, NONCE, { credentialStatus: checker });
+    const context = fixtureValidationContext(live, NONCE, {
+      credentialStatus: checker,
+    });
 
-    expect((await validate(presentation, context)).assurance.statusChecked).toBe('checked');
+    expect(
+      (await validate(presentation, context)).assurance.statusChecked
+    ).toBe('checked');
     // Still warm: the second check costs no request at all.
-    expect((await validate(presentation, context)).assurance.statusChecked).toBe('checked');
+    expect(
+      (await validate(presentation, context)).assurance.statusChecked
+    ).toBe('checked');
     expect(fetches).toHaveBeenCalledTimes(1);
 
     advance(301_000);
@@ -1052,7 +1124,9 @@ describe('#297 the checker INSTANCE owns cache and coalescing — not the call s
     // list authoritative for another's credentials.
     let healthy = true;
     const { checker } = statusHarness(async () =>
-      healthy ? { outcome: 'ok', token: statusListToken() } : { outcome: 'failed' }
+      healthy
+        ? { outcome: 'ok', token: statusListToken() }
+        : { outcome: 'failed' }
     );
 
     const live = await issueWithStatus(statusClaim(IDX.live));

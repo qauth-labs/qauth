@@ -1,8 +1,20 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, check, index, jsonb, pgTable, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { oauthClients, realms, users } from './core';
-import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY, JSONB_EMPTY_OBJECT } from './sql-helpers';
+import {
+  EPOCH_MS_NOW,
+  JSONB_EMPTY_ARRAY,
+  JSONB_EMPTY_OBJECT,
+} from './sql-helpers';
 
 /**
  * The most RFC 8707 resources one consent remembers. A grant past it is
@@ -51,7 +63,10 @@ export const oauthConsents = pgTable(
     realmId: uuid('realm_id')
       .notNull()
       .references(() => realms.id, { onDelete: 'cascade' }),
-    scopes: jsonb('scopes').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    scopes: jsonb('scopes')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /**
      * RFC 8707 resource indicator → the scopes the user approved for it. A
      * `resource` becomes the token's `aud` and overrides the client's
@@ -64,7 +79,9 @@ export const oauthConsents = pgTable(
       .notNull()
       .default(JSONB_EMPTY_OBJECT)
       .$type<Record<string, string[]>>(),
-    grantedAt: bigint('granted_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    grantedAt: bigint('granted_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     revokedAt: bigint('revoked_at', { mode: 'number' }),
   },
   (t) => [
@@ -89,5 +106,8 @@ export const oauthConsentsRelations = relations(oauthConsents, ({ one }) => ({
     fields: [oauthConsents.oauthClientId],
     references: [oauthClients.id],
   }),
-  realm: one(realms, { fields: [oauthConsents.realmId], references: [realms.id] }),
+  realm: one(realms, {
+    fields: [oauthConsents.realmId],
+    references: [realms.id],
+  }),
 }));

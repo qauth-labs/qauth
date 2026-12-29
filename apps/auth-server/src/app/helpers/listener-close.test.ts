@@ -5,7 +5,8 @@ import { closeWithApp } from './listener-close';
 
 /** The app's further listeners close together (#496, #511). */
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 describe('closeWithApp', () => {
   it('closes every listener at once when the app closes, so the slowest bounds the whole', async () => {
@@ -53,7 +54,9 @@ describe('closeWithApp', () => {
       other = true;
     });
     await app.ready();
-    await expect(app.close()).rejects.toThrow('the admin listener did not close');
+    await expect(app.close()).rejects.toThrow(
+      'the admin listener did not close'
+    );
     expect(other).toBe(true);
   });
 });

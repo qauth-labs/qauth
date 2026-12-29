@@ -1,5 +1,11 @@
 import { execFile } from 'node:child_process';
-import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -36,7 +42,9 @@ const target = (
 ).targets.build.options;
 
 /** The operator commands of the image: every entry point but the server. */
-const COMMANDS = target.additionalEntryPoints.map((entry) => basename(entry, '.ts'));
+const COMMANDS = target.additionalEntryPoints.map((entry) =>
+  basename(entry, '.ts')
+);
 
 /** Settings a boot accepts, for a database that does not answer: nothing listens on port 1. */
 const SETTINGS = {
@@ -88,7 +96,12 @@ function run(
       { cwd: out, env, timeout: 30_000 },
       (error, stdout, stderr) =>
         done({
-          code: error === null ? 0 : typeof error.code === 'number' ? error.code : -1,
+          code:
+            error === null
+              ? 0
+              : typeof error.code === 'number'
+                ? error.code
+                : -1,
           output: stdout + stderr,
         })
     );
@@ -106,7 +119,13 @@ describe('the build output (#1549)', () => {
       'seed-oauth-clients',
       'service-accounts',
     ]);
-    for (const name of ['main', 'egress-exchange', 'smtp-session', 'png-reencode', ...COMMANDS]) {
+    for (const name of [
+      'main',
+      'egress-exchange',
+      'smtp-session',
+      'png-reencode',
+      ...COMMANDS,
+    ]) {
       expect(existsSync(join(out, `${name}.js`)), name).toBe(true);
     }
   });
@@ -122,7 +141,8 @@ describe('the build output (#1549)', () => {
       inputs.filter(
         (file) =>
           !file.includes('node_modules/') &&
-          (/\.(test|spec)\./.test(file) || file.startsWith('apps/auth-server/src/testing/'))
+          (/\.(test|spec)\./.test(file) ||
+            file.startsWith('apps/auth-server/src/testing/'))
       )
     ).toEqual([]);
   });
@@ -140,7 +160,10 @@ describe('the build output (#1549)', () => {
     packages.delete('pino-pretty');
     expect([...packages].sort()).toEqual(['@node-rs/argon2', 'zod']);
     for (const name of packages) {
-      expect(existsSync(join(out, 'node_modules', String(name), 'package.json')), name).toBe(true);
+      expect(
+        existsSync(join(out, 'node_modules', String(name), 'package.json')),
+        name
+      ).toBe(true);
     }
   });
 
@@ -149,14 +172,23 @@ describe('the build output (#1549)', () => {
       Object.values(metafile.outputs)
         .flatMap((output) => Object.entries(output.inputs))
         .filter(([, { bytesInOutput }]) => bytesInOutput > 0)
-        .flatMap(([file]) => /^.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1] ?? [])
+        .flatMap(
+          ([file]) =>
+            /^.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1] ?? []
+        )
     );
-    const named = globSync('bundled-packages/**/package.json', { cwd: out }).map((file) => {
-      const { name, version } = JSON.parse(readFileSync(join(out, file), 'utf8')) as {
+    const named = globSync('bundled-packages/**/package.json', {
+      cwd: out,
+    }).map((file) => {
+      const { name, version } = JSON.parse(
+        readFileSync(join(out, file), 'utf8')
+      ) as {
         name: string;
         version: string;
       };
-      expect(file).toBe(join('bundled-packages', `${name}@${version}`, 'package.json'));
+      expect(file).toBe(
+        join('bundled-packages', `${name}@${version}`, 'package.json')
+      );
       return name;
     });
     expect(bundled).toContain('fastify');
@@ -204,10 +236,15 @@ describe('the build output (#1549)', () => {
     ['a fetch process', 'egress-exchange.js'],
     ['an SMTP process', 'smtp-session.js'],
     ['the picture thread', 'png-reencode.js'],
-  ])('compiles the program of %s, which needs no other file', async (_name, file) => {
-    const program = readFileSync(join(out, file), 'utf8');
-    const required = [...program.matchAll(/\brequire\("([^"]+)"\)/g)].map(([, name]) => name);
-    expect(required.length).toBeGreaterThan(0);
-    expect(required.filter((name) => !isBuiltin(defined(name)))).toEqual([]);
-  });
+  ])(
+    'compiles the program of %s, which needs no other file',
+    async (_name, file) => {
+      const program = readFileSync(join(out, file), 'utf8');
+      const required = [...program.matchAll(/\brequire\("([^"]+)"\)/g)].map(
+        ([, name]) => name
+      );
+      expect(required.length).toBeGreaterThan(0);
+      expect(required.filter((name) => !isBuiltin(defined(name)))).toEqual([]);
+    }
+  );
 });

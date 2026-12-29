@@ -24,7 +24,9 @@ const isoTime = z.iso.datetime();
 /** A role of a realm. One instance, so the document holds it once. */
 export const adminRoleSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the role by.' }),
+    id: z
+      .uuid()
+      .meta({ description: 'The id the admin API names the role by.' }),
     name: z.string().meta({
       description:
         'The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value.',
@@ -36,7 +38,10 @@ export const adminRoleSchema = z
       description:
         'The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles.',
     }),
-    version: z.int().min(1).meta({ description: 'Raised by one with every change: its ETag.' }),
+    version: z
+      .int()
+      .min(1)
+      .meta({ description: 'Raised by one with every change: its ETag.' }),
     createdAt: isoTime,
     updatedAt: isoTime,
   })
@@ -50,7 +55,8 @@ export const adminRoleReferenceSchema = z
     id: z.uuid(),
     name: z.string(),
     client_id: z.string().nullable().meta({
-      description: 'The client_id of a client role’s client; null for a realm role.',
+      description:
+        'The client_id of a client role’s client; null for a realm role.',
     }),
   })
   .meta({ id: 'AdminRealmRoleReference' });
@@ -60,8 +66,12 @@ export type AdminRoleReference = z.infer<typeof adminRoleReferenceSchema>;
 /** A group of a realm, with the roles it carries. */
 export const adminGroupSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the group by.' }),
-    name: z.string().meta({ description: 'The group’s name, unique in the realm.' }),
+    id: z
+      .uuid()
+      .meta({ description: 'The id the admin API names the group by.' }),
+    name: z
+      .string()
+      .meta({ description: 'The group’s name, unique in the realm.' }),
     description: z.string().nullable().meta({
       description: 'What the group is for, shown to admins; never in a token.',
     }),
@@ -101,9 +111,12 @@ export type AdminGroupMember = z.infer<typeof adminGroupMemberSchema>;
 /** A role an account holds, and where from. */
 export const adminHeldRoleSchema = adminRoleReferenceSchema
   .extend({
-    direct: z.boolean().meta({ description: 'Whether the account holds it directly.' }),
+    direct: z
+      .boolean()
+      .meta({ description: 'Whether the account holds it directly.' }),
     groups: z.array(z.uuid()).meta({
-      description: 'The ids of the account’s groups that carry it, in id order.',
+      description:
+        'The ids of the account’s groups that carry it, in id order.',
     }),
   })
   .meta({ id: 'AdminHeldRole' });
@@ -160,7 +173,10 @@ export function adminRoleReferenceOf(
 }
 
 /** A group as the admin API shows it, with the roles it carries. */
-export function adminGroupOf(row: GroupRecord, roles: readonly RoleRecord[]): AdminGroup {
+export function adminGroupOf(
+  row: GroupRecord,
+  roles: readonly RoleRecord[]
+): AdminGroup {
   return {
     id: row.id,
     name: row.name,
@@ -175,7 +191,8 @@ export function adminGroupOf(row: GroupRecord, roles: readonly RoleRecord[]): Ad
 }
 
 /** The `ETag` of a role or a group: its version. */
-export const etagOf = (resource: { readonly version: number }): string => `"${resource.version}"`;
+export const etagOf = (resource: { readonly version: number }): string =>
+  `"${resource.version}"`;
 
 /** The body of a role's creation. One instance, so the document holds it once. */
 export const roleCreateBodySchema = z
@@ -237,7 +254,13 @@ export const stateIfMatchHeaders = z.looseObject({
 });
 
 /** A JSON value, as an audit row's change holds it. */
-type AuditJsonValue = string | number | boolean | null | AuditJsonValue[] | AuditJson;
+type AuditJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | AuditJsonValue[]
+  | AuditJson;
 
 /** A JSON object, as an audit row's change holds it. */
 export type AuditJson = { [member: string]: AuditJsonValue };

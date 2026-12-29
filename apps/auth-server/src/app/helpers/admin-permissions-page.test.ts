@@ -12,7 +12,10 @@ import {
   definePermission,
   PERMISSION_REGISTRY,
 } from './admin-permissions';
-import { ADMIN_PERMISSIONS_PAGE_PATH, renderAdminPermissionsPage } from './admin-permissions-page';
+import {
+  ADMIN_PERMISSIONS_PAGE_PATH,
+  renderAdminPermissionsPage,
+} from './admin-permissions-page';
 import { BUILT_IN_ROLES, builtInRolesOf } from './admin-roles';
 import { ADMIN_SCOPES } from './admin-scopes';
 
@@ -72,11 +75,16 @@ function tableRows(section: string): string[][] {
  * rewrite it, so a published id that left the registry still fails the run
  * that regenerates the page.
  */
-const COMMITTED_PAGE = existsSync(PAGE_PATH) ? readFileSync(PAGE_PATH, 'utf8') : '';
+const COMMITTED_PAGE = existsSync(PAGE_PATH)
+  ? readFileSync(PAGE_PATH, 'utf8')
+  : '';
 
 let page = '';
 beforeAll(() => {
-  page = formatAs(PAGE_PATH, renderAdminPermissionsPage(PERMISSION_REGISTRY, BUILT_IN_ROLES));
+  page = formatAs(
+    PAGE_PATH,
+    renderAdminPermissionsPage(PERMISSION_REGISTRY, BUILT_IN_ROLES)
+  );
 });
 
 describe('the admin permissions page (#507)', () => {
@@ -94,7 +102,9 @@ describe('the admin permissions page (#507)', () => {
   // permission with its class.
   it('lists every registered permission with its class and scope, and nothing else', () => {
     const rows = tableRows(sectionOf(page, 'Permissions'));
-    expect(rows.map(([id, permissionClass, scope]) => [id, permissionClass, scope])).toEqual(
+    expect(
+      rows.map(([id, permissionClass, scope]) => [id, permissionClass, scope])
+    ).toEqual(
       PERMISSION_REGISTRY.active.map((permission) => [
         `\`${permission.id}\``,
         permission.class,
@@ -117,7 +127,9 @@ describe('the admin permissions page (#507)', () => {
   });
 
   it('lists the three scopes', () => {
-    expect(tableRows(sectionOf(page, 'Scopes')).map(([scope]) => scope)).toEqual([
+    expect(
+      tableRows(sectionOf(page, 'Scopes')).map(([scope]) => scope)
+    ).toEqual([
       '`qauth:admin:read`',
       '`qauth:admin:write`',
       '`qauth:admin:security`',
@@ -155,8 +167,12 @@ describe('the admin permissions page (#507)', () => {
   // The admin pipeline reads this registry for every operation (admin/pipeline.ts).
   it('says that the admin API enforces the rule', () => {
     const prose = page.replace(/\s+/g, ' ');
-    expect(prose).toContain('The admin API authorizes each request by scope and by role');
-    expect(prose).toContain('A permission is effective for a request when both hold');
+    expect(prose).toContain(
+      'The admin API authorizes each request by scope and by role'
+    );
+    expect(prose).toContain(
+      'A permission is effective for a request when both hold'
+    );
   });
 
   // ADR-018 §5: no QAuth-defined identifier is promised before 1.0.0.
@@ -170,11 +186,9 @@ describe('the admin permissions page (#507)', () => {
   // place of the plugin operations' own seal and its permission.
   it('lists plugins.write as retired in v0.3.0, and no role grants it', () => {
     expect(
-      tableRows(sectionOf(page, 'Retired permissions')).map(([id, cls, release]) => [
-        id,
-        cls,
-        release,
-      ])
+      tableRows(sectionOf(page, 'Retired permissions')).map(
+        ([id, cls, release]) => [id, cls, release]
+      )
     ).toEqual([['`plugins.write`', 'write', 'v0.3.0']]);
     expect(PERMISSION_REGISTRY.isGrantable('plugins.write')).toBe(false);
     expect(PERMISSION_REGISTRY.isGrantable('secrets.seal')).toBe(true);
@@ -182,7 +196,9 @@ describe('the admin permissions page (#507)', () => {
 });
 
 describe('renderAdminPermissionsPage', () => {
-  const widget = (permission: Partial<AdminPermission> & Pick<AdminPermission, 'id'>) =>
+  const widget = (
+    permission: Partial<AdminPermission> & Pick<AdminPermission, 'id'>
+  ) =>
     definePermission({
       class: 'read',
       resource: 'widgets',
@@ -194,20 +210,30 @@ describe('renderAdminPermissionsPage', () => {
     const registry = createPermissionRegistry([
       ...PERMISSION_REGISTRY.all,
       widget({ id: 'widgets.read' }),
-      widget({ id: 'widgets.rotate', class: 'security', description: 'Rotate a | widget.' }),
-      widget({ id: 'widgets.list', description: 'List the widgets.', retiredIn: 'v0.3.0' }),
+      widget({
+        id: 'widgets.rotate',
+        class: 'security',
+        description: 'Rotate a | widget.',
+      }),
+      widget({
+        id: 'widgets.list',
+        description: 'List the widgets.',
+        retiredIn: 'v0.3.0',
+      }),
     ]);
-    const rendered = renderAdminPermissionsPage(registry, builtInRolesOf(registry));
-    const permissions = tableRows(sectionOf(rendered, 'Permissions')).map(([id, cls]) => [id, cls]);
+    const rendered = renderAdminPermissionsPage(
+      registry,
+      builtInRolesOf(registry)
+    );
+    const permissions = tableRows(sectionOf(rendered, 'Permissions')).map(
+      ([id, cls]) => [id, cls]
+    );
     expect(permissions).toContainEqual(['`widgets.read`', 'read']);
     expect(permissions).toContainEqual(['`widgets.rotate`', 'security']);
     expect(permissions).not.toContainEqual(['`widgets.list`', 'read']);
     expect(rendered).toContain('Rotate a \\| widget.');
-    expect(tableRows(sectionOf(rendered, 'Retired permissions'))).toContainEqual([
-      '`widgets.list`',
-      'read',
-      'v0.3.0',
-      'List the widgets.',
-    ]);
+    expect(
+      tableRows(sectionOf(rendered, 'Retired permissions'))
+    ).toContainEqual(['`widgets.list`', 'read', 'v0.3.0', 'List the widgets.']);
   });
 });

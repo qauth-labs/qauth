@@ -1,4 +1,7 @@
-import { sessionCacheKey, sessionTombstoneKey } from '@qauth-labs/server-sessions';
+import {
+  sessionCacheKey,
+  sessionTombstoneKey,
+} from '@qauth-labs/server-sessions';
 import { describe, expect, it, vi } from 'vitest';
 
 import { tombstoneEndedSessions } from './session-tombstones';
@@ -8,7 +11,9 @@ const SID = '0199a000-0000-7000-8000-0000000000c1';
 const OTHER = '0199a000-0000-7000-8000-0000000000c2';
 
 /** A Redis double that records each write, and fails the keys `failing` names. */
-function redisDouble(failing: (key: string) => 'reject' | 'hang' | undefined = () => undefined) {
+function redisDouble(
+  failing: (key: string) => 'reject' | 'hang' | undefined = () => undefined
+) {
   const writes: [string, string, string, number][] = [];
   const deleted: string[] = [];
   const answer = (key: string) => {
@@ -47,12 +52,17 @@ describe('the tombstones of sessions ended outside the session service (#699)', 
       [sessionTombstoneKey(REALM, SID), '1', 'PX', 120_000],
       [sessionTombstoneKey(REALM, OTHER), '1', 'PX', 120_000],
     ]);
-    expect(deleted).toEqual([sessionCacheKey(REALM, SID), sessionCacheKey(REALM, OTHER)]);
+    expect(deleted).toEqual([
+      sessionCacheKey(REALM, SID),
+      sessionCacheKey(REALM, OTHER),
+    ]);
   });
 
   it('follows the cache time it is given', async () => {
     const { redis, writes } = redisDouble();
-    await tombstoneEndedSessions(redis, [{ realmId: REALM, sid: SID }], { cacheTtlSeconds: 5 });
+    await tombstoneEndedSessions(redis, [{ realmId: REALM, sid: SID }], {
+      cacheTtlSeconds: 5,
+    });
     expect(writes[0]?.[3]).toBe(10_000);
   });
 
@@ -81,6 +91,8 @@ describe('the tombstones of sessions ended outside the session service (#699)', 
       { timeoutMs: 20 }
     );
     expect(failed).toBe(2);
-    expect(writes.map(([key]) => key)).toEqual([sessionTombstoneKey(REALM, third)]);
+    expect(writes.map(([key]) => key)).toEqual([
+      sessionTombstoneKey(REALM, third),
+    ]);
   });
 });

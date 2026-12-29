@@ -9,9 +9,12 @@ describe('hostFamily', () => {
     ['stall.test', 'stall.test'],
     ['www.example.com', 'example.com'],
     ['api.example.co.uk', 'example.co.uk'],
-  ])('counts the name %s under its registrable domain %s', (hostname, family) => {
-    expect(hostFamily(hostname, 0)).toBe(family);
-  });
+  ])(
+    'counts the name %s under its registrable domain %s',
+    (hostname, family) => {
+      expect(hostFamily(hostname, 0)).toBe(family);
+    }
+  );
 
   it('keeps the owners of a private-section suffix apart', () => {
     expect(hostFamily('alice.eu.org', 0)).toBe('alice.eu.org');
@@ -31,7 +34,9 @@ describe('hostFamily', () => {
 
   it('counts an IPv6 literal under its /64', () => {
     expect(hostFamily('2606:4700:4700::1111', 6)).toBe('2606:4700:4700:0::/64');
-    expect(hostFamily('2606:4700:4700:0:ffff::1', 6)).toBe('2606:4700:4700:0::/64');
+    expect(hostFamily('2606:4700:4700:0:ffff::1', 6)).toBe(
+      '2606:4700:4700:0::/64'
+    );
     expect(hostFamily('2606:4700:4700:1::1', 6)).toBe('2606:4700:4700:1::/64');
   });
 });

@@ -10,7 +10,10 @@ import {
 
 describe('KeyCreationRefusedError', () => {
   it('carries its reason, a stable code and a client-error status', () => {
-    const error = new KeyCreationRefusedError('FEDERATION_OPERATOR_ONLY', 'refused');
+    const error = new KeyCreationRefusedError(
+      'FEDERATION_OPERATOR_ONLY',
+      'refused'
+    );
 
     expect(error).toBeInstanceOf(KeyCreationRefusedError);
     expect(error).toBeInstanceOf(Error);
@@ -24,7 +27,9 @@ describe('KeyCreationRefusedError', () => {
 
 describe('KeyIdConflictError', () => {
   it('names the kid already in use and reports a conflict', () => {
-    const error = new KeyIdConflictError('NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs');
+    const error = new KeyIdConflictError(
+      'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs'
+    );
 
     expect(error).toBeInstanceOf(KeyIdConflictError);
     expect(error.name).toBe('KeyIdConflictError');
@@ -51,7 +56,10 @@ describe('ActiveKeyConflictError', () => {
 
 describe('NextKeyConflictError', () => {
   it('names the purpose and algorithm and reports a conflict', () => {
-    const error = new NextKeyConflictError('upstream_client_assertion', 'ES256');
+    const error = new NextKeyConflictError(
+      'upstream_client_assertion',
+      'ES256'
+    );
 
     expect(error).toBeInstanceOf(NextKeyConflictError);
     expect(error.name).toBe('NextKeyConflictError');
@@ -75,10 +83,17 @@ describe('KeyChangeRefusedError', () => {
     expect(error.notBefore).toBeUndefined();
   });
 
-  it.each(['NO_NEXT_KEY', 'OVERLAP_NOT_ELAPSED', 'KEY_CHANGED', 'ALREADY_COMPROMISED'] as const)(
+  it.each([
+    'NO_NEXT_KEY',
+    'OVERLAP_NOT_ELAPSED',
+    'KEY_CHANGED',
+    'ALREADY_COMPROMISED',
+  ] as const)(
     'reports %s, a state of the stored keys, as a conflict',
     (reason) => {
-      expect(new KeyChangeRefusedError(reason, 'refused', 1).statusCode).toBe(409);
+      expect(new KeyChangeRefusedError(reason, 'refused', 1).statusCode).toBe(
+        409
+      );
     }
   );
 
@@ -90,8 +105,9 @@ describe('KeyChangeRefusedError', () => {
   );
 
   it('carries the moment the step may run', () => {
-    expect(new KeyChangeRefusedError('OVERLAP_NOT_ELAPSED', 'wait', 1_800_000).notBefore).toBe(
-      1_800_000
-    );
+    expect(
+      new KeyChangeRefusedError('OVERLAP_NOT_ELAPSED', 'wait', 1_800_000)
+        .notBefore
+    ).toBe(1_800_000);
   });
 });

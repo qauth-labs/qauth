@@ -122,7 +122,8 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     const original = emailService.sendEngineMail.bind(emailService);
     emailService.sendEngineMail = async (realm, to, mail, context) => {
       attempted.push(mail.template);
-      if ('code' in mail && typeof mail.code === 'string') mailedCodes.push(mail.code);
+      if ('code' in mail && typeof mail.code === 'string')
+        mailedCodes.push(mail.code);
       return original(realm, to, mail, context);
     };
   }, 240_000);
@@ -155,17 +156,22 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     readonly requireVerifiedAccount?: boolean;
   }): Promise<void> {
     const current = await server().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
-    await server().policyStore.update(realmId, { accounts }, { expectedVersion: current.version });
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
+    await server().policyStore.update(
+      realmId,
+      { accounts },
+      { expectedVersion: current.version }
+    );
     server().realmHostCache.clear();
   }
 
   /** The client's operator-set flow list (#640), as the seed manifest writes it. */
   async function clientFlows(flows: string[] | null): Promise<void> {
-    await query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      clientRowId,
-      flows === null ? null : JSON.stringify(flows),
-    ]);
+    await query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [clientRowId, flows === null ? null : JSON.stringify(flows)]
+    );
   }
 
   beforeEach(async (ctx) => {
@@ -201,7 +207,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   }, 120_000);
 
   /** `/oauth/authorize` for the client from a new browser: `prompt=create` when `register`. */
-  async function authorize(register: boolean): Promise<LightMyRequestResponse & { flow?: Flow }> {
+  async function authorize(
+    register: boolean
+  ): Promise<LightMyRequestResponse & { flow?: Flow }> {
     const jar = new CookieJar();
     const { verifier, challenge } = pkcePair();
     const response = await server().inject({
@@ -220,7 +228,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     });
     jar.absorb(response.headers['set-cookie']);
     const location = String(response.headers['location'] ?? '');
-    const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    const path = location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
     if (!path.startsWith(CEREMONY_PAGE_PREFIX)) return response;
     return Object.assign(response, {
       flow: { jar, id: path.slice(CEREMONY_PAGE_PREFIX.length), verifier },
@@ -238,7 +248,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
@@ -252,14 +264,17 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   }
 
   /** The current step's personal data, for the browser whose flow cookie binds it. */
-  async function personal(flow: Flow): Promise<Record<string, Record<string, unknown>>> {
+  async function personal(
+    flow: Flow
+  ): Promise<Record<string, Record<string, unknown>>> {
     const response = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${flow.id}/personal`,
       headers: { cookie: flow.jar.header() ?? '' },
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ data: Record<string, Record<string, unknown>> }>().data;
+    return response.json<{ data: Record<string, Record<string, unknown>> }>()
+      .data;
   }
 
   /** Answer with a form post from the ceremony page. */
@@ -282,16 +297,24 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
   /** The creation options the ceremony page hands the browser at the interaction's step. */
   function creationOptions(flow: Flow) {
-    return passkeyCreationOptions(server(), { jar: flow.jar, interactionId: flow.id });
+    return passkeyCreationOptions(server(), {
+      jar: flow.jar,
+      interactionId: flow.id,
+    });
   }
 
   /** The code a finished interaction's redirect carries, through its consent. */
-  async function codeOf(flow: Flow, response: LightMyRequestResponse): Promise<string> {
+  async function codeOf(
+    flow: Flow,
+    response: LightMyRequestResponse
+  ): Promise<string> {
     let location = formAnswerTarget(response);
     if (!location.startsWith(REDIRECT_URI)) {
       const consentId = locationOf(response).slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
-      const allowed = await answer({ ...flow, id: consentId }, CONSENT, { decision: 'allow' });
+      const allowed = await answer({ ...flow, id: consentId }, CONSENT, {
+        decision: 'allow',
+      });
       location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
@@ -323,7 +346,10 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     return decodeJwtClaims(exchanged.json<{ id_token: string }>().id_token);
   }
 
-  async function eventsOf(type: string, userId: string): Promise<Record<string, unknown>[]> {
+  async function eventsOf(
+    type: string,
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     const rows = await query<{ data: Record<string, unknown> }>(
       'SELECT data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [`urn:qauth:event:${type}:v1-rc.0`, userId]
@@ -332,7 +358,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   }
 
   async function userCount(): Promise<number> {
-    const [row] = await query<{ count: string }>('SELECT count(*) AS count FROM users');
+    const [row] = await query<{ count: string }>(
+      'SELECT count(*) AS count FROM users'
+    );
     return Number(row?.count ?? 0);
   }
 
@@ -347,7 +375,10 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     return server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${flow.id}/recovery-codes`,
-      headers: { cookie: flow.jar.header() ?? '', 'sec-fetch-site': 'same-origin' },
+      headers: {
+        cookie: flow.jar.header() ?? '',
+        'sec-fetch-site': 'same-origin',
+      },
     });
   }
 
@@ -380,15 +411,21 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     expect((await read(flow.id)).step).toBe(RECOVERY_CODES);
     let codes: string[];
     if (via === 'personal') {
-      const shown = (await personal(flow))[RECOVERY_CODES] as { codes?: unknown } | undefined;
+      const shown = (await personal(flow))[RECOVERY_CODES] as
+        | { codes?: unknown }
+        | undefined;
       codes = shown?.codes as string[];
     } else {
       const file = await download(flow);
       expect(file.statusCode, file.body).toBe(200);
       expect(file.headers['content-type']).toBe('text/plain; charset=utf-8');
-      expect(file.headers['content-disposition']).toBe('attachment; filename="recovery-codes.txt"');
+      expect(file.headers['content-disposition']).toBe(
+        'attachment; filename="recovery-codes.txt"'
+      );
       expect(file.headers['cache-control']).toBe('no-store');
-      codes = file.body.split('\n').filter((line) => /^[a-z2-7]{4}(?:-[a-z2-7]{4}){3}$/.test(line));
+      codes = file.body
+        .split('\n')
+        .filter((line) => /^[a-z2-7]{4}(?:-[a-z2-7]{4}){3}$/.test(line));
     }
     expect(codes).toHaveLength(10);
     return { flow, userId, passkey, codes };
@@ -397,7 +434,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
   /** A registered passkey-only account, its codes confirmed and its first code issued. */
   async function registered(): Promise<Registered> {
     const { flow, ...account } = await registerUpToCodes();
-    const confirmed = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
+    const confirmed = await answer(flow, RECOVERY_CODES, {
+      acknowledged: 'true',
+    });
     expect(confirmed.statusCode, confirmed.body).toBe(303);
     await codeOf(flow, confirmed);
     attempted.length = 0;
@@ -417,7 +456,10 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
       optional: false,
       options: {
         rp: { id: RP_ID },
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required',
+        },
       },
     });
     // Nobody exists before the ceremony.
@@ -432,7 +474,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     while (mailedCodes.length === 0 && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    const coded = await answer(flow, EMAIL_CODE, { otp: mailedCodes[0] as string });
+    const coded = await answer(flow, EMAIL_CODE, {
+      otp: mailedCodes[0] as string,
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     expect((await read(flow.id)).step).toBe(NEW_PASSWORD);
   });
@@ -442,32 +486,47 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
     // A user and a webauthn credential: no password, no email attribute.
     expect(
-      await query('SELECT provider_type, external_sub FROM user_credentials WHERE user_id = $1', [
+      await query(
+        'SELECT provider_type, external_sub FROM user_credentials WHERE user_id = $1',
+        [userId]
+      )
+    ).toEqual([
+      { provider_type: 'webauthn', external_sub: passkey.credentialId },
+    ]);
+    expect(
+      await query('SELECT attr_key FROM user_attributes WHERE user_id = $1', [
         userId,
       ])
-    ).toEqual([{ provider_type: 'webauthn', external_sub: passkey.credentialId }]);
-    expect(
-      await query('SELECT attr_key FROM user_attributes WHERE user_id = $1', [userId])
     ).toEqual([]);
-    expect(await eventsOf('user.registered', userId)).toEqual([{ method: 'passkey' }]);
+    expect(await eventsOf('user.registered', userId)).toEqual([
+      { method: 'passkey' },
+    ]);
     expect(await eventsOf('user.signed_in', userId)).toEqual([]);
 
     // The set is stored with a lookup digest per code, never as the codes.
-    const stored = await query<{ code_hash: string; lookup_digest: string | null }>(
+    const stored = await query<{
+      code_hash: string;
+      lookup_digest: string | null;
+    }>(
       'SELECT code_hash, lookup_digest FROM user_recovery_codes WHERE user_id = $1',
       [userId]
     );
     expect(stored).toHaveLength(10);
     for (const row of stored) expect(row.lookup_digest).toMatch(/^argon2id\$/);
     const rows = JSON.stringify(stored);
-    for (const code of codes) expect(rows).not.toContain(code.replaceAll('-', ''));
+    for (const code of codes)
+      expect(rows).not.toContain(code.replaceAll('-', ''));
 
     // No authorization code exists while the set is unconfirmed.
-    expect(await query('SELECT 1 FROM authorization_codes WHERE user_id = $1', [userId])).toEqual(
-      []
-    );
+    expect(
+      await query('SELECT 1 FROM authorization_codes WHERE user_id = $1', [
+        userId,
+      ])
+    ).toEqual([]);
 
-    const confirmed = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
+    const confirmed = await answer(flow, RECOVERY_CODES, {
+      acknowledged: 'true',
+    });
     expect(confirmed.statusCode, confirmed.body).toBe(303);
     const claims = await idTokenOf(flow, confirmed);
     expect(claims['sub']).toBe(userId);
@@ -500,7 +559,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
     // The step and its CSRF value stay: the set is confirmed as before.
     expect((await read(flow.id)).csrf).toBe(csrf);
-    const confirmed = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
+    const confirmed = await answer(flow, RECOVERY_CODES, {
+      acknowledged: 'true',
+    });
     expect(confirmed.statusCode, confirmed.body).toBe(303);
   });
 
@@ -516,7 +577,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     expect(reload.json()).toMatchObject({ code: 'already_shown' });
 
     // The codes downloaded are the set's: the first one signs in once confirmed.
-    const confirmed = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
+    const confirmed = await answer(flow, RECOVERY_CODES, {
+      acknowledged: 'true',
+    });
     expect(confirmed.statusCode, confirmed.body).toBe(303);
     const stored = await query<{ code_hash: string }>(
       'SELECT code_hash FROM user_recovery_codes WHERE user_id = $1',
@@ -550,8 +613,13 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     const first = await read(flow.id);
     expect(first.step).toBe(WEBAUTHN_GET);
     // "Try another way": a recovery code beside the first steps, for every account.
-    expect(first.alternatives).toEqual(expect.arrayContaining([IDENTIFIER, RECOVERY_CODE]));
-    const request = first.params?.[WEBAUTHN_GET] as { challenge: string; rpId: string };
+    expect(first.alternatives).toEqual(
+      expect.arrayContaining([IDENTIFIER, RECOVERY_CODE])
+    );
+    const request = first.params?.[WEBAUTHN_GET] as {
+      challenge: string;
+      rpId: string;
+    };
     const signedIn = await answer(flow, WEBAUTHN_GET, {
       webauthn_response: passkey.assert(request),
     });
@@ -578,7 +646,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
     // The code is offered beside the first steps.
     expect((await read(flow.id)).alternatives).toContain(RECOVERY_CODE);
-    const redeemed = await answer(flow, RECOVERY_CODE, { recovery_code: codes[0] as string });
+    const redeemed = await answer(flow, RECOVERY_CODE, {
+      recovery_code: codes[0] as string,
+    });
     expect(redeemed.statusCode, redeemed.body).toBe(303);
     // A code alone never signs in: a new passkey is owed, and no session exists.
     expect(String(redeemed.headers['location'])).not.toContain(REDIRECT_URI);
@@ -608,7 +678,10 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     // The new passkey proves the account: its assertion signs in.
     const proof = await read(flow.id);
     expect(proof.step).toBe(WEBAUTHN_GET);
-    const request = proof.params?.[WEBAUTHN_GET] as { challenge: string; rpId: string };
+    const request = proof.params?.[WEBAUTHN_GET] as {
+      challenge: string;
+      rpId: string;
+    };
     const signedIn = await answer(flow, WEBAUTHN_GET, {
       webauthn_response: replacement.assert(request),
     });
@@ -620,11 +693,14 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     // The code is spent, the others kept; the notice is in the security log,
     // and nothing was mailed.
     expect(
-      await query('SELECT 1 FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NOT NULL', [
-        userId,
-      ])
+      await query(
+        'SELECT 1 FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NOT NULL',
+        [userId]
+      )
     ).toHaveLength(1);
-    expect(await eventsOf('user.recovery_code_used', userId)).toEqual([{ remaining: 9 }]);
+    expect(await eventsOf('user.recovery_code_used', userId)).toEqual([
+      { remaining: 9 },
+    ]);
     expect(await mailsAttempted()).toEqual([]);
 
     // The new passkey took the lost one's place: the lost one is disabled,
@@ -639,7 +715,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
       challenge: string;
       rpId: string;
     };
-    const refused = await answer(thief, WEBAUTHN_GET, { webauthn_response: lost.assert(offered) });
+    const refused = await answer(thief, WEBAUTHN_GET, {
+      webauthn_response: lost.assert(offered),
+    });
     expect(refused.statusCode, refused.body).toBe(303);
     expect(String(refused.headers['location'])).not.toContain(REDIRECT_URI);
     const again = await read(thief.id);
@@ -651,7 +729,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     await registered();
     const flow = await start(false);
 
-    const refused = await answer(flow, RECOVERY_CODE, { recovery_code: 'aaaa-bbbb-cccc-dddd' });
+    const refused = await answer(flow, RECOVERY_CODE, {
+      recovery_code: 'aaaa-bbbb-cccc-dddd',
+    });
     expect(refused.statusCode, refused.body).toBe(303);
     const again = await read(flow.id);
     expect(again.step).toBe(RECOVERY_CODE);
@@ -661,7 +741,10 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
   describe('who may register (PRO-16)', () => {
     /** A refusal at the client's redirect URI, with no interaction. */
-    function expectRefused(response: LightMyRequestResponse, error: string): void {
+    function expectRefused(
+      response: LightMyRequestResponse,
+      error: string
+    ): void {
       expect(response.statusCode, response.body).toBe(302);
       const location = new URL(String(response.headers['location']));
       expect(`${location.origin}${location.pathname}`).toBe(REDIRECT_URI);
@@ -673,7 +756,9 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
       expectRefused(await authorize(true), 'invalid_request');
       // A sign-in offers no passkey creation in its place.
       const first = await read((await start(false)).id);
-      expect([first.step, ...(first.alternatives ?? [])]).not.toContain(WEBAUTHN_CREATE);
+      expect([first.step, ...(first.alternatives ?? [])]).not.toContain(
+        WEBAUTHN_CREATE
+      );
     });
 
     it('refuses the passkey of a registration the realm stopped allowing after it started', async () => {

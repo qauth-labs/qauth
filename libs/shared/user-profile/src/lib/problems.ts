@@ -64,8 +64,10 @@ const MESSAGES: Readonly<Record<ProfileSchemaProblemCode, string>> = {
   not_a_field:
     'is a field: an object with a name, label, help, type, required, editor and validators',
   unknown_member: 'is not a member of a field or a validator',
-  invalid_name: 'is a field name: lower camelCase, a letter first, at most 64 characters',
-  reserved_name: 'names a claim the server sets itself, which no profile field may take',
+  invalid_name:
+    'is a field name: lower camelCase, a letter first, at most 64 characters',
+  reserved_name:
+    'names a claim the server sets itself, which no profile field may take',
   duplicate_name: 'names a field another field already names, in any case',
   invalid_label: `is one line of text of at most ${PROFILE_LABEL_MAX_LENGTH} characters`,
   invalid_help: `is one line of text of at most ${PROFILE_HELP_MAX_LENGTH} characters, or null`,
@@ -76,7 +78,8 @@ const MESSAGES: Readonly<Record<ProfileSchemaProblemCode, string>> = {
   unknown_validator: `is one of ${PROFILE_VALIDATOR_KINDS.join(', ')}`,
   validator_not_for_type: 'is a validator the field type does not take',
   validator_repeated: 'is a validator of a kind the field already has',
-  formats_conflict: 'asks for a mail address and a URL at once, which no value is',
+  formats_conflict:
+    'asks for a mail address and a URL at once, which no value is',
   invalid_length: `is a length of 0 to ${PROFILE_VALUE_MAX_LENGTH} characters, a minimum no greater than a maximum of at least 1`,
   invalid_date_range:
     'is a range of full dates (YYYY-MM-DD) or null, its start no later than its end',
@@ -107,7 +110,10 @@ const VALIDATOR_MEMBERS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 const isInteger = (value: unknown, min: number, max: number): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= min &&
+  value <= max;
 
 /**
  * The problems of `fields`, a realm's `userProfile.fields`, in the order of
@@ -115,8 +121,10 @@ const isInteger = (value: unknown, min: number, max: number): value is number =>
  */
 export function profileSchemaProblems(fields: unknown): ProfileSchemaProblem[] {
   const problems: ProfileSchemaProblem[] = [];
-  const add = (path: readonly (string | number)[], code: ProfileSchemaProblemCode) =>
-    problems.push({ path, code, message: MESSAGES[code] });
+  const add = (
+    path: readonly (string | number)[],
+    code: ProfileSchemaProblemCode
+  ) => problems.push({ path, code, message: MESSAGES[code] });
   if (!Array.isArray(fields)) {
     add([], 'not_a_list');
     return problems;
@@ -144,12 +152,18 @@ export function profileSchemaProblems(fields: unknown): ProfileSchemaProblem[] {
     if (!isDisplayText(label, PROFILE_LABEL_MAX_LENGTH) || label === '') {
       add([index, 'label'], 'invalid_label');
     }
-    if (help !== null && (!isDisplayText(help, PROFILE_HELP_MAX_LENGTH) || help === '')) {
+    if (
+      help !== null &&
+      (!isDisplayText(help, PROFILE_HELP_MAX_LENGTH) || help === '')
+    ) {
       add([index, 'help'], 'invalid_help');
     }
-    const knownType = (PROFILE_FIELD_TYPES as readonly unknown[]).includes(type);
+    const knownType = (PROFILE_FIELD_TYPES as readonly unknown[]).includes(
+      type
+    );
     if (!knownType) add([index, 'type'], 'invalid_type');
-    if (typeof required !== 'boolean') add([index, 'required'], 'invalid_required');
+    if (typeof required !== 'boolean')
+      add([index, 'required'], 'invalid_required');
     if (!(PROFILE_EDITORS as readonly unknown[]).includes(editor)) {
       add([index, 'editor'], 'invalid_editor');
     }
@@ -172,7 +186,10 @@ function validatorProblems(
   validators: readonly unknown[],
   type: ProfileFieldType | null,
   path: readonly (string | number)[],
-  add: (path: readonly (string | number)[], code: ProfileSchemaProblemCode) => void
+  add: (
+    path: readonly (string | number)[],
+    code: ProfileSchemaProblemCode
+  ) => void
 ): void {
   const seen = new Set<string>();
   validators.forEach((validator: unknown, index) => {
@@ -182,7 +199,9 @@ function validatorProblems(
       return;
     }
     const kind = validator['kind'];
-    const members = Object.hasOwn(VALIDATOR_MEMBERS, kind) ? VALIDATOR_MEMBERS[kind] : undefined;
+    const members = Object.hasOwn(VALIDATOR_MEMBERS, kind)
+      ? VALIDATOR_MEMBERS[kind]
+      : undefined;
     if (members === undefined) {
       add([...at, 'kind'], 'unknown_validator');
       return;
@@ -190,7 +209,10 @@ function validatorProblems(
     for (const member of Object.keys(validator)) {
       if (!members.has(member)) add([...at, member], 'unknown_member');
     }
-    if (type !== null && !(PROFILE_VALIDATORS_OF_TYPE[type] as readonly string[]).includes(kind)) {
+    if (
+      type !== null &&
+      !(PROFILE_VALIDATORS_OF_TYPE[type] as readonly string[]).includes(kind)
+    ) {
       add([...at, 'kind'], 'validator_not_for_type');
     }
     if (seen.has(kind)) add([...at, 'kind'], 'validator_repeated');
@@ -233,9 +255,16 @@ function validatorProblems(
 function optionProblems(
   options: unknown,
   path: readonly (string | number)[],
-  add: (path: readonly (string | number)[], code: ProfileSchemaProblemCode) => void
+  add: (
+    path: readonly (string | number)[],
+    code: ProfileSchemaProblemCode
+  ) => void
 ): void {
-  if (!Array.isArray(options) || options.length === 0 || options.length > PROFILE_MAX_OPTIONS) {
+  if (
+    !Array.isArray(options) ||
+    options.length === 0 ||
+    options.length > PROFILE_MAX_OPTIONS
+  ) {
     add(path, 'invalid_options');
     return;
   }
@@ -243,7 +272,9 @@ function optionProblems(
   options.forEach((option: unknown, index) => {
     if (
       !isRecord(option) ||
-      Object.keys(option).some((member) => member !== 'value' && member !== 'label') ||
+      Object.keys(option).some(
+        (member) => member !== 'value' && member !== 'label'
+      ) ||
       typeof option['value'] !== 'string' ||
       !PROFILE_OPTION_VALUE_PATTERN.test(option['value']) ||
       !isDisplayText(option['label'], PROFILE_LABEL_MAX_LENGTH) ||
@@ -252,7 +283,8 @@ function optionProblems(
       add([...path, index], 'invalid_options');
       return;
     }
-    if (values.has(option['value'])) add([...path, index, 'value'], 'duplicate_option');
+    if (values.has(option['value']))
+      add([...path, index, 'value'], 'duplicate_option');
     values.add(option['value']);
   });
 }

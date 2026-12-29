@@ -8,7 +8,10 @@ import {
   type FakeProvider,
   sealUpstreamOidcConfig,
 } from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
-import { CEREMONY_PAGE_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  CEREMONY_PAGE_PREFIX,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -101,20 +104,33 @@ const DISABLED = 'hugo';
 /** Has no address. */
 const LEFT_OUT = 'ines';
 /** Everybody the import makes an account for, in the order of the export. */
-const IMPORTED = ['ada', 'boris', 'chen', 'dana', 'farid', 'gina', DISABLED, 'tara'];
+const IMPORTED = [
+  'ada',
+  'boris',
+  'chen',
+  'dana',
+  'farid',
+  'gina',
+  DISABLED,
+  'tara',
+];
 
 /**
  * The realm roles and the groups in a person's token. A role within a composite
  * one, a role of a group and the groups above a group are in it too.
  */
-const ACCESS: Readonly<Record<string, { roles: string[]; groups: string[] }>> = {
-  ada: {
-    roles: ['customer', 'manager', 'staff'],
-    groups: ['default-roles', 'staff', 'staff:admins'],
-  },
-  boris: { roles: ['customer', 'staff'], groups: ['default-roles', 'staff'] },
-  chen: { roles: ['customer', 'manager', 'staff'], groups: ['default-roles'] },
-};
+const ACCESS: Readonly<Record<string, { roles: string[]; groups: string[] }>> =
+  {
+    ada: {
+      roles: ['customer', 'manager', 'staff'],
+      groups: ['default-roles', 'staff', 'staff:admins'],
+    },
+    boris: { roles: ['customer', 'staff'], groups: ['default-roles', 'staff'] },
+    chen: {
+      roles: ['customer', 'manager', 'staff'],
+      groups: ['default-roles'],
+    },
+  };
 const DEFAULT_ACCESS = { roles: ['customer'], groups: ['default-roles'] };
 
 /** Who has an authenticator app, and the key it holds. */
@@ -130,9 +146,15 @@ const TOTP = stepUrn('totp');
 
 /** The export's identity provider, and the name it has in QAuth. */
 const PROVIDER = 'oidc_corp';
-const { identityProviders } = JSON.parse(readFileSync(join(KEYCLOAK_EXPORTS, SAMPLE), 'utf8')) as {
+const { identityProviders } = JSON.parse(
+  readFileSync(join(KEYCLOAK_EXPORTS, SAMPLE), 'utf8')
+) as {
   readonly identityProviders: readonly [
-    { readonly config: Readonly<Record<'issuer' | 'clientId' | 'clientSecret', string>> },
+    {
+      readonly config: Readonly<
+        Record<'issuer' | 'clientId' | 'clientSecret', string>
+      >;
+    },
   ];
 };
 /** The registration Keycloak had there, which QAuth takes over. */
@@ -147,7 +169,10 @@ function codeOf(key: string, step: number): string {
   counter.writeBigUInt64BE(BigInt(step));
   const mac = createHmac('sha1', key).update(counter).digest();
   const offset = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 describe('a Keycloak realm, migrated end to end (#1344, real containers)', () => {
@@ -221,21 +246,40 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   async function convert(cli: ServerWithCli): Promise<string> {
     const out = join(mkdtempSync(join(tmpdir(), 'qauth-migration-')), 'acme');
     const source = join(KEYCLOAK_EXPORTS, SAMPLE);
-    const run = await cli.run(['migrate', 'keycloak', source, '--realm', 'acme', '--out', out], {});
+    const run = await cli.run(
+      ['migrate', 'keycloak', source, '--realm', 'acme', '--out', out],
+      {}
+    );
     expect(run.code, run.stderr).toBe(0);
     return out;
   }
 
   /** Plan the whole file, then import it part by part, until the plan is empty. */
   async function importRealm(cli: ServerWithCli): Promise<void> {
-    const operator = await operatorServiceAccount(app(), realmId, 'security-admin');
+    const operator = await operatorServiceAccount(
+      app(),
+      realmId,
+      'security-admin'
+    );
     const approver = await humanApprover(app(), realmId);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     const factor = createTestApprovalFactor();
     const path = join(converted, 'realm.json');
-    const file = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-    const diff = ['realm', 'diff', '--realm', realmId, '--file', path, '--exit-code'];
+    const file = JSON.parse(readFileSync(path, 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const diff = [
+      'realm',
+      'diff',
+      '--realm',
+      realmId,
+      '--file',
+      path,
+      '--exit-code',
+    ];
 
     const planned = await cli.run(diff, operator.env);
     // 4: the realm is not what the file says, yet.
@@ -244,9 +288,21 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
 
     for (const part of PARTS) {
       const partPath = join(converted, `${part}.json`);
-      writeFileSync(partPath, JSON.stringify({ realm: file['realm'], [part]: file[part] }));
+      writeFileSync(
+        partPath,
+        JSON.stringify({ realm: file['realm'], [part]: file[part] })
+      );
       const importing = cli.start(
-        ['realm', 'import', '--realm', realmId, '--file', partPath, '--wait', '--print-secrets'],
+        [
+          'realm',
+          'import',
+          '--realm',
+          realmId,
+          '--file',
+          partPath,
+          '--wait',
+          '--print-secrets',
+        ],
         operator.env
       );
       // A part that changes nothing of the realm's security needs no approval.
@@ -258,7 +314,13 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
       await eventually(() => ended || filed(), `the import of the ${part}`);
       if (filed()) {
         const approvalId = filedApprovalId(importing.stdout());
-        const approval = await approveRequest(app(), factor, realmId, approvalId, approver);
+        const approval = await approveRequest(
+          app(),
+          factor,
+          realmId,
+          approvalId,
+          approver
+        );
         expect(approval.status).toBe('approved');
       }
       expect(await done, `${part}: ${importing.stderr()}`).toBe(0);
@@ -277,7 +339,8 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   async function setProviderSecret(): Promise<void> {
     const providers = app().repositories.realmUpstreamProviders;
     const imported = await providers.find(realmId, PROVIDER);
-    if (imported === undefined) throw new Error('the import made no identity provider');
+    if (imported === undefined)
+      throw new Error('the import made no identity provider');
     expect(imported).toMatchObject({
       displayName: 'Acme Corp',
       hidden: false,
@@ -287,7 +350,9 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     const settings = imported.config as {
       readonly clientAuthentication: Readonly<Record<string, unknown>>;
     };
-    expect(settings.clientAuthentication).toEqual({ method: 'client_secret_basic' });
+    expect(settings.clientAuthentication).toEqual({
+      method: 'client_secret_basic',
+    });
     await providers.update(realmId, PROVIDER, {
       config: await sealUpstreamOidcConfig(
         app().signer,
@@ -304,7 +369,9 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   }
 
   /** `db:import-users` on the file of people, on a host that has the server's keys. */
-  async function importPeople(databaseUrl: string): Promise<readonly unknown[]> {
+  async function importPeople(
+    databaseUrl: string
+  ): Promise<readonly unknown[]> {
     const records = readFileSync(join(converted, 'users.jsonl'), 'utf8')
       .trimEnd()
       .split('\n')
@@ -321,7 +388,9 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   // ── A person in a browser, on the realm's own host ───────────────────────
 
   /** Send as the browser holding `jar` does, on the pages of the realm. */
-  const browse: NonNullable<Parameters<typeof answerInteractionStep>[3]> = async (jar, options) => {
+  const browse: NonNullable<
+    Parameters<typeof answerInteractionStep>[3]
+  > = async (jar, options) => {
     const cookie = jar.header();
     const response = await app().inject({
       ...options,
@@ -329,7 +398,9 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
         ...options.headers,
         ...(cookie === undefined ? {} : { cookie }),
         // The harness writes the default realm's origin.
-        ...(options.headers?.['origin'] === undefined ? {} : { origin: ISSUER }),
+        ...(options.headers?.['origin'] === undefined
+          ? {}
+          : { origin: ISSUER }),
         host: HOST,
       },
     });
@@ -349,7 +420,10 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     [stepUrn('consent')]: { decision: 'allow', remember: true },
   };
   /** What `name` says at the steps that ask for their Keycloak password. */
-  const withPassword = (name: string, password = passwordOf(name)): Answers => ({
+  const withPassword = (
+    name: string,
+    password = passwordOf(name)
+  ): Answers => ({
     [IDENTIFIER]: { login_hint: addressOf(name) },
     [PASSWORD]: { password },
   });
@@ -374,13 +448,24 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
    *
    * @throws Error at a step `answers` does not name, and at a refused answer
    */
-  async function toApp(jar: CookieJar, location: unknown, answers: Answers): Promise<URL> {
+  async function toApp(
+    jar: CookieJar,
+    location: unknown,
+    answers: Answers
+  ): Promise<URL> {
     const known: Answers = { ...AFTERWARDS, ...answers };
     let at = new URL(String(location), ISSUER);
     while (at.origin === ISSUER) {
       expect(at.pathname.startsWith(CEREMONY_PAGE_PREFIX), at.href).toBe(true);
-      const browser = { jar, interactionId: at.pathname.slice(CEREMONY_PAGE_PREFIX.length) };
-      const { step } = await readInteractionStep(app(), browser.interactionId, browse);
+      const browser = {
+        jar,
+        interactionId: at.pathname.slice(CEREMONY_PAGE_PREFIX.length),
+      };
+      const { step } = await readInteractionStep(
+        app(),
+        browser.interactionId,
+        browse
+      );
       const said = known[step];
       if (said === undefined) throw new Error(`the sign-in goes on at ${step}`);
       const answer = typeof said === 'function' ? said() : said;
@@ -420,13 +505,19 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   }
 
   /** The app redeems the code it was sent: the claims of the ID token. */
-  async function redeem(callback: URL, verifier: string): Promise<Record<string, unknown>> {
+  async function redeem(
+    callback: URL,
+    verifier: string
+  ): Promise<Record<string, unknown>> {
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('state')).toBe('migration-state');
     const response = await app().inject({
       method: 'POST',
       url: '/oauth/token',
-      headers: { host: HOST, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        host: HOST,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
       payload: new URLSearchParams({
         grant_type: 'authorization_code',
         client_id: APP,
@@ -445,7 +536,10 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     const { url, verifier } = authorizationRequest();
     const asked = await browse(jar, { method: 'GET', url });
     expect(asked.statusCode, asked.body).toBe(302);
-    return redeem(await toApp(jar, asked.headers['location'], answers), verifier);
+    return redeem(
+      await toApp(jar, asked.headers['location'], answers),
+      verifier
+    );
   }
 
   /**
@@ -453,17 +547,28 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
    * there. QAuth gets no answer to a step that asks who they are, and the
    * provider names no address: only the link the import made finds the account.
    */
-  async function signInThroughProvider(sub: string): Promise<Record<string, unknown>> {
+  async function signInThroughProvider(
+    sub: string
+  ): Promise<Record<string, unknown>> {
     const jar = new CookieJar();
-    const { url, verifier } = authorizationRequest({ qauth_upstream: PROVIDER });
+    const { url, verifier } = authorizationRequest({
+      qauth_upstream: PROVIDER,
+    });
     const asked = await browse(jar, { method: 'GET', url });
     expect(asked.statusCode, asked.body).toBe(302);
     const start = new URL(String(asked.headers['location']), ISSUER);
-    const waiting = await browse(jar, { method: 'GET', url: `${start.pathname}${start.search}` });
+    const waiting = await browse(jar, {
+      method: 'GET',
+      url: `${start.pathname}${start.search}`,
+    });
     const link = /<a class="alt-action" href="([^"]+)"/.exec(waiting.body)?.[1];
-    if (link === undefined) throw new Error(`no link to the provider: ${waiting.body}`);
+    if (link === undefined)
+      throw new Error(`no link to the provider: ${waiting.body}`);
 
-    const answered = provider.authorize(new URL(decodeHtmlEntities(link)), { sub, claims: {} });
+    const answered = provider.authorize(new URL(decodeHtmlEntities(link)), {
+      sub,
+      claims: {},
+    });
     expect(answered['error']).toBeUndefined();
     const back = await browse(jar, {
       method: 'GET',
@@ -477,7 +582,10 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   async function passwordRowOf(
     name: string
   ): Promise<{ user_id: string; hash: string } | undefined> {
-    const { rows } = await app().dbPool.query<{ user_id: string; hash: string }>(
+    const { rows } = await app().dbPool.query<{
+      user_id: string;
+      hash: string;
+    }>(
       `SELECT user_id, credential_data->>'password_hash' AS hash FROM user_credentials
         WHERE realm_id = $1 AND provider_type = 'password' AND external_sub = $2`,
       [realmId, addressOf(name)]
@@ -508,9 +616,10 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
       [realmId]
     );
     expect(rows).toEqual(
-      IMPORTED.map((name) => ({ id: idOf[name], enabled: name !== DISABLED })).sort((a, b) =>
-        String(a.id) < String(b.id) ? -1 : 1
-      )
+      IMPORTED.map((name) => ({
+        id: idOf[name],
+        enabled: name !== DISABLED,
+      })).sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))
     );
     expect(idOf[LEFT_OUT]).toBeDefined();
   });
@@ -523,9 +632,9 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
       expect(before?.hash.slice(0, hashed.length)).toBe(hashed);
       expect(before?.hash).not.toMatch(SERVER_ARGON2ID);
 
-      await expect(signIn(signInAs(name, 'fixture-only-password'))).rejects.toThrow(
-        `refused at ${PASSWORD}: invalid_credentials`
-      );
+      await expect(
+        signIn(signInAs(name, 'fixture-only-password'))
+      ).rejects.toThrow(`refused at ${PASSWORD}: invalid_credentials`);
       expect((await passwordRowOf(name))?.hash).toBe(before?.hash);
 
       const claims = await signIn(signInAs(name));
@@ -546,7 +655,9 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
   );
 
   it('asks for the code of the authenticator app, which the password alone does not replace', async () => {
-    await expect(signIn(withPassword(WITH_APP))).rejects.toThrow(`the sign-in goes on at ${TOTP}`);
+    await expect(signIn(withPassword(WITH_APP))).rejects.toThrow(
+      `the sign-in goes on at ${TOTP}`
+    );
   });
 
   it('keeps a person out who is disabled in Keycloak', async () => {
@@ -556,16 +667,21 @@ describe('a Keycloak realm, migrated end to end (#1344, real containers)', () =>
     );
   });
 
-  it.each(LINKED)('signs %s in through the identity provider, to their account', async (name) => {
-    const person = peopleOf(SAMPLE).find(([username]) => username === name)?.[1] as {
-      readonly federatedIdentities?: readonly { readonly userId: string }[];
-    };
-    const sub = person.federatedIdentities?.[0]?.userId ?? '';
-    expect(sub).not.toBe('');
-    expect(await signInThroughProvider(sub)).toMatchObject({
-      sub: idOf[name],
-      tenant: 'acme',
-      ...DEFAULT_ACCESS,
-    });
-  });
+  it.each(LINKED)(
+    'signs %s in through the identity provider, to their account',
+    async (name) => {
+      const person = peopleOf(SAMPLE).find(
+        ([username]) => username === name
+      )?.[1] as {
+        readonly federatedIdentities?: readonly { readonly userId: string }[];
+      };
+      const sub = person.federatedIdentities?.[0]?.userId ?? '';
+      expect(sub).not.toBe('');
+      expect(await signInThroughProvider(sub)).toMatchObject({
+        sub: idOf[name],
+        tenant: 'acme',
+        ...DEFAULT_ACCESS,
+      });
+    }
+  );
 });

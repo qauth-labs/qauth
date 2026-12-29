@@ -1,4 +1,7 @@
-import { EVENT_TYPES, type EventTypeDefinition } from '@qauth-labs/shared-events';
+import {
+  EVENT_TYPES,
+  type EventTypeDefinition,
+} from '@qauth-labs/shared-events';
 
 /**
  * Which QAuth event types a stream can receive (issue #410).

@@ -74,7 +74,11 @@ function answering(...results: ActionResult[]) {
 
 const logPage = (view: SecurityLogView, preview?: ReportOutcome) => (
   <I18nProvider locale="en">
-    <SecurityLogPage view={view} csrf="check" {...(preview === undefined ? {} : { preview })} />
+    <SecurityLogPage
+      view={view}
+      csrf="check"
+      {...(preview === undefined ? {} : { preview })}
+    />
   </I18nProvider>
 );
 
@@ -82,17 +86,26 @@ const renderPage = (view: SecurityLogView = VIEW, preview?: ReportOutcome) =>
   render(logPage(view, preview));
 
 const dialog = page.getByRole('alertdialog');
-const cancel = dialog.getByRole('button', { name: en.t('account.security-log.report.cancel') });
-const confirm = dialog.getByRole('button', { name: en.t('account.security-log.report.confirm') });
-const entryOf = (id: string) => document.querySelector(`[data-security-log-entry="${id}"]`);
-const reportButton = page.getByRole('button', { name: en.t('account.security-log.report.open') });
+const cancel = dialog.getByRole('button', {
+  name: en.t('account.security-log.report.cancel'),
+});
+const confirm = dialog.getByRole('button', {
+  name: en.t('account.security-log.report.confirm'),
+});
+const entryOf = (id: string) =>
+  document.querySelector(`[data-security-log-entry="${id}"]`);
+const reportButton = page.getByRole('button', {
+  name: en.t('account.security-log.report.open'),
+});
 const outcome = () => document.querySelector('[data-security-log-outcome]');
 
 describe('the security log', () => {
   it('shows each entry’s facts, who did it when not the person, and a report on a sign-in not yet reported', async () => {
     await renderPage();
     const own = entryOf(SIGN_IN);
-    expect(own?.querySelector('h3')?.textContent).toBe(en.t('account.security-log.kind.signed-in'));
+    expect(own?.querySelector('h3')?.textContent).toBe(
+      en.t('account.security-log.kind.signed-in')
+    );
     expect(own?.textContent).toContain('Firefox on Linux');
     expect(own?.textContent).toContain('Berlin, Germany');
     expect(own?.querySelector('button')).toBeNull();
@@ -102,19 +115,29 @@ describe('the security log', () => {
     const heading = phone?.querySelector('h3');
     const time = phone?.querySelector('time');
     expect(phone?.getAttribute('aria-labelledby')).toBe(heading?.id);
-    expect(phone?.querySelector('button')?.getAttribute('aria-describedby')).toBe(
-      `${heading?.id} ${time?.id}`
-    );
+    expect(
+      phone?.querySelector('button')?.getAttribute('aria-describedby')
+    ).toBe(`${heading?.id} ${time?.id}`);
 
     const disabled = entryOf(DISABLED);
-    expect(disabled?.textContent).toContain(en.t('account.security-log.credential.recovery-codes'));
+    expect(disabled?.textContent).toContain(
+      en.t('account.security-log.credential.recovery-codes')
+    );
     expect(disabled?.textContent).toContain('cli-tool');
-    expect(disabled?.textContent).toContain(en.t('account.security-log.by.system'));
-    expect(disabled?.textContent).toContain(en.t('account.security-log.delegated'));
+    expect(disabled?.textContent).toContain(
+      en.t('account.security-log.by.system')
+    );
+    expect(disabled?.textContent).toContain(
+      en.t('account.security-log.delegated')
+    );
     expect(disabled?.querySelector('button')).toBeNull();
     // Neither a device nor a place the event did not record.
-    expect(disabled?.textContent).not.toContain(en.t('account.security-log.device'));
-    expect(disabled?.textContent).not.toContain(en.t('account.security-log.location'));
+    expect(disabled?.textContent).not.toContain(
+      en.t('account.security-log.device')
+    );
+    expect(disabled?.textContent).not.toContain(
+      en.t('account.security-log.location')
+    );
 
     const older = [...document.querySelectorAll('a')].find(
       (link) => link.textContent === en.t('account.security-log.older')
@@ -124,20 +147,31 @@ describe('the security log', () => {
 
   it('keeps the kind chosen in the filter and in the link to older entries', async () => {
     await renderPage({ ...VIEW, kind: 'new_device' });
-    const select = document.querySelector<HTMLSelectElement>('select[name="kind"]');
+    const select = document.querySelector<HTMLSelectElement>(
+      'select[name="kind"]'
+    );
     expect(select?.value).toBe('new_device');
     expect(select?.closest('form')?.getAttribute('method')).toBe('get');
-    const hrefs = [...document.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    const hrefs = [...document.querySelectorAll('a')].map((link) =>
+      link.getAttribute('href')
+    );
     expect(hrefs).toContain('/security-log?kind=new_device&cursor=MjA');
     expect(hrefs).toContain('/security-log');
   });
 
   it('says when the log is empty, and when it has nothing of the kind chosen', async () => {
-    const screen = await renderPage({ log: { items: [], nextCursor: null }, older: false });
+    const screen = await renderPage({
+      log: { items: [], nextCursor: null },
+      older: false,
+    });
     const { container } = screen;
     expect(container.textContent).toContain(en.t('account.security-log.none'));
     await screen.rerender(
-      logPage({ log: { items: [], nextCursor: null }, kind: 'signed_in', older: false })
+      logPage({
+        log: { items: [], nextCursor: null },
+        kind: 'signed_in',
+        older: false,
+      })
     );
     expect(container.textContent).toContain(
       en.t('account.security-log.none-of-kind', {
@@ -152,9 +186,13 @@ describe('this wasn’t me', () => {
     const bodies = answering({ kind: 'renewSignIn', url: '/auth/login' });
     await renderPage();
     await userEvent.click(reportButton);
-    await expect.element(dialog).toMatchTextContent(en.t('account.security-log.report.title'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.security-log.report.title'));
     await expect.element(dialog).toMatchTextContent('Safari on iPhone');
-    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await expect
+      .poll(() => dialog.element().contains(document.activeElement))
+      .toBe(true);
     await userEvent.click(cancel);
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(reportButton).toHaveFocus();
@@ -165,7 +203,9 @@ describe('this wasn’t me', () => {
     const bodies = answering({ kind: 'renewSignIn', url: '/auth/login' });
     await renderPage();
     await userEvent.click(reportButton);
-    await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+    await expect
+      .poll(() => dialog.element().contains(document.activeElement))
+      .toBe(true);
     await userEvent.keyboard('{Escape}');
     await expect.element(dialog).not.toBeInTheDocument();
     expect(bodies).toEqual([]);
@@ -194,7 +234,9 @@ describe('this wasn’t me', () => {
       .poll(() => outcome()?.textContent)
       .toContain(en.t('account.security-log.reported'));
     await expect.poll(() => document.activeElement).toBe(outcome());
-    expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
+    expect(entryOf(PHONE)?.textContent).toContain(
+      en.t('account.security-log.reported-mark')
+    );
     expect(entryOf(PHONE)?.querySelector('button')).toBeNull();
   });
 
@@ -204,7 +246,9 @@ describe('this wasn’t me', () => {
     await renderPage();
     await userEvent.click(reportButton);
     await userEvent.click(confirm);
-    await expect.element(dialog).toMatchTextContent(en.t('account.action.sign-in-again'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.action.sign-in-again'));
     await expect.element(cancel).toBeDisabled();
     await expect
       .poll(() => held)
@@ -212,7 +256,12 @@ describe('this wasn’t me', () => {
   });
 
   it('says a sign-in was reported already, marks it, and moves the focus there', async () => {
-    answering({ kind: 'refused', status: 409, code: 'conflict', name: 'securityLog.report' });
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'conflict',
+      name: 'securityLog.report',
+    });
     await renderPage();
     await userEvent.click(reportButton);
     await userEvent.click(confirm);
@@ -221,29 +270,42 @@ describe('this wasn’t me', () => {
       .poll(() => outcome()?.textContent)
       .toContain(en.t('account.security-log.report.conflict'));
     await expect.poll(() => document.activeElement).toBe(outcome());
-    expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
+    expect(entryOf(PHONE)?.textContent).toContain(
+      en.t('account.security-log.reported-mark')
+    );
     expect(entryOf(PHONE)?.querySelector('button')).toBeNull();
   });
 
   it('takes an entry gone from the log off the list, and says so', async () => {
-    answering({ kind: 'refused', status: 404, code: 'not_found', name: 'securityLog.report' });
+    answering({
+      kind: 'refused',
+      status: 404,
+      code: 'not_found',
+      name: 'securityLog.report',
+    });
     await renderPage();
     await userEvent.click(reportButton);
     await userEvent.click(confirm);
     await expect.poll(() => entryOf(PHONE)).toBeNull();
-    expect(outcome()?.textContent).toBe(en.t('account.security-log.report.not-found'));
+    expect(outcome()?.textContent).toBe(
+      en.t('account.security-log.report.not-found')
+    );
   });
 
   it('says any other refusal in the dialog, which stays open, and never calls an undecided report not made', async () => {
-    answering({ kind: 'refused', status: 502, code: 'account_api_unavailable' });
+    answering({
+      kind: 'refused',
+      status: 502,
+      code: 'account_api_unavailable',
+    });
     await renderPage();
     await userEvent.click(reportButton);
     await userEvent.click(confirm);
-    await expect
-      .element(dialog)
-      .toMatchTextContent(
-        en.t('account.action.undecided', { errorCode: 'account_api_unavailable' })
-      );
+    await expect.element(dialog).toMatchTextContent(
+      en.t('account.action.undecided', {
+        errorCode: 'account_api_unavailable',
+      })
+    );
     expect(entryOf(PHONE)?.querySelector('button')).not.toBeNull();
   });
 
@@ -251,11 +313,21 @@ describe('this wasn’t me', () => {
     const bodies = answering({ kind: 'closed' });
     await renderPage(VIEW, {
       entryId: PHONE,
-      result: { kind: 'done', name: 'securityLog.report', data: { reported: PHONE } },
+      result: {
+        kind: 'done',
+        name: 'securityLog.report',
+        data: { reported: PHONE },
+      },
     });
-    expect(outcome()?.textContent).toContain(en.t('account.security-log.reported'));
-    expect(outcome()?.querySelector('a')?.getAttribute('href')).toBe('/sessions');
-    expect(entryOf(PHONE)?.textContent).toContain(en.t('account.security-log.reported-mark'));
+    expect(outcome()?.textContent).toContain(
+      en.t('account.security-log.reported')
+    );
+    expect(outcome()?.querySelector('a')?.getAttribute('href')).toBe(
+      '/sessions'
+    );
+    expect(entryOf(PHONE)?.textContent).toContain(
+      en.t('account.security-log.reported-mark')
+    );
     expect(bodies).toEqual([]);
   });
 });

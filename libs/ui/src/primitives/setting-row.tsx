@@ -5,7 +5,12 @@ import { safeHref } from '../lib/href';
 import { cn } from '../lib/utils';
 import { Label } from './label';
 import { Link } from './link';
-import { formatSettingValue, isSetDirection, sameSettingValue, secretText } from './setting-value';
+import {
+  formatSettingValue,
+  isSetDirection,
+  sameSettingValue,
+  secretText,
+} from './setting-value';
 
 /**
  * What a screen knows of a setting: the settings metadata the admin API generates from its schema
@@ -55,7 +60,9 @@ export interface SettingRowProps {
 
 /** A docs link the row may draw: an absolute `https` URL, so metadata can never inject a script. */
 function docsHref(docs: string): string | undefined {
-  return /^https:\/\//i.test(docs) ? safeHref(docs, { httpsOnly: true }) : undefined;
+  return /^https:\/\//i.test(docs)
+    ? safeHref(docs, { httpsOnly: true })
+    : undefined;
 }
 
 /**
@@ -66,7 +73,10 @@ function docsHref(docs: string): string | undefined {
 function labelled(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
   return value.map((item: unknown) =>
-    typeof item === 'object' && item !== null && 'label' in item && typeof item.label === 'string'
+    typeof item === 'object' &&
+    item !== null &&
+    'label' in item &&
+    typeof item.label === 'string'
       ? item.label
       : item
   );
@@ -87,7 +97,14 @@ function labelled(value: unknown): unknown {
  * **States:** default value; not the default; secret, set or not set; invalid (an error). Focus,
  * disabled and loading belong to the control.
  */
-export function SettingRow({ setting, label, value, control, error, className }: SettingRowProps) {
+export function SettingRow({
+  setting,
+  label,
+  value,
+  control,
+  error,
+  className,
+}: SettingRowProps) {
   const { t } = useTranslator();
   const id = useId();
   const labelId = `${id}-label`;
@@ -95,10 +112,19 @@ export function SettingRow({ setting, label, value, control, error, className }:
   const markId = `${id}-mark`;
   const errorId = `${id}-error`;
   const notDefault =
-    !setting.secret && !sameSettingValue(value, setting.default, isSetDirection(setting.direction));
+    !setting.secret &&
+    !sameSettingValue(
+      value,
+      setting.default,
+      isSetDirection(setting.direction)
+    );
   const marked = setting.secret || notDefault;
   const href = docsHref(setting.docs);
-  const describedBy = [summaryId, marked ? markId : null, error ? errorId : null]
+  const describedBy = [
+    summaryId,
+    marked ? markId : null,
+    error ? errorId : null,
+  ]
     .filter(Boolean)
     .join(' ');
   return (
@@ -107,7 +133,10 @@ export function SettingRow({ setting, label, value, control, error, className }:
       aria-labelledby={labelId}
       data-setting={setting.path}
       data-not-default={notDefault ? '' : undefined}
-      className={cn('border-border flex flex-col gap-2 border-b py-4', className)}
+      className={cn(
+        'border-border flex flex-col gap-2 border-b py-4',
+        className
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label id={labelId} htmlFor={`${id}-control`}>

@@ -15,14 +15,21 @@ import type { ReportLine } from './report';
 
 /** Convert `members` as the realm `acme`, unless they name another, with the client `orders`. */
 async function convert(members: Record<string, unknown>): Promise<Conversion> {
-  const realm = typeof members['realm'] === 'string' ? members['realm'] : 'acme';
+  const realm =
+    typeof members['realm'] === 'string' ? members['realm'] : 'acme';
   const path = join(mkdtempSync(join(tmpdir(), 'qauth-roles-')), 'realm.json');
-  const orders = { clientId: 'orders', redirectUris: ['https://orders.example/cb'] };
+  const orders = {
+    clientId: 'orders',
+    redirectUris: ['https://orders.example/cb'],
+  };
   writeFileSync(path, JSON.stringify({ realm, clients: [orders], ...members }));
   return convertKeycloakRealm(await readKeycloakExport(path, realm));
 }
 
-const lineIn = (lines: readonly ReportLine[] | undefined, element: string): ReportLine => {
+const lineIn = (
+  lines: readonly ReportLine[] | undefined,
+  element: string
+): ReportLine => {
   const found = (lines ?? []).filter((line) => line.element === element);
   expect(found, element).toHaveLength(1);
   return found[0] as ReportLine;
@@ -31,15 +38,24 @@ const lineIn = (lines: readonly ReportLine[] | undefined, element: string): Repo
 const realmLine = ({ report }: Conversion, element: string): ReportLine =>
   lineIn(report.realm, element);
 
-const clientLine = ({ report }: Conversion, id: string, element: string): ReportLine =>
-  lineIn(report.clients.find((client) => client.client_id === id)?.lines, element);
+const clientLine = (
+  { report }: Conversion,
+  id: string,
+  element: string
+): ReportLine =>
+  lineIn(
+    report.clients.find((client) => client.client_id === id)?.lines,
+    element
+  );
 
 /** The entry of the group `name` in `realm.json`. */
 const groupOf = ({ file }: Conversion, name: string) =>
   file.groups?.find((entry) => entry.group === name);
 
 const roleNames = ({ file }: Conversion): string[] =>
-  (file.roles ?? []).map(({ role, client_id }) => (client_id ? `${client_id}/${role}` : role));
+  (file.roles ?? []).map(({ role, client_id }) =>
+    client_id ? `${client_id}/${role}` : role
+  );
 
 describe('a role', () => {
   it('becomes an entry of `roles`, a client role with the client_id of its client', async () => {
@@ -57,7 +73,9 @@ describe('a role', () => {
       status: 'mapped',
       target: 'roles',
     });
-    expect(clientLine(result, 'orders', 'roles["approve"]').status).toBe('mapped');
+    expect(clientLine(result, 'orders', 'roles["approve"]').status).toBe(
+      'mapped'
+    );
   });
 
   it('is left out when Keycloak made it for itself, with its own clients’ roles', async () => {
@@ -76,11 +94,19 @@ describe('a role', () => {
       },
     });
     expect(result.file.roles).toEqual([]);
-    for (const name of ['offline_access', 'uma_authorization', 'default-roles-acme']) {
-      expect(realmLine(result, `roles.realm["${name}"]`).status, name).toBe('dropped');
+    for (const name of [
+      'offline_access',
+      'uma_authorization',
+      'default-roles-acme',
+    ]) {
+      expect(realmLine(result, `roles.realm["${name}"]`).status, name).toBe(
+        'dropped'
+      );
     }
     // One line accounts for such a client whole.
-    expect(result.report.clients.map((client) => client.lines.length)).toEqual([1, 1]);
+    expect(result.report.clients.map((client) => client.lines.length)).toEqual([
+      1, 1,
+    ]);
   });
 
   it('is left out in the realm `master` when it administers the server, and only there', async () => {
@@ -91,16 +117,23 @@ describe('a role', () => {
       status: 'dropped',
       detail: expect.stringContaining('administer Keycloak'),
     });
-    expect(roleNames(await convert({ roles }))).toEqual(['admin', 'create-realm']);
+    expect(roleNames(await convert({ roles }))).toEqual([
+      'admin',
+      'create-realm',
+    ]);
   });
 
   it('waits for the operator when its client is not in realm.json', async () => {
     const result = await convert({
       clients: [{ clientId: 'stock-api', bearerOnly: true }],
-      roles: { client: { 'stock-api': [{ name: 'read' }], gone: [{ name: 'read' }] } },
+      roles: {
+        client: { 'stock-api': [{ name: 'read' }], gone: [{ name: 'read' }] },
+      },
     });
     expect(result.file.roles).toEqual([]);
-    expect(clientLine(result, 'stock-api', 'roles["read"]').status).toBe('needs-operator');
+    expect(clientLine(result, 'stock-api', 'roles["read"]').status).toBe(
+      'needs-operator'
+    );
     expect(realmLine(result, 'roles.client["gone"]["read"]')).toMatchObject({
       status: 'needs-operator',
       detail: expect.stringContaining('the export does not hold'),
@@ -130,7 +163,11 @@ describe('a role', () => {
     const result = await convert({
       smtpServer: { host: 'smtp.example', password: 'fixture-only-mail' },
       identityProviders: [
-        { alias: 'sso', providerId: 'oidc', config: { clientSecret: 'fixture only phrase' } },
+        {
+          alias: 'sso',
+          providerId: 'oidc',
+          config: { clientSecret: 'fixture only phrase' },
+        },
       ],
       roles: {
         realm: [
@@ -139,22 +176,36 @@ describe('a role', () => {
           { name: 'hidden', description: 'a\u200bb' },
           { name: 'leak', description: 'See fixture-only-mail' },
           // It holds the secret only once it is one line.
-          { name: 'parted', description: 'The words are fixture\n only phrase' },
+          {
+            name: 'parted',
+            description: 'The words are fixture\n only phrase',
+          },
           { name: 'url', description: 'https://me:pw@example.com' },
           { name: 'blank', description: ' ' },
         ],
       },
     });
     const described = Object.fromEntries(
-      (result.file.roles ?? []).map(({ role, description }) => [role, description])
+      (result.file.roles ?? []).map(({ role, description }) => [
+        role,
+        description,
+      ])
     );
     expect(described).toEqual({ lines: 'Two lines.', long: 'x'.repeat(500) });
-    expect(realmLine(result, 'roles.realm["lines"].description').status).toBe('changed');
-    expect(realmLine(result, 'roles.realm["long"].description').status).toBe('changed');
+    expect(realmLine(result, 'roles.realm["lines"].description').status).toBe(
+      'changed'
+    );
+    expect(realmLine(result, 'roles.realm["long"].description').status).toBe(
+      'changed'
+    );
     for (const name of ['hidden', 'leak', 'parted', 'url']) {
-      expect(realmLine(result, `roles.realm["${name}"].description`).status).toBe('dropped');
+      expect(
+        realmLine(result, `roles.realm["${name}"].description`).status
+      ).toBe('dropped');
     }
-    expect(JSON.stringify(result)).not.toMatch(/fixture-only-mail|fixture only phrase/);
+    expect(JSON.stringify(result)).not.toMatch(
+      /fixture-only-mail|fixture only phrase/
+    );
   });
 
   it('has a line that says so when an approval could not show its description', async () => {
@@ -189,7 +240,9 @@ describe('a role', () => {
         application: { old: [] },
       },
     });
-    expect(realmLine(result, 'roles.realm["staff"].attributes').status).toBe('dropped');
+    expect(realmLine(result, 'roles.realm["staff"].attributes').status).toBe(
+      'dropped'
+    );
     for (const element of [
       'roles.realm["staff"].future',
       'roles.realm["staff"].composites.application',
@@ -212,7 +265,10 @@ describe('a composite role', () => {
     realm: [
       { name: 'staff' },
       { name: 'auditor' },
-      { name: 'manager', composites: { realm: ['staff'], client: { orders: ['approve'] } } },
+      {
+        name: 'manager',
+        composites: { realm: ['staff'], client: { orders: ['approve'] } },
+      },
       { name: 'director', composites: { realm: ['manager', 'auditor'] } },
     ],
     client: { orders: [{ name: 'approve' }] },
@@ -240,8 +296,13 @@ describe('a composite role', () => {
       { role: 'approve', client_id: 'orders' },
       { role: 'staff' },
     ];
-    expect(result.assignmentsOf({ realmRoles: ['director'] })).toEqual({ groups: [], roles: all });
-    expect(groupOf(result, 'board')?.roles).toEqual(expect.arrayContaining(all));
+    expect(result.assignmentsOf({ realmRoles: ['director'] })).toEqual({
+      groups: [],
+      roles: all,
+    });
+    expect(groupOf(result, 'board')?.roles).toEqual(
+      expect.arrayContaining(all)
+    );
     expect(groupOf(result, 'board')?.roles).toHaveLength(all.length);
   });
 
@@ -270,7 +331,10 @@ describe('a composite role', () => {
             name: 'boss',
             composites: {
               realm: ['staff', 'offline_access', 'gone'],
-              client: { 'realm-management': ['realm-admin'], account: ['manage-account'] },
+              client: {
+                'realm-management': ['realm-admin'],
+                account: ['manage-account'],
+              },
             },
           },
           { name: 'staff' },
@@ -309,19 +373,27 @@ describe('a composite role', () => {
         client: { orders: [{ name: 'approve' }] },
       },
     });
-    expect(result.assignmentsOf({ realmRoles: ['boss'] }).roles).toEqual([{ role: 'boss' }]);
+    expect(result.assignmentsOf({ realmRoles: ['boss'] }).roles).toEqual([
+      { role: 'boss' },
+    ]);
   });
 });
 
 describe('the default roles', () => {
-  const role = (composites: unknown, name = 'default-roles-acme') => ({ name, composites });
+  const role = (composites: unknown, name = 'default-roles-acme') => ({
+    name,
+    composites,
+  });
 
   it('become the default group `default-roles`, with each composite expanded', async () => {
     const result = await convert({
       defaultRole: { name: 'default-roles-acme' },
       roles: {
         realm: [
-          role({ realm: ['offline_access', 'member'], client: { account: ['manage-account'] } }),
+          role({
+            realm: ['offline_access', 'member'],
+            client: { account: ['manage-account'] },
+          }),
           { name: 'offline_access' },
           { name: 'member', composites: { realm: ['reader'] } },
           { name: 'reader' },
@@ -340,29 +412,42 @@ describe('the default roles', () => {
       target: 'groups["default-roles"]',
     });
     // Whoever holds the default role is in the group, and holds the roles through it alone.
-    expect(result.assignmentsOf({ realmRoles: ['default-roles-acme', 'member'] })).toEqual({
+    expect(
+      result.assignmentsOf({ realmRoles: ['default-roles-acme', 'member'] })
+    ).toEqual({
       groups: ['default-roles'],
       roles: [{ role: 'member' }, { role: 'reader' }],
     });
-    expect(result.assignmentsOf({ realmRoles: ['default-roles-acme'] })).toEqual({
+    expect(
+      result.assignmentsOf({ realmRoles: ['default-roles-acme'] })
+    ).toEqual({
       groups: ['default-roles'],
       roles: [],
     });
     // One without it is not.
     expect(result.assignmentsOf({ realmRoles: ['reader'] }).groups).toEqual([]);
     // Keycloak exports a person of a user storage provider without it, and gives it to them.
-    expect(result.assignmentsOf({ realmRoles: ['reader'] }, { federated: true })).toEqual({
+    expect(
+      result.assignmentsOf({ realmRoles: ['reader'] }, { federated: true })
+    ).toEqual({
       groups: ['default-roles'],
       roles: [{ role: 'reader' }],
     });
     // The database puts an imported account in it as well, and the line says so.
-    expect(realmLine(result, 'defaultRole').detail).toContain('an imported one too');
+    expect(realmLine(result, 'defaultRole').detail).toContain(
+      'an imported one too'
+    );
   });
 
   it('has a line that says so when the server would refuse to import it', async () => {
-    const names = Array.from({ length: 60 }, (_, index) => `orders-approve-${index}`);
+    const names = Array.from(
+      { length: 60 },
+      (_, index) => `orders-approve-${index}`
+    );
     const result = await convert({
-      roles: { realm: [role({ realm: names }), ...names.map((name) => ({ name }))] },
+      roles: {
+        realm: [role({ realm: names }), ...names.map((name) => ({ name }))],
+      },
     });
     expect(groupOf(result, 'default-roles')?.roles).toHaveLength(60);
     expect(realmLine(result, 'defaultRole')).toMatchObject({
@@ -374,9 +459,16 @@ describe('the default roles', () => {
   it('are found by the name the realm gives, as a renamed realm keeps its old one', async () => {
     const result = await convert({
       defaultRole: { name: 'default-roles-old' },
-      roles: { realm: [role({ realm: ['member'] }, 'default-roles-old'), { name: 'member' }] },
+      roles: {
+        realm: [
+          role({ realm: ['member'] }, 'default-roles-old'),
+          { name: 'member' },
+        ],
+      },
     });
-    expect(groupOf(result, 'default-roles')?.roles).toEqual([{ role: 'member' }]);
+    expect(groupOf(result, 'default-roles')?.roles).toEqual([
+      { role: 'member' },
+    ]);
     expect(roleNames(result)).toEqual(['member']);
   });
 
@@ -385,7 +477,9 @@ describe('the default roles', () => {
       realm: 'Acme',
       roles: { realm: [role({ realm: ['member'] }), { name: 'member' }] },
     });
-    expect(groupOf(result, 'default-roles')?.roles).toEqual([{ role: 'member' }]);
+    expect(groupOf(result, 'default-roles')?.roles).toEqual([
+      { role: 'member' },
+    ]);
   });
 
   it('name the ones that nobody gets', async () => {
@@ -401,19 +495,25 @@ describe('the default roles', () => {
   });
 
   it('make no group when the export does not say which they are, or they are too many', async () => {
-    const without = await convert({ defaultRole: { name: 'default-roles-acme' } });
+    const without = await convert({
+      defaultRole: { name: 'default-roles-acme' },
+    });
     expect(without.file).not.toHaveProperty('groups');
     expect(realmLine(without, 'defaultRole').status).toBe('needs-operator');
 
     const names = Array.from({ length: 101 }, (_, index) => `r${index}`);
     const many = await convert({
       defaultRole: { name: 'default-roles-acme' },
-      roles: { realm: [role({ realm: names }), ...names.map((name) => ({ name }))] },
+      roles: {
+        realm: [role({ realm: names }), ...names.map((name) => ({ name }))],
+      },
     });
     expect(groupOf(many, 'default-roles')).toBeUndefined();
     expect(realmLine(many, 'defaultRole').status).toBe('needs-operator');
     // A user then holds each of them directly.
-    expect(many.assignmentsOf({ realmRoles: ['default-roles-acme'] }).roles).toHaveLength(101);
+    expect(
+      many.assignmentsOf({ realmRoles: ['default-roles-acme'] }).roles
+    ).toHaveLength(101);
   });
 });
 
@@ -424,7 +524,12 @@ describe('a group', () => {
       path: '/staff',
       realmRoles: ['staff'],
       subGroups: [
-        { name: 'admins', path: '/staff/admins', realmRoles: ['admin'], subGroups: [] },
+        {
+          name: 'admins',
+          path: '/staff/admins',
+          realmRoles: ['admin'],
+          subGroups: [],
+        },
         { name: 'Night shift', path: '/staff/Night shift', subGroups: [] },
       ],
     },
@@ -443,30 +548,39 @@ describe('a group', () => {
     expect(realmLine(result, 'groups["/staff"]')).toMatchObject({
       status: 'changed',
       target: 'groups["staff"]',
-      detail: expect.stringContaining('Whoever is in a group below it is in it too'),
+      detail: expect.stringContaining(
+        'Whoever is in a group below it is in it too'
+      ),
     });
     expect(realmLine(result, 'groups["/staff/admins"]')).toMatchObject({
       status: 'changed',
       target: 'groups["staff:admins"]',
-      detail: expect.stringContaining('Whoever is in it is in each group above it too'),
+      detail: expect.stringContaining(
+        'Whoever is in it is in each group above it too'
+      ),
     });
     // Its path in a token was `/guests`, so the app that checks it must know.
     expect(realmLine(result, 'groups["/guests"]')).toMatchObject({
       status: 'changed',
       target: 'groups["guests"]',
-      detail: expect.stringContaining('an app that checks it must learn the name in QAuth'),
+      detail: expect.stringContaining(
+        'an app that checks it must learn the name in QAuth'
+      ),
     });
   });
 
   it('puts whoever is in it in every group on its path', async () => {
     const { assignmentsOf } = await convert({ roles: ROLES, groups: TREE });
-    expect(assignmentsOf({ groups: ['/staff/admins'] }).groups).toEqual(['staff', 'staff:admins']);
-    expect(assignmentsOf({ groups: ['/staff/admins', '/staff', '/guests'] }).groups).toEqual([
-      'guests',
+    expect(assignmentsOf({ groups: ['/staff/admins'] }).groups).toEqual([
       'staff',
       'staff:admins',
     ]);
-    expect(assignmentsOf({ groups: ['/gone', '/staff/gone'] }).groups).toEqual([]);
+    expect(
+      assignmentsOf({ groups: ['/staff/admins', '/staff', '/guests'] }).groups
+    ).toEqual(['guests', 'staff', 'staff:admins']);
+    expect(assignmentsOf({ groups: ['/gone', '/staff/gone'] }).groups).toEqual(
+      []
+    );
     expect(assignmentsOf({})).toEqual({ groups: [], roles: [] });
   });
 
@@ -474,15 +588,26 @@ describe('a group', () => {
     const long = 'x'.repeat(60);
     const result = await convert({
       groups: [
-        { name: 'müdürler', path: '/müdürler', subGroups: [{ name: 'a', path: '/müdürler/a' }] },
+        {
+          name: 'müdürler',
+          path: '/müdürler',
+          subGroups: [{ name: 'a', path: '/müdürler/a' }],
+        },
         // Its name holds a `/`: it is not the group `d` within `c`, which has the same path.
         { name: 'c/d', path: '/c/d' },
         { name: long, subGroups: [{ name: 'y'.repeat(60) }] },
         // A name that QAuth would take only after another one.
-        { name: 'staff', path: '/staff', subGroups: [{ name: '.hidden', path: '/staff/.hidden' }] },
+        {
+          name: 'staff',
+          path: '/staff',
+          subGroups: [{ name: '.hidden', path: '/staff/.hidden' }],
+        },
       ],
     });
-    expect(result.file.groups?.map(({ group }) => group)).toEqual([long, 'staff']);
+    expect(result.file.groups?.map(({ group }) => group)).toEqual([
+      long,
+      'staff',
+    ]);
     for (const [path, words] of [
       ['/müdürler', 'Rename the group'],
       ['/müdürler/a', 'a group above it'],
@@ -494,7 +619,9 @@ describe('a group', () => {
       expect(line.status, path).toBe('needs-operator');
       expect(line.detail, path).toContain(words);
     }
-    expect(result.assignmentsOf({ groups: ['/müdürler/a', '/c/d'] }).groups).toEqual([]);
+    expect(
+      result.assignmentsOf({ groups: ['/müdürler/a', '/c/d'] }).groups
+    ).toEqual([]);
   });
 
   it('is left out when another comes to its name, so nobody gets the roles of both', async () => {
@@ -505,7 +632,9 @@ describe('a group', () => {
         {
           name: 'staff',
           path: '/staff',
-          subGroups: [{ name: 'admins', path: '/staff/admins', realmRoles: ['admin'] }],
+          subGroups: [
+            { name: 'admins', path: '/staff/admins', realmRoles: ['admin'] },
+          ],
         },
       ],
       defaultGroups: ['/staff:admins'],
@@ -517,9 +646,15 @@ describe('a group', () => {
         detail: expect.stringContaining('the same name'),
       });
     }
-    expect(realmLine(result, 'defaultGroups["/staff:admins"]').status).toBe('needs-operator');
-    expect(result.assignmentsOf({ groups: ['/staff/admins'] }).groups).toEqual(['staff']);
-    expect(result.assignmentsOf({ groups: ['/staff:admins'] }).groups).toEqual([]);
+    expect(realmLine(result, 'defaultGroups["/staff:admins"]').status).toBe(
+      'needs-operator'
+    );
+    expect(result.assignmentsOf({ groups: ['/staff/admins'] }).groups).toEqual([
+      'staff',
+    ]);
+    expect(result.assignmentsOf({ groups: ['/staff:admins'] }).groups).toEqual(
+      []
+    );
   });
 
   it('is not taken for the group of the default roles, which every account joins', async () => {
@@ -531,20 +666,33 @@ describe('a group', () => {
           { name: 'admin' },
         ],
       },
-      groups: [{ name: 'default-roles', path: '/default-roles', realmRoles: ['admin'] }],
+      groups: [
+        {
+          name: 'default-roles',
+          path: '/default-roles',
+          realmRoles: ['admin'],
+        },
+      ],
     });
-    expect(result.file.groups?.map(({ group, roles }) => [group, roles])).toEqual([
-      ['default-roles', [{ role: 'staff' }]],
-    ]);
-    expect(realmLine(result, 'groups["/default-roles"]').status).toBe('needs-operator');
-    expect(result.assignmentsOf({ groups: ['/default-roles'] }).groups).toEqual([]);
+    expect(
+      result.file.groups?.map(({ group, roles }) => [group, roles])
+    ).toEqual([['default-roles', [{ role: 'staff' }]]]);
+    expect(realmLine(result, 'groups["/default-roles"]').status).toBe(
+      'needs-operator'
+    );
+    expect(result.assignmentsOf({ groups: ['/default-roles'] }).groups).toEqual(
+      []
+    );
   });
 
   it('is left out when its composites come to more roles than a group takes', async () => {
     const names = Array.from({ length: 100 }, (_, index) => `r${index}`);
     const result = await convert({
       roles: {
-        realm: [{ name: 'all', composites: { realm: names } }, ...names.map((name) => ({ name }))],
+        realm: [
+          { name: 'all', composites: { realm: names } },
+          ...names.map((name) => ({ name })),
+        ],
       },
       groups: [
         { name: 'full', realmRoles: ['all'] },
@@ -557,7 +705,10 @@ describe('a group', () => {
 
   it('has a line that says so when the server would refuse to import it', async () => {
     // An approval shows each value in a line of 1000 characters, and an `ü` may take 10 of them.
-    const names = Array.from({ length: 30 }, (_, index) => `orders-approve-${index}`);
+    const names = Array.from(
+      { length: 30 },
+      (_, index) => `orders-approve-${index}`
+    );
     const long = ['x'.repeat(100), 'y'.repeat(100)];
     const result = await convert({
       roles: { realm: [...names, ...long].map((name) => ({ name })) },
@@ -595,7 +746,9 @@ describe('a group', () => {
           name: 'staff',
           path: '/staff',
           realmRoles: names,
-          subGroups: [{ name: 'admins', path: '/staff/admins', realmRoles: ['r1'] }],
+          subGroups: [
+            { name: 'admins', path: '/staff/admins', realmRoles: ['r1'] },
+          ],
         },
       ],
       defaultGroups: ['/staff/admins'],
@@ -603,11 +756,21 @@ describe('a group', () => {
     expect(result.file.groups).toEqual([
       { group: 'staff:admins', default: true, roles: [{ role: 'r1' }] },
     ]);
-    for (const element of ['groups["/staff/admins"]', 'defaultGroups["/staff/admins"]']) {
+    for (const element of [
+      'groups["/staff/admins"]',
+      'defaultGroups["/staff/admins"]',
+    ]) {
       const line = realmLine(result, element);
-      expect(line, element).toMatchObject({ status: 'needs-operator', value: '/staff' });
-      expect(line.detail, element).toContain('A group above it is not in realm.json');
-      expect(line.detail, element).not.toMatch(/keep the roles|get their roles as/);
+      expect(line, element).toMatchObject({
+        status: 'needs-operator',
+        value: '/staff',
+      });
+      expect(line.detail, element).toContain(
+        'A group above it is not in realm.json'
+      );
+      expect(line.detail, element).not.toMatch(
+        /keep the roles|get their roles as/
+      );
     }
   });
 
@@ -617,8 +780,14 @@ describe('a group', () => {
       groups: [...TREE, { name: 'bad/name', path: '/bad/name' }],
       defaultGroups: ['/staff/admins', '/guests', '/bad/name', '/gone'],
     });
-    const defaults = result.file.groups?.filter((entry) => entry.default === true);
-    expect(defaults?.map(({ group }) => group)).toEqual(['staff', 'staff:admins', 'guests']);
+    const defaults = result.file.groups?.filter(
+      (entry) => entry.default === true
+    );
+    expect(defaults?.map(({ group }) => group)).toEqual([
+      'staff',
+      'staff:admins',
+      'guests',
+    ]);
     expect(realmLine(result, 'defaultGroups["/staff/admins"]')).toMatchObject({
       status: 'changed',
       target: 'groups["staff:admins"]',
@@ -634,8 +803,12 @@ describe('a group', () => {
       'staff',
       'staff:admins',
     ]);
-    expect(realmLine(result, 'defaultGroups["/bad/name"]').status).toBe('needs-operator');
-    expect(realmLine(result, 'defaultGroups["/gone"]').status).toBe('needs-operator');
+    expect(realmLine(result, 'defaultGroups["/bad/name"]').status).toBe(
+      'needs-operator'
+    );
+    expect(realmLine(result, 'defaultGroups["/gone"]').status).toBe(
+      'needs-operator'
+    );
   });
 
   it('keeps an attribute of one value, and leaves the others to the operator', async () => {
@@ -657,9 +830,13 @@ describe('a group', () => {
         },
       ],
     });
-    expect(groupOf(result, 'staff')?.attributes).toEqual({ department: 'operations', empty: '' });
+    expect(groupOf(result, 'staff')?.attributes).toEqual({
+      department: 'operations',
+      empty: '',
+    });
     const status = (name: string) =>
-      realmLine(result, `groups["/staff"].attributes[${JSON.stringify(name)}]`).status;
+      realmLine(result, `groups["/staff"].attributes[${JSON.stringify(name)}]`)
+        .status;
     expect(status('department')).toBe('mapped');
     expect(status('empty')).toBe('mapped');
     for (const name of ['floor', 'cost center', 'long', 'apiKey', 'note']) {
@@ -668,7 +845,9 @@ describe('a group', () => {
     expect(status('unset')).toBe('dropped');
     // The report shows no value, and nothing holds a secret.
     expect(JSON.stringify(result.report)).not.toContain('operations');
-    expect(JSON.stringify(result)).not.toMatch(/value-of-a-key|fixture-only-mail/);
+    expect(JSON.stringify(result)).not.toMatch(
+      /value-of-a-key|fixture-only-mail/
+    );
   });
 
   it('leaves out an attribute whose name says that it is a secret', async () => {
@@ -686,34 +865,49 @@ describe('a group', () => {
       groups: [
         {
           name: 'staff',
-          attributes: Object.fromEntries([...secret, ...plain].map((name) => [name, ['x']])),
+          attributes: Object.fromEntries(
+            [...secret, ...plain].map((name) => [name, ['x']])
+          ),
         },
       ],
     });
-    expect(Object.keys(groupOf(result, 'staff')?.attributes ?? {}).sort()).toEqual(
-      [...plain].sort()
-    );
+    expect(
+      Object.keys(groupOf(result, 'staff')?.attributes ?? {}).sort()
+    ).toEqual([...plain].sort());
   });
 
   it('keeps at most as many attributes as QAuth takes', async () => {
     const names = Array.from({ length: 21 }, (_, index) => `a${index}`);
     const result = await convert({
-      groups: [{ name: 'staff', attributes: Object.fromEntries(names.map((n) => [n, ['x']])) }],
+      groups: [
+        {
+          name: 'staff',
+          attributes: Object.fromEntries(names.map((n) => [n, ['x']])),
+        },
+      ],
     });
-    expect(Object.keys(groupOf(result, 'staff')?.attributes ?? {})).toHaveLength(20);
-    expect(realmLine(result, 'groups["/staff"].attributes["a20"]').status).toBe('needs-operator');
+    expect(
+      Object.keys(groupOf(result, 'staff')?.attributes ?? {})
+    ).toHaveLength(20);
+    expect(realmLine(result, 'groups["/staff"].attributes["a20"]').status).toBe(
+      'needs-operator'
+    );
   });
 
   it('has a line for a member the converter does not know', async () => {
-    const result = await convert({ groups: [{ name: 'staff', future: 'value-of-a-member' }] });
-    expect(realmLine(result, 'groups["/staff"].future').status).toBe('needs-operator');
+    const result = await convert({
+      groups: [{ name: 'staff', future: 'value-of-a-member' }],
+    });
+    expect(realmLine(result, 'groups["/staff"].future').status).toBe(
+      'needs-operator'
+    );
     expect(JSON.stringify(result)).not.toContain('value-of-a-member');
   });
 
   it('listed twice is refused', async () => {
-    await expect(convert({ groups: [{ name: 'staff' }, { name: 'staff' }] })).rejects.toThrow(
-      'lists a group twice'
-    );
+    await expect(
+      convert({ groups: [{ name: 'staff' }, { name: 'staff' }] })
+    ).rejects.toThrow('lists a group twice');
   });
 });
 

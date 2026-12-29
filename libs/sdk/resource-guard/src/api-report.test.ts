@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { API, ModuleKind, ModuleResolutionKind, ScriptTarget, SymbolFlags } from 'typescript/sync';
+import {
+  API,
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+  SymbolFlags,
+} from 'typescript/sync';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
@@ -37,14 +43,20 @@ function exportedNames(entry: string): string[] {
   });
   const { checker } = program.getProject();
   const source = program.getSourceFile(file);
-  if (source === undefined) throw new Error(`${entry} is not part of the program`);
+  if (source === undefined)
+    throw new Error(`${entry} is not part of the program`);
   const module = checker.getSymbolAtLocation(source);
   if (module === undefined) throw new Error(`${entry} is not a module`);
   return checker
     .getExportsOfModule(module)
     .map((symbol) => {
-      const target = symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-      return target.flags & SymbolFlags.Value ? symbol.name : `${symbol.name} (type)`;
+      const target =
+        symbol.flags & SymbolFlags.Alias
+          ? checker.getAliasedSymbol(symbol)
+          : symbol;
+      return target.flags & SymbolFlags.Value
+        ? symbol.name
+        : `${symbol.name} (type)`;
     })
     .sort();
 }
@@ -61,7 +73,8 @@ function reportedNames(): Record<string, string[]> {
       continue;
     }
     const item = /^- `([^`]+)`( \(type\))?$/.exec(line);
-    if (item && entry !== undefined) report[entry].push(`${item[1]}${item[2] ?? ''}`);
+    if (item && entry !== undefined)
+      report[entry].push(`${item[1]}${item[2] ?? ''}`);
   }
   for (const names of Object.values(report)) names.sort();
   return report;
@@ -71,12 +84,16 @@ function reportedNames(): Record<string, string[]> {
 // runs every project's suite at once, past Vitest's default of 5 s.
 describe('the API report', { timeout: 30_000 }, () => {
   it('lists the same entry points the package exports', () => {
-    const manifest = JSON.parse(readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')) as {
+    const manifest = JSON.parse(
+      readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')
+    ) as {
       exports: Record<string, string>;
     };
     const fromManifest = Object.keys(manifest.exports)
       .filter((key) => key !== './package.json')
-      .map((key) => `@qauth-labs/resource-guard${key === '.' ? '' : key.slice(1)}`)
+      .map(
+        (key) => `@qauth-labs/resource-guard${key === '.' ? '' : key.slice(1)}`
+      )
       .sort();
 
     expect(Object.keys(reportedNames()).sort()).toEqual(fromManifest);

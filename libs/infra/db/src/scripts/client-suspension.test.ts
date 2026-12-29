@@ -8,10 +8,16 @@ import { parseSuspensionArgs } from './client-suspension';
  * `client-suspension.integration.test.ts`.
  */
 describe('parseSuspensionArgs', () => {
-  const argv = (...args: string[]) => ['node', 'suspend-oauth-client.ts', ...args];
+  const argv = (...args: string[]) => [
+    'node',
+    'suspend-oauth-client.ts',
+    ...args,
+  ];
 
   it('suspends by default', () => {
-    expect(parseSuspensionArgs(argv('--realm=master', '--client-id=app-1'))).toEqual({
+    expect(
+      parseSuspensionArgs(argv('--realm=master', '--client-id=app-1'))
+    ).toEqual({
       realm: 'master',
       clientId: 'app-1',
       suspend: true,
@@ -20,8 +26,14 @@ describe('parseSuspensionArgs', () => {
 
   it('lifts with --lift', () => {
     expect(
-      parseSuspensionArgs(argv('--lift', '--realm=master', '--client-id=https://a.example/c.json'))
-    ).toEqual({ realm: 'master', clientId: 'https://a.example/c.json', suspend: false });
+      parseSuspensionArgs(
+        argv('--lift', '--realm=master', '--client-id=https://a.example/c.json')
+      )
+    ).toEqual({
+      realm: 'master',
+      clientId: 'https://a.example/c.json',
+      suspend: false,
+    });
   });
 
   it.each([

@@ -1,7 +1,11 @@
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { OTHER_FORMATS, rgbaPng, textChunk } from '../../../testing/png-fixtures';
+import {
+  OTHER_FORMATS,
+  rgbaPng,
+  textChunk,
+} from '../../../testing/png-fixtures';
 import { ClientManagedByDocumentError } from '../../helpers/admin-client-errors';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { PngImageError, type PngImageRefusal } from '../images/png-upload';
@@ -11,8 +15,14 @@ import {
   CLIENT_LOGO_MAX_UPLOAD_BYTES,
   reencodedClientLogo,
 } from './logo-image';
-import { CLIENT_LOGO_OPERATION_IDS, NO_CLIENT_LOGO_VERSION } from './logo-operations';
-import { auditedClientLogo, CLIENT_LOGO_UPLOAD_BODY_LIMIT } from './logo-routes';
+import {
+  CLIENT_LOGO_OPERATION_IDS,
+  NO_CLIENT_LOGO_VERSION,
+} from './logo-operations';
+import {
+  auditedClientLogo,
+  CLIENT_LOGO_UPLOAD_BODY_LIMIT,
+} from './logo-routes';
 
 /**
  * The client logo operations of the admin API (#1511), without a listener:
@@ -80,9 +90,15 @@ describe('the client logo operations in the registry (#1511)', () => {
       query: {},
       body: {},
     };
-    const requestOf = (client: Record<string, unknown>, find: () => Promise<unknown>) =>
+    const requestOf = (
+      client: Record<string, unknown>,
+      find: () => Promise<unknown>
+    ) =>
       ({
-        adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: TX },
+        adminPipeline: {
+          authority: { targetRealm: { id: REALM } },
+          transaction: TX,
+        },
         server: {
           repositories: {
             oauthClients: { findById: async () => clientRow(client) },
@@ -92,7 +108,9 @@ describe('the client logo operations in the registry (#1511)', () => {
       }) as unknown as FastifyRequest;
 
     it('names the logo it replaces: its SHA-256, or none', async () => {
-      const find = vi.fn(async (): Promise<unknown> => ({ sha256: 'a'.repeat(64) }));
+      const find = vi.fn(async (): Promise<unknown> => ({
+        sha256: 'a'.repeat(64),
+      }));
       const held = await put.loadState?.(requestOf({}, find), input);
       expect(put.stateVersion?.(held)).toBe('a'.repeat(64));
       expect(find).toHaveBeenCalledWith(REALM, CLIENT, TX);
@@ -103,16 +121,16 @@ describe('the client logo operations in the registry (#1511)', () => {
 
     it('refuses a client its metadata document describes', async () => {
       const find = vi.fn(async () => undefined);
-      await expect(put.loadState?.(requestOf(DOCUMENT_CLIENT, find), input)).rejects.toThrow(
-        ClientManagedByDocumentError
-      );
+      await expect(
+        put.loadState?.(requestOf(DOCUMENT_CLIENT, find), input)
+      ).rejects.toThrow(ClientManagedByDocumentError);
       expect(find).not.toHaveBeenCalled();
     });
 
     it('reads its client only behind the admin pipeline', async () => {
-      await expect(put.loadState?.({} as FastifyRequest, input)).rejects.toThrow(
-        /behind the admin pipeline/
-      );
+      await expect(
+        put.loadState?.({} as FastifyRequest, input)
+      ).rejects.toThrow(/behind the admin pipeline/);
     });
   });
 });
@@ -132,12 +150,18 @@ describe('the bounds of an uploaded client logo (#1511)', () => {
     for (const [type, bytes] of Object.entries(OTHER_FORMATS)) {
       expect(refusalOf(bytes), type).toBe('unsupported_type');
     }
-    expect(refusalOf(Buffer.alloc(CLIENT_LOGO_MAX_UPLOAD_BYTES + 1))).toBe('too_large');
-    expect(refusalOf(rgbaPng(CLIENT_LOGO_MAX_DIMENSION + 1, 1))).toBe('dimensions');
+    expect(refusalOf(Buffer.alloc(CLIENT_LOGO_MAX_UPLOAD_BYTES + 1))).toBe(
+      'too_large'
+    );
+    expect(refusalOf(rgbaPng(CLIENT_LOGO_MAX_DIMENSION + 1, 1))).toBe(
+      'dimensions'
+    );
   });
 
   it('keeps a PNG of its own of an upload it takes, without what lay beside the pixels', () => {
-    const upload = rgbaPng(2, 3, { before: [textChunk('Comment', 'who made it')] });
+    const upload = rgbaPng(2, 3, {
+      before: [textChunk('Comment', 'who made it')],
+    });
     const kept = reencodedClientLogo(upload.toString('base64'));
     expect(kept).toMatchObject({ width: 2, height: 3 });
     expect(kept.image.includes('who made it')).toBe(false);
@@ -175,15 +199,21 @@ describe('the audit record of a client logo (#1511)', () => {
 
 describe('the client logo routes in the admin OpenAPI document (#1511)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { clientLogoRoutes } = await import('./logo-routes');
 
     const app = Fastify({ logger: false });
@@ -191,7 +221,10 @@ describe('the client logo routes in the admin OpenAPI document (#1511)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -208,7 +241,9 @@ describe('the client logo routes in the admin OpenAPI document (#1511)', () => {
       expect(Object.keys(document.paths)).toEqual([
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/logo',
       ]);
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(3);
     } finally {

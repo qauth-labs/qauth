@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { CEREMONY_PAGE_PREFIX, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  CEREMONY_PAGE_PREFIX,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { decodeJwt, exportJWK, generateKeyPair, type JWK } from 'jose';
@@ -61,14 +64,21 @@ import {
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const AUTH_SERVER = path.join(REPO_ROOT, 'apps/auth-server');
-const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve(
+  'tsx/cli'
+);
 
 /** The harness realm's issuer (`JWT_ISSUER` of `baseEnvironment`). */
 const ISSUER = 'https://auth.example.com';
 const PORTAL = 'https://portal.example.com';
 const PORTAL_CALLBACK = `${PORTAL}/auth/callback`;
 const PORTAL_SIGNED_OUT = `${PORTAL}/login`;
-const SCOPES = ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'];
+const SCOPES = [
+  'openid',
+  'email',
+  'qauth:developer:read',
+  'qauth:developer:write',
+];
 const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 const SESSION_COOKIE = '__Host-qauth_portal_session';
 const LOGIN_COOKIE = '__Host-qauth-login';
@@ -104,7 +114,9 @@ interface PortalAuthModule {
 
 /** A module of the repository, by its path from the root. */
 async function loadByPath<T>(relative: string): Promise<T> {
-  return (await import(/* @vite-ignore */ pathToFileURL(path.join(REPO_ROOT, relative)).href)) as T;
+  return (await import(
+    /* @vite-ignore */ pathToFileURL(path.join(REPO_ROOT, relative)).href
+  )) as T;
 }
 
 /** The value of cookie `name` that `response` sets, or `undefined`. */
@@ -130,7 +142,9 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
     sdk = await loadByPath<NodeSdkModule>('libs/sdk/node/src/index.ts');
     portalAuth = await loadByPath<PortalAuthModule>(
       'apps/developer-portal/src/server/portal-auth.ts'
@@ -141,7 +155,10 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     const publicJwk = { ...portalKey, d: undefined };
     const seeded = await runSeed({
       realm: E2E_REALM_NAME,
-      system_client: { redirect_uris: [PORTAL_CALLBACK], jwks: { keys: [publicJwk] } },
+      system_client: {
+        redirect_uris: [PORTAL_CALLBACK],
+        jwks: { keys: [publicJwk] },
+      },
     });
     expect(seeded.code, `${seeded.stdout}\n${seeded.stderr}`).toBe(0);
     userId = await registerPasswordAccount(booted.app, EMAIL);
@@ -163,7 +180,9 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
 
   /** A new ES256 client key, private part included, as the portal's key file holds it. */
   async function clientKey(kid: string): Promise<JWK> {
-    const { privateKey } = await generateKeyPair('ES256', { extractable: true });
+    const { privateKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
     return { ...(await exportJWK(privateKey)), alg: 'ES256', kid };
   }
 
@@ -190,8 +209,14 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
       );
       let stdout = '';
       let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      child.stdout.on(
+        'data',
+        (chunk: Buffer) => (stdout += chunk.toString('utf8'))
+      );
+      child.stderr.on(
+        'data',
+        (chunk: Buffer) => (stderr += chunk.toString('utf8'))
+      );
       const code = await new Promise<number | null>((resolve, reject) => {
         child.on('error', reject);
         child.on('close', resolve);
@@ -206,7 +231,8 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   function fetchThrough(server: FastifyInstance): Fetch {
     return async (input, init = {}) => {
       const url = new URL(String(input));
-      if (url.origin !== ISSUER) throw new Error(`the portal fetched ${url.href}`);
+      if (url.origin !== ISSUER)
+        throw new Error(`the portal fetched ${url.href}`);
       const method = (init.method ?? 'GET').toUpperCase();
       const response = await server.inject({
         method: method === 'POST' ? 'POST' : 'GET',
@@ -231,7 +257,9 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   }
 
   /** The portal's sign-in, as its server makes it from its settings. */
-  function portal(options: { key?: JWK; clientId?: string; publicOrigin?: string } = {}) {
+  function portal(
+    options: { key?: JWK; clientId?: string; publicOrigin?: string } = {}
+  ) {
     const store = sdk.createMemorySessionStore();
     const auth = portalAuth.createPortalAuth({
       settings: {
@@ -249,7 +277,10 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   }
 
   /** `/oauth/authorize` in the browser whose cookies `jar` holds: where the server sends it. */
-  async function authorize(authorizationUrl: string, jar: CookieJar): Promise<string> {
+  async function authorize(
+    authorizationUrl: string,
+    jar: CookieJar
+  ): Promise<string> {
     const url = new URL(authorizationUrl);
     expect(`${url.origin}${url.pathname}`).toBe(`${ISSUER}/oauth/authorize`);
     const response = await app().inject({
@@ -262,23 +293,36 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   }
 
   /** A whole sign-in through the portal's routes in the browser `jar`: its session id. */
-  async function signIn(p: ReturnType<typeof portal>, jar: CookieJar): Promise<string> {
-    const started = await p.auth.login(new Request(`${PORTAL}/auth/login?returnTo=%2Fclients`));
+  async function signIn(
+    p: ReturnType<typeof portal>,
+    jar: CookieJar
+  ): Promise<string> {
+    const started = await p.auth.login(
+      new Request(`${PORTAL}/auth/login?returnTo=%2Fclients`)
+    );
     expect(started.status).toBe(302);
     const loginCookie = setCookieValue(started, LOGIN_COOKIE);
     expect(loginCookie).toEqual(expect.any(String));
     const authorizationUrl = new URL(started.headers.get('location') as string);
     expect(authorizationUrl.searchParams.get('client_id')).toBe('system');
-    expect(authorizationUrl.searchParams.get('redirect_uri')).toBe(PORTAL_CALLBACK);
-    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(authorizationUrl.searchParams.get('nonce')).toEqual(expect.any(String));
+    expect(authorizationUrl.searchParams.get('redirect_uri')).toBe(
+      PORTAL_CALLBACK
+    );
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe(
+      'S256'
+    );
+    expect(authorizationUrl.searchParams.get('nonce')).toEqual(
+      expect.any(String)
+    );
     expect(authorizationUrl.searchParams.get('resource')).toBeNull();
 
     const location = await authorize(authorizationUrl.href, jar);
     // The operator's administrative consent: no consent screen.
     expect(location.startsWith(`${PORTAL_CALLBACK}?`), location).toBe(true);
     const back = await p.auth.callback(
-      new Request(location, { headers: { cookie: `${LOGIN_COOKIE}=${loginCookie}` } })
+      new Request(location, {
+        headers: { cookie: `${LOGIN_COOKIE}=${loginCookie}` },
+      })
     );
     expect(back.status).toBe(303);
     expect(back.headers.get('location')).toBe('/clients');
@@ -290,7 +334,11 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   }
 
   /** A request of the browser that holds session `id`. */
-  function withSession(url: string, id: string, init: RequestInit = {}): Request {
+  function withSession(
+    url: string,
+    id: string,
+    init: RequestInit = {}
+  ): Request {
     const headers = new Headers(init.headers);
     headers.set('cookie', `${SESSION_COOKIE}=${id}`);
     return new Request(url, { ...init, headers });
@@ -298,12 +346,21 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
 
   /** A call of the management API with `token`. */
   function manage(url: string, token: string) {
-    return app().inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
+    return app().inject({
+      method: 'GET',
+      url,
+      headers: { authorization: `Bearer ${token}` },
+    });
   }
 
   /** The session record's tokens, as the portal's store holds them. */
-  async function storedTokens(store: SessionStore, id: string): Promise<Record<string, unknown>> {
-    const get = store['get'] as (id: string) => Promise<Record<string, unknown> | undefined>;
+  async function storedTokens(
+    store: SessionStore,
+    id: string
+  ): Promise<Record<string, unknown>> {
+    const get = store['get'] as (
+      id: string
+    ) => Promise<Record<string, unknown> | undefined>;
     const record = await get(id);
     if (record === undefined) throw new Error('no session record');
     return record['tokens'] as Record<string, unknown>;
@@ -311,7 +368,9 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
 
   /** Make the stored access token due, as if its life had run out. */
   async function makeDue(store: SessionStore, id: string): Promise<void> {
-    const get = store['get'] as (id: string) => Promise<Record<string, unknown> | undefined>;
+    const get = store['get'] as (
+      id: string
+    ) => Promise<Record<string, unknown> | undefined>;
     const replace = store['replace'] as (
       id: string,
       record: unknown,
@@ -321,9 +380,13 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     if (record === undefined) throw new Error('no session record');
     const tokens = record['tokens'] as Record<string, unknown>;
     const now = Math.floor(Date.now() / 1000);
-    expect(await replace(id, { ...record, tokens: { ...tokens, expiresAt: now - 1 } }, 3600)).toBe(
-      true
-    );
+    expect(
+      await replace(
+        id,
+        { ...record, tokens: { ...tokens, expiresAt: now - 1 } },
+        3600
+      )
+    ).toBe(true);
   }
 
   it('the provisioned row is the web_redirect private_key_jwt client the portal signs in as', async () => {
@@ -347,13 +410,19 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   it('the start-up check takes the provisioned row, and refuses another key and an unknown client', async () => {
     expect(await portal().auth.checkClientRow()).toEqual({ status: 'ok' });
     const refused = { status: 'refused', reason: expect.any(String) };
-    expect(await portal({ key: await clientKey('another-key') }).auth.checkClientRow()).toEqual(
-      refused
-    );
-    expect(await portal({ clientId: 'no-such-client' }).auth.checkClientRow()).toEqual(refused);
+    expect(
+      await portal({
+        key: await clientKey('another-key'),
+      }).auth.checkClientRow()
+    ).toEqual(refused);
+    expect(
+      await portal({ clientId: 'no-such-client' }).auth.checkClientRow()
+    ).toEqual(refused);
     // A PORTAL_URL whose callback the row does not list.
     expect(
-      await portal({ publicOrigin: 'https://elsewhere.example.com' }).auth.checkClientRow()
+      await portal({
+        publicOrigin: 'https://elsewhere.example.com',
+      }).auth.checkClientRow()
     ).toEqual(refused);
   }, 60_000);
 
@@ -362,7 +431,9 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     const jar = await signInWithPassword(app(), EMAIL);
     const id = await signIn(p, jar);
 
-    const token = await p.auth.accessToken(withSession(`${PORTAL}/dashboard`, id));
+    const token = await p.auth.accessToken(
+      withSession(`${PORTAL}/dashboard`, id)
+    );
     expect(token).toEqual(expect.any(String));
     const claims = decodeJwt(token as string);
     expect(claims['client_id']).toBe('system');
@@ -370,7 +441,9 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     expect([claims['aud']].flat()).toEqual([DEVELOPER_AUDIENCE]);
     expect(claims['act']).toBeUndefined();
     const stored = await storedTokens(p.store, id);
-    expect(String(stored['scope']).split(' ')).toEqual(expect.arrayContaining(SCOPES));
+    expect(String(stored['scope']).split(' ')).toEqual(
+      expect.arrayContaining(SCOPES)
+    );
 
     // assertManagementToken, then the developer scope each operation needs.
     for (const url of ['/developer/v1-rc.1/clients', '/api/clients']) {
@@ -390,11 +463,16 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     expect(first['refreshToken']).toEqual(expect.any(String));
 
     await makeDue(p.store, id);
-    const refreshed = await p.auth.accessToken(withSession(`${PORTAL}/clients`, id));
+    const refreshed = await p.auth.accessToken(
+      withSession(`${PORTAL}/clients`, id)
+    );
     expect(refreshed).toEqual(expect.any(String));
     expect(refreshed).not.toBe(first['accessToken']);
     expect(decodeJwt(refreshed as string)['client_id']).toBe('system');
-    const listed = await manage('/developer/v1-rc.1/clients', refreshed as string);
+    const listed = await manage(
+      '/developer/v1-rc.1/clients',
+      refreshed as string
+    );
     expect(listed.statusCode, listed.body).toBe(200);
   }, 60_000);
 
@@ -424,17 +502,24 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     );
     expect(out.status).toBe(303);
     expect(setCookieValue(out, SESSION_COOKIE)).toBe('');
-    expect(await p.auth.accessToken(withSession(`${PORTAL}/clients`, id))).toBeUndefined();
+    expect(
+      await p.auth.accessToken(withSession(`${PORTAL}/clients`, id))
+    ).toBeUndefined();
     // The refresh token was revoked at the realm: it refreshes nothing.
     const client = sdk.createClient({
       issuer: ISSUER,
       clientId: 'system',
       redirectUri: PORTAL_CALLBACK,
       scopes: SCOPES,
-      clientAuthentication: { method: 'private_key_jwt', privateKey: portalKey },
+      clientAuthentication: {
+        method: 'private_key_jwt',
+        privateKey: portalKey,
+      },
       fetch: fetchThrough(app()),
     });
-    await expect(client.refresh(refreshToken)).rejects.toMatchObject({ code: 'invalid_grant' });
+    await expect(client.refresh(refreshToken)).rejects.toMatchObject({
+      code: 'invalid_grant',
+    });
 
     // The browser follows the end-session URL: the hint names its session,
     // which ends at once, and it goes back to the portal's sign-in page.
@@ -442,21 +527,31 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
     expect(`${url.origin}${url.pathname}`).toBe(`${ISSUER}/oauth/end-session`);
     expect(url.searchParams.get('id_token_hint')).toBe(idToken);
     expect(url.searchParams.get('client_id')).toBe('system');
-    expect(url.searchParams.get('post_logout_redirect_uri')).toBe(PORTAL_SIGNED_OUT);
+    expect(url.searchParams.get('post_logout_redirect_uri')).toBe(
+      PORTAL_SIGNED_OUT
+    );
     const ended = await app().inject({
       method: 'GET',
       url: `${url.pathname}${url.search}`,
       headers: { cookie: jar.header() as string },
     });
     expect(ended.statusCode, ended.body).toBe(303);
-    expect(String(ended.headers['location']).startsWith(PORTAL_SIGNED_OUT)).toBe(true);
+    expect(
+      String(ended.headers['location']).startsWith(PORTAL_SIGNED_OUT)
+    ).toBe(true);
 
     // Signing in again, in the same browser, goes through the sign-in.
     const started = await p.auth.login(new Request(`${PORTAL}/auth/login`));
-    const next = await authorize(started.headers.get('location') as string, jar);
+    const next = await authorize(
+      started.headers.get('location') as string,
+      jar
+    );
     expect(next.startsWith(PORTAL_CALLBACK), next).toBe(false);
     expect(next.startsWith(CEREMONY_PAGE_PREFIX), next).toBe(true);
-    const { step } = await readInteractionStep(app(), next.slice(CEREMONY_PAGE_PREFIX.length));
+    const { step } = await readInteractionStep(
+      app(),
+      next.slice(CEREMONY_PAGE_PREFIX.length)
+    );
     expect(step).toBe(stepUrn('identifier'));
   }, 60_000);
 });

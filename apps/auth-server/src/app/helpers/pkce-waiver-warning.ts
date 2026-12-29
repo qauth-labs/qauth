@@ -19,7 +19,10 @@ import { logNativeBackendClients } from './native-backend-boot-warning';
 
 /** What {@link logPkceWaivingClients} reads through. */
 export interface PkceWaiverWarningDependencies {
-  readonly clients: Pick<FastifyInstance['repositories']['oauthClients'], 'findPkceWaivingClients'>;
+  readonly clients: Pick<
+    FastifyInstance['repositories']['oauthClients'],
+    'findPkceWaivingClients'
+  >;
   readonly log: Pick<FastifyBaseLogger, 'warn'>;
 }
 
@@ -38,7 +41,9 @@ export function pkceWaiverWarning(realmName: string, clientId: string): string {
 }
 
 /** Name every client whose operator switched PKCE off, as warnings. */
-export async function logPkceWaivingClients(deps: PkceWaiverWarningDependencies): Promise<void> {
+export async function logPkceWaivingClients(
+  deps: PkceWaiverWarningDependencies
+): Promise<void> {
   await logNativeBackendClients(
     {
       read: (limit) => deps.clients.findPkceWaivingClients(limit),

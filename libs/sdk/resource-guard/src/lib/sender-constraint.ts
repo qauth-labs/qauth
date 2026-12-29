@@ -35,10 +35,12 @@ import type { DpopMode } from '../types.js';
 import { InvalidTokenError } from './errors.js';
 
 /** The reason given for a token bound to a DPoP key. */
-export const DPOP_BOUND_REASON = 'sender-constrained (DPoP-bound) token presented without a proof';
+export const DPOP_BOUND_REASON =
+  'sender-constrained (DPoP-bound) token presented without a proof';
 
 /** The reason given for a token bound by any other confirmation method. */
-export const SENDER_CONSTRAINED_REASON = 'sender-constrained token presented without a proof';
+export const SENDER_CONSTRAINED_REASON =
+  'sender-constrained token presented without a proof';
 
 /** The reason given for an introspected `token_type` that is neither absent nor `Bearer`. */
 export const NOT_BEARER_REASON = 'token type is not Bearer';
@@ -83,16 +85,20 @@ export function refuseNonBearerToken(cnf: unknown, tokenType?: unknown): void {
 }
 
 /** The reason given for a token presented under the `DPoP` scheme that is not DPoP-bound. */
-export const NOT_DPOP_BOUND_REASON = 'token presented under the DPoP scheme is not DPoP-bound';
+export const NOT_DPOP_BOUND_REASON =
+  'token presented under the DPoP scheme is not DPoP-bound';
 
 /** The reason given for an introspected `token_type` that is neither `Bearer` nor `DPoP`. */
-export const UNKNOWN_TOKEN_TYPE_REASON = 'token type is neither Bearer nor DPoP';
+export const UNKNOWN_TOKEN_TYPE_REASON =
+  'token type is neither Bearer nor DPoP';
 
 /** The reason given for a `token_type` that contradicts the token's `cnf`. */
-export const CONTRADICTORY_BINDING_REASON = "token type contradicts the token's binding";
+export const CONTRADICTORY_BINDING_REASON =
+  "token type contradicts the token's binding";
 
 /** The reason given for a `cnf.jkt` that is not a SHA-256 JWK thumbprint. */
-export const MALFORMED_THUMBPRINT_REASON = 'token is bound to a malformed key thumbprint';
+export const MALFORMED_THUMBPRINT_REASON =
+  'token is bound to a malformed key thumbprint';
 
 /** The reason given when the introspection answer and the token disagree on the binding. */
 export const BINDING_MISMATCH_REASON =
@@ -119,7 +125,10 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
  *
  * @throws {InvalidTokenError} for a binding the guard cannot check.
  */
-export function dpopThumbprintOf(cnf: unknown, tokenType?: unknown): string | undefined {
+export function dpopThumbprintOf(
+  cnf: unknown,
+  tokenType?: unknown
+): string | undefined {
   const typedDpop = isTokenType(tokenType, 'dpop');
   const typedBearer = isTokenType(tokenType, 'bearer');
   if (tokenType !== undefined && !typedDpop && !typedBearer) {
@@ -131,7 +140,11 @@ export function dpopThumbprintOf(cnf: unknown, tokenType?: unknown): string | un
     }
     return undefined;
   }
-  if (!isJsonObject(cnf) || Object.keys(cnf).length !== 1 || !hasJwkThumbprint(cnf)) {
+  if (
+    !isJsonObject(cnf) ||
+    Object.keys(cnf).length !== 1 ||
+    !hasJwkThumbprint(cnf)
+  ) {
     throw new InvalidTokenError(SENDER_CONSTRAINED_REASON);
   }
   const jkt = cnf['jkt'];

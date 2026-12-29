@@ -59,12 +59,19 @@ export const MAX_INSPECTED_TOKEN_LENGTH = 16_384;
  * `token_signing`, or for a plain ML-DSA token (#1241) `ml_dsa_token_signing`,
  * never the ML-DSA key of a hybrid pair.
  */
-function purposeOfAlgorithm(alg: string): 'token_signing' | 'ml_dsa_token_signing' {
+function purposeOfAlgorithm(
+  alg: string
+): 'token_signing' | 'ml_dsa_token_signing' {
   return isMlDsaAlgorithm(alg) ? 'ml_dsa_token_signing' : 'token_signing';
 }
 
 /** The classical algorithms a realm's token keys sign with. */
-const CLASSICAL_ALGORITHMS: ReadonlySet<string> = new Set(['EdDSA', 'ES384', 'ES256', 'RS256']);
+const CLASSICAL_ALGORITHMS: ReadonlySet<string> = new Set([
+  'EdDSA',
+  'ES384',
+  'ES256',
+  'RS256',
+]);
 
 /**
  * How many keys a token that names no `kid` is tried against: the realm's
@@ -87,7 +94,12 @@ export const INSPECTED_TOKEN_TYPES = [
 export type InspectedTokenType = (typeof INSPECTED_TOKEN_TYPES)[number];
 
 /** The states of a realm key (`realm_public_keys.status`). */
-export const INSPECTED_KEY_STATES = ['next', 'active', 'retired', 'compromised'] as const;
+export const INSPECTED_KEY_STATES = [
+  'next',
+  'active',
+  'retired',
+  'compromised',
+] as const;
 export type InspectedKeyState = (typeof INSPECTED_KEY_STATES)[number];
 
 /** What the inspector reads of a token of the realm. */
@@ -143,7 +155,9 @@ type Repositories = FastifyInstance['repositories'];
 
 /** The repositories' transaction parameter: the admin API passes its own. */
 type Tx = Parameters<Repositories['sessions']['findById']>[2];
-type RealmPublicKey = Awaited<ReturnType<Repositories['realmPublicKeys']['listByRealm']>>[number];
+type RealmPublicKey = Awaited<
+  ReturnType<Repositories['realmPublicKeys']['listByRealm']>
+>[number];
 
 /** `value` when it is a non-empty string, else `null`. */
 function stringClaim(value: unknown): string | null {
@@ -159,16 +173,19 @@ function numericClaim(value: unknown): number | null {
 function audienceOf(claims: Record<string, unknown>): string[] {
   const aud = claims['aud'];
   if (typeof aud === 'string') return aud.length > 0 ? [aud] : [];
-  if (Array.isArray(aud)) return aud.filter((value): value is string => typeof value === 'string');
+  if (Array.isArray(aud))
+    return aud.filter((value): value is string => typeof value === 'string');
   return [];
 }
 
 /** The token's `scope`, split on spaces (RFC 9068 §2.2.3), or its `scp` list. */
 function scopesOf(claims: Record<string, unknown>): string[] {
   const scope = claims['scope'];
-  if (typeof scope === 'string') return scope.split(' ').filter((value) => value.length > 0);
+  if (typeof scope === 'string')
+    return scope.split(' ').filter((value) => value.length > 0);
   const scp = claims['scp'];
-  if (Array.isArray(scp)) return scp.filter((value): value is string => typeof value === 'string');
+  if (Array.isArray(scp))
+    return scp.filter((value): value is string => typeof value === 'string');
   return [];
 }
 
@@ -177,20 +194,26 @@ function tokenTypeOf(
   header: Record<string, unknown>,
   claims: Record<string, unknown>
 ): InspectedTokenType {
-  const typ = typeof header['typ'] === 'string' ? header['typ'].toLowerCase() : undefined;
+  const typ =
+    typeof header['typ'] === 'string' ? header['typ'].toLowerCase() : undefined;
   if (typ === 'at+jwt' || typ === 'application/at+jwt') return 'access_token';
-  if (typ === 'logout+jwt' || typ === 'application/logout+jwt') return 'logout_token';
+  if (typ === 'logout+jwt' || typ === 'application/logout+jwt')
+    return 'logout_token';
   if (typ === 'oauth-id-jag+jwt') return 'id_jag';
   // An ID token is a `JWT` (OpenID Connect Core 1.0 §2) issued to a client as
   // its audience, with no scope of an access token.
   if ((typ === undefined || typ === 'jwt') && claims['scope'] === undefined) {
-    if (claims['client_id'] === undefined && audienceOf(claims).length > 0) return 'id_token';
+    if (claims['client_id'] === undefined && audienceOf(claims).length > 0)
+      return 'id_token';
   }
   return 'unknown';
 }
 
 /** The client the token was issued to. */
-function clientIdOf(type: InspectedTokenType, claims: Record<string, unknown>): string | null {
+function clientIdOf(
+  type: InspectedTokenType,
+  claims: Record<string, unknown>
+): string | null {
   const clientId = stringClaim(claims['client_id']);
   if (clientId !== null) return clientId;
   if (type === 'id_token' || type === 'logout_token') {
@@ -238,7 +261,10 @@ async function signatureVerifies(
       });
       return true;
     }
-    const publicKey = await importPublicSigningJwk(key.publicJwk, alg as JwsAlgorithm);
+    const publicKey = await importPublicSigningJwk(
+      key.publicJwk,
+      alg as JwsAlgorithm
+    );
     await verifyWithHeader(token, publicKey, {
       algorithms: [alg as JwsAlgorithm],
       currentDate: at,
@@ -291,7 +317,8 @@ export async function inspectRealmToken(
   } = {}
 ): Promise<TokenInspection | null> {
   const { tx, admit } = options;
-  if (token.length > MAX_INSPECTED_TOKEN_LENGTH || !COMPACT_JWS.test(token)) return null;
+  if (token.length > MAX_INSPECTED_TOKEN_LENGTH || !COMPACT_JWS.test(token))
+    return null;
 
   let header: Record<string, unknown>;
   let unverified: Record<string, unknown>;
@@ -302,16 +329,19 @@ export async function inspectRealmToken(
     return null;
   }
   const alg = header['alg'];
-  if (typeof alg !== 'string' || !(CLASSICAL_ALGORITHMS.has(alg) || isMlDsaAlgorithm(alg))) {
+  if (
+    typeof alg !== 'string' ||
+    !(CLASSICAL_ALGORITHMS.has(alg) || isMlDsaAlgorithm(alg))
+  ) {
     return null;
   }
   const kid = header['kid'];
   if (kid !== undefined && typeof kid !== 'string') return null;
 
   const purpose = purposeOfAlgorithm(alg);
-  const keys = (await fastify.repositories.realmPublicKeys.listByRealm(realm.id, tx)).filter(
-    (key) => key.purpose === purpose && key.algorithm === alg
-  );
+  const keys = (
+    await fastify.repositories.realmPublicKeys.listByRealm(realm.id, tx)
+  ).filter((key) => key.purpose === purpose && key.algorithm === alg);
   const candidates =
     kid !== undefined
       ? keys.filter((key) => key.kid === kid)
@@ -343,12 +373,20 @@ export async function inspectRealmToken(
   const state = signingKey.status as InspectedKeyState;
 
   const tokenRevoked =
-    tokenType === 'access_token' && jti !== null ? await isJtiRevoked(fastify, jti) : null;
+    tokenType === 'access_token' && jti !== null
+      ? await isJtiRevoked(fastify, jti)
+      : null;
   let sessionRevoked: boolean | null = null;
   if (sid !== null && UUID.test(sid)) {
-    const session = await fastify.repositories.sessions.findById(realm.id, sid, tx);
+    const session = await fastify.repositories.sessions.findById(
+      realm.id,
+      sid,
+      tx
+    );
     if (session !== undefined) {
-      sessionRevoked = session.revokedAt !== null && !isLapsedSessionEnd(session.revokedReason);
+      sessionRevoked =
+        session.revokedAt !== null &&
+        !isLapsedSessionEnd(session.revokedReason);
     }
   }
 
@@ -388,7 +426,8 @@ export const inspectTokenRequestSchema = z
   })
   .meta({ id: 'InspectTokenRequest' });
 
-const epochSeconds = (description: string) => z.iso.datetime().nullable().meta({ description });
+const epochSeconds = (description: string) =>
+  z.iso.datetime().nullable().meta({ description });
 
 /** A token of the realm, as both inspection operations answer it. */
 export const tokenInspectionSchema = z
@@ -404,7 +443,8 @@ export const tokenInspectionSchema = z
         kid: z.string(),
         algorithm: z.string(),
         purpose: z.string().meta({
-          description: 'token_signing, or ml_dsa_token_signing for a plain ML-DSA token.',
+          description:
+            'token_signing, or ml_dsa_token_signing for a plain ML-DSA token.',
         }),
         state: z.string().meta({
           description:
@@ -457,7 +497,9 @@ function instant(seconds: number | null): string | null {
 }
 
 /** The answer's body for an inspection. */
-export function tokenInspectionBody(inspection: TokenInspection): TokenInspectionBody {
+export function tokenInspectionBody(
+  inspection: TokenInspection
+): TokenInspectionBody {
   return {
     issuedByRealm: true,
     tokenType: inspection.tokenType,

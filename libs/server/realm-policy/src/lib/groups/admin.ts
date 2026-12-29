@@ -60,7 +60,10 @@ function isIssuerUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return (
-      url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === ''
+      url.protocol === 'https:' &&
+      url.hostname !== '' &&
+      url.username === '' &&
+      url.password === ''
     );
   } catch {
     return false;
@@ -101,7 +104,8 @@ const workloadIssuerSchema = z.strictObject({
     .min(1)
     .max(SERVICE_ACCOUNT_NAME_MAX_LENGTH)
     .regex(SERVICE_ACCOUNT_NAME_PATTERN, {
-      message: 'is a service account name: lower-case words joined by single hyphens',
+      message:
+        'is a service account name: lower-case words joined by single hyphens',
     }),
 });
 
@@ -109,7 +113,9 @@ const workloadIssuerSchema = z.strictObject({
 export type WorkloadIssuer = z.infer<typeof workloadIssuerSchema>;
 
 /** Whether no two entries name the same issuer, audience and subject. */
-function hasDistinctWorkloadIssuers(entries: readonly WorkloadIssuer[]): boolean {
+function hasDistinctWorkloadIssuers(
+  entries: readonly WorkloadIssuer[]
+): boolean {
   const keys = entries.map((entry) =>
     JSON.stringify([entry.issuer, entry.audience, entry.subject])
   );

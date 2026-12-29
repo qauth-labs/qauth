@@ -68,11 +68,16 @@ const { envMock } = vi.hoisted(() => ({
     OID4VP_REQUESTED_VCT: ['urn:example:pid'] as readonly string[] | undefined,
     OID4VP_WALLET_INVOCATION_ENDPOINT: 'openid4vp://',
     OID4VP_SUBJECT_RESOLUTION: undefined as string | undefined,
-    OID4VP_SUBJECT_BINDING_CLAIMS: ['given_name'] as readonly string[] | undefined,
+    OID4VP_SUBJECT_BINDING_CLAIMS: ['given_name'] as
+      | readonly string[]
+      | undefined,
     OID4VP_SUBJECT_CLAIM: undefined as string | undefined,
     OID4VP_SUBJECT_CLAIM_ISSUERS: undefined as readonly string[] | undefined,
     OID4VP_TRUSTED_ISSUERS: {} as Record<string, readonly string[]>,
-    OID4VP_ISSUER_JWKS: {} as Record<string, readonly Record<string, unknown>[]>,
+    OID4VP_ISSUER_JWKS: {} as Record<
+      string,
+      readonly Record<string, unknown>[]
+    >,
     OID4VP_STATUS_LIST_TRUST_ANCHORS: [] as readonly string[],
     OID4VP_STATUS_LIST_TRUST_ANCHORS_PATH: [] as readonly string[],
     OID4VP_STATUS_LIST_URI_ALLOWLIST: [] as readonly string[],
@@ -101,7 +106,9 @@ const CONFIRMATION_JWK = {
 
 function makeFastify(): FastifyInstance {
   return {
-    repositories: { realms: { findById: vi.fn().mockResolvedValue(undefined) } },
+    repositories: {
+      realms: { findById: vi.fn().mockResolvedValue(undefined) },
+    },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   } as unknown as FastifyInstance;
 }
@@ -109,7 +116,8 @@ function makeFastify(): FastifyInstance {
 /** Ask the deployment's own gate what it establishes for one issuer. */
 function decisionFor(issuer: string) {
   const setup = resolveWalletVerificationSetup(makeFastify());
-  if (setup === undefined) throw new Error('the deployment resolved no wallet setup');
+  if (setup === undefined)
+    throw new Error('the deployment resolved no wallet setup');
 
   return setup.keyStorageAssurance.resolver.resolveKeyStorageAssurance(
     {

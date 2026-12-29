@@ -16,16 +16,20 @@ import { z } from 'zod';
 function strictBoolean(defaultValue: boolean) {
   return z
     .preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.enum(['true', 'false']).optional()
     )
-    .transform((value) => (value === undefined ? defaultValue : value === 'true'));
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true'
+    );
 }
 
 /** Blank is unset, as `${VAR:-}` in a Compose file expands to. */
 function blankAsUnset<T extends z.ZodType>(schema: T) {
   return z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     schema
   );
 }
@@ -43,7 +47,8 @@ export const DEFAULT_ADMIN_API_PORT = 3002;
  * one and strips it.
  */
 function adminApiBaseUrlProblem(value: string): string | undefined {
-  if (!URL.canParse(value)) return 'ADMIN_API_BASE_URL must be an absolute http or https URL';
+  if (!URL.canParse(value))
+    return 'ADMIN_API_BASE_URL must be an absolute http or https URL';
   const url = new URL(value);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     return 'ADMIN_API_BASE_URL must be an absolute http or https URL';
@@ -74,7 +79,9 @@ export const adminApiEnvSchema = z.object({
    */
   ADMIN_API_ENABLED: strictBoolean(false),
   /** The address the admin listener binds to. Loopback by default. */
-  ADMIN_API_HOST: blankAsUnset(z.string().trim().min(1).default(DEFAULT_ADMIN_API_HOST)),
+  ADMIN_API_HOST: blankAsUnset(
+    z.string().trim().min(1).default(DEFAULT_ADMIN_API_HOST)
+  ),
   /** The TCP port the admin listener binds to. */
   ADMIN_API_PORT: blankAsUnset(
     z.coerce.number().int().min(1).max(65535).default(DEFAULT_ADMIN_API_PORT)
@@ -91,7 +98,8 @@ export const adminApiEnvSchema = z.object({
       .trim()
       .superRefine((value, ctx) => {
         const problem = adminApiBaseUrlProblem(value);
-        if (problem !== undefined) ctx.addIssue({ code: 'custom', message: problem });
+        if (problem !== undefined)
+          ctx.addIssue({ code: 'custom', message: problem });
       })
       .transform(withoutTrailingSlashes)
       .optional()

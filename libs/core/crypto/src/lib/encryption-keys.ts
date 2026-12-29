@@ -142,7 +142,8 @@ export function isEphemeralEncryptionKeyPairExpired(
   pair: Pick<EphemeralEncryptionKeyPair, 'createdAt'>,
   options: { maxAgeSeconds?: number; now?: number } = {}
 ): boolean {
-  const maxAgeSeconds = options.maxAgeSeconds ?? EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS;
+  const maxAgeSeconds =
+    options.maxAgeSeconds ?? EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS;
   const now = options.now ?? Date.now();
   const ageMs = now - pair.createdAt;
   if (ageMs < 0) return true;
@@ -216,7 +217,9 @@ export async function exportEncryptionPrivateJwk(
  */
 function assertEcdhEsP256Jwk(jwk: JWK): void {
   if (jwk.kty !== 'EC') {
-    throw new Error(`JWK 'kty' must be 'EC' for ECDH-ES, got '${String(jwk.kty)}'.`);
+    throw new Error(
+      `JWK 'kty' must be 'EC' for ECDH-ES, got '${String(jwk.kty)}'.`
+    );
   }
   if (jwk.crv !== JOSE_P256_CURVE) {
     throw new Error(
@@ -225,10 +228,14 @@ function assertEcdhEsP256Jwk(jwk: JWK): void {
     );
   }
   if (jwk.alg !== undefined && jwk.alg !== 'ECDH-ES') {
-    throw new Error(`JWK declares alg '${jwk.alg}' but is being imported as 'ECDH-ES'.`);
+    throw new Error(
+      `JWK declares alg '${jwk.alg}' but is being imported as 'ECDH-ES'.`
+    );
   }
   if (jwk.use !== undefined && jwk.use !== 'enc') {
-    throw new Error(`JWK declares use '${jwk.use}'; an encryption key must declare 'enc'.`);
+    throw new Error(
+      `JWK declares use '${jwk.use}'; an encryption key must declare 'enc'.`
+    );
   }
 }
 
@@ -245,7 +252,9 @@ function assertEcdhEsP256Jwk(jwk: JWK): void {
  * @returns The imported public key, usable as an encryption recipient.
  * @throws Error if the JWK is not a public `ECDH-ES` P-256 key.
  */
-export async function importEncryptionPublicJwk(jwk: JWK): Promise<EncryptionKey> {
+export async function importEncryptionPublicJwk(
+  jwk: JWK
+): Promise<EncryptionKey> {
   const privateMember = findPrivateJwkMember(jwk);
   if (privateMember !== undefined) {
     throw new Error(
@@ -255,7 +264,9 @@ export async function importEncryptionPublicJwk(jwk: JWK): Promise<EncryptionKey
   assertEcdhEsP256Jwk(jwk);
   const key = await importJWK(jwk, 'ECDH-ES');
   if (key instanceof Uint8Array || key.type !== 'public') {
-    throw new Error("JWK did not import as an asymmetric public key for 'ECDH-ES'.");
+    throw new Error(
+      "JWK did not import as an asymmetric public key for 'ECDH-ES'."
+    );
   }
   return key;
 }
@@ -272,14 +283,18 @@ export async function importEncryptionPublicJwk(jwk: JWK): Promise<EncryptionKey
  * @param jwk - Private JWK containing `d`.
  * @throws Error if the JWK is not a private `ECDH-ES` P-256 key.
  */
-export async function importEncryptionPrivateJwk(jwk: JWK): Promise<EncryptionKey> {
+export async function importEncryptionPrivateJwk(
+  jwk: JWK
+): Promise<EncryptionKey> {
   if (typeof jwk.d !== 'string' || jwk.d.length === 0) {
     throw new Error("Private encryption JWK must carry a 'd' member.");
   }
   assertEcdhEsP256Jwk(jwk);
   const key = await importJWK(jwk, 'ECDH-ES');
   if (key instanceof Uint8Array || key.type !== 'private') {
-    throw new Error("JWK did not import as an asymmetric private key for 'ECDH-ES'.");
+    throw new Error(
+      "JWK did not import as an asymmetric private key for 'ECDH-ES'."
+    );
   }
   return key;
 }

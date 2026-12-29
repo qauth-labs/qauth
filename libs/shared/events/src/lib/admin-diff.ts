@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { fieldNameWords, type PayloadFinding, scanValues } from './payload-rules';
+import {
+  fieldNameWords,
+  type PayloadFinding,
+  scanValues,
+} from './payload-rules';
 
 /**
  * The diff an admin event carries (ADR-020 §3, ADR-019 Decision 7, issue
@@ -57,7 +61,13 @@ export const ADMIN_DIFF_MAX_CHANGES = 1024;
 export const ADMIN_DIFF_MAX_PATH = 1024;
 
 /** A JSON value, as `jsonb` stores it. */
-export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | JsonObject;
 
 /** A JSON object. */
 export type JsonObject = { [member: string]: JsonValue };
@@ -124,10 +134,12 @@ export interface AdminDiffOptions {
 }
 
 /** A lone UTF-16 surrogate: not well-formed Unicode, and refused by `jsonb`. */
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -141,7 +153,8 @@ function presentKeys(value: Record<string, unknown>): string[] {
 function assertJson(value: unknown, at: string): asserts value is JsonValue {
   if (value === null || typeof value === 'boolean') return;
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new TypeError(`buildAdminDiff: ${at} is not a JSON number`);
+    if (!Number.isFinite(value))
+      throw new TypeError(`buildAdminDiff: ${at} is not a JSON number`);
     return;
   }
   if (typeof value === 'string') {
@@ -153,7 +166,9 @@ function assertJson(value: unknown, at: string): asserts value is JsonValue {
   if (Array.isArray(value)) {
     for (let index = 0; index < value.length; index += 1) {
       if (!Object.hasOwn(value, index) || value[index] === undefined) {
-        throw new TypeError(`buildAdminDiff: ${at}[${index}] is not a JSON value`);
+        throw new TypeError(
+          `buildAdminDiff: ${at}[${index}] is not a JSON value`
+        );
       }
       assertJson(value[index], `${at}[${index}]`);
     }
@@ -181,13 +196,17 @@ function jsonEqual(a: JsonValue, b: JsonValue): boolean {
   return (
     keys.length === other.length &&
     keys.every(
-      (key) => Object.hasOwn(b, key) && jsonEqual(a[key] as JsonValue, b[key] as JsonValue)
+      (key) =>
+        Object.hasOwn(b, key) &&
+        jsonEqual(a[key] as JsonValue, b[key] as JsonValue)
     )
   );
 }
 
-const escapeSegment = (segment: string) => segment.replace(/~/g, '~0').replace(/\//g, '~1');
-const unescapeSegment = (segment: string) => segment.replace(/~1/g, '/').replace(/~0/g, '~');
+const escapeSegment = (segment: string) =>
+  segment.replace(/~/g, '~0').replace(/\//g, '~1');
+const unescapeSegment = (segment: string) =>
+  segment.replace(/~1/g, '/').replace(/~0/g, '~');
 
 /** The JSON Pointer of a path. */
 const pointer = (segments: readonly string[]) =>
@@ -202,7 +221,9 @@ function parseMarks(fields: readonly string[]): string[][] {
   return fields.map((field) => {
     const segments = field.split('.');
     if (segments.some((segment) => segment === '')) {
-      throw new TypeError(`buildAdminDiff: secret field "${field}" has an empty segment`);
+      throw new TypeError(
+        `buildAdminDiff: secret field "${field}" has an empty segment`
+      );
     }
     return segments;
   });
@@ -355,7 +376,13 @@ const NAMING_QUALIFIERS: ReadonlyMap<string, ReadonlySet<string>> = (() => {
 })();
 
 /** Words that name a one-time password, whose provisioning link holds its seed. */
-const OTP_WORDS: ReadonlySet<string> = new Set(['otp', 'otps', 'totp', 'hotp', 'otpauth']);
+const OTP_WORDS: ReadonlySet<string> = new Set([
+  'otp',
+  'otps',
+  'totp',
+  'hotp',
+  'otpauth',
+]);
 
 /** Words that name a link, which is a secret only when it is a one-time link. */
 const LINK_WORDS: ReadonlySet<string> = new Set([
@@ -478,7 +505,9 @@ export function namesASecret(name: string): boolean {
   return words.some(
     (word, index) =>
       (DIFF_SECRET_WORDS.has(word) &&
-        !(index > 0 && NAMING_QUALIFIERS.get(word)?.has(words[index - 1] ?? ''))) ||
+        !(
+          index > 0 && NAMING_QUALIFIERS.get(word)?.has(words[index - 1] ?? '')
+        )) ||
       DIFF_SECRET_STEMS.some((stem) => word.includes(stem))
   );
 }
@@ -487,7 +516,10 @@ export function namesASecret(name: string): boolean {
 const URL_WITH_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^\s/@:]*:[^\s/@]*@/i;
 
 /** Schemes whose URI holds a one-time password's seed. */
-const OTP_SCHEMES: ReadonlySet<string> = new Set(['otpauth:', 'otpauth-migration:']);
+const OTP_SCHEMES: ReadonlySet<string> = new Set([
+  'otpauth:',
+  'otpauth-migration:',
+]);
 
 /**
  * Query and fragment member names that hold a credential in a URL although
@@ -529,14 +561,21 @@ function urlsIn(text: string): string[] | null {
   for (const run of text.split(/\s+/)) {
     const starts: number[] = [];
     let floor = 0;
-    for (let at = run.indexOf('://'); at !== -1; at = run.indexOf('://', at + 3)) {
+    for (
+      let at = run.indexOf('://');
+      at !== -1;
+      at = run.indexOf('://', at + 3)
+    ) {
       let start = at;
-      while (start > floor && SCHEME_CHARACTER.test(run.charAt(start - 1))) start -= 1;
+      while (start > floor && SCHEME_CHARACTER.test(run.charAt(start - 1)))
+        start -= 1;
       while (start < at && !/[A-Za-z]/.test(run.charAt(start))) start += 1;
       if (start < at) starts.push(start);
       floor = at + 3;
     }
-    starts.forEach((start, index) => urls.push(run.slice(start, starts[index + 1])));
+    starts.forEach((start, index) =>
+      urls.push(run.slice(start, starts[index + 1]))
+    );
     if (urls.length > MAX_URLS_PER_TEXT) return null;
   }
   return urls;
@@ -544,7 +583,8 @@ function urlsIn(text: string): string[] | null {
 
 /** Whether a query or fragment member's name holds a credential. */
 const namesAQuerySecret = (name: string) =>
-  namesASecret(name) || fieldNameWords(name).some((word) => QUERY_SECRET_WORDS.has(word));
+  namesASecret(name) ||
+  fieldNameWords(name).some((word) => QUERY_SECRET_WORDS.has(word));
 
 /**
  * Whether a path segment is shaped like a generated secret: long, and with a
@@ -579,7 +619,10 @@ function isWebhookWithSecret(url: URL): boolean {
 }
 
 /** Whether query or fragment members hold a credential, or a URL that carries one. */
-function membersHoldACredential(members: URLSearchParams, depth: number): boolean {
+function membersHoldACredential(
+  members: URLSearchParams,
+  depth: number
+): boolean {
   for (const [name, value] of members) {
     if (value !== '' && namesAQuerySecret(name)) return true;
     if (depth < MAX_URL_DEPTH && holdsCredentialUrl(value, depth + 1)) {
@@ -600,12 +643,18 @@ function isCredentialUrl(text: string, depth: number): boolean {
   if (OTP_SCHEMES.has(url.protocol)) return true;
   if (url.password !== '') return true;
   // A token written as the user name: `https://<token>@git.example/repo.git`.
-  if ((url.protocol === 'https:' || url.protocol === 'http:') && url.username !== '') {
+  if (
+    (url.protocol === 'https:' || url.protocol === 'http:') &&
+    url.username !== ''
+  ) {
     return true;
   }
   if (membersHoldACredential(url.searchParams, depth)) return true;
   const fragment = url.hash.slice(1);
-  if (fragment.includes('=') && membersHoldACredential(new URLSearchParams(fragment), depth)) {
+  if (
+    fragment.includes('=') &&
+    membersHoldACredential(new URLSearchParams(fragment), depth)
+  ) {
     return true;
   }
   return isWebhookWithSecret(url);
@@ -651,13 +700,30 @@ const DIGEST_VALUE = /^\s*digest\s+[a-z][a-z0-9-]*\s*=/i;
  * 7518 §6's, and `priv` and `seed`, which hold the private key of an AKP
  * (ML-DSA) key, as QAuth's own ML-DSA-65 keys do.
  */
-const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'oth', 'priv', 'seed'] as const;
+const PRIVATE_JWK_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'k',
+  'oth',
+  'priv',
+  'seed',
+] as const;
 
 /**
  * The members that name the other half of a name and value pair, as a list of
  * headers or settings holds them: `{ name: 'X-Api-Key', value: '…' }`.
  */
-const PAIR_NAME_MEMBERS = ['name', 'key', 'header', 'field', 'variable'] as const;
+const PAIR_NAME_MEMBERS = [
+  'name',
+  'key',
+  'header',
+  'field',
+  'variable',
+] as const;
 
 /**
  * Whether an object is a name and value pair whose name holds a secret, so
@@ -684,7 +750,11 @@ function isSecretPair(value: unknown): boolean {
  */
 export function isSecretShaped(value: unknown): boolean {
   if (typeof value === 'string') {
-    return isSecretShapedName(value) || AUTHORIZATION_VALUE.test(value) || DIGEST_VALUE.test(value);
+    return (
+      isSecretShapedName(value) ||
+      AUTHORIZATION_VALUE.test(value) ||
+      DIGEST_VALUE.test(value)
+    );
   }
   if (isPlainObject(value)) {
     return (
@@ -697,8 +767,12 @@ export function isSecretShaped(value: unknown): boolean {
 
 /** Whether a value is a JWK, or a non-empty array of JWKs: an object with a `kty`. */
 function isJwkValue(value: unknown): boolean {
-  const isJwk = (item: unknown) => isPlainObject(item) && typeof item['kty'] === 'string';
-  return isJwk(value) || (Array.isArray(value) && value.length > 0 && value.every(isJwk));
+  const isJwk = (item: unknown) =>
+    isPlainObject(item) && typeof item['kty'] === 'string';
+  return (
+    isJwk(value) ||
+    (Array.isArray(value) && value.length > 0 && value.every(isJwk))
+  );
 }
 
 /**
@@ -706,7 +780,8 @@ function isJwkValue(value: unknown): boolean {
  * the value is a JWK or JWKs, which the value rule judges instead (a private
  * key is masked, a public key shown, a JWK Set's `keys` read through).
  */
-const hiddenByName = (key: string, value: unknown) => namesASecret(key) && !isJwkValue(value);
+const hiddenByName = (key: string, value: unknown) =>
+  namesASecret(key) && !isJwkValue(value);
 
 /**
  * Whether a member name is shaped like a secret: a token, a signed or
@@ -758,7 +833,9 @@ function maskWithin(
       const member = value[key] as JsonValue;
       return [
         key,
-        marked(marks, path) || hiddenByName(key, member) || (pair && key === 'value')
+        marked(marks, path) ||
+        hiddenByName(key, member) ||
+        (pair && key === 'value')
           ? masked(member)
           : maskWithin(member, path, marks),
       ];
@@ -774,7 +851,9 @@ function diffObjects(
   changes: AdminDiffChange[]
 ): void {
   // Sorted, so one change gives one diff whatever order the members came in.
-  const keys = [...new Set([...presentKeys(before), ...presentKeys(after)])].sort();
+  const keys = [
+    ...new Set([...presentKeys(before), ...presentKeys(after)]),
+  ].sort();
   // A pair's value is secret when either side names a secret.
   const pair = isSecretPair(before) || isSecretPair(after);
   for (const key of keys) {
@@ -785,7 +864,9 @@ function diffObjects(
     const byMark = marked(marks, path) || (pair && key === 'value');
     const secret = byMark || namesASecret(key);
     const side = (value: JsonValue) =>
-      byMark || hiddenByName(key, value) ? masked(value) : maskWithin(value, path, marks);
+      byMark || hiddenByName(key, value)
+        ? masked(value)
+        : maskWithin(value, path, marks);
 
     if (old !== undefined && now !== undefined) {
       if (!secret && isPlainObject(old) && isPlainObject(now)) {
@@ -826,18 +907,28 @@ export function buildAdminDiff(
     ['after', after],
   ] as const) {
     if (value !== null && !isPlainObject(value)) {
-      throw new TypeError(`buildAdminDiff: ${side} must be a plain object or null`);
+      throw new TypeError(
+        `buildAdminDiff: ${side} must be a plain object or null`
+      );
     }
     if (value !== null) assertJson(value, side);
   }
   const changes: AdminDiffChange[] = [];
-  diffObjects(before ?? {}, after ?? {}, [], parseMarks(options.secretFields ?? []), changes);
+  diffObjects(
+    before ?? {},
+    after ?? {},
+    [],
+    parseMarks(options.secretFields ?? []),
+    changes
+  );
   if (changes.length > ADMIN_DIFF_MAX_CHANGES) {
     throw new TypeError(
       `buildAdminDiff: ${changes.length} changes, more than one diff lists (${ADMIN_DIFF_MAX_CHANGES})`
     );
   }
-  const longPath = changes.find((change) => change.path.length > ADMIN_DIFF_MAX_PATH);
+  const longPath = changes.find(
+    (change) => change.path.length > ADMIN_DIFF_MAX_PATH
+  );
   if (longPath) {
     throw new TypeError(
       `buildAdminDiff: a changed field's path is longer than ${ADMIN_DIFF_MAX_PATH}`
@@ -858,7 +949,8 @@ function secretShaped(path: string): PayloadFinding {
   return {
     path,
     rule: 'secret_value',
-    message: 'the value or member name is shaped like a secret; in an admin diff it must be masked',
+    message:
+      'the value or member name is shaped like a secret; in an admin diff it must be masked',
   };
 }
 
@@ -885,20 +977,24 @@ function isMaskedJwkList(value: unknown): boolean {
 const holdsMask = (value: unknown) =>
   value === ADMIN_DIFF_SECRET_MARKER ||
   typeof value === 'boolean' ||
-  ((isJwkValue(value) || isMaskedJwkList(value)) && unmaskedWithin(value, '').length === 0);
+  ((isJwkValue(value) || isMaskedJwkList(value)) &&
+    unmaskedWithin(value, '').length === 0);
 
 /** Every unmasked secret under `value`: by member name, by value shape, or in a member name. */
 function unmaskedWithin(value: unknown, at: string): PayloadFinding[] {
   if (isSecretShaped(value)) return [secretShaped(at)];
   if (Array.isArray(value)) {
-    return value.flatMap((item, index) => unmaskedWithin(item, `${at}/${index}`));
+    return value.flatMap((item, index) =>
+      unmaskedWithin(item, `${at}/${index}`)
+    );
   }
   if (value === null || typeof value !== 'object') return [];
   const pair = isSecretPair(value);
   return Object.entries(value).flatMap(([key, member]) => {
     const path = `${at}/${escapePointer(key)}`;
     if (isSecretShapedName(key)) return [secretShaped(path)];
-    if (pair && key === 'value') return holdsMask(member) ? [] : [unmasked(path, key)];
+    if (pair && key === 'value')
+      return holdsMask(member) ? [] : [unmasked(path, key)];
     if (!namesASecret(key)) return unmaskedWithin(member, path);
     return holdsMask(member) ? [] : [unmasked(path, key)];
   });
@@ -922,13 +1018,16 @@ export function scanAdminDiff(diff: unknown, at = ''): PayloadFinding[] {
     if (!isPlainObject(change) || typeof change['path'] !== 'string') return [];
     const base = `${at}/${index}`;
     const segments = pointerSegments(change['path']);
-    if (segments.some(isSecretShapedName)) return [secretShaped(`${base}/path`)];
+    if (segments.some(isSecretShapedName))
+      return [secretShaped(`${base}/path`)];
     const secretName = segments.find(namesASecret);
     return (['before', 'after'] as const).flatMap((side) => {
       if (!Object.hasOwn(change, side)) return [];
       const value = change[side];
       if (secretName !== undefined) {
-        return holdsMask(value) ? [] : [unmasked(`${base}/${side}`, secretName)];
+        return holdsMask(value)
+          ? []
+          : [unmasked(`${base}/${side}`, secretName)];
       }
       return unmaskedWithin(value, `${base}/${side}`);
     });

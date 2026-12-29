@@ -27,13 +27,19 @@ import type {
  */
 
 /** The single `no-match` value — the caller decides whether it becomes an enrolment. */
-export const NO_MATCH: SubjectResolutionOutcome = Object.freeze({ kind: 'no-match' as const });
+export const NO_MATCH: SubjectResolutionOutcome = Object.freeze({
+  kind: 'no-match' as const,
+});
 
 /** The single `ambiguous` value — always a refusal. */
-export const AMBIGUOUS: SubjectResolutionOutcome = Object.freeze({ kind: 'ambiguous' as const });
+export const AMBIGUOUS: SubjectResolutionOutcome = Object.freeze({
+  kind: 'ambiguous' as const,
+});
 
 /** The single `rejected` value — a refusal that must NEVER become an enrolment. */
-export const REJECTED: SubjectResolutionOutcome = Object.freeze({ kind: 'rejected' as const });
+export const REJECTED: SubjectResolutionOutcome = Object.freeze({
+  kind: 'rejected' as const,
+});
 
 /** Build a `matched` outcome. */
 export function matched(userId: string): SubjectResolutionOutcome {
@@ -48,11 +54,17 @@ export function matched(userId: string): SubjectResolutionOutcome {
  * mode that is invisible on the wire be invisible server-side too.
  */
 const DEFAULT_LOOKUP_ERROR_REPORTER = (error: unknown): void => {
-  console.error('[subject-resolution] account lookup threw; refusing the presentation', error);
+  console.error(
+    '[subject-resolution] account lookup threw; refusing the presentation',
+    error
+  );
 };
 
 /** Report a lookup failure without ever letting the reporter become the fault. */
-function reportLookupError(context: SubjectResolutionContext, error: unknown): void {
+function reportLookupError(
+  context: SubjectResolutionContext,
+  error: unknown
+): void {
   try {
     (context.onLookupError ?? DEFAULT_LOOKUP_ERROR_REPORTER)(error);
   } catch {
@@ -121,18 +133,22 @@ export function selectSoleAccount(
   const bindingsByUser = new Map<string, string[]>();
 
   for (const candidate of candidates) {
-    if (candidate === null || typeof candidate !== 'object') return { kind: 'invalid' };
+    if (candidate === null || typeof candidate !== 'object')
+      return { kind: 'invalid' };
 
     const { userId, walletBinding } = candidate;
-    if (typeof userId !== 'string' || userId.length === 0) return { kind: 'invalid' };
+    if (typeof userId !== 'string' || userId.length === 0)
+      return { kind: 'invalid' };
 
     // `null` is the documented "no wallet binding" value; anything else is a
     // port that did not honour the contract, and guessing what it meant is how
     // an unbound account becomes a matched one.
-    if (walletBinding !== null && typeof walletBinding !== 'string') return { kind: 'invalid' };
+    if (walletBinding !== null && typeof walletBinding !== 'string')
+      return { kind: 'invalid' };
 
     const bindings = bindingsByUser.get(userId) ?? [];
-    if (typeof walletBinding === 'string' && walletBinding.length > 0) bindings.push(walletBinding);
+    if (typeof walletBinding === 'string' && walletBinding.length > 0)
+      bindings.push(walletBinding);
     bindingsByUser.set(userId, bindings);
   }
 

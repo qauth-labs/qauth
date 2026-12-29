@@ -30,7 +30,10 @@ describe('the English catalog, libs/ui/locales/en.json', () => {
   });
 
   it('holds every key the code of libs/ui uses, each as a literal', () => {
-    const extraction = extractMessageKeys([join(WORKSPACE_ROOT, 'libs/ui/src')], WORKSPACE_ROOT);
+    const extraction = extractMessageKeys(
+      [join(WORKSPACE_ROOT, 'libs/ui/src')],
+      WORKSPACE_ROOT
+    );
     expect(extraction.keys.length).toBeGreaterThan(0);
     expect(missingKeys(extraction, SOURCE_CATALOG)).toEqual([]);
     expect(extraction.dynamic).toEqual([]);
@@ -47,19 +50,26 @@ describe('the English catalog, libs/ui/locales/en.json', () => {
         `Message keys no code uses (libs/ui/locales/en.json):\n  ${unused.join('\n  ')}`
       );
     }
-    expect(unused.every((key) => Object.hasOwn(SOURCE_CATALOG, key))).toBe(true);
+    expect(unused.every((key) => Object.hasOwn(SOURCE_CATALOG, key))).toBe(
+      true
+    );
   });
 });
 
 describe('every installed translation', () => {
-  const translations = installedLocales().filter((locale) => locale !== SOURCE_LOCALE);
+  const translations = installedLocales().filter(
+    (locale) => locale !== SOURCE_LOCALE
+  );
 
-  it.each(translations.length > 0 ? translations : ['(none installed)'])('%s', (locale) => {
-    const catalog = catalogOf(locale);
-    if (catalog === undefined) return;
-    expect(checkCatalog(catalog)).toEqual([]);
-    expect(compareCatalogs(SOURCE_CATALOG, catalog)).toEqual([]);
-  });
+  it.each(translations.length > 0 ? translations : ['(none installed)'])(
+    '%s',
+    (locale) => {
+      const catalog = catalogOf(locale);
+      if (catalog === undefined) return;
+      expect(checkCatalog(catalog)).toEqual([]);
+      expect(compareCatalogs(SOURCE_CATALOG, catalog)).toEqual([]);
+    }
+  );
 });
 
 describe('the catalog check', () => {
@@ -87,14 +97,23 @@ describe('the catalog check', () => {
   it('fails a translation whose key or arguments differ from the English', () => {
     const source = {
       'a.copy': { message: 'Copy {label}', description: 'x' },
-      'a.warn': { message: 'It is <strong>not</strong> shown', description: 'x' },
-      'a.count': { message: '{n, plural, one {# code} other {# codes}}', description: 'x' },
+      'a.warn': {
+        message: 'It is <strong>not</strong> shown',
+        description: 'x',
+      },
+      'a.count': {
+        message: '{n, plural, one {# code} other {# codes}}',
+        description: 'x',
+      },
     };
     expect(
       compareCatalogs(source, {
         'a.copy': { message: '{label} kopieren', description: 'x' },
         'a.warn': { message: 'Es wird nicht gezeigt', description: 'x' },
-        'a.count': { message: '{count, plural, one {# Code} other {# Codes}}', description: 'x' },
+        'a.count': {
+          message: '{count, plural, one {# Code} other {# Codes}}',
+          description: 'x',
+        },
         'a.new': { message: 'Neu', description: 'x' },
       })
     ).toEqual([
@@ -129,8 +148,14 @@ describe('the extraction check', () => {
         ].join('\n')
       );
       // Tests and test helpers are not page code.
-      writeFileSync(join(root, 'src/routes/page.test.tsx'), "t('test.only-key');\n");
-      writeFileSync(join(root, 'src/testing/helper.ts'), "t('test.helper-key');\n");
+      writeFileSync(
+        join(root, 'src/routes/page.test.tsx'),
+        "t('test.only-key');\n"
+      );
+      writeFileSync(
+        join(root, 'src/testing/helper.ts'),
+        "t('test.helper-key');\n"
+      );
 
       const extraction = extractMessageKeys([join(root, 'src')], root);
       expect(extraction.keys.map((use) => use.key)).toEqual([
@@ -141,7 +166,9 @@ describe('the extraction check', () => {
       expect(missingKeys(extraction, SOURCE_CATALOG)).toEqual([
         { key: 'ceremony.not-in-the-catalog', at: 'src/routes/page.tsx:7' },
       ]);
-      expect(extraction.dynamic).toEqual([{ key: 'which', at: 'src/routes/page.tsx:9' }]);
+      expect(extraction.dynamic).toEqual([
+        { key: 'which', at: 'src/routes/page.tsx:9' },
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -82,11 +82,16 @@ export function dpopRequestUrl(origin: string, target: string): string {
   try {
     base = new URL(origin);
   } catch {
-    throw new TypeError('The origin to check DPoP proofs for must be an absolute http(s) URL');
+    throw new TypeError(
+      'The origin to check DPoP proofs for must be an absolute http(s) URL'
+    );
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') {
-    throw new TypeError('The origin to check DPoP proofs for must be an absolute http(s) URL');
+    throw new TypeError(
+      'The origin to check DPoP proofs for must be an absolute http(s) URL'
+    );
   }
-  if (!target.startsWith('/') || target.startsWith('//')) throw new DpopProofError('htu');
+  if (!target.startsWith('/') || target.startsWith('//'))
+    throw new DpopProofError('htu');
   return `${base.origin}${target.split(/[?#]/, 1)[0]}`;
 }

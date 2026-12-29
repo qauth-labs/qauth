@@ -53,23 +53,28 @@ import type { FastifyInstance } from 'fastify';
  * @param fastify - server instance, for its repositories.
  * @returns a realm-scoped, read-only account lookup.
  */
-export function createWalletAccountLookup(fastify: FastifyInstance): SubjectAccountLookup {
+export function createWalletAccountLookup(
+  fastify: FastifyInstance
+): SubjectAccountLookup {
   return {
     async byAssertedIdentifier(
       realmId: string,
       identifier: string
     ): Promise<readonly SubjectAccountCandidate[]> {
-      const rows = await fastify.repositories.userCredentials.findAllByRealmAndExternalSub(
-        realmId,
-        identifier
-      );
+      const rows =
+        await fastify.repositories.userCredentials.findAllByRealmAndExternalSub(
+          realmId,
+          identifier
+        );
 
       return rows.map((row) => ({
         userId: row.userId,
         // A password row contributes a candidate with NO binding, which is what
         // makes ADR-009's second bootstrap case visible to the strategy.
         walletBinding:
-          row.providerType === WALLET_PROVIDER_TYPE ? readWalletBinding(row.credentialData) : null,
+          row.providerType === WALLET_PROVIDER_TYPE
+            ? readWalletBinding(row.credentialData)
+            : null,
       }));
     },
 
@@ -77,15 +82,21 @@ export function createWalletAccountLookup(fastify: FastifyInstance): SubjectAcco
       realmId: string,
       externalSub: string
     ): Promise<readonly SubjectAccountCandidate[]> {
-      const row = await fastify.repositories.userCredentials.findByRealmProviderSub(
-        realmId,
-        WALLET_PROVIDER_TYPE,
-        externalSub
-      );
+      const row =
+        await fastify.repositories.userCredentials.findByRealmProviderSub(
+          realmId,
+          WALLET_PROVIDER_TYPE,
+          externalSub
+        );
 
       if (row === undefined) return [];
 
-      return [{ userId: row.userId, walletBinding: readWalletBinding(row.credentialData) }];
+      return [
+        {
+          userId: row.userId,
+          walletBinding: readWalletBinding(row.credentialData),
+        },
+      ];
     },
   };
 }

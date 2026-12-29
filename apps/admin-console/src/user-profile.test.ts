@@ -15,7 +15,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * a field named after a claim the server sets is refused.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -24,7 +26,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 const COST_CENTER = {
   name: 'costCenter',
@@ -49,16 +54,26 @@ const NICKNAME = {
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
       headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
-      body: JSON.stringify({ csrf, returnTo: '/settings/user-profile', ...body }),
+      body: JSON.stringify({
+        csrf,
+        returnTo: '/settings/user-profile',
+        ...body,
+      }),
     });
     return (await response.json()) as Record<string, unknown>;
   };
-  const policiesRequest = (body: unknown, headers?: Record<string, string>) => ({
+  const policiesRequest = (
+    body: unknown,
+    headers?: Record<string, string>
+  ) => ({
     path: { realmId: OPERATOR_REALM_ID },
     body,
     ...(headers === undefined ? {} : { headers }),
@@ -83,12 +98,17 @@ async function signedIn() {
   const page = async (path: string) => (await setup.browser.fetch(path)).text();
   /** The account's ETag, as its page holds it for the changes it sends. */
   const etagOf = async (userId: string) => {
-    const version = new RegExp(`user-${userId}-(\\d+)`).exec(await page(`/users/${userId}`))?.[1];
+    const version = new RegExp(`user-${userId}-(\\d+)`).exec(
+      await page(`/users/${userId}`)
+    )?.[1];
     expect(version, 'the page holds the account’s version').toBeDefined();
     return `"user-${userId}-${String(version)}"`;
   };
   /** An admin's edit of the account's profile values, at its version. */
-  const editProfile = async (userId: string, profile: Record<string, string | null>) =>
+  const editProfile = async (
+    userId: string,
+    profile: Record<string, string | null>
+  ) =>
     post({
       action: 'start',
       operation: 'users.update',
@@ -111,7 +131,9 @@ describe('the user profile page', () => {
     expect(html).toContain('data-setting="userProfile.fields"');
     expect(html).toContain(escaped(en.t('admin.user-profile.none')));
     // The default, a new realm's display name, is named by its label, never shown as JSON.
-    expect(html).toContain(escaped(en.t('ui.setting-row.default', { defaultValue: 'Name' })));
+    expect(html).toContain(
+      escaped(en.t('ui.setting-row.default', { defaultValue: 'Name' }))
+    );
     expect(html).not.toContain(escaped('"validators"'));
   });
 
@@ -126,7 +148,14 @@ describe('the user profile page', () => {
       preview: {
         class: 'write',
         approvalRequired: false,
-        changes: [{ path: 'userProfile.fields', before: [], after: [COST_CENTER], class: 'write' }],
+        changes: [
+          {
+            path: 'userProfile.fields',
+            before: [],
+            after: [COST_CENTER],
+            class: 'write',
+          },
+        ],
       },
     });
     expect(saved).toMatchObject({ kind: 'done', status: 200 });
@@ -136,7 +165,11 @@ describe('the user profile page', () => {
     const form = await page(`/users/${ALAN_USER_ID}`);
     expect(form).toContain('data-profile-value="costCenter"');
     expect(form).toContain(
-      escaped(en.t('admin.users.profile-field.required-label', { label: COST_CENTER.label }))
+      escaped(
+        en.t('admin.users.profile-field.required-label', {
+          label: COST_CENTER.label,
+        })
+      )
     );
   });
 
@@ -151,15 +184,21 @@ describe('the user profile page', () => {
   it('marks the fields some account holds a value of, so removing one asks first', async () => {
     const { saveFields, editProfile, page, realm } = await signedIn();
     await saveFields([COST_CENTER, NICKNAME]);
-    expect(await editProfile(ALAN_USER_ID, { costCenter: 'R&D-7' })).toMatchObject({
+    expect(
+      await editProfile(ALAN_USER_ID, { costCenter: 'R&D-7' })
+    ).toMatchObject({
       kind: 'done',
     });
     const html = await page('/settings/user-profile');
     expect(html).toMatch(/data-profile-field="costCenter" data-has-values=""/);
-    expect(html).not.toMatch(/data-profile-field="nickname" data-has-values=""/);
+    expect(html).not.toMatch(
+      /data-profile-field="nickname" data-has-values=""/
+    );
     // One account of each field: enough to tell.
     const queries = realm.requests
-      .filter((request) => request.method === 'GET' && /\/users\?/.test(request.url))
+      .filter(
+        (request) => request.method === 'GET' && /\/users\?/.test(request.url)
+      )
       .map((request) => Object.fromEntries(new URL(request.url).searchParams));
     expect(queries).toContainEqual({ attribute: 'costCenter', limit: '1' });
     expect(queries).toContainEqual({ attribute: 'nickname', limit: '1' });
@@ -170,7 +209,9 @@ describe('an account’s profile values', () => {
   it('are edited by an admin in a field an admin edits, and never in one the person edits', async () => {
     const { saveFields, editProfile, page } = await signedIn();
     await saveFields([COST_CENTER, NICKNAME]);
-    expect(await editProfile(ALAN_USER_ID, { costCenter: 'R&D-7' })).toMatchObject({
+    expect(
+      await editProfile(ALAN_USER_ID, { costCenter: 'R&D-7' })
+    ).toMatchObject({
       kind: 'done',
       status: 200,
     });
@@ -178,15 +219,19 @@ describe('an account’s profile values', () => {
       kind: 'refused',
       status: 422,
     });
-    expect(await editProfile(ALAN_USER_ID, { costCenter: null })).toMatchObject({
-      kind: 'refused',
-      status: 422,
-    });
+    expect(await editProfile(ALAN_USER_ID, { costCenter: null })).toMatchObject(
+      {
+        kind: 'refused',
+        status: 422,
+      }
+    );
     const html = await page(`/users/${ALAN_USER_ID}`);
     expect(html).toContain('value="R&amp;D-7"');
     // The person's field is shown, with no control.
     expect(html).toContain('data-profile-value="nickname"');
-    expect(html).toContain(escaped(en.t('admin.users.profile-field.person-edits')));
+    expect(html).toContain(
+      escaped(en.t('admin.users.profile-field.person-edits'))
+    );
   });
 
   it('stay when their field is removed, and show again when it is added back', async () => {
@@ -194,7 +239,9 @@ describe('an account’s profile values', () => {
     await saveFields([COST_CENTER]);
     await editProfile(ALAN_USER_ID, { costCenter: 'R&D-7' });
     await saveFields([]);
-    expect(await page(`/users/${ALAN_USER_ID}`)).not.toContain('data-profile-value="costCenter"');
+    expect(await page(`/users/${ALAN_USER_ID}`)).not.toContain(
+      'data-profile-value="costCenter"'
+    );
     await saveFields([COST_CENTER]);
     expect(await page(`/users/${ALAN_USER_ID}`)).toContain('value="R&amp;D-7"');
   });

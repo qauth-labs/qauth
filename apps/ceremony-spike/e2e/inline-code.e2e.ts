@@ -11,7 +11,10 @@ import { ORIGINS, PORTS, record, type Setup, startSignIn } from './support';
 test.use({ javaScriptEnabled: false });
 
 /** The HTML of the next ceremony page the browser loads after `act`. */
-async function nextPage(page: Page, act: () => Promise<unknown>): Promise<string> {
+async function nextPage(
+  page: Page,
+  act: () => Promise<unknown>
+): Promise<string> {
   const loaded = page.waitForResponse(
     (r: Response) =>
       r.request().isNavigationRequest() &&
@@ -22,7 +25,10 @@ async function nextPage(page: Page, act: () => Promise<unknown>): Promise<string
   return (await loaded).text();
 }
 
-async function pagesOf(page: Page, setup: Setup): Promise<Record<string, PageCode>> {
+async function pagesOf(
+  page: Page,
+  setup: Setup
+): Promise<Record<string, PageCode>> {
   const origin = ORIGINS[setup];
   const identifier = await nextPage(page, () => startSignIn(page, setup));
   await page.getByLabel('Email or username').fill('alice@example.com');
@@ -30,15 +36,20 @@ async function pagesOf(page: Page, setup: Setup): Promise<Record<string, PageCod
     page.getByRole('button', { name: 'Continue' }).click()
   );
   await page.getByLabel('Password').fill('not the password');
-  const error = await nextPage(page, () => page.getByRole('button', { name: 'Sign in' }).click());
-  const wallet = await nextPage(page, () => page.goto(`${origin}/authorize?start=wallet`));
+  const error = await nextPage(page, () =>
+    page.getByRole('button', { name: 'Sign in' }).click()
+  );
+  const wallet = await nextPage(page, () =>
+    page.goto(`${origin}/authorize?start=wallet`)
+  );
   const aria = await nextPage(page, () => page.goto(`${origin}/ui/aria`));
-  const notFound = await nextPage(page, () => page.goto(`${origin}/ui/nothing-here`));
+  const notFound = await nextPage(page, () =>
+    page.goto(`${origin}/ui/nothing-here`)
+  );
   return Object.fromEntries(
-    Object.entries({ identifier, password, error, wallet, aria, notFound }).map(([name, html]) => [
-      name,
-      listInlineCode(html),
-    ])
+    Object.entries({ identifier, password, error, wallet, aria, notFound }).map(
+      ([name, html]) => [name, listInlineCode(html)]
+    )
   );
 }
 
@@ -49,17 +60,23 @@ test('static: no page carries an inline script or a script that is not a file', 
   await record(testInfo, 'pages', pages);
   for (const [name, code] of Object.entries(pages)) {
     expect(code.scripts, name).toEqual([]);
-    for (const file of code.scriptFiles) expect(file, name).toMatch(/^\/ui\/assets\//);
+    for (const file of code.scriptFiles)
+      expect(file, name).toMatch(/^\/ui\/assets\//);
   }
   // The only inline styles are React Aria's two, on its page: the checkbox's
   // input and the select's hidden container (aria.e2e.ts).
   for (const [name, code] of Object.entries(pages)) {
     if (name !== 'aria') expect(code.styles, name).toEqual([]);
   }
-  expect(pages['aria']?.styles.map((s) => s.kind)).toEqual(['style-attribute', 'style-attribute']);
+  expect(pages['aria']?.styles.map((s) => s.kind)).toEqual([
+    'style-attribute',
+    'style-attribute',
+  ]);
 });
 
-test("hydrate: Start's two inline scripts, on every page", async ({ page }, testInfo) => {
+test("hydrate: Start's two inline scripts, on every page", async ({
+  page,
+}, testInfo) => {
   const pages = await pagesOf(page, 'hydrate');
   await record(testInfo, 'pages', pages);
   for (const [name, code] of Object.entries(pages)) {
@@ -68,13 +85,17 @@ test("hydrate: Start's two inline scripts, on every page", async ({ page }, test
       name
     ).toEqual(['inline-script', 'inline-script']);
     // 1: the router's dehydrated state and the `$_TSR` runtime (seroval).
-    expect(code.scripts[0]?.snippet, name).toMatch(/^\(self\.\$R=self\.\$R\|\|\{\}\)\["tsr"\]/);
+    expect(code.scripts[0]?.snippet, name).toMatch(
+      /^\(self\.\$R=self\.\$R\|\|\{\}\)\["tsr"\]/
+    );
     // 2: the stream boundary, which removes itself.
     expect(code.scripts[1]?.snippet, name).toBe(
       'document.currentScript.remove();/*$tsr-stream-boundary*/'
     );
     expect(
-      code.scriptFiles.some((file) => /\/ui\/assets\/index-[\w-]+\.js$/.test(file)),
+      code.scriptFiles.some((file) =>
+        /\/ui\/assets\/index-[\w-]+\.js$/.test(file)
+      ),
       name
     ).toBe(true);
   }
@@ -96,5 +117,7 @@ test("transform: Start's handler writes the state script without `<Scripts />`",
   await record(testInfo, 'page', code);
   expect(code.scriptFiles).toEqual([]);
   expect(code.scripts.length).toBeGreaterThan(0);
-  expect(code.scripts[0]?.snippet).toMatch(/^\(self\.\$R=self\.\$R\|\|\{\}\)\["tsr"\]/);
+  expect(code.scripts[0]?.snippet).toMatch(
+    /^\(self\.\$R=self\.\$R\|\|\{\}\)\["tsr"\]/
+  );
 });

@@ -56,9 +56,14 @@ function harness(
       revokeForUser: vi.fn(async () => [{ session: { id: SESSION } }]),
     },
     oauthClients: {
-      listByDeveloper: vi.fn(async () => [{ id: OWNED, realmId: REALM, clientId: 'my-app' }]),
+      listByDeveloper: vi.fn(async () => [
+        { id: OWNED, realmId: REALM, clientId: 'my-app' },
+      ]),
     },
-    events: { emit: vi.fn(async () => 'event-id'), emitInOwnTransaction: vi.fn() },
+    events: {
+      emit: vi.fn(async () => 'event-id'),
+      emitInOwnTransaction: vi.fn(),
+    },
   };
   const redis = options.redis ?? {
     del: vi.fn(async () => 1),
@@ -71,7 +76,11 @@ function harness(
     repositories,
     redis,
     log,
-    db: { transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)) },
+    db: {
+      transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
+        work(TX)
+      ),
+    },
   } as unknown as FastifyInstance;
   const request = {
     server: fastify,
@@ -108,8 +117,16 @@ function emitted(
 describe('createServerUnclaimedAccounts (#641)', () => {
   it('revokes every session of the account in the end’s transaction, which queues its back-channel notices', async () => {
     const { accounts, repositories } = harness();
-    expect(await accounts.end(INPUT)).toEqual({ kind: 'ended', successor: SUCCESSOR });
-    expect(repositories.users.lockUnclaimed).toHaveBeenCalledWith(REALM, USER, ADDRESS, TX);
+    expect(await accounts.end(INPUT)).toEqual({
+      kind: 'ended',
+      successor: SUCCESSOR,
+    });
+    expect(repositories.users.lockUnclaimed).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      ADDRESS,
+      TX
+    );
     expect(repositories.sessions.revokeForUser).toHaveBeenCalledWith(
       REALM,
       USER,
@@ -117,10 +134,21 @@ describe('createServerUnclaimedAccounts (#641)', () => {
       {},
       TX
     );
-    expect(repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(REALM, USER, TX);
-    expect(repositories.users.endUnclaimed).toHaveBeenCalledWith(REALM, USER, ADDRESS, TX);
+    expect(repositories.oauthClients.listByDeveloper).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      TX
+    );
+    expect(repositories.users.endUnclaimed).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      ADDRESS,
+      TX
+    );
     // The sessions end before the deletion, whose cascade removes them.
-    expect(repositories.sessions.revokeForUser.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(
+      repositories.sessions.revokeForUser.mock.invocationCallOrder[0]
+    ).toBeLessThan(
       defined(repositories.users.endUnclaimed.mock.invocationCallOrder[0])
     );
   });
@@ -147,7 +175,9 @@ describe('createServerUnclaimedAccounts (#641)', () => {
       data: { successor: SUCCESSOR, flow: 'reset' },
     });
     // Both after the deletion, so a deletion that fails writes none.
-    expect(repositories.users.endUnclaimed.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(
+      repositories.users.endUnclaimed.mock.invocationCallOrder[0]
+    ).toBeLessThan(
       defined(repositories.events.emit.mock.invocationCallOrder[0])
     );
   });
@@ -173,22 +203,36 @@ describe('createServerUnclaimedAccounts (#641)', () => {
       });
       const round = await takeAuthSession(
         redis,
-        { realmId: REALM, clientId: 'notes-backend', handle, endUserIp: '198.51.100.23' },
+        {
+          realmId: REALM,
+          clientId: 'notes-backend',
+          handle,
+          endUserIp: '198.51.100.23',
+        },
         { warn: vi.fn() } as never
       );
       if (!round.taken) throw new Error('expected the handle to be taken');
-      const attached = (await attachAuthSessionUser(redis, round.state, USER)) as AuthSessionState;
+      const attached = (await attachAuthSessionUser(
+        redis,
+        round.state,
+        USER
+      )) as AuthSessionState;
       await bindAuthSession(redis, attached);
       return attached;
     };
     const other = await live();
     const own = await live();
-    const { accounts } = harness({ redis: memory, roundAuthSession: own.transactionId });
+    const { accounts } = harness({
+      redis: memory,
+      roundAuthSession: own.transactionId,
+    });
 
     await accounts.end(INPUT);
 
     const isLive = async (state: AuthSessionState) =>
-      (await memory.get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId))) !== null;
+      (await memory.get(
+        REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId)
+      )) !== null;
     expect(await isLive(other)).toBe(false);
     expect(await isLive(own)).toBe(true);
   });
@@ -197,12 +241,17 @@ describe('createServerUnclaimedAccounts (#641)', () => {
     const { accounts, redis, log, clearPasswordFailures } = harness();
     redis.del.mockRejectedValueOnce(new Error('redis down'));
     clearPasswordFailures.mockRejectedValueOnce(new Error('redis down'));
-    expect(await accounts.end(INPUT)).toEqual({ kind: 'ended', successor: SUCCESSOR });
+    expect(await accounts.end(INPUT)).toEqual({
+      kind: 'ended',
+      successor: SUCCESSOR,
+    });
     expect(log.error).toHaveBeenCalledTimes(2);
   });
 
   it('keeps an account the lock does not hold, and writes nothing', async () => {
-    const { accounts, repositories, clearPasswordFailures } = harness({ locks: false });
+    const { accounts, repositories, clearPasswordFailures } = harness({
+      locks: false,
+    });
     expect(await accounts.end(INPUT)).toEqual({ kind: 'kept' });
     expect(repositories.sessions.revokeForUser).not.toHaveBeenCalled();
     expect(repositories.users.endUnclaimed).not.toHaveBeenCalled();
@@ -211,7 +260,9 @@ describe('createServerUnclaimedAccounts (#641)', () => {
   });
 
   it('keeps an account the deletion did not delete, and records nothing', async () => {
-    const { accounts, repositories, clearPasswordFailures } = harness({ successor: null });
+    const { accounts, repositories, clearPasswordFailures } = harness({
+      successor: null,
+    });
     expect(await accounts.end(INPUT)).toEqual({ kind: 'kept' });
     expect(repositories.events.emit).not.toHaveBeenCalled();
     expect(clearPasswordFailures).not.toHaveBeenCalled();

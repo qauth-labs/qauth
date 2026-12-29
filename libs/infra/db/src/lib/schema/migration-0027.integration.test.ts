@@ -69,7 +69,9 @@ describe('migration 0027 — oauth_clients.id_jag_targets (seed-then-migrate)', 
 
   const files = migrationFiles();
   const target = files.find((f) => f.idx === MIGRATION_IDX)?.file;
-  const preFiles = files.filter((f) => f.idx < MIGRATION_IDX).map((f) => f.file);
+  const preFiles = files
+    .filter((f) => f.idx < MIGRATION_IDX)
+    .map((f) => f.file);
 
   beforeAll(async () => {
     dockerUp = await requireDockerOrSkip();
@@ -100,12 +102,16 @@ describe('migration 0027 — oauth_clients.id_jag_targets (seed-then-migrate)', 
   }
 
   async function migrate(): Promise<void> {
-    if (!target) throw new Error(`migration ${MIGRATION_IDX} is not in the journal`);
+    if (!target)
+      throw new Error(`migration ${MIGRATION_IDX} is not in the journal`);
     await applyMigrationFile(db(), target);
   }
 
   /** A pre-0027 `oauth_clients` row with the given audience. */
-  async function seedClient(clientId: string, audience: string[] | null): Promise<string> {
+  async function seedClient(
+    clientId: string,
+    audience: string[] | null
+  ): Promise<string> {
     const { rows: realms } = await db().query(
       `INSERT INTO realms (name) VALUES ($1) RETURNING id`,
       [`m0027-${clientId}`]
@@ -145,10 +151,16 @@ describe('migration 0027 — oauth_clients.id_jag_targets (seed-then-migrate)', 
     await migrate();
 
     expect(await readClient(withAudience)).toEqual({
-      audience: ['https://as.partner.example', 'https://mcp.partner.example/mcp'],
+      audience: [
+        'https://as.partner.example',
+        'https://mcp.partner.example/mcp',
+      ],
       id_jag_targets: [],
     });
-    expect(await readClient(withoutAudience)).toEqual({ audience: null, id_jag_targets: [] });
+    expect(await readClient(withoutAudience)).toEqual({
+      audience: null,
+      id_jag_targets: [],
+    });
   });
 
   it('gives a new row an empty list and refuses anything but an array', async () => {
@@ -157,10 +169,12 @@ describe('migration 0027 — oauth_clients.id_jag_targets (seed-then-migrate)', 
     expect((await readClient(id)).id_jag_targets).toEqual([]);
 
     await expect(
-      db().query(`UPDATE oauth_clients SET id_jag_targets = '"https://as.partner.example"'`)
+      db().query(
+        `UPDATE oauth_clients SET id_jag_targets = '"https://as.partner.example"'`
+      )
     ).rejects.toThrow(/oauth_clients_id_jag_targets_is_array/);
-    await expect(db().query(`UPDATE oauth_clients SET id_jag_targets = NULL`)).rejects.toThrow(
-      /null value/
-    );
+    await expect(
+      db().query(`UPDATE oauth_clients SET id_jag_targets = NULL`)
+    ).rejects.toThrow(/null value/);
   });
 });

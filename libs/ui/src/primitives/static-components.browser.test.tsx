@@ -43,11 +43,15 @@ describe('Alert', () => {
       </>
     );
     await userEvent.tab();
-    await expect.element(page.getByRole('button', { name: 'Next' })).toHaveFocus();
+    await expect
+      .element(page.getByRole('button', { name: 'Next' }))
+      .toHaveFocus();
   });
 
   it('renders on the server with its role', async () => {
-    expect(renderToString(<Alert variant="error">Failed</Alert>)).toContain('role="alert"');
+    expect(renderToString(<Alert variant="error">Failed</Alert>)).toContain(
+      'role="alert"'
+    );
   });
 });
 
@@ -78,7 +82,10 @@ describe('Button: loading', () => {
     const at = button.element().getBoundingClientRect();
     const from = form.element().getBoundingClientRect();
     await userEvent.click(form, {
-      position: { x: at.x - from.x + at.width / 2, y: at.y - from.y + at.height / 2 },
+      position: {
+        x: at.x - from.x + at.width / 2,
+        y: at.y - from.y + at.height / 2,
+      },
     });
     await expect.element(button).toHaveFocus();
     await userEvent.keyboard('{Enter}');
@@ -117,7 +124,9 @@ describe('Link', () => {
       </>
     );
     const link = (name: string) => page.getByRole('link', { name });
-    await expect.element(link('A')).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect
+      .element(link('A'))
+      .toHaveAttribute('rel', 'noopener noreferrer');
     await expect.element(link('B')).toHaveAttribute('rel', 'noopener');
     await expect.element(link('C')).not.toHaveAttribute('rel');
   });
@@ -131,7 +140,9 @@ describe('VisuallyHidden', () => {
         <VisuallyHidden>Close</VisuallyHidden>
       </button>
     );
-    await expect.element(page.getByRole('button', { name: 'Close' })).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: 'Close' }))
+      .toBeVisible();
     expect(renderToString(<VisuallyHidden>Close</VisuallyHidden>)).toBe(
       '<span class="sr-only">Close</span>'
     );
@@ -139,16 +150,27 @@ describe('VisuallyHidden', () => {
 });
 
 describe('Heading', () => {
-  it.each([1, 2, 3, 4, 5, 6] as const)('level %i is a heading of that level', async (level) => {
-    await render(<Heading level={level}>Sign in</Heading>);
-    await expect.element(page.getByRole('heading', { level, name: 'Sign in' })).toBeVisible();
-    const heading = page.getByRole('heading', { level, name: 'Sign in' }).element();
-    expect(heading.tagName).toBe(`H${level}`);
-  });
+  it.each([1, 2, 3, 4, 5, 6] as const)(
+    'level %i is a heading of that level',
+    async (level) => {
+      await render(<Heading level={level}>Sign in</Heading>);
+      await expect
+        .element(page.getByRole('heading', { level, name: 'Sign in' }))
+        .toBeVisible();
+      const heading = page
+        .getByRole('heading', { level, name: 'Sign in' })
+        .element();
+      expect(heading.tagName).toBe(`H${level}`);
+    }
+  );
 
   it('uses the display face for page and section headings only', async () => {
-    expect(renderToString(<Heading level={2}>A</Heading>)).toContain('font-display');
-    expect(renderToString(<Heading level={4}>A</Heading>)).toContain('font-sans');
+    expect(renderToString(<Heading level={2}>A</Heading>)).toContain(
+      'font-display'
+    );
+    expect(renderToString(<Heading level={4}>A</Heading>)).toContain(
+      'font-sans'
+    );
   });
 });
 
@@ -175,7 +197,10 @@ describe('Text', () => {
 describe('PageShell', () => {
   it('puts the content in the main landmark, with a banner and content info', async () => {
     await render(
-      <PageShell header={<span>Realm</span>} footer={<a href="/terms">Terms</a>}>
+      <PageShell
+        header={<span>Realm</span>}
+        footer={<a href="/terms">Terms</a>}
+      >
         <p>Content</p>
       </PageShell>
     );
@@ -223,7 +248,9 @@ describe('AppShell', () => {
       </AppShell>
     );
     await expect.element(page.getByRole('banner')).toBeVisible();
-    expect(page.getByRole('banner').element().textContent).toBe('AccountSign out');
+    expect(page.getByRole('banner').element().textContent).toBe(
+      'AccountSign out'
+    );
     const nav = page.getByRole('navigation', { name: 'Account' }).element();
     expect(nav.querySelectorAll('a')).toHaveLength(2);
     await expect.element(page.getByRole('main')).toBeVisible();
@@ -247,7 +274,9 @@ describe('AppShell', () => {
     await userEvent.tab();
     await expect.element(skip).toHaveFocus();
     await userEvent.tab();
-    await expect.element(page.getByRole('link', { name: 'Account' })).toHaveFocus();
+    await expect
+      .element(page.getByRole('link', { name: 'Account' }))
+      .toHaveFocus();
   });
 
   it('takes the skip link’s text and the content id', async () => {
@@ -259,7 +288,9 @@ describe('AppShell', () => {
     await expect
       .element(page.getByRole('link', { name: 'Zum Inhalt' }))
       .toHaveAttribute('href', '#inhalt');
-    await expect.element(page.getByRole('main')).toHaveAttribute('id', 'inhalt');
+    await expect
+      .element(page.getByRole('main'))
+      .toHaveAttribute('id', 'inhalt');
   });
 
   it('renders no navigation, header actions or footer it is not given', async () => {
@@ -292,7 +323,12 @@ describe('AppShell', () => {
 
   it('renders on the server with no inline style or script', async () => {
     const html = renderToString(
-      <AppShell header="Admin" layout="desktop-first" navigation={navigation} footer="v0">
+      <AppShell
+        header="Admin"
+        layout="desktop-first"
+        navigation={navigation}
+        footer="v0"
+      >
         Content
       </AppShell>
     );

@@ -224,7 +224,10 @@ export function createVerifierSigningMaterial(
     );
   }
 
-  const anchors = createX509TrustAnchors(options.trustAnchorPems, VERIFIER_ANCHOR_DESCRIPTOR);
+  const anchors = createX509TrustAnchors(
+    options.trustAnchorPems,
+    VERIFIER_ANCHOR_DESCRIPTOR
+  );
 
   if (anchors.size === 0) {
     throw new InvalidConfigurationError(
@@ -233,7 +236,9 @@ export function createVerifierSigningMaterial(
   }
 
   const chain = options.certificateChainPems.map(parseChainCertificate);
-  const x5c = Object.freeze(chain.map((certificate) => certificate.raw.toString('base64')));
+  const x5c = Object.freeze(
+    chain.map((certificate) => certificate.raw.toString('base64'))
+  );
 
   const resolution = resolveAnchoredSigningCertificate(x5c, anchors, now);
 
@@ -274,5 +279,7 @@ export function verifierMaterialProvisionedBy(
 ): ProvisionedVerifierMaterial {
   return material === undefined
     ? NO_VERIFIER_MATERIAL
-    : Object.freeze({ available: Object.freeze(['non-self-signed-chain' as const]) });
+    : Object.freeze({
+        available: Object.freeze(['non-self-signed-chain' as const]),
+      });
 }

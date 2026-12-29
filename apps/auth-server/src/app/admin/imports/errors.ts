@@ -15,7 +15,9 @@ export class PlanChangedError extends Error {
   readonly code = 'PLAN_CHANGED';
 
   constructor(what: string) {
-    super(`The realm changed since the import was planned: ${what}; plan the import again`);
+    super(
+      `The realm changed since the import was planned: ${what}; plan the import again`
+    );
   }
 }
 

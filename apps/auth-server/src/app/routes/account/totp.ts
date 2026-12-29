@@ -57,7 +57,10 @@ const totpEnrollmentSchema = z.strictObject({
   secret: z
     .string()
     .regex(/^[A-Z2-7]{32}$/)
-    .meta({ description: 'The shared secret, base32 without padding: 160 bits. Shown once.' }),
+    .meta({
+      description:
+        'The shared secret, base32 without padding: 160 bits. Shown once.',
+    }),
   otpauthUri: z
     .string()
     .min(16)
@@ -65,11 +68,15 @@ const totpEnrollmentSchema = z.strictObject({
     // The contract's URI characters (printable ASCII but space, `"`, `<` and
     // `>`), spelled out so that no range spans punctuation and digits.
     .regex(/^otpauth:\/\/totp\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/)
-    .meta({ description: 'The same secret as an `otpauth://totp/` URI. Shown once.' }),
+    .meta({
+      description: 'The same secret as an `otpauth://totp/` URI. Shown once.',
+    }),
   algorithm: z.literal('SHA1'),
   digits: z.literal(TOTP_DIGITS),
   period: z.literal(TOTP_PERIOD_SECONDS),
-  expiresAt: z.iso.datetime().meta({ description: 'When the enrolment lapses unless confirmed.' }),
+  expiresAt: z.iso
+    .datetime()
+    .meta({ description: 'When the enrolment lapses unless confirmed.' }),
   emailCode: z.enum(['required', 'not_required']).meta({
     description:
       'Whether confirming also needs a mailed code. Always `not_required`: the account, not a mailbox, decides (ADR-017 Decision 8).',
@@ -85,7 +92,9 @@ const totpConfirmBodySchema = z.strictObject({
   emailCode: z
     .string()
     .regex(/^[0-9]{8}$/)
-    .meta({ description: 'A mailed code. No enrolment asks for one; it is ignored.' })
+    .meta({
+      description: 'A mailed code. No enrolment asks for one; it is ignored.',
+    })
     .optional(),
 });
 
@@ -93,7 +102,9 @@ type TotpConfirmBody = z.infer<typeof totpConfirmBodySchema>;
 
 /** A bound app, as the contract's `TotpConfirmResult` states it. */
 const totpConfirmResultSchema = z.strictObject({
-  enabledAt: z.iso.datetime().meta({ description: 'When the authenticator app was bound.' }),
+  enabledAt: z.iso
+    .datetime()
+    .meta({ description: 'When the authenticator app was bound.' }),
   recoveryCodes: recoveryCodeSetSchema.optional(),
 });
 
@@ -117,7 +128,10 @@ export function registerAccountTotpRoutes(
     freshAuthentication: 'strongest-factor-or-recovery-code',
     actChain: 'refused',
   } as const;
-  const start = accountOperation({ operationId: 'account.totp.enrollment.create', ...freshFactor });
+  const start = accountOperation({
+    operationId: 'account.totp.enrollment.create',
+    ...freshFactor,
+  });
   const confirm = accountOperation({
     operationId: 'account.totp.enrollment.confirm',
     ...freshFactor,
@@ -143,8 +157,14 @@ export function registerAccountTotpRoutes(
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      const started = await startTotpEnrolment(fastify, request, factors, ownerOf(request));
-      if (started.kind === 'conflict') throw new AccountFactorConflictError(started.reason);
+      const started = await startTotpEnrolment(
+        fastify,
+        request,
+        factors,
+        ownerOf(request)
+      );
+      if (started.kind === 'conflict')
+        throw new AccountFactorConflictError(started.reason);
       reply.code(201);
       return reply.send({
         secret: started.secret,
@@ -185,7 +205,10 @@ export function registerAccountTotpRoutes(
         case 'invalid_code':
           throw new InvalidCodeError();
         case 'not_found':
-          throw new NotFoundError('Authenticator app enrolment of user', owner.userId);
+          throw new NotFoundError(
+            'Authenticator app enrolment of user',
+            owner.userId
+          );
         case 'bound':
           return reply.send({
             enabledAt: rfc3339(result.enabledAt),
@@ -212,7 +235,13 @@ export function registerAccountTotpRoutes(
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
       const owner = ownerOf(request);
-      const result = await removeCredential(fastify, request, owner, { type: 'totp' }, mailer);
+      const result = await removeCredential(
+        fastify,
+        request,
+        owner,
+        { type: 'totp' },
+        mailer
+      );
       switch (result.kind) {
         case 'removed':
           reply.code(204);

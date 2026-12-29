@@ -63,21 +63,32 @@ describe('hybrid signing (#245) — carrier shape + AC#2 compatibility', () => {
     const { ed, mlDsa } = await makeKeys();
     const hybrid = await signHybrid(
       { sub: 'user-1', role: 'admin' },
-      { ed: ed.privateKey, mlDsa: mlDsa.privateKey, edKid: 'ed-1', mlDsaKid: 'ed-1-mldsa' },
+      {
+        ed: ed.privateKey,
+        mlDsa: mlDsa.privateKey,
+        edKid: 'ed-1',
+        mlDsaKid: 'ed-1-mldsa',
+      },
       signOpts
     );
 
     // Zero QAuth verify code — a stock JOSE verifier with NO PQC awareness.
-    const { payload, protectedHeader } = await jwtVerify(hybrid.token, ed.publicKey, {
-      algorithms: ['EdDSA'],
-      issuer: ISSUER,
-      audience: AUDIENCE,
-    });
+    const { payload, protectedHeader } = await jwtVerify(
+      hybrid.token,
+      ed.publicKey,
+      {
+        algorithms: ['EdDSA'],
+        issuer: ISSUER,
+        audience: AUDIENCE,
+      }
+    );
     expect(payload['sub']).toBe('user-1');
     expect(payload['role']).toBe('admin');
     // The classical verifier sees, and IGNORES, the non-critical PQC members.
     expect(protectedHeader.alg).toBe('EdDSA');
-    expect(protectedHeader['pqc_ver']).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.0');
+    expect(protectedHeader['pqc_ver']).toBe(
+      'urn:qauth:jws:parallel-hybrid:v1-rc.0'
+    );
     expect(protectedHeader['pqc_alg']).toBe('ML-DSA-65');
     expect(protectedHeader['pqc_kid']).toBe('ed-1-mldsa');
     expect(protectedHeader['crit']).toBeUndefined();
@@ -129,7 +140,9 @@ describe('hybrid signing (#245) — PQC verification (AC#3)', () => {
     );
     const signingInput = extractJwsSigningInput(hybrid.token);
     const sig = new Uint8Array(Buffer.from(hybrid.pqcSignature, 'base64url'));
-    expect(() => noble.verify(mlDsa.publicKey, signingInput, sig)).not.toThrow();
+    expect(() =>
+      noble.verify(mlDsa.publicKey, signingInput, sig)
+    ).not.toThrow();
     // extractJwsSigningInput is the header.payload prefix.
     const expected = hybrid.token.slice(0, hybrid.token.lastIndexOf('.'));
     expect(new TextDecoder().decode(signingInput)).toBe(expected);
@@ -172,7 +185,11 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
     );
     const stripped = { ...hybrid, pqcSignature: '' };
     await expect(
-      verifyHybrid(stripped, { ed: ed.publicKey, mlDsa: mlDsa.publicKey }, vopts)
+      verifyHybrid(
+        stripped,
+        { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
+        vopts
+      )
     ).rejects.toThrow(/downgrade/);
   });
 
@@ -209,7 +226,10 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
       { ed: ed.privateKey, mlDsa: mlDsa.privateKey },
       signOpts
     );
-    const lying = { ...hybrid, pqcAlg: 'ML-DSA-44' as unknown as typeof PQC_ALG_ML_DSA_65 };
+    const lying = {
+      ...hybrid,
+      pqcAlg: 'ML-DSA-44' as unknown as typeof PQC_ALG_ML_DSA_65,
+    };
     await expect(
       verifyHybrid(lying, { ed: ed.publicKey, mlDsa: mlDsa.publicKey }, vopts)
     ).rejects.toThrow(/does not match the signed pqc_alg/);
@@ -274,7 +294,11 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
     const b = await signHybrid({ sub: 'b' }, keys, signOpts);
     const frankentoken = { ...a, pqcSignature: b.pqcSignature };
     await expect(
-      verifyHybrid(frankentoken, { ed: ed.publicKey, mlDsa: mlDsa.publicKey }, vopts)
+      verifyHybrid(
+        frankentoken,
+        { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
+        vopts
+      )
     ).rejects.toThrow(CryptoVerificationError);
   });
 
@@ -318,7 +342,10 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
    */
   async function signedWithHeader(header: Record<string, unknown>) {
     const { ed, mlDsa } = await makeKeys();
-    const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', { ...signOpts, header });
+    const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', {
+      ...signOpts,
+      header,
+    });
     const pqcSignature = Buffer.from(
       noble.sign(mlDsa.privateKey, extractJwsSigningInput(token))
     ).toString('base64url');
@@ -329,9 +356,13 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
   }
 
   it('is a release-candidate URN in the ADR-018 §5 form', () => {
-    expect(PQC_PARALLEL_HYBRID_ID_V1_RC_0).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.0');
+    expect(PQC_PARALLEL_HYBRID_ID_V1_RC_0).toBe(
+      'urn:qauth:jws:parallel-hybrid:v1-rc.0'
+    );
     // v1-rc.1 adds the hash-based signature (#1247, ADR-022).
-    expect(PQC_PARALLEL_HYBRID_ID).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.1');
+    expect(PQC_PARALLEL_HYBRID_ID).toBe(
+      'urn:qauth:jws:parallel-hybrid:v1-rc.1'
+    );
     for (const id of PQC_PARALLEL_HYBRID_IDS) {
       expect(id).toMatch(/^urn:qauth:[a-z]+:[a-z-]+:v1-rc\.\d+$/);
     }
@@ -346,7 +377,9 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
 
   it('names the delivery and discovery members the server answers with (#1199)', () => {
     expect(PQC_SIGNATURE_MEMBER).toBe('pqc_signature');
-    expect(PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER).toBe('pqc_signature_endpoint');
+    expect(PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER).toBe(
+      'pqc_signature_endpoint'
+    );
     expect(PQC_VERSIONS_METADATA_MEMBER).toBe('pqc_ver_values_supported');
   });
 
@@ -355,12 +388,19 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
       pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
       pqc_alg: 'ML-DSA-65',
     });
-    await expect(verifyHybrid(hybrid, keys, vopts)).resolves.toMatchObject({ sub: 'u' });
+    await expect(verifyHybrid(hybrid, keys, vopts)).resolves.toMatchObject({
+      sub: 'u',
+    });
   });
 
   it('refuses a signed pqc_alg with no pqc_ver, the header of a token signed before #740', async () => {
-    const { hybrid, keys } = await signedWithHeader({ pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' });
-    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/carries no pqc_ver/);
+    const { hybrid, keys } = await signedWithHeader({
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: 'mldsa-1',
+    });
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
+      /carries no pqc_ver/
+    );
   });
 
   /**
@@ -375,7 +415,9 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
       pqc_ver: UNASSIGNED_VERSION,
       pqc_alg: 'ML-DSA-65',
     });
-    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_ver/);
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
+      /unsupported signed pqc_ver/
+    );
   });
 
   it('refuses a version it does not know where the policy requires the post-quantum half (#1199)', async () => {
@@ -385,9 +427,9 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
       pqc_ver: UNASSIGNED_VERSION,
       pqc_alg: 'ML-DSA-65',
     });
-    await expect(verifyHybrid(hybrid, keys, { ...vopts, requirePqc: true })).rejects.toThrow(
-      `unsupported signed pqc_ver: ${UNASSIGNED_VERSION}`
-    );
+    await expect(
+      verifyHybrid(hybrid, keys, { ...vopts, requirePqc: true })
+    ).rejects.toThrow(`unsupported signed pqc_ver: ${UNASSIGNED_VERSION}`);
     // The same header with the carrier's version, signed the same way with
     // keys of its own, verifies under the same policy: the refusal above is
     // the version's.
@@ -401,7 +443,9 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
   });
 
   it('refuses a pqc_ver with no pqc_alg: the assertion binds as a whole', async () => {
-    const { hybrid, keys } = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0 });
+    const { hybrid, keys } = await signedWithHeader({
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+    });
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
       /unsupported signed pqc_alg: undefined/
     );
@@ -409,7 +453,9 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
 
   it('reads a lone pqc_kid as an assertion too, and refuses it', async () => {
     const { hybrid, keys } = await signedWithHeader({ pqc_kid: 'mldsa-1' });
-    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/carries no pqc_ver/);
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
+      /carries no pqc_ver/
+    );
   });
 
   it('refuses an unsupported pqc_alg under a known version', async () => {
@@ -419,11 +465,15 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
       pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
       pqc_alg: 'ML-DSA-44',
     });
-    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_alg/);
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
+      /unsupported signed pqc_alg/
+    );
   });
 
   it('assertsPqc looks at every member of the carrier and at nothing else', () => {
-    expect(assertsPqc({ alg: 'EdDSA', kid: 'ed-1', typ: 'at+jwt' })).toBe(false);
+    expect(assertsPqc({ alg: 'EdDSA', kid: 'ed-1', typ: 'at+jwt' })).toBe(
+      false
+    );
     for (const member of PQC_HEADER_MEMBERS) {
       expect(assertsPqc({ alg: 'EdDSA', [member]: 'x' })).toBe(true);
     }
@@ -729,9 +779,17 @@ describe('hybrid signing (#275) — F5: key resolution binds to the SIGNED pqc_k
     // is a JWKS-like map; it must only ever be asked for the signed kid.
     const tampered = { ...hybrid, pqcKid: 'attacker-key' } as typeof hybrid;
     const resolve = (kid: string | undefined) =>
-      kid === 'attacker-key' ? attacker.publicKey : kid === 'mldsa-1' ? mlDsa.publicKey : undefined;
+      kid === 'attacker-key'
+        ? attacker.publicKey
+        : kid === 'mldsa-1'
+          ? mlDsa.publicKey
+          : undefined;
 
-    const claims = await verifyHybrid(tampered, { ed: ed.publicKey, mlDsa: resolve }, vopts);
+    const claims = await verifyHybrid(
+      tampered,
+      { ed: ed.publicKey, mlDsa: resolve },
+      vopts
+    );
     expect(claims['sub']).toBe('u');
 
     // Proof the attacker key would NOT have verified this signature.
@@ -768,7 +826,9 @@ describe('jwsSigningInputDigest (ADR-022 §2)', () => {
   });
 
   it('refuses a string that is not a compact JWS', () => {
-    expect(() => jwsSigningInputDigest('no-dot-at-all')).toThrow(CryptoVerificationError);
+    expect(() => jwsSigningInputDigest('no-dot-at-all')).toThrow(
+      CryptoVerificationError
+    );
   });
 
   it.each([
@@ -785,7 +845,9 @@ describe('jwsSigningInputDigest (ADR-022 §2)', () => {
 
   it('accepts every 32-byte value in its one spelling', () => {
     for (const fill of [0x00, 0x0f, 0xf0, 0xff]) {
-      expect(isJwsSigningInputDigest(Buffer.alloc(32, fill).toString('base64url'))).toBe(true);
+      expect(
+        isJwsSigningInputDigest(Buffer.alloc(32, fill).toString('base64url'))
+      ).toBe(true);
     }
   });
 });
@@ -851,7 +913,11 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
     const { ed, mlDsa } = await makeKeys87();
     const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', {
       ...signOpts,
-      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_alg: 'ML-DSA-65', pqc_kid: 'ml87' },
+      header: {
+        pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+        pqc_alg: 'ML-DSA-65',
+        pqc_kid: 'ml87',
+      },
     });
     const pqcSignature = Buffer.from(
       noble87.sign(mlDsa.privateKey, extractJwsSigningInput(token))
@@ -860,9 +926,15 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
 
     await expect(
       verifyHybrid(hybrid, { ed: ed.publicKey, mlDsa: mlDsa.publicKey }, vopts)
-    ).rejects.toThrow(/signed pqc_alg is ML-DSA-65, but the key for its pqc_kid is ML-DSA-87/);
+    ).rejects.toThrow(
+      /signed pqc_alg is ML-DSA-65, but the key for its pqc_kid is ML-DSA-87/
+    );
     await expect(
-      verifyHybrid(hybrid, { ed: ed.publicKey, mlDsa: () => mlDsa.publicKey }, vopts)
+      verifyHybrid(
+        hybrid,
+        { ed: ed.publicKey, mlDsa: () => mlDsa.publicKey },
+        vopts
+      )
     ).rejects.toThrow(CryptoVerificationError);
   });
 
@@ -881,7 +953,9 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
         { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
         vopts
       )
-    ).rejects.toThrow(/signed pqc_alg is ML-DSA-87, but the key for its pqc_kid is ML-DSA-65/);
+    ).rejects.toThrow(
+      /signed pqc_alg is ML-DSA-87, but the key for its pqc_kid is ML-DSA-65/
+    );
   });
 
   it('refuses an ML-DSA-87 token whose transport pqcAlg says ML-DSA-65', async () => {
@@ -919,7 +993,11 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
   it('refuses to sign with an ML-DSA-87 key the allowlist does not enable', async () => {
     const { ed, mlDsa } = await makeKeys87();
     await expect(
-      signHybrid({ sub: 'u' }, { ed: ed.privateKey, mlDsa: mlDsa.privateKey }, signOpts)
+      signHybrid(
+        { sub: 'u' },
+        { ed: ed.privateKey, mlDsa: mlDsa.privateKey },
+        signOpts
+      )
     ).rejects.toThrow(/'ML-DSA-87' is not enabled/);
   });
 
@@ -951,11 +1029,15 @@ describe('hybrid signing (#1245) — an ES384 classical half', () => {
       },
       signOpts
     );
-    const { payload, protectedHeader } = await jwtVerify(hybrid.token, es.publicKey, {
-      algorithms: ['ES384'],
-      issuer: ISSUER,
-      audience: AUDIENCE,
-    });
+    const { payload, protectedHeader } = await jwtVerify(
+      hybrid.token,
+      es.publicKey,
+      {
+        algorithms: ['ES384'],
+        issuer: ISSUER,
+        audience: AUDIENCE,
+      }
+    );
     expect(payload['sub']).toBe('user-1');
     expect(protectedHeader).toMatchObject({
       alg: 'ES384',
@@ -965,7 +1047,9 @@ describe('hybrid signing (#1245) — an ES384 classical half', () => {
       pqc_kid: 'p384-1-mldsa',
     });
     // ES384's signature is 96 bytes: r and s of 48 bytes each (RFC 7518 §3.4).
-    expect(Buffer.from(hybrid.token.split('.')[2] ?? '', 'base64url')).toHaveLength(96);
+    expect(
+      Buffer.from(hybrid.token.split('.')[2] ?? '', 'base64url')
+    ).toHaveLength(96);
   });
 
   it('verifies both halves of an ES384 hybrid token, and refuses a bit flipped in either', async () => {
@@ -977,18 +1061,30 @@ describe('hybrid signing (#1245) — an ES384 classical half', () => {
     );
     const keys = { ed: es.publicKey, mlDsa: mlDsa.publicKey };
     const options = { ...signOpts, algorithms: [], requirePqc: true };
-    await expect(verifyHybrid(hybrid, keys, options)).resolves.toMatchObject({ sub: 'user-1' });
+    await expect(verifyHybrid(hybrid, keys, options)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
 
     const flipped = Buffer.from(hybrid.pqcSignature, 'base64url');
     flipped[10] = (flipped[10] ?? 0) ^ 0x01;
     await expect(
-      verifyHybrid({ ...hybrid, pqcSignature: flipped.toString('base64url') }, keys, options)
+      verifyHybrid(
+        { ...hybrid, pqcSignature: flipped.toString('base64url') },
+        keys,
+        options
+      )
     ).rejects.toBeInstanceOf(CryptoVerificationError);
 
     const [header, , signature] = hybrid.token.split('.');
-    const otherPayload = Buffer.from(JSON.stringify({ sub: 'user-2' })).toString('base64url');
+    const otherPayload = Buffer.from(
+      JSON.stringify({ sub: 'user-2' })
+    ).toString('base64url');
     await expect(
-      verifyHybrid({ ...hybrid, token: `${header}.${otherPayload}.${signature}` }, keys, options)
+      verifyHybrid(
+        { ...hybrid, token: `${header}.${otherPayload}.${signature}` },
+        keys,
+        options
+      )
     ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
@@ -1027,7 +1123,9 @@ describe('hybrid signing (#1245) — an ES384 classical half', () => {
         },
         signOpts
       )
-    ).rejects.toThrow("signHybrid: 'RS256' is not a classical algorithm of a hybrid token");
+    ).rejects.toThrow(
+      "signHybrid: 'RS256' is not a classical algorithm of a hybrid token"
+    );
   });
 });
 
@@ -1049,21 +1147,33 @@ describe('an RS256 classical half (ADR-022 §5, #1235)', () => {
     const pqcSignature = Buffer.from(
       noble.sign(mlDsa.privateKey, extractJwsSigningInput(token))
     ).toString('base64url');
-    return { rsa, mlDsa, hybrid: { token, pqcSignature, pqcAlg: 'ML-DSA-65' as const } };
+    return {
+      rsa,
+      mlDsa,
+      hybrid: { token, pqcSignature, pqcAlg: 'ML-DSA-65' as const },
+    };
   }
 
   it('verifies both halves once the verifier names RS256, and refuses it otherwise', async () => {
     const { rsa, mlDsa, hybrid } = await rs256Hybrid();
     const keys = { ed: rsa.publicKey, mlDsa: mlDsa.publicKey };
-    const policy = { requirePqc: true, issuer: ISSUER, enabledSignatureAlgorithms: PQC_ENABLED };
+    const policy = {
+      requirePqc: true,
+      issuer: ISSUER,
+      enabledSignatureAlgorithms: PQC_ENABLED,
+    };
 
     await expect(
-      verifyHybrid(hybrid, keys, { ...policy, algorithms: [], classicalAlgorithms: ['RS256'] })
+      verifyHybrid(hybrid, keys, {
+        ...policy,
+        algorithms: [],
+        classicalAlgorithms: ['RS256'],
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
     // The default list is the access tokens': EdDSA and ES384 only.
-    await expect(verifyHybrid(hybrid, keys, { ...policy, algorithms: [] })).rejects.toBeInstanceOf(
-      CryptoVerificationError
-    );
+    await expect(
+      verifyHybrid(hybrid, keys, { ...policy, algorithms: [] })
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
     // The ML-DSA half is still required: a stripped signature is refused.
     await expect(
       verifyHybrid({ ...hybrid, pqcSignature: '' }, keys, {

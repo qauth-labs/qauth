@@ -70,7 +70,9 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -111,9 +113,11 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
    *
    * @returns the browser session's cookie and the clients' row ids
    */
-  async function setup(
-    app: FastifyInstance
-  ): Promise<{ cookie: string; userId: string; rowIds: Record<string, string> }> {
+  async function setup(app: FastifyInstance): Promise<{
+    cookie: string;
+    userId: string;
+    rowIds: Record<string, string>;
+  }> {
     const userId = await registerPasswordAccount(app, EMAIL);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
@@ -205,7 +209,10 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
   }
 
   /** How many refresh tokens the client with row id `rowId` holds, revoked or not. */
-  async function refreshRowsOf(app: FastifyInstance, rowId: string): Promise<number> {
+  async function refreshRowsOf(
+    app: FastifyInstance,
+    rowId: string
+  ): Promise<number> {
     const { rows } = await app.dbPool.query<{ count: string }>(
       'SELECT count(*) AS count FROM refresh_tokens WHERE oauth_client_id = $1',
       [rowId]
@@ -235,7 +242,12 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
     // The consent step, answered with "Remember this decision".
     const first = await authorize(app, cookie, CODE_ONLY_ID, true);
     expect(await activeConsentsOf(app, userId, rowId)).toBe(1);
-    const firstTokens = await exchange(app, CODE_ONLY_ID, first.code, first.verifier);
+    const firstTokens = await exchange(
+      app,
+      CODE_ONLY_ID,
+      first.code,
+      first.verifier
+    );
     expect(firstTokens.access_token).toEqual(expect.any(String));
     expect(firstTokens.id_token).toEqual(expect.any(String));
     expect(firstTokens).not.toHaveProperty('refresh_token');
@@ -243,7 +255,12 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
     // The remembered consent skips the step on the next request; the
     // exchange still mints no refresh token.
     const second = await authorize(app, cookie, CODE_ONLY_ID, false);
-    const secondTokens = await exchange(app, CODE_ONLY_ID, second.code, second.verifier);
+    const secondTokens = await exchange(
+      app,
+      CODE_ONLY_ID,
+      second.code,
+      second.verifier
+    );
     expect(secondTokens.access_token).toEqual(expect.any(String));
     expect(secondTokens).not.toHaveProperty('refresh_token');
 
@@ -258,11 +275,21 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
     const rowId = defined(rowIds[REFRESHING_ID]);
 
     const first = await authorize(app, cookie, REFRESHING_ID, true);
-    const firstTokens = await exchange(app, REFRESHING_ID, first.code, first.verifier);
+    const firstTokens = await exchange(
+      app,
+      REFRESHING_ID,
+      first.code,
+      first.verifier
+    );
     expect(firstTokens.refresh_token).toMatch(/^[0-9a-f]{64}$/);
 
     const second = await authorize(app, cookie, REFRESHING_ID, false);
-    const secondTokens = await exchange(app, REFRESHING_ID, second.code, second.verifier);
+    const secondTokens = await exchange(
+      app,
+      REFRESHING_ID,
+      second.code,
+      second.verifier
+    );
     expect(secondTokens.refresh_token).toMatch(/^[0-9a-f]{64}$/);
     expect(await refreshRowsOf(app, rowId)).toBe(2);
 
@@ -272,6 +299,8 @@ describe('a refresh token only for a client with the refresh_token grant (#1078,
       ...CREDENTIALS[REFRESHING_ID],
     });
     expect(refreshed.statusCode).toBe(200);
-    expect(refreshed.json<TokenResponse>().refresh_token).toMatch(/^[0-9a-f]{64}$/);
+    expect(refreshed.json<TokenResponse>().refresh_token).toMatch(
+      /^[0-9a-f]{64}$/
+    );
   });
 });

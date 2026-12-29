@@ -14,11 +14,22 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { PNG } from 'pngjs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -89,7 +100,13 @@ const ORIGIN = 'https://auth.example.com';
 const CLIENT_ID = 'portal';
 const REDIRECT_URI = 'https://portal.example.com/auth/callback';
 const CLIENT_JWKS = {
-  keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+  keys: [
+    {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    },
+  ],
 };
 
 const TYPE = 'oidc_corp';
@@ -98,17 +115,28 @@ const SECRET = 'an-upstream-client-secret-of-some-length-0714';
 const SECOND_SECRET = 'the-other-providers-client-secret-of-0714';
 const PERSON: FakeSignIn = {
   sub: 'corp-user-1',
-  claims: { email: 'ada@example.com', email_verified: true, name: 'Ada Lovelace' },
+  claims: {
+    email: 'ada@example.com',
+    email_verified: true,
+    name: 'Ada Lovelace',
+  },
 };
 
 const UPSTREAM = stepUrn('upstream');
 const UPSTREAM_LINK = stepUrn('upstream_link');
 const UNLINKED = 'urn:qauth:event:user.upstream_unlinked:v1-rc.0';
 
-const callbackUrlOf = (type: string): string => `${ORIGIN}/upstream/${type}/callback`;
+const callbackUrlOf = (type: string): string =>
+  `${ORIGIN}/upstream/${type}/callback`;
 
 /** The operations of a provider, by the last part of their id. */
-type ProviderOperation = 'create' | 'update' | 'delete' | 'enable' | 'disable' | 'reorder';
+type ProviderOperation =
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'enable'
+  | 'disable'
+  | 'reorder';
 
 interface ProviderBody {
   provider: string;
@@ -214,7 +242,8 @@ describe('upstream providers through the admin API (#714, real containers)', () 
           return {};
         },
         egressClientFactory: (options) => {
-          if (createClient === undefined) throw new Error('the admin listener was not built');
+          if (createClient === undefined)
+            throw new Error('the admin listener was not built');
           return createClient(options);
         },
       }
@@ -244,7 +273,8 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     await withoutProfileFields(booted.app);
     answers = [];
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
     const row = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!row?.issuer) throw new Error('default realm missing');
@@ -286,14 +316,22 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'security-admin' | { roleId: string }, scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'security-admin' | { roleId: string },
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
       role:
-        typeof role === 'string' ? { kind: 'built-in', name: role } : { kind: 'custom', ...role },
+        typeof role === 'string'
+          ? { kind: 'built-in', name: role }
+          : { kind: 'custom', ...role },
       targetRealmId: realm.id,
       createdBy: null,
     });
@@ -326,7 +364,12 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       },
       ...(payload === undefined
         ? {}
-        : { payload: method === 'PATCH' ? JSON.stringify(payload) : (payload as object) }),
+        : {
+            payload:
+              method === 'PATCH'
+                ? JSON.stringify(payload)
+                : (payload as object),
+          }),
     });
     answers.push(response.body);
     return response;
@@ -339,8 +382,12 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     body: unknown,
     etag: string | undefined
   ) {
-    const path = provider === undefined ? providersPath() : `${providersPath()}/${provider}`;
-    const headers: Record<string, string> = etag === undefined ? {} : { 'if-match': etag };
+    const path =
+      provider === undefined
+        ? providersPath()
+        : `${providersPath()}/${provider}`;
+    const headers: Record<string, string> =
+      etag === undefined ? {} : { 'if-match': etag };
     switch (operation) {
       case 'create':
         return { method: 'POST' as const, path, headers, body };
@@ -356,14 +403,24 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       case 'delete':
         return { method: 'DELETE' as const, path, headers, body };
       default:
-        return { method: 'POST' as const, path: `${path}/${operation}`, headers, body };
+        return {
+          method: 'POST' as const,
+          path: `${path}/${operation}`,
+          headers,
+          body,
+        };
     }
   }
 
   function call(
     by: Admin,
     operation: ProviderOperation,
-    options: { provider?: string; body?: unknown; etag?: string; approval?: string }
+    options: {
+      provider?: string;
+      body?: unknown;
+      etag?: string;
+      approval?: string;
+    }
   ): Promise<LightMyRequestResponse> {
     const { method, path, headers, body } = requestOf(
       operation,
@@ -373,7 +430,9 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     );
     return send(method, path, by.token, body, {
       ...headers,
-      ...(options.approval === undefined ? {} : { 'qauth-approval': options.approval }),
+      ...(options.approval === undefined
+        ? {}
+        : { 'qauth-approval': options.approval }),
     });
   }
 
@@ -408,7 +467,11 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       approver: by.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, by.approver),
@@ -417,9 +480,16 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   }
 
   async function readProvider(by: Admin, provider = TYPE) {
-    const response = await send('GET', `${providersPath()}/${provider}`, by.token);
+    const response = await send(
+      'GET',
+      `${providersPath()}/${provider}`,
+      by.token
+    );
     expect(response.statusCode, response.body).toBe(200);
-    return { body: response.json<ProviderBody>(), etag: String(response.headers['etag']) };
+    return {
+      body: response.json<ProviderBody>(),
+      etag: String(response.headers['etag']),
+    };
   }
 
   /** Make an approved change of a provider at the version it stands at, and expect `status`. */
@@ -448,12 +518,17 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     value: string,
     provider = TYPE
   ): Promise<{ sealed: string }> {
-    const response = await send('POST', `${realmPath()}/secrets/seal`, by.token, {
-      operation: `upstreamProviders.${operation}`,
-      member: '/clientSecret',
-      params: operation === 'create' ? {} : { provider },
-      value,
-    });
+    const response = await send(
+      'POST',
+      `${realmPath()}/secrets/seal`,
+      by.token,
+      {
+        operation: `upstreamProviders.${operation}`,
+        member: '/clientSecret',
+        params: operation === 'create' ? {} : { provider },
+        value,
+      }
+    );
     expect(response.statusCode, response.body).toBe(200);
     return { sealed: response.json<{ sealed: string }>().sealed };
   }
@@ -461,7 +536,12 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   /** The body that adds a provider at `issuer`. */
   async function createBody(
     by: Admin,
-    { alias = 'corp', issuer = first.issuer, secret = SECRET, ...rest } = {} as {
+    {
+      alias = 'corp',
+      issuer = first.issuer,
+      secret = SECRET,
+      ...rest
+    } = {} as {
       alias?: string;
       issuer?: string;
       secret?: string;
@@ -497,7 +577,10 @@ describe('upstream providers through the admin API (#714, real containers)', () 
 
   // --- The person who signs in ------------------------------------------------
 
-  async function get(jar: CookieJar, url: string): Promise<LightMyRequestResponse> {
+  async function get(
+    jar: CookieJar,
+    url: string
+  ): Promise<LightMyRequestResponse> {
     const cookie = jar.header();
     const response = await app().inject({
       method: 'GET',
@@ -527,17 +610,28 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   }
 
   async function stepOf(id: string) {
-    const response = await app().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ step: string; csrf: string; params: Record<string, unknown> }>();
+    return response.json<{
+      step: string;
+      csrf: string;
+      params: Record<string, unknown>;
+    }>();
   }
 
   /** The providers the first page of a sign-in lists, in its order. */
-  async function listedProviders(): Promise<{ provider: string; name: string; icon?: string }[]> {
+  async function listedProviders(): Promise<
+    { provider: string; name: string; icon?: string }[]
+  > {
     const start = await get(new CookieJar(), authorizeUrl());
     expect(start.statusCode, start.body).toBe(302);
     const { params } = await stepOf(ceremonyIdOf(start.headers['location']));
-    return (params[UPSTREAM] as { providers?: [] } | undefined)?.providers ?? [];
+    return (
+      (params[UPSTREAM] as { providers?: [] } | undefined)?.providers ?? []
+    );
   }
 
   /** Sign `PERSON` in at `at` through the provider `type`, up to the answer of the callback. */
@@ -549,18 +643,26 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const routed = await get(jar, authorizeUrl({ qauth_upstream: type }));
     expect(routed.statusCode, routed.body).toBe(302);
     const start = new URL(String(routed.headers['location']), ORIGIN);
-    expect(start.pathname).toBe(`${INTERACTION_API_PREFIX}/upstream/${type}/start`);
+    expect(start.pathname).toBe(
+      `${INTERACTION_API_PREFIX}/upstream/${type}/start`
+    );
     const page = await get(jar, `${start.pathname}${start.search}`);
     expect(page.statusCode, page.body).toBe(200);
     const link = /<a class="alt-action" href="([^"]+)"/.exec(page.body)?.[1];
-    if (link === undefined) throw new Error('no provider link on the waiting page');
+    if (link === undefined)
+      throw new Error('no provider link on the waiting page');
     const answer = at.authorize(new URL(decodeHtmlEntities(link)), PERSON);
     expect(answer['error']).toBeUndefined();
-    return get(jar, `/upstream/${type}/callback?${new URLSearchParams(answer).toString()}`);
+    return get(
+      jar,
+      `/upstream/${type}/callback?${new URLSearchParams(answer).toString()}`
+    );
   }
 
   /** Whether the callback asks what an identity no account is linked to starts. */
-  async function asksForAnAccount(callback: LightMyRequestResponse): Promise<string | undefined> {
+  async function asksForAnAccount(
+    callback: LightMyRequestResponse
+  ): Promise<string | undefined> {
     expect(callback.statusCode, callback.body).toBe(303);
     const location = new URL(String(callback.headers['location']), ORIGIN);
     if (location.origin !== ORIGIN) return undefined;
@@ -591,11 +693,12 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     });
     jar.absorb(response.headers['set-cookie']);
     expect(formAnswerTarget(response)).toContain(REDIRECT_URI);
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      realm.id,
-      type,
-      PERSON.sub
-    );
+    const credential =
+      await app().repositories.userCredentials.findByRealmProviderSub(
+        realm.id,
+        type,
+        PERSON.sub
+      );
     if (credential === undefined) throw new Error('no linked credential');
     return credential.userId;
   }
@@ -622,7 +725,11 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   }
 
   /** Expect a change to be refused (422) at `pointer`, when it is filed and when it is sent. */
-  async function expectRefused(by: Admin, body: unknown, pointer: string): Promise<void> {
+  async function expectRefused(
+    by: Admin,
+    body: unknown,
+    pointer: string
+  ): Promise<void> {
     const { etag } = await readProvider(by);
     for (const response of [
       await fileApproval(by, 'update', TYPE, body),
@@ -644,7 +751,9 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       name: 'provider-manager',
       permissionIds: PERMISSIONS,
     });
-    const before = await app().repositories.realmUpstreamProviders.listByRealm(realm.id);
+    const before = await app().repositories.realmUpstreamProviders.listByRealm(
+      realm.id
+    );
     const body = await createBody(securityAdmin, { alias: 'partner' });
     for (const writer of [
       // A security admin's role holds every permission; its token's scopes stop at write.
@@ -664,11 +773,17 @@ describe('upstream providers through the admin API (#714, real containers)', () 
         await fileApproval(writer, 'disable', TYPE, undefined),
       ]) {
         expect(response.statusCode, response.body).toBe(403);
-        expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-        expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+        expect(response.headers['www-authenticate']).toContain(
+          'error="insufficient_scope"'
+        );
+        expect(response.headers['www-authenticate']).toContain(
+          'qauth:admin:security'
+        );
       }
     }
-    expect(await app().repositories.realmUpstreamProviders.listByRealm(realm.id)).toEqual(before);
+    expect(
+      await app().repositories.realmUpstreamProviders.listByRealm(realm.id)
+    ).toEqual(before);
   });
 
   // Acceptance criterion: no response, event or diff carries the client secret.
@@ -689,16 +804,27 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       hidden: false,
       redirectUri: callbackUrlOf(TYPE),
       linkedCredentials: 0,
-      oidc: { issuer: first.issuer, client_id: UPSTREAM_CLIENT_ID, clientSecretSet: true },
+      oidc: {
+        issuer: first.issuer,
+        client_id: UPSTREAM_CLIENT_ID,
+        clientSecretSet: true,
+      },
     });
 
     // The secret reached the provider: the sign-in's code exchange authenticated with it.
     await firstSignIn();
     const jar = new CookieJar();
-    expect(await asksForAnAccount(await callbackOf(jar, first))).toBeUndefined();
+    expect(
+      await asksForAnAccount(await callbackOf(jar, first))
+    ).toBeUndefined();
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
 
-    const tested = await send('POST', `${providersPath()}/${TYPE}/test`, securityAdmin.token, {});
+    const tested = await send(
+      'POST',
+      `${providersPath()}/${TYPE}/test`,
+      securityAdmin.token,
+      {}
+    );
     expect(tested.statusCode, tested.body).toBe(200);
     expect(tested.json()).toMatchObject({
       ok: true,
@@ -761,12 +887,15 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       clientSecret: secret,
       unlinkCredentials: true,
     });
-    expect(moved.json()).toMatchObject({ linkedCredentials: 0, oidc: { endpoints: byHand } });
+    expect(moved.json()).toMatchObject({
+      linkedCredentials: 0,
+      oidc: { endpoints: byHand },
+    });
     expect(await linked()).toBe(0);
-    const { rows } = await app().dbPool.query<{ subject_id: string; data: object }>(
-      'SELECT subject_id, data FROM events WHERE type = $1',
-      [UNLINKED]
-    );
+    const { rows } = await app().dbPool.query<{
+      subject_id: string;
+      data: object;
+    }>('SELECT subject_id, data FROM events WHERE type = $1', [UNLINKED]);
     expect(rows).toEqual([
       { subject_id: userId, data: expect.objectContaining({ provider: TYPE }) },
     ]);
@@ -780,7 +909,10 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     );
     await expectRefused(
       securityAdmin,
-      { oidc: { endpoints: { token: second.tokenEndpoint } }, clientSecret: secret },
+      {
+        oidc: { endpoints: { token: second.tokenEndpoint } },
+        clientSecret: secret,
+      },
       '/unlinkCredentials'
     );
     // Anything else changes with the links kept.
@@ -801,7 +933,10 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     await change(securityAdmin, 'delete');
     expect(await linked()).toBe(0);
 
-    await addProvider(securityAdmin, { issuer: second.issuer, secret: SECOND_SECRET });
+    await addProvider(securityAdmin, {
+      issuer: second.issuer,
+      secret: SECOND_SECRET,
+    });
     // The new provider stands at the same version, and is another one all the same.
     const again = await readProvider(securityAdmin);
     expect(again.body.version).toBe(before.version);
@@ -824,13 +959,19 @@ describe('upstream providers through the admin API (#714, real containers)', () 
   it('refuses another issuer and another token endpoint set by hand without the client secret again', async () => {
     const securityAdmin = await adminWith('security-admin');
     await addProvider(securityAdmin);
-    await expectRefused(securityAdmin, { oidc: { issuer: second.issuer } }, '/clientSecret');
+    await expectRefused(
+      securityAdmin,
+      { oidc: { issuer: second.issuer } },
+      '/clientSecret'
+    );
 
     const moved = await change(securityAdmin, 'update', {
       oidc: { issuer: second.issuer },
       clientSecret: await sealed(securityAdmin, 'update', SECOND_SECRET),
     });
-    expect(moved.json()).toMatchObject({ oidc: { issuer: second.issuer, clientSecretSet: true } });
+    expect(moved.json()).toMatchObject({
+      oidc: { issuer: second.issuer, clientSecretSet: true },
+    });
     await firstSignIn(second);
 
     await change(securityAdmin, 'update', {
@@ -860,7 +1001,8 @@ describe('upstream providers through the admin API (#714, real containers)', () 
       issuer: second.issuer,
       secret: SECOND_SECRET,
     });
-    const types = async () => (await listedProviders()).map(({ provider }) => provider);
+    const types = async () =>
+      (await listedProviders()).map(({ provider }) => provider);
     expect(await types()).toEqual([TYPE, 'oidc_partner']);
 
     const listed = await send('GET', providersPath(), securityAdmin.token);
@@ -880,8 +1022,13 @@ describe('upstream providers through the admin API (#714, real containers)', () 
 
     // Turned off, it is not.
     await change(securityAdmin, 'disable', undefined, 'oidc_partner');
-    const routed = await get(new CookieJar(), authorizeUrl({ qauth_upstream: 'oidc_partner' }));
-    expect(String(routed.headers['location'])).not.toContain('/upstream/oidc_partner/start');
+    const routed = await get(
+      new CookieJar(),
+      authorizeUrl({ qauth_upstream: 'oidc_partner' })
+    );
+    expect(String(routed.headers['location'])).not.toContain(
+      '/upstream/oidc_partner/start'
+    );
     expect(await linked('oidc_partner')).toBe(1);
   });
 
@@ -911,8 +1058,18 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     await store('oidc_nothing', `${origin}/nothing-here`);
 
     const findings: Record<string, unknown> = {};
-    for (const type of ['oidc_private', 'oidc_unreachable', 'oidc_mismatched', 'oidc_nothing']) {
-      const tested = await send('POST', `${providersPath()}/${type}/test`, securityAdmin.token, {});
+    for (const type of [
+      'oidc_private',
+      'oidc_unreachable',
+      'oidc_mismatched',
+      'oidc_nothing',
+    ]) {
+      const tested = await send(
+        'POST',
+        `${providersPath()}/${type}/test`,
+        securityAdmin.token,
+        {}
+      );
       expect(tested.statusCode, tested.body).toBe(200);
       const { ok, finding, target } = tested.json<Record<string, unknown>>();
       expect(ok).toBe(false);
@@ -927,7 +1084,9 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     });
 
     // And a private address is refused when it is set.
-    const body = await createBody(securityAdmin, { issuer: 'https://10.0.0.1' });
+    const body = await createBody(securityAdmin, {
+      issuer: 'https://10.0.0.1',
+    });
     const refused = await call(securityAdmin, 'create', {
       body,
       approval: await approved(securityAdmin, 'create', undefined, body),
@@ -955,7 +1114,9 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const decoded = vi.spyOn(PNG.sync, 'read');
     try {
       await addProvider(by, { icon: { image: pngOf(48).toString('base64') } });
-      await change(by, 'update', { icon: { image: pngOf(47).toString('base64') } });
+      await change(by, 'update', {
+        icon: { image: pngOf(47).toString('base64') },
+      });
       expect(decoded).not.toHaveBeenCalled();
     } finally {
       decoded.mockRestore();
@@ -967,31 +1128,49 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const securityAdmin = await adminWith('security-admin');
     await addProvider(securityAdmin);
     const { etag } = await readProvider(securityAdmin);
-    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"/>'
+    ).toString('base64');
     for (const response of [
-      await fileApproval(securityAdmin, 'update', TYPE, { icon: { image: svg } }),
+      await fileApproval(securityAdmin, 'update', TYPE, {
+        icon: { image: svg },
+      }),
       await call(securityAdmin, 'update', {
         provider: TYPE,
         etag,
         body: { icon: { image: svg } },
       }),
       await call(securityAdmin, 'create', {
-        body: await createBody(securityAdmin, { alias: 'partner', icon: { image: svg } }),
+        body: await createBody(securityAdmin, {
+          alias: 'partner',
+          icon: { image: svg },
+        }),
       }),
     ]) {
       expect(response.statusCode, response.body).toBe(400);
     }
 
-    const uploaded = Buffer.concat([pngOf(24), Buffer.from('bytes after the end')]);
-    await change(securityAdmin, 'update', { icon: { image: uploaded.toString('base64') } });
+    const uploaded = Buffer.concat([
+      pngOf(24),
+      Buffer.from('bytes after the end'),
+    ]);
+    await change(securityAdmin, 'update', {
+      icon: { image: uploaded.toString('base64') },
+    });
     const { icon } = defined((await listedProviders())[0]);
     if (icon === undefined) throw new Error('the login step lists no icon');
     expect(icon.startsWith(`${ORIGIN}/`)).toBe(true);
-    const served = await app().inject({ method: 'GET', url: new URL(icon).pathname });
+    const served = await app().inject({
+      method: 'GET',
+      url: new URL(icon).pathname,
+    });
     expect(served.statusCode).toBe(200);
     expect(served.headers['content-type']).toBe('image/png');
     expect(served.rawPayload.includes('bytes after the end')).toBe(false);
-    expect(PNG.sync.read(served.rawPayload)).toMatchObject({ width: 24, height: 24 });
+    expect(PNG.sync.read(served.rawPayload)).toMatchObject({
+      width: 24,
+      height: 24,
+    });
     expect(new URL(icon).pathname).toContain(
       createHash('sha256').update(served.rawPayload).digest('hex')
     );
@@ -1001,17 +1180,23 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const { icon: builtin } = defined((await listedProviders())[0]);
     expect(builtin).toBeDefined();
     expect(builtin).not.toBe(icon);
-    expect((await app().inject({ method: 'GET', url: new URL(icon).pathname })).statusCode).toBe(
-      404
-    );
+    expect(
+      (await app().inject({ method: 'GET', url: new URL(icon).pathname }))
+        .statusCode
+    ).toBe(404);
   });
 
   it('answers 404 for a provider of another realm', async () => {
     const securityAdmin = await adminWith('security-admin');
-    const { realm: elsewhere } = await app().repositories.realms.createWithPrimaryHost(
-      { name: 'elsewhere', issuer: 'https://elsewhere.example.com', enabled: true },
-      'elsewhere.example.com'
-    );
+    const { realm: elsewhere } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: 'elsewhere',
+          issuer: 'https://elsewhere.example.com',
+          enabled: true,
+        },
+        'elsewhere.example.com'
+      );
     await app().repositories.realmUpstreamProviders.create({
       realmId: elsewhere.id,
       type: TYPE,
@@ -1021,8 +1206,16 @@ describe('upstream providers through the admin API (#714, real containers)', () 
     const at = { provider: TYPE, etag: '"1"' };
     for (const response of [
       await send('GET', `${providersPath()}/${TYPE}`, securityAdmin.token),
-      await send('POST', `${providersPath()}/${TYPE}/test`, securityAdmin.token, {}),
-      await call(securityAdmin, 'update', { ...at, body: { displayName: 'Mine' } }),
+      await send(
+        'POST',
+        `${providersPath()}/${TYPE}/test`,
+        securityAdmin.token,
+        {}
+      ),
+      await call(securityAdmin, 'update', {
+        ...at,
+        body: { displayName: 'Mine' },
+      }),
       await call(securityAdmin, 'delete', at),
       await fileApproval(securityAdmin, 'delete', TYPE, undefined),
     ]) {

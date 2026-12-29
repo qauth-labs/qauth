@@ -87,7 +87,8 @@ import { passwordForVerification } from '@qauth-labs/shared-validation';
 // verifier of `@qauth-labs/fastify-plugin-sign-in-engine` does). Made before the server
 // takes requests, so the first miss only verifies, as every hit does.
 let decoyHash: Promise<string> | undefined;
-const makeDecoyHash = () => fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
+const makeDecoyHash = () =>
+  fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
 fastify.addHook('onReady', async () => {
   decoyHash = makeDecoyHash();
   await decoyHash;
@@ -105,7 +106,10 @@ async function verifyAgainstDecoyHash(password: string): Promise<void> {
 }
 
 fastify.post('/register', async (request, reply) => {
-  const { email, password } = request.body as { email: string; password: string };
+  const { email, password } = request.body as {
+    email: string;
+    password: string;
+  };
 
   // Check the password against your realm's password policy
   // (QAuth reads its realm's `password.minLength` and `password.minScore`).
@@ -122,7 +126,9 @@ fastify.post('/register', async (request, reply) => {
 
   // Hash the password in the form the check returns (NFC), and store the
   // normalisation marker with it, so login presents the password the same way
-  const passwordHash = await fastify.passwordHasher.hashPassword(checked.password);
+  const passwordHash = await fastify.passwordHasher.hashPassword(
+    checked.password
+  );
 
   // Create user with hashed password
   const user = await createUser({
@@ -137,7 +143,10 @@ fastify.post('/register', async (request, reply) => {
 });
 
 fastify.post('/login', async (request, reply) => {
-  const { email, password } = request.body as { email: string; password: string };
+  const { email, password } = request.body as {
+    email: string;
+    password: string;
+  };
 
   const user = await findUserByEmail(email);
   if (!user) {
@@ -216,7 +225,10 @@ The password hasher instance with methods:
 const hashed = await fastify.passwordHasher.hashPassword('mySecurePassword123');
 
 // Verify a password
-const isValid = await fastify.passwordHasher.verifyPassword(hashed, 'mySecurePassword123');
+const isValid = await fastify.passwordHasher.verifyPassword(
+  hashed,
+  'mySecurePassword123'
+);
 ```
 
 #### `fastify.passwordValidators`
@@ -474,7 +486,9 @@ await fastify.register(passwordPlugin, {
 // returns the new account with its primary credential, whose
 // `credentialData` holds that hash, so the credential is dropped here; the
 // rest of the row is safe to return.
-function sanitizeUser<T extends Record<string, unknown>>(user: T): Omit<T, 'primaryCredential'> {
+function sanitizeUser<T extends Record<string, unknown>>(
+  user: T
+): Omit<T, 'primaryCredential'> {
   const { primaryCredential: _primaryCredential, ...account } = user;
   return account;
 }
@@ -484,7 +498,8 @@ function sanitizeUser<T extends Record<string, unknown>>(user: T): Omit<T, 'prim
 // verifier of `@qauth-labs/fastify-plugin-sign-in-engine` does). Made before the server
 // takes requests, so the first miss only verifies, as every hit does.
 let decoyHash: Promise<string> | undefined;
-const makeDecoyHash = () => fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
+const makeDecoyHash = () =>
+  fastify.passwordHasher.hashPassword(randomBytes(32).toString('hex'));
 fastify.addHook('onReady', async () => {
   decoyHash = makeDecoyHash();
   await decoyHash;
@@ -503,7 +518,10 @@ async function verifyAgainstDecoyHash(password: string): Promise<void> {
 
 // Registration route
 fastify.post('/accounts', async (request, reply) => {
-  const { email, password } = request.body as { email: string; password: string };
+  const { email, password } = request.body as {
+    email: string;
+    password: string;
+  };
 
   // Check the password against the realm's password policy
   // (QAuth reads `password.minLength` and `password.minScore` from the realm's policies)
@@ -519,7 +537,9 @@ fastify.post('/accounts', async (request, reply) => {
   }
 
   // Hash the NFC form the check returns
-  const passwordHash = await fastify.passwordHasher.hashPassword(checked.password);
+  const passwordHash = await fastify.passwordHasher.hashPassword(
+    checked.password
+  );
 
   // Create the identity anchor with its primary credential, in one
   // transaction. Since ADR-002 (#230) `users` carries no email or
@@ -530,7 +550,11 @@ fastify.post('/accounts', async (request, reply) => {
     {
       providerType: 'password',
       externalSub: normalizeEmail(email),
-      credentialData: buildPasswordCredentialData(passwordHash, false, checked.normalization),
+      credentialData: buildPasswordCredentialData(
+        passwordHash,
+        false,
+        checked.normalization
+      ),
     }
   );
 
@@ -540,15 +564,19 @@ fastify.post('/accounts', async (request, reply) => {
 
 // Login route
 fastify.post('/sign-in', async (request, reply) => {
-  const { email, password } = request.body as { email: string; password: string };
+  const { email, password } = request.body as {
+    email: string;
+    password: string;
+  };
 
   // `users.findByEmail()` no longer exists (ADR-002 / #230) — look the account
   // up through its credential instead.
-  const credential = await fastify.repositories.userCredentials.findByRealmProviderSub(
-    realmId,
-    'password',
-    normalizeEmail(email)
-  );
+  const credential =
+    await fastify.repositories.userCredentials.findByRealmProviderSub(
+      realmId,
+      'password',
+      normalizeEmail(email)
+    );
 
   // The hash lives in the credential's snake_case JSONB blob, not on the user;
   // `credentialData` is typed `Record<string, unknown>`, so parse it.
@@ -573,7 +601,9 @@ fastify.post('/sign-in', async (request, reply) => {
     return reply.code(401).send({ error: 'Invalid credentials' });
   }
 
-  const user = await fastify.repositories.users.findByIdOrThrow(credential.userId);
+  const user = await fastify.repositories.users.findByIdOrThrow(
+    credential.userId
+  );
   return { user: sanitizeUser(user) };
 });
 

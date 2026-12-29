@@ -1,11 +1,21 @@
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import { GROUP_ROLES_MAX } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { ServiceAccountRolesConflictError } from '../../helpers/admin-client-errors';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { pathIdSchema } from '../path-id';
@@ -45,7 +55,8 @@ import {
  * records that.
  */
 
-const CLIENT_ROLES_PATH = '/admin/v1-rc.0/realms/:realmId/clients/:clientId/service-account-roles';
+const CLIENT_ROLES_PATH =
+  '/admin/v1-rc.0/realms/:realmId/clients/:clientId/service-account-roles';
 const CLIENT_ROLE_PATH = `${CLIENT_ROLES_PATH}/:roleId`;
 
 /**
@@ -55,7 +66,10 @@ const CLIENT_ROLE_PATH = `${CLIENT_ROLES_PATH}/:roleId`;
  */
 const TOO_MANY_ROLES_MESSAGE = `A client's service account holds at most ${GROUP_ROLES_MAX} roles.`;
 
-const clientParams = z.object({ realmId: pathIdSchema, clientId: pathIdSchema });
+const clientParams = z.object({
+  realmId: pathIdSchema,
+  clientId: pathIdSchema,
+});
 const clientRoleParams = clientParams.extend({ roleId: pathIdSchema });
 
 /** What a client's service account holds. */
@@ -73,7 +87,9 @@ const clientRoleResultSchema = z
   .object({
     clientId: z.uuid(),
     roleId: z.uuid(),
-    held: z.boolean().meta({ description: 'Whether the client holds the role now.' }),
+    held: z
+      .boolean()
+      .meta({ description: 'Whether the client holds the role now.' }),
     changed: z.boolean().meta({
       description:
         'Whether the call changed it: false when the client already held it (assign) or did not (remove).',
@@ -90,14 +106,19 @@ const noBody = (id: string) =>
     .meta({ id, description: 'No body, or an empty object.' });
 
 /** The operations, by their key in {@link CLIENT_ROLE_OPERATION_IDS}. */
-type ClientRoleOperations = Record<keyof typeof CLIENT_ROLE_OPERATION_IDS, AdminOperation>;
+type ClientRoleOperations = Record<
+  keyof typeof CLIENT_ROLE_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none of
  * these routes, and the server's own registry holds them all.
  */
-function clientRoleOperations(fastify: FastifyInstance): ClientRoleOperations | undefined {
+function clientRoleOperations(
+  fastify: FastifyInstance
+): ClientRoleOperations | undefined {
   const entries = Object.entries(CLIENT_ROLE_OPERATION_IDS).map(
     ([key, id]) => [key, id, fastify.adminApi.registry.get(id)] as const
   );
@@ -144,8 +165,17 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const client = await readClientState(request.server, realmId, request.params.clientId, tx);
-      const roles = await request.server.repositories.roles.listOfClient(realmId, client.id, tx);
+      const client = await readClientState(
+        request.server,
+        realmId,
+        request.params.clientId,
+        tx
+      );
+      const roles = await request.server.repositories.roles.listOfClient(
+        realmId,
+        client.id,
+        tx
+      );
       reply.header('cache-control', 'no-store');
       return { roles: roles.map(adminRoleReferenceOf) };
     }
@@ -172,7 +202,11 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
       throw new NotFoundError('OAuthClient', clientId);
     }
     if (
-      (await request.server.repositories.roles.findByIdForUpdate(realmId, roleId, tx)) === undefined
+      (await request.server.repositories.roles.findByIdForUpdate(
+        realmId,
+        roleId,
+        tx
+      )) === undefined
     ) {
       throw new NotFoundError(ROLE_ENTITY, roleId);
     }
@@ -183,13 +217,21 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
       roleId,
       tx
     );
-    if (clientRoleStateVersion(before) !== requestClassification(request).stateVersion) {
+    if (
+      clientRoleStateVersion(before) !==
+      requestClassification(request).stateVersion
+    ) {
       throw new PreconditionFailedError({ operation: operation.id });
     }
-    if (assign && refused !== undefined) throw new ServiceAccountRolesConflictError(refused);
+    if (assign && refused !== undefined)
+      throw new ServiceAccountRolesConflictError(refused);
     // Counted under the client's lock, so two assignments never pass it together.
     if (assign && !before.held) {
-      const held = await request.server.repositories.roles.listOfClient(realmId, clientId, tx);
+      const held = await request.server.repositories.roles.listOfClient(
+        realmId,
+        clientId,
+        tx
+      );
       if (held.length >= GROUP_ROLES_MAX) {
         throw new UnprocessableContentError(
           [{ pointer: '', message: TOO_MANY_ROLES_MESSAGE }],
@@ -198,10 +240,23 @@ export const clientRoleRoutes: FastifyPluginAsync = async (fastify) => {
       }
     }
     const changed = assign
-      ? await request.server.repositories.roles.assignToClient(realmId, clientId, roleId, tx)
-      : await request.server.repositories.roles.removeFromClient(realmId, clientId, roleId, tx);
+      ? await request.server.repositories.roles.assignToClient(
+          realmId,
+          clientId,
+          roleId,
+          tx
+        )
+      : await request.server.repositories.roles.removeFromClient(
+          realmId,
+          clientId,
+          roleId,
+          tx
+        );
     recordAdminChange(request, {
-      change: { before: auditJson(before), after: auditJson({ ...before, held: assign }) },
+      change: {
+        before: auditJson(before),
+        after: auditJson({ ...before, held: assign }),
+      },
       annotations: {},
     } as AdminChange);
     return { clientId, roleId, held: assign, changed };

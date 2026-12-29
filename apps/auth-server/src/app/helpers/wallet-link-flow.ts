@@ -207,7 +207,10 @@ export async function advanceWalletLinkFlow(
   // the check below would refuse it anyway — refused explicitly so the reason is
   // in the log and so the property survives a future change to that field.
   if (flow.mode !== 'link') {
-    fastify.log.warn({ ip: request.ip }, 'a wallet LOGIN flow was submitted to the linking path');
+    fastify.log.warn(
+      { ip: request.ip },
+      'a wallet LOGIN flow was submitted to the linking path'
+    );
     return { status: 'expired' };
   }
 
@@ -218,13 +221,19 @@ export async function advanceWalletLinkFlow(
     handle
   );
   if (!binder || !csrfTokensEqual(flow.binder, binder)) {
-    fastify.log.warn({ ip: request.ip }, 'wallet-link flow accessed without its browser binder');
+    fastify.log.warn(
+      { ip: request.ip },
+      'wallet-link flow accessed without its browser binder'
+    );
     return { status: 'expired' };
   }
 
   // The session is re-checked against the user the flow was STARTED by. A
   // different signed-in user holding this handle must not be able to finish it.
-  if (typeof flow.linkUserId !== 'string' || !csrfTokensEqual(flow.linkUserId, userId)) {
+  if (
+    typeof flow.linkUserId !== 'string' ||
+    !csrfTokensEqual(flow.linkUserId, userId)
+  ) {
     fastify.log.warn(
       { ip: request.ip },
       'wallet-link flow completed by a different session than started it'
@@ -246,7 +255,10 @@ export async function advanceWalletLinkFlow(
     return { status: 'rejected' };
   }
 
-  const record = await readWalletPresentationSignalRecord(fastify, flow.stateHash);
+  const record = await readWalletPresentationSignalRecord(
+    fastify,
+    flow.stateHash
+  );
   if (record === null) return { status: 'pending', flow };
 
   // The same-device gate, shared with the login machine (D7). A same-device
@@ -257,7 +269,8 @@ export async function advanceWalletLinkFlow(
   const gate = decideSignalGate(record, flow, via);
   if (gate.verdict === 'pending') return { status: 'pending', flow };
   if (gate.verdict === 'rejected') {
-    if (gate.warn !== undefined) fastify.log.warn({ ip: request.ip }, gate.warn);
+    if (gate.warn !== undefined)
+      fastify.log.warn({ ip: request.ip }, gate.warn);
     await terminateWalletFlow(fastify, handle, flow);
     return { status: 'rejected' };
   }
@@ -288,7 +301,8 @@ export async function advanceWalletLinkFlow(
   const { confirmation } = options;
   if (confirmation === undefined) {
     const presented = await previewWalletLink(fastify, presentation);
-    if (presented === undefined) return refuseLink(fastify, request, handle, flow, 'rejected');
+    if (presented === undefined)
+      return refuseLink(fastify, request, handle, flow, 'rejected');
     return {
       status: 'confirm',
       token: await askWalletLinkConfirmation(fastify, handle, flow),
@@ -299,7 +313,10 @@ export async function advanceWalletLinkFlow(
     flow.linkConfirmToken === undefined ||
     !csrfTokensEqual(flow.linkConfirmToken, confirmation.token)
   ) {
-    fastify.log.warn({ ip: request.ip }, 'wallet link confirmed without the token of its page');
+    fastify.log.warn(
+      { ip: request.ip },
+      'wallet link confirmed without the token of its page'
+    );
     return { status: 'expired' };
   }
   if (confirmation.decision !== 'link') {

@@ -43,7 +43,11 @@ import { resolveWorkspaceRoot } from './workspace-root';
  * anything said about a path is accurate.
  */
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'endpoint-coverage');
+const FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '__fixtures__',
+  'endpoint-coverage'
+);
 const REPO_ROOT = resolveWorkspaceRoot();
 
 function loadOpenApi(name: string): OpenApiDocument {
@@ -53,13 +57,24 @@ function loadOpenApi(name: string): OpenApiDocument {
 /** A family's document as the docs site publishes it, every experimental switch on (#525). */
 function loadFamilyDocument(family: ApiFamily): FamilyDocument {
   return JSON.parse(
-    readFileSync(join(REPO_ROOT, 'apps', 'docs-site', 'public', `openapi-${family}.json`), 'utf8')
+    readFileSync(
+      join(REPO_ROOT, 'apps', 'docs-site', 'public', `openapi-${family}.json`),
+      'utf8'
+    )
   );
 }
 
 function readFamilyPage(family: ApiFamily): string {
   return readFileSync(
-    join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs', FAMILY_REFERENCE_PAGES[family]),
+    join(
+      REPO_ROOT,
+      'apps',
+      'docs-site',
+      'src',
+      'content',
+      'docs',
+      FAMILY_REFERENCE_PAGES[family]
+    ),
     'utf8'
   );
 }
@@ -71,11 +86,15 @@ const AUTH_SERVER_APP = join(REPO_ROOT, 'apps', 'auth-server', 'src', 'app');
  * API's from `admin/`, written as path constants, and the account and
  * developer APIs' from `routes/`, written as literals.
  */
-function familyRoutes(family: ApiFamily, document: FamilyDocument): RouteEntry[] {
+function familyRoutes(
+  family: ApiFamily,
+  document: FamilyDocument
+): RouteEntry[] {
   const prefix = `${familyPrefix(family, document)}/`;
-  if (family === 'admin') return extractConstantPathRoutes(join(AUTH_SERVER_APP, 'admin'), prefix);
-  return extractRegisteredRoutes(join(AUTH_SERVER_APP, 'routes')).filter((route) =>
-    route.path.startsWith(prefix)
+  if (family === 'admin')
+    return extractConstantPathRoutes(join(AUTH_SERVER_APP, 'admin'), prefix);
+  return extractRegisteredRoutes(join(AUTH_SERVER_APP, 'routes')).filter(
+    (route) => route.path.startsWith(prefix)
   );
 }
 
@@ -98,21 +117,31 @@ describe('leg 1 — extractRegisteredRoutes / findRoutesMissingFromOpenApi (fixt
 
   it('passes when the OpenAPI spec covers every extracted route', () => {
     const routes = extractRegisteredRoutes(routesRoot);
-    const violations = findRoutesMissingFromOpenApi(routes, loadOpenApi('openapi-complete.json'));
+    const violations = findRoutesMissingFromOpenApi(
+      routes,
+      loadOpenApi('openapi-complete.json')
+    );
     expect(violations).toEqual([]);
   });
 
   it('MUTATION: fails when the OpenAPI spec is missing a registered route', () => {
     const routes = extractRegisteredRoutes(routesRoot);
-    const violations = findRoutesMissingFromOpenApi(routes, loadOpenApi('openapi-incomplete.json'));
-    expect(violations).toEqual([expect.objectContaining({ method: 'GET', path: '/widgets/{id}' })]);
+    const violations = findRoutesMissingFromOpenApi(
+      routes,
+      loadOpenApi('openapi-incomplete.json')
+    );
+    expect(violations).toEqual([
+      expect.objectContaining({ method: 'GET', path: '/widgets/{id}' }),
+    ]);
   });
 
   it('does not mistake a same-named non-route call for a route (e.g. `redis.get(identifier)`)', () => {
     // Guards against the METHOD_CALL_RE regex matching any `.get(`/`.post(` —
     // only a call whose first argument is a STRING LITERAL counts. A file
     // whose only `.get(` call takes an identifier must extract zero routes.
-    const routes = extractRegisteredRoutes(join(FIXTURES, 'routes-non-literal-get'));
+    const routes = extractRegisteredRoutes(
+      join(FIXTURES, 'routes-non-literal-get')
+    );
     expect(routes).toEqual([]);
   });
 });
@@ -123,7 +152,10 @@ describe('leg 1 — real route tree vs. the committed openapi.json', () => {
       join(REPO_ROOT, 'apps', 'auth-server', 'src', 'app', 'routes')
     );
     const openApi: OpenApiDocument = JSON.parse(
-      readFileSync(join(REPO_ROOT, 'apps', 'docs-site', 'public', 'openapi.json'), 'utf8')
+      readFileSync(
+        join(REPO_ROOT, 'apps', 'docs-site', 'public', 'openapi.json'),
+        'utf8'
+      )
     );
 
     expect(findRoutesMissingFromOpenApi(routes, openApi)).toEqual([]);
@@ -140,7 +172,9 @@ describe('leg 1 — real route tree vs. the committed openapi.json', () => {
     // `distinctExtractedPaths` `[]`, which fails equality against 28 known
     // paths just as loudly as a real missing route would — unlike a
     // "no violations" check, an empty extraction cannot pass this silently.
-    const distinctExtractedPaths = [...new Set(routes.map((r) => r.path))].sort();
+    const distinctExtractedPaths = [
+      ...new Set(routes.map((r) => r.path)),
+    ].sort();
     expect(distinctExtractedPaths).toEqual(Object.keys(openApi.paths).sort());
   });
 });
@@ -159,14 +193,17 @@ describe('legs 2 & 3 — real API reference page vs. the committed openapi.json'
 
   it('the API reference page documents every openapi.json path, and nothing else', () => {
     const openApi: OpenApiDocument = JSON.parse(
-      readFileSync(join(REPO_ROOT, 'apps', 'docs-site', 'public', 'openapi.json'), 'utf8')
+      readFileSync(
+        join(REPO_ROOT, 'apps', 'docs-site', 'public', 'openapi.json'),
+        'utf8'
+      )
     );
     const openApiPaths = Object.keys(openApi.paths);
     // The account and developer APIs' own documents (#525) are served beside
     // their operations and described in no document, the whole one included,
     // so the page may name their paths too, and must.
-    const familyDocumentPaths = (['account', 'developer'] as const).map((family) =>
-      familyDocumentPath(family, loadFamilyDocument(family))
+    const familyDocumentPaths = (['account', 'developer'] as const).map(
+      (family) => familyDocumentPath(family, loadFamilyDocument(family))
     );
     const servedPaths = [...openApiPaths, ...familyDocumentPaths];
 
@@ -181,15 +218,21 @@ describe('legs 2 & 3 — real API reference page vs. the committed openapi.json'
     const documentedPaths = extractDocumentedPaths(referenceContent);
     expect(documentedPaths.length).toBeGreaterThan(0);
 
-    expect(findOpenApiPathsMissingFromReference(servedPaths, referenceContent)).toEqual([]);
-    expect(findReferencePathsMissingFromOpenApi(servedPaths, referenceContent)).toEqual([]);
+    expect(
+      findOpenApiPathsMissingFromReference(servedPaths, referenceContent)
+    ).toEqual([]);
+    expect(
+      findReferencePathsMissingFromOpenApi(servedPaths, referenceContent)
+    ).toEqual([]);
 
     // Cross-check, as leg 1's real-tree test does above: exact set equality
     // against the same 28 known paths, not just "no violations found". An
     // extraction regex that silently stopped matching anything would make
     // `documentedPaths` `[]`, which fails this equality just as loudly as a
     // real coverage gap would.
-    expect([...new Set(documentedPaths)].sort()).toEqual([...new Set(servedPaths)].sort());
+    expect([...new Set(documentedPaths)].sort()).toEqual(
+      [...new Set(servedPaths)].sort()
+    );
   });
 });
 
@@ -205,22 +248,33 @@ describe('legs 2 & 3 — extractDocumentedPaths / reference-vs-openapi (fixtures
 
   it('leg 2 passes when every OpenAPI path is documented', () => {
     const content = readFileSync(join(FIXTURES, 'reference-ok.md'), 'utf8');
-    expect(findOpenApiPathsMissingFromReference(openApiPaths, content)).toEqual([]);
+    expect(findOpenApiPathsMissingFromReference(openApiPaths, content)).toEqual(
+      []
+    );
   });
 
   it('leg 2 MUTATION: fails when the reference page omits a documented OpenAPI path', () => {
-    const content = readFileSync(join(FIXTURES, 'reference-missing.md'), 'utf8');
-    expect(findOpenApiPathsMissingFromReference(openApiPaths, content)).toEqual(['/widgets/{id}']);
+    const content = readFileSync(
+      join(FIXTURES, 'reference-missing.md'),
+      'utf8'
+    );
+    expect(findOpenApiPathsMissingFromReference(openApiPaths, content)).toEqual(
+      ['/widgets/{id}']
+    );
   });
 
   it('leg 3 passes when the reference page documents nothing extra', () => {
     const content = readFileSync(join(FIXTURES, 'reference-ok.md'), 'utf8');
-    expect(findReferencePathsMissingFromOpenApi(openApiPaths, content)).toEqual([]);
+    expect(findReferencePathsMissingFromOpenApi(openApiPaths, content)).toEqual(
+      []
+    );
   });
 
   it('leg 3 MUTATION: fails when the reference page documents a path OpenAPI lacks', () => {
     const content = readFileSync(join(FIXTURES, 'reference-extra.md'), 'utf8');
-    expect(findReferencePathsMissingFromOpenApi(openApiPaths, content)).toEqual(['/ghost']);
+    expect(findReferencePathsMissingFromOpenApi(openApiPaths, content)).toEqual(
+      ['/ghost']
+    );
   });
 });
 
@@ -238,7 +292,9 @@ describe('the API families — extractConstantPathRoutes (fixtures)', () => {
   });
 
   it('keeps only the paths under the prefix it is given', () => {
-    expect(asOperations(extractConstantPathRoutes(root, '/health'))).toEqual(['GET /health']);
+    expect(asOperations(extractConstantPathRoutes(root, '/health'))).toEqual([
+      'GET /health',
+    ]);
   });
 });
 
@@ -259,8 +315,12 @@ describe('the API families — each family document against its routes and its p
 
   it("reads the family's prefix and document path from the document's contract version", () => {
     expect(familyPrefix('developer', document)).toBe('/developer/v1-rc.1');
-    expect(familyDocumentPath('developer', document)).toBe('/developer/v1-rc.1/openapi.json');
-    expect(() => familyPrefix('developer', { paths: {} })).toThrow(/contract version/);
+    expect(familyDocumentPath('developer', document)).toBe(
+      '/developer/v1-rc.1/openapi.json'
+    );
+    expect(() => familyPrefix('developer', { paths: {} })).toThrow(
+      /contract version/
+    );
   });
 
   it('reads operations, a method with its path, from inline code', () => {
@@ -269,15 +329,16 @@ describe('the API families — each family document against its routes and its p
       'POST /developer/v1-rc.1/widgets',
       'DELETE /developer/v1-rc.1/widgets/{widgetId}',
     ]);
-    expect(extractDocumentedOperations('`GET|POST /oauth/userinfo` and `/health`')).toEqual([
-      'GET /oauth/userinfo',
-      'POST /oauth/userinfo',
-    ]);
+    expect(
+      extractDocumentedOperations('`GET|POST /oauth/userinfo` and `/health`')
+    ).toEqual(['GET /oauth/userinfo', 'POST /oauth/userinfo']);
   });
 
   it('passes when the page names every operation, and no other under the prefix', () => {
     expect(findFamilyOperationsMissingFromPage(document, page)).toEqual([]);
-    expect(findPageOperationsMissingFromDocument('developer', document, page)).toEqual([]);
+    expect(
+      findPageOperationsMissingFromDocument('developer', document, page)
+    ).toEqual([]);
   });
 
   it('MUTATION: fails when a family route has no docs page entry', () => {
@@ -285,9 +346,9 @@ describe('the API families — each family document against its routes and its p
       .split('\n')
       .filter((line) => !line.includes('DELETE'))
       .join('\n');
-    expect(findFamilyOperationsMissingFromPage(document, withoutDelete)).toEqual([
-      'DELETE /developer/v1-rc.1/widgets/{widgetId}',
-    ]);
+    expect(
+      findFamilyOperationsMissingFromPage(document, withoutDelete)
+    ).toEqual(['DELETE /developer/v1-rc.1/widgets/{widgetId}']);
     // The path alone, without its method, does not document the operation.
     expect(
       findFamilyOperationsMissingFromPage(
@@ -309,11 +370,22 @@ describe('the API families — each family document against its routes and its p
 
   it('MUTATION: fails when a family route is not in its document', () => {
     const routes: RouteEntry[] = [
-      { method: 'GET', path: '/developer/v1-rc.1/widgets', sourceFile: 'widgets.ts' },
-      { method: 'PATCH', path: '/developer/v1-rc.1/widgets/{widgetId}', sourceFile: 'widgets.ts' },
+      {
+        method: 'GET',
+        path: '/developer/v1-rc.1/widgets',
+        sourceFile: 'widgets.ts',
+      },
+      {
+        method: 'PATCH',
+        path: '/developer/v1-rc.1/widgets/{widgetId}',
+        sourceFile: 'widgets.ts',
+      },
     ];
     expect(findFamilyRoutesMissingFromDocument(routes, document)).toEqual([
-      expect.objectContaining({ method: 'PATCH', path: '/developer/v1-rc.1/widgets/{widgetId}' }),
+      expect.objectContaining({
+        method: 'PATCH',
+        path: '/developer/v1-rc.1/widgets/{widgetId}',
+      }),
     ]);
   });
 });
@@ -338,7 +410,9 @@ describe('the API families — real routes vs. the published family documents an
       const document = loadFamilyDocument(family);
       const page = readFamilyPage(family);
       expect(findFamilyOperationsMissingFromPage(document, page)).toEqual([]);
-      expect(findPageOperationsMissingFromDocument(family, document, page)).toEqual([]);
+      expect(
+        findPageOperationsMissingFromDocument(family, document, page)
+      ).toEqual([]);
     }
   );
 
@@ -364,7 +438,9 @@ describe('the API families — real routes vs. the published family documents an
         })
       )
     );
-    expect(document.paths['/admin/v1-rc.0/realms/{realmId}']?.['get']).toBe(byId.get('realms.get'));
+    expect(document.paths['/admin/v1-rc.0/realms/{realmId}']?.['get']).toBe(
+      byId.get('realms.get')
+    );
     expect(byId.get('realms.get')).toMatchObject({
       'x-qauth-class': 'read',
       'x-qauth-permission': 'realms.read',
@@ -374,9 +450,9 @@ describe('the API families — real routes vs. the published family documents an
     expect(byId.get('realms.get')).not.toHaveProperty('x-qauth-effects');
     expect(byId.get('realms.get')).not.toHaveProperty('x-qauth-two-admin');
 
-    expect(document.paths['/admin/v1-rc.0/realms/{realmId}/policies']?.['patch']).toBe(
-      byId.get('realms.policies.update')
-    );
+    expect(
+      document.paths['/admin/v1-rc.0/realms/{realmId}/policies']?.['patch']
+    ).toBe(byId.get('realms.policies.update'));
     expect(byId.get('realms.policies.update')).toMatchObject({
       'x-qauth-class': 'security',
       'x-qauth-permission': expect.arrayContaining([

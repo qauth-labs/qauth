@@ -16,7 +16,13 @@ import {
  * The axe tags the scan runs: WCAG 2.0, 2.1 and 2.2 at levels A and AA. axe has no `wcag22a`
  * tag; the A-level criteria 2.2 added have no automated rule.
  */
-export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] as const;
+export const WCAG_TAGS = [
+  'wcag2a',
+  'wcag2aa',
+  'wcag21a',
+  'wcag21aa',
+  'wcag22aa',
+] as const;
 
 export interface CheckPageOptions {
   /**
@@ -37,7 +43,9 @@ export interface CheckPageOptions {
 
 /** Selector of an element axe flags, its parts (frames, shadow roots) joined with a space. */
 export function selectorOf(node: NodeResult): string {
-  return node.target.map((part) => (Array.isArray(part) ? part.join(' ') : String(part))).join(' ');
+  return node.target
+    .map((part) => (Array.isArray(part) ? part.join(' ') : String(part)))
+    .join(' ');
 }
 
 /**
@@ -47,17 +55,25 @@ export function selectorOf(node: NodeResult): string {
  * frames' results in a blank page it opens for each scan, which costs seconds per scan and is
  * there only for cross-origin frames, which the proxy's policy does not let QAuth's pages load.
  */
-export async function runAxe(page: Page, rules?: readonly string[]): Promise<AxeResults> {
+export async function runAxe(
+  page: Page,
+  rules?: readonly string[]
+): Promise<AxeResults> {
   const builder = new AxeBuilder({ page }).setLegacyMode();
-  return (rules ? builder.withRules([...rules]) : builder.withTags([...WCAG_TAGS])).analyze();
+  return (
+    rules ? builder.withRules([...rules]) : builder.withTags([...WCAG_TAGS])
+  ).analyze();
 }
 
 /** Every rule axe evaluated, whatever its outcome. */
 export function rulesRun(results: AxeResults): Set<string> {
   return new Set(
-    [results.passes, results.violations, results.incomplete, results.inapplicable].flatMap((list) =>
-      list.map((rule) => rule.id)
-    )
+    [
+      results.passes,
+      results.violations,
+      results.incomplete,
+      results.inapplicable,
+    ].flatMap((list) => list.map((rule) => rule.id))
   );
 }
 
@@ -76,9 +92,13 @@ export function unallowedViolations(
     rule: rule.id,
     targets: rule.nodes.map(selectorOf),
   }));
-  const remaining = id ? applyAllowlist(findings, allowlist, id, used) : findings;
+  const remaining = id
+    ? applyAllowlist(findings, allowlist, id, used)
+    : findings;
   return remaining.flatMap((finding) => {
-    const rule = results.violations.find((candidate) => candidate.id === finding.rule) as Result;
+    const rule = results.violations.find(
+      (candidate) => candidate.id === finding.rule
+    ) as Result;
     return rule.nodes
       .filter((node) => finding.targets.includes(selectorOf(node)))
       .map(
@@ -111,7 +131,9 @@ export async function checkPage(
     await options.prepare?.(page);
     const results = await runAxe(page);
     for (const rule of rulesRun(results)) run.add(rule);
-    problems.push(...unallowedViolations(results, scheme, options.id, allowlist, used));
+    problems.push(
+      ...unallowedViolations(results, scheme, options.id, allowlist, used)
+    );
   }
   if (options.id) {
     for (const entry of staleEntries(allowlist, options.id, run, used)) {

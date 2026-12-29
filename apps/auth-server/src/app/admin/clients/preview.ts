@@ -38,7 +38,8 @@ import type { AdminClient } from './representation';
 
 /** Whether a list of URIs holds an `http` one: a loopback URI, which only a local app has. */
 const holdsHttpUri = (value: unknown): boolean =>
-  Array.isArray(value) && value.some((uri) => typeof uri === 'string' && /^http:/i.test(uri));
+  Array.isArray(value) &&
+  value.some((uri) => typeof uri === 'string' && /^http:/i.test(uri));
 
 /**
  * Whether a change describes the environment the client runs in, which a
@@ -46,7 +47,11 @@ const holdsHttpUri = (value: unknown): boolean =>
  * Decision 11): the client's environment, its `http` and loopback redirect
  * URIs, and where logout tokens are delivered.
  */
-function isEnvironmentBound(name: keyof AdminClient, before: unknown, after: unknown): boolean {
+function isEnvironmentBound(
+  name: keyof AdminClient,
+  before: unknown,
+  after: unknown
+): boolean {
   if (name === 'environment' || name === 'backchannelLogoutUri') return true;
   if (name === 'redirectUris' || name === 'postLogoutRedirectUris') {
     return holdsHttpUri(before) || holdsHttpUri(after);
@@ -76,7 +81,9 @@ export function previewClientPatch(
 ): ClientPatchPreview {
   const update = registry.get(CLIENT_OPERATION_IDS.update);
   if (update === undefined) {
-    throw new Error(`The admin operation registry holds no ${CLIENT_OPERATION_IDS.update}`);
+    throw new Error(
+      `The admin operation registry holds no ${CLIENT_OPERATION_IDS.update}`
+    );
   }
   const { client } = applyClientPatch(state, body);
   const classification = classifyRequest(

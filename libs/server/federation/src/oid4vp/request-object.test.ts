@@ -1,11 +1,20 @@
 import { X509Certificate } from 'node:crypto';
 
-import { compactVerify, decodeJwt, decodeProtectedHeader, importSPKI, SignJWT } from 'jose';
+import {
+  compactVerify,
+  decodeJwt,
+  decodeProtectedHeader,
+  importSPKI,
+  SignJWT,
+} from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import type { VerifierProfile } from '../profiles/verifier-profile.types';
 import { VERIFIER_PROFILES } from '../profiles/verifier-profiles';
-import { createTestCertificate, type TestCertificate } from '../status/test/x509-fixtures';
+import {
+  createTestCertificate,
+  type TestCertificate,
+} from '../status/test/x509-fixtures';
 import {
   createVerifierSigningMaterial,
   verifierMaterialProvisionedBy,
@@ -52,14 +61,20 @@ const PID: CredentialRequestSpec = {
 };
 
 /** anchor → intermediate → leaf, plus the material the builder consumes. */
-function buildMaterial(leafOverrides: { notBefore?: Date; notAfter?: Date } = {}): {
+function buildMaterial(
+  leafOverrides: { notBefore?: Date; notAfter?: Date } = {}
+): {
   readonly material: VerifierSigningMaterial;
   readonly anchor: TestCertificate;
   readonly intermediate: TestCertificate;
   readonly leaf: TestCertificate;
 } {
   const anchor = createTestCertificate({ subject: 'anchor', ca: true });
-  const intermediate = createTestCertificate({ subject: 'issuing-ca', issuer: anchor, ca: true });
+  const intermediate = createTestCertificate({
+    subject: 'issuing-ca',
+    issuer: anchor,
+    ca: true,
+  });
   const leaf = createTestCertificate({
     subject: 'verifier.example',
     issuer: intermediate,
@@ -137,7 +152,9 @@ describe('signOid4vpRequestObject — the protected header', () => {
 
     expect(header.alg).toBe('ES256');
     expect(header.typ).toBe(OID4VP_REQUEST_OBJECT_TYP);
-    expect(OID4VP_REQUEST_OBJECT_MEDIA_TYPE).toBe(`application/${OID4VP_REQUEST_OBJECT_TYP}`);
+    expect(OID4VP_REQUEST_OBJECT_MEDIA_TYPE).toBe(
+      `application/${OID4VP_REQUEST_OBJECT_TYP}`
+    );
   });
 
   it('carries leaf + intermediates in x5c, leaf FIRST, anchor EXCLUDED', async () => {
@@ -165,9 +182,9 @@ describe('signOid4vpRequestObject — the protected header', () => {
     );
     const entries = header.x5c as string[];
 
-    expect(new X509Certificate(Buffer.from(entries[0] as string, 'base64')).subject).toContain(
-      'verifier.example'
-    );
+    expect(
+      new X509Certificate(Buffer.from(entries[0] as string, 'base64')).subject
+    ).toContain('verifier.example');
   });
 });
 
@@ -177,7 +194,11 @@ describe('signOid4vpRequestObject — the claims', () => {
   it('carries every request parameter as a claim (RFC 9101 §4)', async () => {
     const request = buildRequest(material);
     const claims = decodeJwt(
-      await signOid4vpRequestObject({ request, material, sign: signerOf(material) })
+      await signOid4vpRequestObject({
+        request,
+        material,
+        sign: signerOf(material),
+      })
     );
 
     expect(claims['client_id']).toBe(request.client_id);
@@ -193,7 +214,11 @@ describe('signOid4vpRequestObject — the claims', () => {
   it('sets iss to the client_id, so the header and the claim name one identity', async () => {
     const request = buildRequest(material);
     const claims = decodeJwt(
-      await signOid4vpRequestObject({ request, material, sign: signerOf(material) })
+      await signOid4vpRequestObject({
+        request,
+        material,
+        sign: signerOf(material),
+      })
     );
 
     expect(claims.iss).toBe(request.client_id);
@@ -209,7 +234,9 @@ describe('signOid4vpRequestObject — the claims', () => {
       })
     );
 
-    expect(claims.exp).toBe((claims.iat as number) + DEFAULT_REQUEST_OBJECT_LIFETIME_SECONDS);
+    expect(claims.exp).toBe(
+      (claims.iat as number) + DEFAULT_REQUEST_OBJECT_LIFETIME_SECONDS
+    );
   });
 
   it('OMITS aud by default — OID4VP names no universal wallet audience', async () => {
@@ -316,13 +343,19 @@ describe('signOid4vpRequestObject — the signature', () => {
       leaf.keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
       'ES256'
     );
-    await expect(compactVerify(jwt, leafKey, { algorithms: ['ES256'] })).resolves.toBeDefined();
+    await expect(
+      compactVerify(jwt, leafKey, { algorithms: ['ES256'] })
+    ).resolves.toBeDefined();
 
     const wrongKey = await importSPKI(
-      intermediate.keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+      intermediate.keys.publicKey
+        .export({ type: 'spki', format: 'pem' })
+        .toString(),
       'ES256'
     );
-    await expect(compactVerify(jwt, wrongKey, { algorithms: ['ES256'] })).rejects.toThrow();
+    await expect(
+      compactVerify(jwt, wrongKey, { algorithms: ['ES256'] })
+    ).rejects.toThrow();
   });
 
   it('is rejected by a verifier pinned to another algorithm', async () => {
@@ -337,7 +370,9 @@ describe('signOid4vpRequestObject — the signature', () => {
       'ES256'
     );
 
-    await expect(compactVerify(jwt, leafKey, { algorithms: ['EdDSA'] })).rejects.toThrow();
+    await expect(
+      compactVerify(jwt, leafKey, { algorithms: ['EdDSA'] })
+    ).rejects.toThrow();
   });
 });
 

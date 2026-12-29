@@ -27,7 +27,10 @@ export {
   type SessionRedisClient,
   sessionTombstoneKey,
 } from './lib/redis-session-cache';
-export { InvalidSessionCursorError, SESSION_CURSOR_MAX_LENGTH } from './lib/session-cursor';
+export {
+  InvalidSessionCursorError,
+  SESSION_CURSOR_MAX_LENGTH,
+} from './lib/session-cursor';
 export {
   createSessionEpochs,
   DEFAULT_SESSION_EPOCH_CACHE_TIMEOUT_MS,

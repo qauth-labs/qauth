@@ -1,12 +1,20 @@
 import { createHash } from 'node:crypto';
 
-import { stepUrn, WALLET_LINK_START_PATH } from '@qauth-labs/shared-interaction-contract';
+import {
+  stepUrn,
+  WALLET_LINK_START_PATH,
+} from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { expect } from 'vitest';
 
 import { REDIS_KEYS } from '../app/constants/redis-keys';
-import { CookieJar, decodeHtmlEntities, pkcePair, readWalletFlowRecord } from './e2e-harness';
+import {
+  CookieJar,
+  decodeHtmlEntities,
+  pkcePair,
+  readWalletFlowRecord,
+} from './e2e-harness';
 import type { AtPage, FlowBrowser } from './flow-browser';
 import { type MockWallet, parseOid4vpResponseAck } from './mock-wallet';
 
@@ -28,27 +36,37 @@ export interface Waiting extends AtPage {
   readonly invocationUri: string;
 }
 
-export function walletWalks(app: FastifyInstance, browser: FlowBrowser, realmId: string) {
+export function walletWalks(
+  app: FastifyInstance,
+  browser: FlowBrowser,
+  realmId: string
+) {
   const idHash = (id: string) => createHash('sha256').update(id).digest('hex');
   const recordKey = (id: string) => REDIS_KEYS.INTERACTION(realmId, idHash(id));
 
   const flowKey = (handle: string) => `wallet-login:${handle}`;
   const flowOf = async (handle: string) =>
     defined(
-      (await app.sessionUtils.getSession<Record<string, unknown>>(flowKey(handle))) ?? undefined
+      (await app.sessionUtils.getSession<Record<string, unknown>>(
+        flowKey(handle)
+      )) ?? undefined
     );
 
   /** What the page that waits holds. */
   async function waitingAt(at: AtPage): Promise<Waiting> {
     const { step } = await browser.stepOf(at);
     expect(step).toBe(PRESENTATION);
-    const record = JSON.parse(defined((await app.redis.get(recordKey(at.id))) ?? undefined));
+    const record = JSON.parse(
+      defined((await app.redis.get(recordKey(at.id))) ?? undefined)
+    );
     const { handle } = record.walletFlow as { handle: string };
     return { ...at, handle, ...(await readWalletFlowRecord(app, handle)) };
   }
 
   /** The wallet posts its response; on this device it gets the address that brings the browser back. */
-  async function posts(formBody: Record<string, string>): Promise<string | undefined> {
+  async function posts(
+    formBody: Record<string, string>
+  ): Promise<string | undefined> {
     const posted = await app.inject({
       method: 'POST',
       url: '/oid4vp/response',
@@ -110,10 +128,15 @@ export function walletWalks(app: FastifyInstance, browser: FlowBrowser, realmId:
       jar: CookieJar,
       page: LightMyRequestResponse,
       decision: 'link' | 'cancel',
-      { meanwhile, site = 'same-origin' }: { meanwhile?: () => unknown; site?: string } = {}
+      {
+        meanwhile,
+        site = 'same-origin',
+      }: { meanwhile?: () => unknown; site?: string } = {}
     ): Promise<LightMyRequestResponse> {
       const html = decodeHtmlEntities(page.body);
-      const action = defined(/<form method="post" action="([^"]+)"/.exec(html)?.[1]);
+      const action = defined(
+        /<form method="post" action="([^"]+)"/.exec(html)?.[1]
+      );
       const token = defined(/name="token" value="([^"]+)"/.exec(html)?.[1]);
       await meanwhile?.();
       const answered = await app.inject({
@@ -157,10 +180,13 @@ export function walletWalks(app: FastifyInstance, browser: FlowBrowser, realmId:
     claims: ({ stateHash }: Waiting) =>
       app.redis.set(`wallet-presentation-claim:${stateHash}`, '1', 'EX', 60),
     /** Another answer holds the interaction's turn. */
-    keepsBusy: ({ id }: AtPage) => app.redis.del(REDIS_KEYS.INTERACTION_TURN(realmId, idHash(id))),
+    keepsBusy: ({ id }: AtPage) =>
+      app.redis.del(REDIS_KEYS.INTERACTION_TURN(realmId, idHash(id))),
     /** The person's sign-in is older than a link takes. */
     async agesSignIn({ id }: AtPage) {
-      const record = JSON.parse(defined((await app.redis.get(recordKey(id))) ?? undefined));
+      const record = JSON.parse(
+        defined((await app.redis.get(recordKey(id))) ?? undefined)
+      );
       record.transaction.authTime -= 10 * 60_000;
       await app.redis.set(recordKey(id), JSON.stringify(record), 'KEEPTTL');
     },
@@ -170,9 +196,15 @@ export function walletWalks(app: FastifyInstance, browser: FlowBrowser, realmId:
       expect(await app.redis.pttl(recordKey(id))).toBeGreaterThan(0);
       await app.redis.pexpire(recordKey(id), 1);
       await expect
-        .poll(() => app.redis.exists(recordKey(id)), { interval: 5, timeout: 2_000 })
+        .poll(() => app.redis.exists(recordKey(id)), {
+          interval: 5,
+          timeout: 2_000,
+        })
         .toBe(0);
-      const { statusCode } = await browser.get(new CookieJar(), `/interaction/v1-rc.0/${id}`);
+      const { statusCode } = await browser.get(
+        new CookieJar(),
+        `/interaction/v1-rc.0/${id}`
+      );
       expect(statusCode).toBe(410);
     },
   };

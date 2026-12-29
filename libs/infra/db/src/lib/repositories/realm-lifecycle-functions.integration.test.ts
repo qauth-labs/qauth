@@ -14,7 +14,15 @@
 import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms } from '../schema/core';
 import {
@@ -81,19 +89,27 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
       {
         providerType: 'password',
         externalSub: `${randomUUID()}@example.com`,
-        credentialData: { password_hash: '$argon2id$hash', email_verified: true },
+        credentialData: {
+          password_hash: '$argon2id$hash',
+          email_verified: true,
+        },
       }
     );
     return created.id;
   }
 
-  async function grant(userId: string, targetRealmId: string | null): Promise<string> {
-    const created = await createAdminGrantsRepository(db(), { catalog }).create({
-      userId,
-      role: { kind: 'built-in', name: 'security-admin' },
-      targetRealmId,
-      createdBy: null,
-    });
+  async function grant(
+    userId: string,
+    targetRealmId: string | null
+  ): Promise<string> {
+    const created = await createAdminGrantsRepository(db(), { catalog }).create(
+      {
+        userId,
+        role: { kind: 'built-in', name: 'security-admin' },
+        targetRealmId,
+        createdBy: null,
+      }
+    );
     return created.id;
   }
 
@@ -136,20 +152,27 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     const repository = createRealmsRepository(db());
 
     await expect(repository.delete(operator)).resolves.toBe(false);
-    await expect(repository.findById(operator)).resolves.toMatchObject({ id: operator });
+    await expect(repository.findById(operator)).resolves.toMatchObject({
+      id: operator,
+    });
 
     await expect(repository.delete(tenant)).resolves.toBe(true);
     await expect(repository.findById(tenant)).resolves.toBeUndefined();
-    const { rows } = await pool().query('SELECT 1 FROM users WHERE id = $1', [user]);
-    expect(rows).toEqual([]);
-    const { rows: hosts } = await pool().query('SELECT 1 FROM realm_hosts WHERE realm_id = $1', [
-      tenant,
+    const { rows } = await pool().query('SELECT 1 FROM users WHERE id = $1', [
+      user,
     ]);
+    expect(rows).toEqual([]);
+    const { rows: hosts } = await pool().query(
+      'SELECT 1 FROM realm_hosts WHERE realm_id = $1',
+      [tenant]
+    );
     expect(hosts).toEqual([]);
 
     // The only realm beside the operator realm stays: the split is never undone.
     await expect(repository.delete(kept)).resolves.toBe(false);
-    await expect(repository.findById(kept)).resolves.toMatchObject({ id: kept });
+    await expect(repository.findById(kept)).resolves.toMatchObject({
+      id: kept,
+    });
 
     // An id of no realm, and a value that is no id, delete nothing.
     await expect(repository.delete(randomUUID())).resolves.toBe(false);
@@ -161,7 +184,11 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     const suffix = randomUUID().slice(0, 8);
     const issuerHost = `hosts-${suffix}.example.com`;
     const { realm: owner } = await repository.createWithPrimaryHost(
-      { name: `hosts-${suffix}`, issuer: `https://${issuerHost}`, enabled: true },
+      {
+        name: `hosts-${suffix}`,
+        issuer: `https://${issuerHost}`,
+        enabled: true,
+      },
       issuerHost
     );
     const other = await realm(`hosts-other-${suffix}`);
@@ -171,16 +198,24 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
       (await repository.listHosts(realmId)).map(({ host }) => host);
 
     // The issuer host stays, and another realm removes nothing of this one's.
-    await expect(repository.removeEndpointHost(owner.id, issuerHost)).resolves.toBe(false);
-    await expect(repository.removeEndpointHost(other, endpoint)).resolves.toBe(false);
-    await expect(repository.removeEndpointHost('not-a-realm', endpoint)).resolves.toBe(false);
+    await expect(
+      repository.removeEndpointHost(owner.id, issuerHost)
+    ).resolves.toBe(false);
+    await expect(repository.removeEndpointHost(other, endpoint)).resolves.toBe(
+      false
+    );
+    await expect(
+      repository.removeEndpointHost('not-a-realm', endpoint)
+    ).resolves.toBe(false);
     expect(await hostsOf(owner.id)).toEqual([issuerHost, endpoint]);
 
     // The endpoint host goes, once.
-    await expect(repository.removeEndpointHost(owner.id, endpoint.toUpperCase())).resolves.toBe(
-      true
-    );
-    await expect(repository.removeEndpointHost(owner.id, endpoint)).resolves.toBe(false);
+    await expect(
+      repository.removeEndpointHost(owner.id, endpoint.toUpperCase())
+    ).resolves.toBe(true);
+    await expect(
+      repository.removeEndpointHost(owner.id, endpoint)
+    ).resolves.toBe(false);
     expect(await hostsOf(owner.id)).toEqual([issuerHost]);
   });
 
@@ -207,7 +242,9 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     expect(await isOperator(former)).toBe(false);
     expect(await isOperator(fresh)).toBe(true);
     // The grants on every realm and on another realm grant nothing now: revoked.
-    expect([...split.revokedGrants].sort()).toEqual([everyRealm, onOther].sort());
+    expect([...split.revokedGrants].sort()).toEqual(
+      [everyRealm, onOther].sort()
+    );
     expect(await revokedAt(everyRealm)).toBeTypeOf('number');
     expect(await revokedAt(onOther)).toBeTypeOf('number');
     // A grant on the realm itself still grants: it stays.
@@ -233,15 +270,22 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
       },
     ]);
     // Only the token's hash is stored, and the token redeems the enrolment.
-    const { rows: stored } = await pool().query<{ token_hash: Buffer; expires_at: string }>(
+    const { rows: stored } = await pool().query<{
+      token_hash: Buffer;
+      expires_at: string;
+    }>(
       'SELECT token_hash, expires_at FROM admin_enrolments WHERE user_id = $1',
       [split.accountId]
     );
     expect(
-      stored[0]?.token_hash.equals(adminEnrolmentTokenHash(split.token) ?? Buffer.alloc(0))
+      stored[0]?.token_hash.equals(
+        adminEnrolmentTokenHash(split.token) ?? Buffer.alloc(0)
+      )
     ).toBe(true);
     expect(stored[0]?.expires_at).toBe(String(expiresAt));
-    await expect(enrolments.redeem(fresh, split.token, createdAt + 1)).resolves.toMatchObject({
+    await expect(
+      enrolments.redeem(fresh, split.token, createdAt + 1)
+    ).resolves.toMatchObject({
       userId: split.accountId,
     });
 
@@ -277,7 +321,9 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     const everyRealm = await grant(admin, null);
     const enrolments = createAdminEnrolmentsRepository(db());
     const createdAt = Date.now();
-    const split = (overrides: Partial<Parameters<typeof enrolments.splitOperatorRealm>[0]>) =>
+    const split = (
+      overrides: Partial<Parameters<typeof enrolments.splitOperatorRealm>[0]>
+    ) =>
       enrolments.splitOperatorRealm({
         formerRealmId: former,
         newRealmId: fresh,
@@ -290,10 +336,14 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     // An enrolment that outlives a day, a creator who is no account of the
     // former realm, a realm split onto itself, and a former realm that is
     // not the operator realm.
-    await expect(split({ expiresAt: createdAt + 86_400_001 })).rejects.toThrow();
+    await expect(
+      split({ expiresAt: createdAt + 86_400_001 })
+    ).rejects.toThrow();
     await expect(split({ createdBy: randomUUID() })).rejects.toThrow();
     await expect(split({ newRealmId: former })).rejects.toThrow();
-    await expect(split({ formerRealmId: fresh, newRealmId: former })).rejects.toThrow();
+    await expect(
+      split({ formerRealmId: fresh, newRealmId: former })
+    ).rejects.toThrow();
     // A third realm: the deployment is not in simple mode.
     const third = await realm('third-refused');
     await expect(split({})).rejects.toThrow();
@@ -309,7 +359,9 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     expect(await revokedAt(everyRealm)).toBeNull();
     expect(await accountsIn(fresh)).toEqual([]);
     // And the call it was built for still runs.
-    await expect(split({})).resolves.toMatchObject({ revokedGrants: [everyRealm] });
+    await expect(split({})).resolves.toMatchObject({
+      revokedGrants: [everyRealm],
+    });
   });
 
   it('keeps a role other than the owner from clearing the operator flag, and lets it set one', async () => {
@@ -334,14 +386,23 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     try {
       // Clearing it, as a role with the UPDATE grant: refused.
       await expect(
-        asRole('UPDATE realms SET is_operator = false WHERE id = $1', [operator])
+        asRole('UPDATE realms SET is_operator = false WHERE id = $1', [
+          operator,
+        ])
       ).rejects.toMatchObject({ code: '42501' });
       expect(await isOperator(operator)).toBe(true);
       // Its other columns stay open to the grant.
-      await asRole('UPDATE realms SET enabled = enabled WHERE id = $1', [operator]);
+      await asRole('UPDATE realms SET enabled = enabled WHERE id = $1', [
+        operator,
+      ]);
       // Setting it while no realm has it, as the default realm's boot does: allowed.
-      await pool().query('UPDATE realms SET is_operator = false WHERE id = $1', [operator]);
-      await asRole('UPDATE realms SET is_operator = true WHERE id = $1', [other]);
+      await pool().query(
+        'UPDATE realms SET is_operator = false WHERE id = $1',
+        [operator]
+      );
+      await asRole('UPDATE realms SET is_operator = true WHERE id = $1', [
+        other,
+      ]);
       expect(await isOperator(other)).toBe(true);
     } finally {
       client.release();

@@ -25,8 +25,14 @@ describe('the step-up function’s input', () => {
 
   it('or a continue, with the approval’s id', () => {
     expect(
-      stepUpInputOf({ action: 'continue', approvalId: 'b3d6a1c2-0000-4000-8000-000000000001' })
-    ).toEqual({ action: 'continue', approvalId: 'b3d6a1c2-0000-4000-8000-000000000001' });
+      stepUpInputOf({
+        action: 'continue',
+        approvalId: 'b3d6a1c2-0000-4000-8000-000000000001',
+      })
+    ).toEqual({
+      action: 'continue',
+      approvalId: 'b3d6a1c2-0000-4000-8000-000000000001',
+    });
   });
 
   it('is nothing else', () => {
@@ -38,9 +44,17 @@ describe('the step-up function’s input', () => {
       { action: 'continue', approvalId: '../approvals' },
       { action: 'continue', approvalId: 'a'.repeat(65) },
       { action: 'start', operation: 'clients.create' },
-      { action: 'start', operation: '../x', request: { path: { realmId: REALM } } },
+      {
+        action: 'start',
+        operation: '../x',
+        request: { path: { realmId: REALM } },
+      },
       { action: 'start', operation: 'clients.create', request: { path: {} } },
-      { action: 'start', operation: 'clients.create', request: { path: { realmId: 7 } } },
+      {
+        action: 'start',
+        operation: 'clients.create',
+        request: { path: { realmId: 7 } },
+      },
       {
         action: 'start',
         operation: 'clients.create',

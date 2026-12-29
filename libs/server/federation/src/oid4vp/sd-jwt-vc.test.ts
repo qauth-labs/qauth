@@ -52,7 +52,9 @@ async function validate(
  * PresentationValidationRejection.reason} lets a test pass because the WRONG
  * check fired first.
  */
-async function rejectionOf(promise: Promise<unknown>): Promise<PresentationValidationRejection> {
+async function rejectionOf(
+  promise: Promise<unknown>
+): Promise<PresentationValidationRejection> {
   const settled = await promise.then(
     (value) => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error })
@@ -88,19 +90,28 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.queryId).toBe('pid');
     expect(validated.format).toBe(SD_JWT_VC_FORMAT);
     expect(validated.credentialType).toBe(TEST_VCT);
-    expect(validated.claims).toMatchObject({ given_name: 'Alice', family_name: 'Doe' });
+    expect(validated.claims).toMatchObject({
+      given_name: 'Alice',
+      family_name: 'Doe',
+    });
   });
 
   it('surfaces the VALIDATED issuer identity for #236 without deciding trust', async () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     // Nominal, not structural: this is the only thing #236's gate accepts, and a
     // hand-built object with the same fields would fail its brand check.
@@ -113,7 +124,10 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const { assurance } = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const { assurance } = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(assurance).toEqual({
       credentialType: TEST_VCT,
@@ -140,12 +154,23 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
 
   it('reports the credential validity window', async () => {
     const now = Math.floor(Date.now() / 1000);
-    const issued = await issueSdJwtVc({ iat: now - 10, nbf: now - 5, exp: now + 3600 });
+    const issued = await issueSdJwtVc({
+      iat: now - 10,
+      nbf: now - 5,
+      exp: now + 3600,
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const { validity } = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const { validity } = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
-    expect(validity).toEqual({ issuedAt: now - 10, notBefore: now - 5, expiresAt: now + 3600 });
+    expect(validity).toEqual({
+      issuedAt: now - 10,
+      notBefore: now - 5,
+      expiresAt: now + 3600,
+    });
   });
 
   it('keeps undisclosed claims hidden while accepting the ones revealed', async () => {
@@ -158,7 +183,10 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
       disclosures: issued.disclosures.slice(0, 1),
     });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.claims).toHaveProperty('given_name', 'Alice');
     expect(validated.claims).not.toHaveProperty('birthdate');
@@ -172,7 +200,10 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.claims).toHaveProperty('nationalities', ['DE']);
   });
@@ -181,7 +212,10 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     // `cnf` is linkability-sensitive (OID4VP §15.5–§15.6) and ADR-009 forbids
     // keying an account on it; `iss` must be read from the branded issuer.
@@ -209,9 +243,15 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
-    expect(validated.claims).toHaveProperty('address', { country: 'DE', locality: 'Berlin' });
+    expect(validated.claims).toHaveProperty('address', {
+      country: 'DE',
+      locality: 'Berlin',
+    });
     expect(validated.claims).toHaveProperty('nationalities', ['DE', 'FR']);
   });
 
@@ -220,38 +260,65 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
     const issued = await issueSdJwtVc({
       selectiveClaims: {},
       extraDisclosures: [element.encoded],
-      payloadOverrides: { _sd: undefined, nationalities: [{ '...': element.digest }, 'FR'] },
+      payloadOverrides: {
+        _sd: undefined,
+        nationalities: [{ '...': element.digest }, 'FR'],
+      },
     });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: [] });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      disclosures: [],
+    });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.claims).toHaveProperty('nationalities', ['FR']);
   });
 
-  it.each(['sha-256', 'sha-384', 'sha-512'])('accepts _sd_alg %s', async (sdAlg) => {
-    const issued = await issueSdJwtVc({ sdAlg });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
+  it.each(['sha-256', 'sha-384', 'sha-512'])(
+    'accepts _sd_alg %s',
+    async (sdAlg) => {
+      const issued = await issueSdJwtVc({ sdAlg });
+      const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+      const validated = await validate(
+        presentation,
+        fixtureValidationContext(issued, NONCE)
+      );
 
-    expect(validated.claims).toHaveProperty('given_name', 'Alice');
-  });
+      expect(validated.claims).toHaveProperty('given_name', 'Alice');
+    }
+  );
 
   it('defaults _sd_alg to sha-256 when the credential omits it', async () => {
     const issued = await issueSdJwtVc({ sdAlg: null });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.claims).toHaveProperty('given_name', 'Alice');
   });
 
   it('accepts an EdDSA credential when the deployment permits EdDSA', async () => {
-    const issued = await issueSdJwtVc({ algorithm: 'EdDSA', holderAlgorithm: 'EdDSA' });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, algorithm: 'EdDSA' });
+    const issued = await issueSdJwtVc({
+      algorithm: 'EdDSA',
+      holderAlgorithm: 'EdDSA',
+    });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      algorithm: 'EdDSA',
+    });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.assurance.issuerSignatureAlgorithm).toBe('EdDSA');
     expect(validated.assurance.keyBindingAlgorithm).toBe('EdDSA');
@@ -266,7 +333,10 @@ describe('validateSdJwtVcPresentation — the credential validates', () => {
       presentation,
       fixtureValidationContext(issued, NONCE, {
         resolveIssuerKey: createStaticIssuerKeyResolver([
-          { issuer: TEST_ISSUER, jwks: [rotatedOut.jwk, issued.issuerKeys.jwk] },
+          {
+            issuer: TEST_ISSUER,
+            jwks: [rotatedOut.jwk, issued.issuerKeys.jwk],
+          },
         ]),
       })
     );
@@ -318,14 +388,19 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
   });
 
   it('rejects an issuer whose key cannot be resolved', async () => {
-    const issued = await issueSdJwtVc({ issuer: 'https://unknown-issuer.example.org' });
+    const issued = await issueSdJwtVc({
+      issuer: 'https://unknown-issuer.example.org',
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     const context = fixtureValidationContext(issued, NONCE, {
       resolveIssuerKey: async () => undefined,
     });
 
-    await expectRejection(validate(presentation, context), 'issuer-key-unresolvable');
+    await expectRejection(
+      validate(presentation, context),
+      'issuer-key-unresolvable'
+    );
   });
 
   it('CONTAINS a resolver that throws instead of letting it escape as a 500', async () => {
@@ -342,7 +417,9 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
       validate(presentation, context),
       'issuer-key-unresolvable'
     );
-    expect(rejection.toClientError().message).toBe('Verifiable Presentation rejected');
+    expect(rejection.toClientError().message).toBe(
+      'Verifiable Presentation rejected'
+    );
   });
 
   it('rejects a resolver that confirms an unusable issuer identity', async () => {
@@ -360,7 +437,10 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
       }),
     });
 
-    await expectRejection(validate(presentation, context), 'issuer-signature-invalid');
+    await expectRejection(
+      validate(presentation, context),
+      'issuer-signature-invalid'
+    );
   });
 
   it('rejects a resolver reporting a key-resolution method this library does not know', async () => {
@@ -377,7 +457,10 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
       }),
     });
 
-    await expectRejection(validate(presentation, context), 'issuer-key-unresolvable');
+    await expectRejection(
+      validate(presentation, context),
+      'issuer-key-unresolvable'
+    );
   });
 
   it('accepts an x5c-resolving backend with no change to the validator', async () => {
@@ -425,25 +508,44 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
       }),
     });
 
-    await expectRejection(validate(presentation, context), 'issuer-signature-invalid');
+    await expectRejection(
+      validate(presentation, context),
+      'issuer-signature-invalid'
+    );
   });
 
   it('refuses an algorithm the deployment did not permit', async () => {
-    const issued = await issueSdJwtVc({ algorithm: 'EdDSA', holderAlgorithm: 'EdDSA' });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, algorithm: 'EdDSA' });
+    const issued = await issueSdJwtVc({
+      algorithm: 'EdDSA',
+      holderAlgorithm: 'EdDSA',
+    });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      algorithm: 'EdDSA',
+    });
 
-    const context = fixtureValidationContext(issued, NONCE, { signatureAlgorithms: ['ES256'] });
+    const context = fixtureValidationContext(issued, NONCE, {
+      signatureAlgorithms: ['ES256'],
+    });
 
-    await expectRejection(validate(presentation, context), 'malformed-presentation');
+    await expectRejection(
+      validate(presentation, context),
+      'malformed-presentation'
+    );
   });
 
   it('refuses every Presentation when no algorithm is permitted', async () => {
     const issued = await issueSdJwtVc();
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const context = fixtureValidationContext(issued, NONCE, { signatureAlgorithms: [] });
+    const context = fixtureValidationContext(issued, NONCE, {
+      signatureAlgorithms: [],
+    });
 
-    await expectRejection(validate(presentation, context), 'malformed-presentation');
+    await expectRejection(
+      validate(presentation, context),
+      'malformed-presentation'
+    );
   });
 
   it("refuses an Issuer-signed JWT whose typ is not 'dc+sd-jwt'", async () => {
@@ -476,7 +578,9 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
     const issued = await issueSdJwtVc();
     const depth = 500;
     const typ = `${'['.repeat(depth)}"x",{},{}${'],0'.repeat(depth - 1)}]`;
-    const header = Buffer.from(`{"alg":"ES256","typ":${typ}}`).toString('base64url');
+    const header = Buffer.from(`{"alg":"ES256","typ":${typ}}`).toString(
+      'base64url'
+    );
 
     const rejection = await expectRejection(
       validate(`${header}.e30.AA~AA`, fixtureValidationContext(issued, NONCE)),
@@ -507,7 +611,9 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
   });
 
   it('refuses a credential type the Credential Query never asked for', async () => {
-    const issued = await issueSdJwtVc({ vct: 'https://credentials.example.com/loyalty-card' });
+    const issued = await issueSdJwtVc({
+      vct: 'https://credentials.example.com/loyalty-card',
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
@@ -532,7 +638,9 @@ describe('validateSdJwtVcPresentation — issuer signature', () => {
 
 describe('validateSdJwtVcPresentation — validity window', () => {
   it('rejects an expired credential', async () => {
-    const issued = await issueSdJwtVc({ exp: Math.floor(Date.now() / 1000) - 3600 });
+    const issued = await issueSdJwtVc({
+      exp: Math.floor(Date.now() / 1000) - 3600,
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
@@ -542,7 +650,9 @@ describe('validateSdJwtVcPresentation — validity window', () => {
   });
 
   it('rejects a not-yet-valid credential DISTINCTLY from an expired one', async () => {
-    const issued = await issueSdJwtVc({ nbf: Math.floor(Date.now() / 1000) + 3600 });
+    const issued = await issueSdJwtVc({
+      nbf: Math.floor(Date.now() / 1000) + 3600,
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
@@ -552,10 +662,15 @@ describe('validateSdJwtVcPresentation — validity window', () => {
   });
 
   it('accepts a credential that expires within the clock tolerance', async () => {
-    const issued = await issueSdJwtVc({ exp: Math.floor(Date.now() / 1000) - 5 });
+    const issued = await issueSdJwtVc({
+      exp: Math.floor(Date.now() / 1000) - 5,
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.credentialType).toBe(TEST_VCT);
   });
@@ -568,7 +683,9 @@ describe('validateSdJwtVcPresentation — validity window', () => {
     await expectRejection(
       validate(
         presentation,
-        fixtureValidationContext(issued, NONCE, { now: new Date((now + 7200) * 1000) })
+        fixtureValidationContext(issued, NONCE, {
+          now: new Date((now + 7200) * 1000),
+        })
       ),
       'credential-expired'
     );
@@ -601,9 +718,14 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
   });
 
   it('rejects an ALTERED Disclosure', async () => {
-    const issued = await issueSdJwtVc({ selectiveClaims: { given_name: 'Alice' } });
+    const issued = await issueSdJwtVc({
+      selectiveClaims: { given_name: 'Alice' },
+    });
     const altered = encodeDisclosure([randomSalt(), 'given_name', 'Mallory']);
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: [altered] });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      disclosures: [altered],
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -621,21 +743,30 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
       }
       return String.fromCharCode(character.charCodeAt(0) + 0x100);
     }).join('');
-    assert(next === target.length, 'the Disclosure is too short to spell the target');
+    assert(
+      next === target.length,
+      'the Disclosure is too short to spell the target'
+    );
     return raised;
   }
 
   it('rejects a signed Disclosure whose characters were raised out of the alphabet', async () => {
     // Long and varied enough to spell any short text.
     const portrait = Buffer.from(
-      Array.from({ length: 9000 }, (_, index) => (index * 7919 + (index >> 3) * 31) & 255)
+      Array.from(
+        { length: 9000 },
+        (_, index) => (index * 7919 + (index >> 3) * 31) & 255
+      )
     ).toString('base64');
     const issued = await issueSdJwtVc({ selectiveClaims: { portrait } });
     const raised = raiseAllBut(
       issued.disclosures[0] as string,
       encodeDisclosure(['', 'given_name', 'Mallory'])
     );
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: [raised] });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      disclosures: [raised],
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -646,26 +777,36 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
   it.each([
     ['padding', (encoded: string) => `${encoded}=`],
     ['a line break', (encoded: string) => `${encoded}\n`],
-  ])('rejects a Disclosure with %s, though its digest is signed', async (_label, spell) => {
-    const respelled = spell(encodeDisclosure([randomSalt(), 'given_name', 'Alice']));
-    const issued = await issueSdJwtVc({
-      selectiveClaims: {},
-      extraDisclosures: [respelled],
-      payloadOverrides: { _sd: [digestDisclosure(respelled)] },
-    });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
+  ])(
+    'rejects a Disclosure with %s, though its digest is signed',
+    async (_label, spell) => {
+      const respelled = spell(
+        encodeDisclosure([randomSalt(), 'given_name', 'Alice'])
+      );
+      const issued = await issueSdJwtVc({
+        selectiveClaims: {},
+        extraDisclosures: [respelled],
+        payloadOverrides: { _sd: [digestDisclosure(respelled)] },
+      });
+      const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    await expectRejection(
-      validate(presentation, fixtureValidationContext(issued, NONCE)),
-      'malformed-presentation'
-    );
-  });
+      await expectRejection(
+        validate(presentation, fixtureValidationContext(issued, NONCE)),
+        'malformed-presentation'
+      );
+    }
+  );
 
   it('rejects the same Disclosure presented twice', async () => {
-    const issued = await issueSdJwtVc({ selectiveClaims: { given_name: 'Alice' } });
+    const issued = await issueSdJwtVc({
+      selectiveClaims: { given_name: 'Alice' },
+    });
     const presentation = await presentSdJwtVc(issued, {
       nonce: NONCE,
-      disclosures: [...issued.disclosures.slice(0, 1), ...issued.disclosures.slice(0, 1)],
+      disclosures: [
+        ...issued.disclosures.slice(0, 1),
+        ...issued.disclosures.slice(0, 1),
+      ],
     });
 
     await expectRejection(
@@ -753,23 +894,28 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
     );
   });
 
-  it.each(['_sd', '...'])("rejects a Disclosure of the reserved claim '%s'", async (name) => {
-    const disclosure = objectDisclosure(name, ['forged']);
-    const issued = await issueSdJwtVc({
-      selectiveClaims: {},
-      extraDisclosures: [disclosure.encoded],
-      payloadOverrides: { _sd: [disclosure.digest] },
-    });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
+  it.each(['_sd', '...'])(
+    "rejects a Disclosure of the reserved claim '%s'",
+    async (name) => {
+      const disclosure = objectDisclosure(name, ['forged']);
+      const issued = await issueSdJwtVc({
+        selectiveClaims: {},
+        extraDisclosures: [disclosure.encoded],
+        payloadOverrides: { _sd: [disclosure.digest] },
+      });
+      const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    await expectRejection(
-      validate(presentation, fixtureValidationContext(issued, NONCE)),
-      'disclosure-digest-mismatch'
-    );
-  });
+      await expectRejection(
+        validate(presentation, fixtureValidationContext(issued, NONCE)),
+        'disclosure-digest-mismatch'
+      );
+    }
+  );
 
   it('rejects an unsupported _sd_alg', async () => {
-    const issued = await issueSdJwtVc({ payloadOverrides: { _sd_alg: 'sha-1' } });
+    const issued = await issueSdJwtVc({
+      payloadOverrides: { _sd_alg: 'sha-1' },
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
@@ -779,7 +925,10 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
   });
 
   it("rejects a non-array '_sd'", async () => {
-    const issued = await issueSdJwtVc({ selectiveClaims: {}, payloadOverrides: { _sd: 'nope' } });
+    const issued = await issueSdJwtVc({
+      selectiveClaims: {},
+      payloadOverrides: { _sd: 'nope' },
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
@@ -823,7 +972,10 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
     const filler = Array.from({ length: MAX_DISCLOSURES + 1 }, (_, index) =>
       encodeDisclosure([randomSalt(), `claim_${index}`, index])
     );
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: filler });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      disclosures: filler,
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -837,7 +989,10 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
       deep = { nested: deep };
     }
 
-    const issued = await issueSdJwtVc({ selectiveClaims: {}, payloadOverrides: { deep } });
+    const issued = await issueSdJwtVc({
+      selectiveClaims: {},
+      payloadOverrides: { deep },
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     await expectRejection(
@@ -850,7 +1005,10 @@ describe('validateSdJwtVcPresentation — selective disclosure digests', () => {
 describe('validateSdJwtVcPresentation — holder binding', () => {
   it('rejects a Presentation with no Key Binding JWT', async () => {
     const issued = await issueSdJwtVc();
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, omitKeyBinding: true });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      omitKeyBinding: true,
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -860,7 +1018,9 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
 
   it("rejects a Key Binding JWT carrying another request's nonce", async () => {
     const issued = await issueSdJwtVc();
-    const presentation = await presentSdJwtVc(issued, { nonce: 'a-different-request-nonce' });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: 'a-different-request-nonce',
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -897,7 +1057,10 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
 
   it('rejects a mismatched sd_hash', async () => {
     const issued = await issueSdJwtVc();
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, sdHash: 'not-the-digest' });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      sdHash: 'not-the-digest',
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -918,12 +1081,17 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
     const rejection = await rejectionOf(
       validate(presentation, fixtureValidationContext(issued, NONCE))
     );
-    expect(['disclosure-digest-mismatch', 'holder-binding-invalid']).toContain(rejection.reason);
+    expect(['disclosure-digest-mismatch', 'holder-binding-invalid']).toContain(
+      rejection.reason
+    );
   });
 
   it("rejects a Key Binding JWT whose typ is not 'kb+jwt'", async () => {
     const issued = await issueSdJwtVc();
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, typ: 'JWT' });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      typ: 'JWT',
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -939,7 +1107,10 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
     ).toString('base64url');
 
     const rejection = await expectRejection(
-      validate(`${prefix}${header}.e30.AA`, fixtureValidationContext(issued, NONCE)),
+      validate(
+        `${prefix}${header}.e30.AA`,
+        fixtureValidationContext(issued, NONCE)
+      ),
       'holder-binding-invalid'
     );
     expect(rejection.detail).toContain("no string 'typ'");
@@ -982,7 +1153,10 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
     );
 
     await expectRejection(
-      validate(`${prefix}${keyBindingJwt}`, fixtureValidationContext(issued, NONCE)),
+      validate(
+        `${prefix}${keyBindingJwt}`,
+        fixtureValidationContext(issued, NONCE)
+      ),
       'holder-binding-invalid'
     );
   });
@@ -1010,7 +1184,10 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
   it('rejects a confirmation key that cannot carry the KB-JWT algorithm', async () => {
     const eddsaHolder = await generateFixtureKeys('EdDSA');
     const issued = await issueSdJwtVc({ cnf: { jwk: eddsaHolder.jwk } });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, algorithm: 'ES256' });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      algorithm: 'ES256',
+    });
 
     await expectRejection(
       validate(presentation, fixtureValidationContext(issued, NONCE)),
@@ -1033,10 +1210,16 @@ describe('validateSdJwtVcPresentation — holder binding', () => {
 
   it('refuses an EMPTY client_id rather than accepting an empty aud', async () => {
     const issued = await issueSdJwtVc();
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, audience: '' });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      audience: '',
+    });
 
     await expectRejection(
-      validate(presentation, fixtureValidationContext(issued, NONCE, { clientId: '' })),
+      validate(
+        presentation,
+        fixtureValidationContext(issued, NONCE, { clientId: '' })
+      ),
       'holder-binding-invalid'
     );
   });
@@ -1065,27 +1248,41 @@ describe('validateSdJwtVcPresentation — structural refusals', () => {
       validate(presentation, fixtureValidationContext(issued, NONCE))
     );
 
-    expect(['malformed-presentation', 'holder-binding-invalid']).toContain(rejection.reason);
+    expect(['malformed-presentation', 'holder-binding-invalid']).toContain(
+      rejection.reason
+    );
   });
 
   it('renders the SAME client error for every distinct reason', async () => {
-    const issued = await issueSdJwtVc({ exp: Math.floor(Date.now() / 1000) - 3600 });
+    const issued = await issueSdJwtVc({
+      exp: Math.floor(Date.now() / 1000) - 3600,
+    });
     const expiredPresentation = await presentSdJwtVc(issued, { nonce: NONCE });
-    const replayed = await presentSdJwtVc(await issueSdJwtVc(), { nonce: 'stale-nonce' });
+    const replayed = await presentSdJwtVc(await issueSdJwtVc(), {
+      nonce: 'stale-nonce',
+    });
 
     const expired = await rejectionOf(
       validate(expiredPresentation, fixtureValidationContext(issued, NONCE))
     );
-    const unbound = await rejectionOf(validate(replayed, fixtureValidationContext(issued, NONCE)));
+    const unbound = await rejectionOf(
+      validate(replayed, fixtureValidationContext(issued, NONCE))
+    );
 
     expect(expired.reason).not.toBe(unbound.reason);
     // Distinct server-side, INDISTINGUISHABLE on the wire — the #236 lane rule.
-    expect(expired.toClientError().message).toBe(unbound.toClientError().message);
-    expect(expired.toClientError().constructor).toBe(unbound.toClientError().constructor);
+    expect(expired.toClientError().message).toBe(
+      unbound.toClientError().message
+    );
+    expect(expired.toClientError().constructor).toBe(
+      unbound.toClientError().constructor
+    );
   });
 
   it('never leaks the server-side reason into the client error', async () => {
-    const issued = await issueSdJwtVc({ exp: Math.floor(Date.now() / 1000) - 3600 });
+    const issued = await issueSdJwtVc({
+      exp: Math.floor(Date.now() / 1000) - 3600,
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
     const rejection = await rejectionOf(
@@ -1112,33 +1309,52 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     ['nbf', () => Math.floor(Date.now() / 1000) - 3600],
     [
       'status',
-      () => ({ status_list: { idx: 1, uri: 'https://issuer.example.com/statuslists/1' } }),
+      () => ({
+        status_list: {
+          idx: 1,
+          uri: 'https://issuer.example.com/statuslists/1',
+        },
+      }),
     ],
-    ['vct#integrity', () => 'sha256-Ag2yQ0kMBBHRJvRqQ8dJlUqSlYd0e0dGz3xj0FZ0v5U='],
+    [
+      'vct#integrity',
+      () => 'sha256-Ag2yQ0kMBBHRJvRqQ8dJlUqSlYd0e0dGz3xj0FZ0v5U=',
+    ],
     ['key_storage', () => ['iso_18045_basic']],
-  ])('refuses a credential whose %s arrives as a Disclosure', async (claim, value) => {
-    const issued = await issueSdJwtVc({ selectiveClaims: { [claim]: value() } });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
+  ])(
+    'refuses a credential whose %s arrives as a Disclosure',
+    async (claim, value) => {
+      const issued = await issueSdJwtVc({
+        selectiveClaims: { [claim]: value() },
+      });
+      const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    await expectRejection(
-      validate(presentation, fixtureValidationContext(issued, NONCE)),
-      'forbidden-selective-disclosure'
-    );
-  });
+      await expectRejection(
+        validate(presentation, fixtureValidationContext(issued, NONCE)),
+        'forbidden-selective-disclosure'
+      );
+    }
+  );
 
   it.each([
-    ['a digest in a key_storage list', { key_storage: ['iso_18045_high', { '...': 'withheld' }] }],
+    [
+      'a digest in a key_storage list',
+      { key_storage: ['iso_18045_high', { '...': 'withheld' }] },
+    ],
     ['a digest beside status_list', { status: { _sd: ['withheld'] } }],
-  ])('refuses %s, whose value the holder may keep back', async (_label, payloadOverrides) => {
-    const issued = await issueSdJwtVc({ payloadOverrides });
-    await expectRejection(
-      validate(
-        await presentSdJwtVc(issued, { nonce: NONCE }),
-        fixtureValidationContext(issued, NONCE)
-      ),
-      'forbidden-selective-disclosure'
-    );
-  });
+  ])(
+    'refuses %s, whose value the holder may keep back',
+    async (_label, payloadOverrides) => {
+      const issued = await issueSdJwtVc({ payloadOverrides });
+      await expectRejection(
+        validate(
+          await presentSdJwtVc(issued, { nonce: NONCE }),
+          fixtureValidationContext(issued, NONCE)
+        ),
+        'forbidden-selective-disclosure'
+      );
+    }
+  );
 
   it('refuses a cnf that may hold more than it shows', async () => {
     const { holderKeys } = await issueSdJwtVc();
@@ -1173,7 +1389,9 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
       (
         await rejectionOf(
           validate(
-            await presentSdJwtVc(await issueSdJwtVc(), { nonce: 'stale-nonce' }),
+            await presentSdJwtVc(await issueSdJwtVc(), {
+              nonce: 'stale-nonce',
+            }),
             fixtureValidationContext(issued, NONCE)
           )
         )
@@ -1229,20 +1447,33 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     // always reveals it". A status checker must still fail closed on absence
     // according to its own policy.
     const issued = await issueSdJwtVc({
-      selectiveClaims: { status: { status_list: { idx: 3, uri: 'https://s.example/1' } } },
+      selectiveClaims: {
+        status: { status_list: { idx: 3, uri: 'https://s.example/1' } },
+      },
     });
-    const presentation = await presentSdJwtVc(issued, { nonce: NONCE, disclosures: [] });
+    const presentation = await presentSdJwtVc(issued, {
+      nonce: NONCE,
+      disclosures: [],
+    });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.claims).not.toHaveProperty('status');
   });
 
   it('accepts a selectively-disclosed sub, which §3.2.2.2 permits', async () => {
-    const issued = await issueSdJwtVc({ selectiveClaims: { sub: 'urn:uuid:holder-1' } });
+    const issued = await issueSdJwtVc({
+      selectiveClaims: { sub: 'urn:uuid:holder-1' },
+    });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(validated.claims).toHaveProperty('sub', 'urn:uuid:holder-1');
   });
@@ -1255,13 +1486,22 @@ describe('validateSdJwtVcPresentation — claims that may not be selectively dis
     const issued = await issueSdJwtVc({
       selectiveClaims: {},
       extraDisclosures: [nested.encoded],
-      payloadOverrides: { _sd: undefined, evidence: { type: 'document', _sd: [nested.digest] } },
+      payloadOverrides: {
+        _sd: undefined,
+        evidence: { type: 'document', _sd: [nested.digest] },
+      },
     });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
-    expect(validated.claims).toHaveProperty('evidence', { type: 'document', exp: 4102444800 });
+    expect(validated.claims).toHaveProperty('evidence', {
+      type: 'document',
+      exp: 4102444800,
+    });
     expect(validated.validity).not.toHaveProperty('expiresAt');
   });
 });
@@ -1289,7 +1529,10 @@ describe("validateSdJwtVcPresentation — the claim name '__proto__'", () => {
     });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(Object.hasOwn(validated.claims, '__proto__')).toBe(true);
     expect(Object.keys(validated.claims)).toContain('__proto__');
@@ -1312,7 +1555,10 @@ describe("validateSdJwtVcPresentation — the claim name '__proto__'", () => {
     });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
     const address = validated.claims['address'] as Record<string, unknown>;
 
     // A re-parented sub-object is the worst of the three outcomes: its members
@@ -1322,7 +1568,9 @@ describe("validateSdJwtVcPresentation — the claim name '__proto__'", () => {
     expect(Object.getPrototypeOf(address)).toBe(Object.prototype);
     expect(Object.hasOwn(address, '__proto__')).toBe(true);
     expect(Object.keys(address)).toContain('__proto__');
-    expect(Object.getOwnPropertyDescriptor(address, '__proto__')?.value).toEqual({ admin: true });
+    expect(
+      Object.getOwnPropertyDescriptor(address, '__proto__')?.value
+    ).toEqual({ admin: true });
     expect(address).not.toHaveProperty('admin');
     expect(address).toHaveProperty('country', 'DE');
   });
@@ -1338,7 +1586,10 @@ describe("validateSdJwtVcPresentation — the claim name '__proto__'", () => {
     });
     const presentation = await presentSdJwtVc(issued, { nonce: NONCE });
 
-    const validated = await validate(presentation, fixtureValidationContext(issued, NONCE));
+    const validated = await validate(
+      presentation,
+      fixtureValidationContext(issued, NONCE)
+    );
 
     expect(Object.hasOwn(validated.claims, '__proto__')).toBe(true);
     expect(Object.keys(validated.claims)).toContain('__proto__');

@@ -81,7 +81,11 @@ const MAX_ISSUER_LENGTH = 2048;
  * entry vanishes. A silently dropped entry is a policy the operator wrote and the
  * server did not apply.
  */
-const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const PROTOTYPE_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * The OID4VCI Appendix D §D.2 attack-potential grades.
@@ -112,7 +116,10 @@ const issuerIdentifierSchema = z
   .max(MAX_ISSUER_LENGTH);
 
 /** The `{ issuer: grade }` body, once the raw string is JSON-parsed. */
-const attestingIssuersSchema = z.record(issuerIdentifierSchema, attestedKeyStorageSchema);
+const attestingIssuersSchema = z.record(
+  issuerIdentifierSchema,
+  attestedKeyStorageSchema
+);
 
 /** The §D.2 grade an issuance ecosystem's key-attestation validation establishes. */
 export type AttestedKeyStorageGrade = z.infer<typeof attestedKeyStorageSchema>;
@@ -124,7 +131,9 @@ export type AttestedKeyStorageGrade = z.infer<typeof attestedKeyStorageSchema>;
  * is: a lookup by an attacker-influenced issuer identifier must not walk
  * `Object.prototype`.
  */
-export type AttestingIssuerMap = Readonly<Record<string, AttestedKeyStorageGrade>>;
+export type AttestingIssuerMap = Readonly<
+  Record<string, AttestedKeyStorageGrade>
+>;
 
 /** No issuer attests anything — the value of an unset variable. */
 const EMPTY_ATTESTING_ISSUERS: AttestingIssuerMap = Object.freeze(
@@ -132,7 +141,9 @@ const EMPTY_ATTESTING_ISSUERS: AttestingIssuerMap = Object.freeze(
 );
 
 /** Freeze the validated map into a prototype-less, immutable structure. */
-function harden(parsed: Record<string, AttestedKeyStorageGrade>): AttestingIssuerMap {
+function harden(
+  parsed: Record<string, AttestedKeyStorageGrade>
+): AttestingIssuerMap {
   const result = Object.create(null) as Record<string, AttestedKeyStorageGrade>;
   for (const [issuer, grade] of Object.entries(parsed)) result[issuer] = grade;
   return Object.freeze(result);
@@ -145,7 +156,10 @@ function harden(parsed: Record<string, AttestedKeyStorageGrade>): AttestingIssue
  * compose file is how an operator says "not configured", and that must not take
  * the boot down for a deployment with no interest in wallet federation.
  */
-function parseAttestingIssuers(raw: string | undefined, ctx: z.RefinementCtx): AttestingIssuerMap {
+function parseAttestingIssuers(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): AttestingIssuerMap {
   if (raw === undefined || raw.trim() === '') return EMPTY_ATTESTING_ISSUERS;
 
   let decoded: unknown;
@@ -160,7 +174,11 @@ function parseAttestingIssuers(raw: string | undefined, ctx: z.RefinementCtx): A
     return z.NEVER;
   }
 
-  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+  if (
+    decoded === null ||
+    typeof decoded !== 'object' ||
+    Array.isArray(decoded)
+  ) {
     ctx.addIssue({
       code: 'custom',
       message:

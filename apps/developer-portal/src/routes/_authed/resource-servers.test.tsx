@@ -8,19 +8,27 @@ vi.mock('../../server/actions/resource-servers', () => ({
 }));
 
 vi.mock('../../server/actions/portal-issuer', () => ({
-  portalIssuerFn: vi.fn(async () => ({ issuer: 'https://auth.example.org/realms/dev' })),
+  portalIssuerFn: vi.fn(async () => ({
+    issuer: 'https://auth.example.org/realms/dev',
+  })),
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate: vi.fn() })),
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    Link: ({ children }: { children: React.ReactNode }) => (
+      <span>{children}</span>
+    ),
   };
 });
 
-import { getResourceServerFn, listResourceServersFn } from '../../server/actions/resource-servers';
+import {
+  getResourceServerFn,
+  listResourceServersFn,
+} from '../../server/actions/resource-servers';
 import type { ResourceServer, Result } from '../../server/auth-server-client';
 import { Route as DetailRoute } from './resource-servers.$resourceServerId';
 import { Route as ListRoute } from './resource-servers.index';
@@ -34,7 +42,11 @@ const PENDING: ResourceServer = {
   name: 'Notes MCP server',
   scopes: [
     { scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false },
-    { scope: 'notes:write', text: { en: 'Change your notes' }, sensitive: true },
+    {
+      scope: 'notes:write',
+      text: { en: 'Change your notes' },
+      sensitive: true,
+    },
   ],
   status: 'pending',
   createdAt: 1,
@@ -48,14 +60,22 @@ function render(route: { options: { component?: unknown } }): string {
 
 /** The HTML of a text as React writes it: quotes escaped. */
 function escaped(text: string): string {
-  return text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;');
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#x27;');
 }
 
 describe('the resource server list (#605)', () => {
   it('shows each of the developer’s servers with where it stands', () => {
     vi.spyOn(ListRoute, 'useLoaderData').mockReturnValue({
       ok: true,
-      data: { resourceServers: [PENDING, { ...PENDING, id: 'b', name: null, status: 'approved' }] },
+      data: {
+        resourceServers: [
+          PENDING,
+          { ...PENDING, id: 'b', name: null, status: 'approved' },
+        ],
+      },
     } as never);
     const html = render(ListRoute);
     expect(html).toContain('Resource servers');
@@ -71,7 +91,9 @@ describe('the resource server list (#605)', () => {
       ok: true,
       data: { resourceServers: [] },
     } as never);
-    expect(render(ListRoute)).toContain('You have not registered a resource server yet.');
+    expect(render(ListRoute)).toContain(
+      'You have not registered a resource server yet.'
+    );
 
     vi.spyOn(ListRoute, 'useLoaderData').mockReturnValue({
       ok: false,
@@ -91,8 +113,14 @@ describe('the resource server list (#605)', () => {
 });
 
 describe('a resource server’s page (#605)', () => {
-  function renderDetail(result: Result<ResourceServer>, issuer: string | null = ISSUER): string {
-    vi.spyOn(DetailRoute, 'useLoaderData').mockReturnValue({ result, issuer } as never);
+  function renderDetail(
+    result: Result<ResourceServer>,
+    issuer: string | null = ISSUER
+  ): string {
+    vi.spyOn(DetailRoute, 'useLoaderData').mockReturnValue({
+      result,
+      issuer,
+    } as never);
     return render(DetailRoute);
   }
 
@@ -104,21 +132,36 @@ describe('a resource server’s page (#605)', () => {
     expect(html).toContain('notes:write');
     expect(html).toContain('Change your notes (sensitive)');
     // The metadata URL and document resource-guard serves for this configuration.
-    expect(html).toContain('https://mcp.example.com/.well-known/oauth-protected-resource/notes');
-    expect(html).toContain(escaped(`"authorization_servers": [\n    "${ISSUER}"\n  ]`));
-    expect(html).toContain(escaped(`"resource": "https://mcp.example.com/notes"`));
+    expect(html).toContain(
+      'https://mcp.example.com/.well-known/oauth-protected-resource/notes'
+    );
+    expect(html).toContain(
+      escaped(`"authorization_servers": [\n    "${ISSUER}"\n  ]`)
+    );
+    expect(html).toContain(
+      escaped(`"resource": "https://mcp.example.com/notes"`)
+    );
     // And the configuration that serves it.
-    expect(html).toContain(escaped(`resource: 'https://mcp.example.com/notes'`));
-    expect(html).toContain(escaped(`scopesSupported: ['notes:read', 'notes:write']`));
+    expect(html).toContain(
+      escaped(`resource: 'https://mcp.example.com/notes'`)
+    );
+    expect(html).toContain(
+      escaped(`scopesSupported: ['notes:read', 'notes:write']`)
+    );
     expect(html).toContain('npm install @qauth-labs/resource-guard');
   });
 
   it('says so when the realm’s issuer is not known, and still shows the configuration', () => {
-    const html = renderDetail({ ok: true, data: { ...PENDING, status: 'approved' } }, null);
+    const html = renderDetail(
+      { ok: true, data: { ...PENDING, status: 'approved' } },
+      null
+    );
     expect(html).toContain('Approved');
     expect(html).toContain('The realm’s issuer is not known here.');
     expect(html).not.toContain('Metadata document');
-    expect(html).toContain(escaped(`resource: 'https://mcp.example.com/notes'`));
+    expect(html).toContain(
+      escaped(`resource: 'https://mcp.example.com/notes'`)
+    );
   });
 
   it('answers another developer’s server as one it cannot show', () => {
@@ -126,20 +169,29 @@ describe('a resource server’s page (#605)', () => {
       ok: false,
       error: { code: 'NOT_FOUND', message: 'Not Found', status: 404 },
     });
-    expect(html).toContain('This resource server was not found, or it is not yours.');
+    expect(html).toContain(
+      'This resource server was not found, or it is not yours.'
+    );
     expect(html).not.toContain('Protected resource metadata');
   });
 
   it('reads the server and the realm’s issuer as it loads', async () => {
-    vi.mocked(getResourceServerFn).mockResolvedValue({ ok: true, data: PENDING });
+    vi.mocked(getResourceServerFn).mockResolvedValue({
+      ok: true,
+      data: PENDING,
+    });
     const loader = DetailRoute.options.loader as (ctx: {
       params: { resourceServerId: string };
     }) => Promise<unknown>;
-    await expect(loader({ params: { resourceServerId: PENDING.id } })).resolves.toEqual({
+    await expect(
+      loader({ params: { resourceServerId: PENDING.id } })
+    ).resolves.toEqual({
       result: { ok: true, data: PENDING },
       issuer: ISSUER,
     });
-    expect(getResourceServerFn).toHaveBeenCalledWith({ data: { id: PENDING.id } });
+    expect(getResourceServerFn).toHaveBeenCalledWith({
+      data: { id: PENDING.id },
+    });
   });
 });
 

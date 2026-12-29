@@ -2,7 +2,12 @@ import { PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
 import type { Transporter } from 'nodemailer';
 import nodemailer from 'nodemailer';
 
-import type { EmailOptions, EmailProvider, EmailResult, SmtpProviderConfig } from '../../types';
+import type {
+  EmailOptions,
+  EmailProvider,
+  EmailResult,
+  SmtpProviderConfig,
+} from '../../types';
 import {
   normalizeSmtpHost,
   resolveSmtpDestination,
@@ -44,10 +49,13 @@ export class SmtpEmailProvider implements EmailProvider {
 
   /** The transport of one mail, to the address its host resolves to now. */
   private async transporter(process: SmtpProcess): Promise<Transporter> {
-    const { address, servername } = await resolveSmtpDestination(this.config.host, {
-      lookup: (hostname) => process.lookup(hostname),
-      ...this.connection,
-    });
+    const { address, servername } = await resolveSmtpDestination(
+      this.config.host,
+      {
+        lookup: (hostname) => process.lookup(hostname),
+        ...this.connection,
+      }
+    );
     const transport = new SmtpConnectionTransport(
       {
         host: address,
@@ -56,7 +64,9 @@ export class SmtpEmailProvider implements EmailProvider {
         auth: this.config.auth,
         // A connection that starts in the clear must become TLS, unless the
         // operator allows a plaintext relay; a realm setting never can.
-        requireTLS: this.config.secure ? false : !this.connection.allowPlaintext,
+        requireTLS: this.config.secure
+          ? false
+          : !this.connection.allowPlaintext,
         ...(servername === undefined ? {} : { servername }),
         // The certificate is checked, against the host name when it is one,
         // and the key exchange prefers the hybrid post-quantum X25519MLKEM768
@@ -85,7 +95,8 @@ export class SmtpEmailProvider implements EmailProvider {
       if (!from) {
         return {
           success: false,
-          error: 'From address is required. Set it in options or provider config.',
+          error:
+            'From address is required. Set it in options or provider config.',
         };
       }
 
@@ -103,7 +114,8 @@ export class SmtpEmailProvider implements EmailProvider {
         subject: options.subject,
         text: options.text,
         html: options.html,
-        ...(options.inlineImages !== undefined && options.inlineImages.length > 0
+        ...(options.inlineImages !== undefined &&
+        options.inlineImages.length > 0
           ? {
               // Inline parts the HTML names through `cid:`, not files to open.
               attachments: options.inlineImages.map((image) => ({
@@ -117,8 +129,9 @@ export class SmtpEmailProvider implements EmailProvider {
           : {}),
       };
       const processes = this.config.processes ?? smtpProcesses;
-      const info = await processes.run(normalizeSmtpHost(this.config.host), async (process) =>
-        (await this.transporter(process)).sendMail(mail)
+      const info = await processes.run(
+        normalizeSmtpHost(this.config.host),
+        async (process) => (await this.transporter(process)).sendMail(mail)
       );
 
       return {
@@ -145,7 +158,8 @@ export class SmtpEmailProvider implements EmailProvider {
 
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error occurred',
+        error:
+          error instanceof Error ? error.message : 'Unknown error occurred',
       };
     }
   }

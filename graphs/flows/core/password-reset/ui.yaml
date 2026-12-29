@@ -150,7 +150,11 @@ nodes:
   codeHint:
     type: text
     component: Text
-    text: { key: PasswordReset.code.hint, params: { length: length, minutes: minutes } }
+    text:
+      {
+        key: PasswordReset.code.hint,
+        params: { length: length, minutes: minutes },
+      }
     in: [offeringCode, codeRefused]
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
   verifyButton:
@@ -222,7 +226,14 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
+    text:
+      {
+        oneOf:
+          [
+            PasswordReset.factor.heading.passkey,
+            PasswordReset.factor.heading.totp,
+          ],
+      }
     in: [offeringFactor, factorRefused]
     when: not recoveryAlone
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
@@ -231,7 +242,8 @@ nodes:
   factorLead:
     type: text
     component: Text
-    text: { oneOf: [PasswordReset.factor.leadPasskey, PasswordReset.factor.lead] }
+    text:
+      { oneOf: [PasswordReset.factor.leadPasskey, PasswordReset.factor.lead] }
     in: [offeringFactor, factorRefused]
     when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
@@ -278,7 +290,11 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    text: { oneOf: [PasswordReset.factor.error.passkey, PasswordReset.factor.error.totp] }
+    text:
+      {
+        oneOf:
+          [PasswordReset.factor.error.passkey, PasswordReset.factor.error.totp],
+      }
     in: [factorRefused]
     when: not recoveryAlone
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
@@ -355,7 +371,11 @@ nodes:
   recoveryFormat:
     type: text
     component: Text
-    text: { key: PasswordReset.factor.recovery.format, params: { example: example } }
+    text:
+      {
+        key: PasswordReset.factor.recovery.format,
+        params: { example: example },
+      }
     in: [offeringFactor, factorRefused]
     when: recoveryOffered
     source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
@@ -396,7 +416,11 @@ nodes:
   accountLine:
     type: text
     component: Text
-    text: { key: PasswordReset.newPassword.account, params: { identifier: identifier } }
+    text:
+      {
+        key: PasswordReset.newPassword.account,
+        params: { identifier: identifier },
+      }
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
   refusedAlert:
@@ -439,7 +463,8 @@ nodes:
   ruleText:
     type: text
     component: Text
-    text: { key: PasswordReset.newPassword.rule, params: { min: min, max: max } }
+    text:
+      { key: PasswordReset.newPassword.rule, params: { min: min, max: max } }
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
   saveButton:

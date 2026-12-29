@@ -5,10 +5,22 @@ import {
   type EgressTransport,
   type FixtureNetwork,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -50,23 +62,29 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
@@ -77,7 +95,11 @@ const WEBHOOK_TEST = 'urn:qauth:event:webhook.test:v1-rc.0';
 const PUBLIC_URL = 'https://93.184.215.14/hooks/qauth';
 
 /** What the signer is asked to sign, as a delivery would ask it. */
-const MESSAGE = { id: 'msg_2Z7xYq', timestamp: 1_790_000_000, body: '{"type":"webhook.test"}' };
+const MESSAGE = {
+  id: 'msg_2Z7xYq',
+  timestamp: 1_790_000_000,
+  body: '{"type":"webhook.test"}',
+};
 
 /** The Standard Webhooks signature `secret` gives {@link MESSAGE}, as `v1,<base64>`. */
 function signatureBy(secret: string): string {
@@ -153,7 +175,8 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -177,7 +200,11 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -186,10 +213,16 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -203,11 +236,17 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
-  const subscriptionsPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/webhooks`;
-  const subscriptionPath = (realmId: string, id: string) => `${subscriptionsPath(realmId)}/${id}`;
+  const subscriptionsPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/webhooks`;
+  const subscriptionPath = (realmId: string, id: string) =>
+    `${subscriptionsPath(realmId)}/${id}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -222,7 +261,9 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -255,7 +296,11 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -269,13 +314,26 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     by: Admin,
     body: Record<string, unknown> = { url: PUBLIC_URL, categories: ['user'] }
   ): Promise<SubscriptionBody & { secret: string }> {
-    const approvalId = await fileAndApprove(realmId, by, 'webhooks.create', {}, body);
-    const response = await send('POST', subscriptionsPath(realmId), by.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const approvalId = await fileAndApprove(
+      realmId,
+      by,
+      'webhooks.create',
+      {},
+      body
+    );
+    const response = await send(
+      'POST',
+      subscriptionsPath(realmId),
+      by.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(response.statusCode, response.body).toBe(201);
     const answered = response.json<SubscriptionBody>();
-    if (answered.secret === undefined) throw new Error('webhooks.create answered no secret');
+    if (answered.secret === undefined)
+      throw new Error('webhooks.create answered no secret');
     return { ...answered, secret: answered.secret };
   }
 
@@ -306,7 +364,10 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
   }
 
   /** The signatures the signer gives {@link MESSAGE} for the subscription, sorted. */
-  async function signatures(realmId: string, subscriptionId: string): Promise<string[]> {
+  async function signatures(
+    realmId: string,
+    subscriptionId: string
+  ): Promise<string[]> {
     const header = await app().signer.signWebhook('local', {
       realmId,
       subscriptionId,
@@ -325,7 +386,10 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     return Object.fromEntries(rows.map((row) => [row.kid, row.status]));
   }
 
-  async function auditRows(realmId: string, operationId: string): Promise<AuditRow[]> {
+  async function auditRows(
+    realmId: string,
+    operationId: string
+  ): Promise<AuditRow[]> {
     const { rows } = await app().dbPool.query<AuditRow>(
       `SELECT operation_id, operation_class, outcome, masked_diff
          FROM admin_audit_log WHERE realm_id = $1 AND operation_id = $2 ORDER BY seq`,
@@ -350,11 +414,16 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
   }
 
   /** The subscription's ETag, as webhooks.get answers it. */
-  async function etagOf(realmId: string, id: string, by: Admin): Promise<string> {
+  async function etagOf(
+    realmId: string,
+    id: string,
+    by: Admin
+  ): Promise<string> {
     const read = await send('GET', subscriptionPath(realmId, id), by.token);
     expect(read.statusCode, read.body).toBe(200);
     const etag = read.headers['etag'];
-    if (typeof etag !== 'string') throw new Error('webhooks.get answered no ETag');
+    if (typeof etag !== 'string')
+      throw new Error('webhooks.get answered no ETag');
     return etag;
   }
 
@@ -368,11 +437,22 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       eventTypes: [USER_REGISTERED],
     };
 
-    const unapproved = await send('POST', subscriptionsPath(realm.id), securityAdmin.token, body);
+    const unapproved = await send(
+      'POST',
+      subscriptionsPath(realm.id),
+      securityAdmin.token,
+      body
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
-    const approvalId = await fileAndApprove(realm.id, securityAdmin, 'webhooks.create', {}, body);
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'webhooks.create',
+      {},
+      body
+    );
     const shown = await send(
       'GET',
       `/admin/v1-rc.0/realms/${realm.id}/approvals/${approvalId}`,
@@ -383,9 +463,15 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       expect(shown.body).toContain(value);
     }
 
-    const response = await send('POST', subscriptionsPath(realm.id), securityAdmin.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const response = await send(
+      'POST',
+      subscriptionsPath(realm.id),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(response.statusCode, response.body).toBe(201);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.headers['etag']).toBe('"1"');
@@ -400,26 +486,39 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       previousSecretExpiresAt: null,
       version: 1,
     });
-    expect(response.headers['location']).toBe(subscriptionPath(realm.id, subscription.id));
+    expect(response.headers['location']).toBe(
+      subscriptionPath(realm.id, subscription.id)
+    );
     // A UUIDv7, reserved in the transaction of the creation.
     expect(subscription.id).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     );
     const secret = subscription.secret;
-    if (secret === undefined) throw new Error('webhooks.create answered no secret');
+    if (secret === undefined)
+      throw new Error('webhooks.create answered no secret');
     // The secret is the one the signer signs with.
-    expect(await signatures(realm.id, subscription.id)).toEqual([signatureBy(secret)]);
+    expect(await signatures(realm.id, subscription.id)).toEqual([
+      signatureBy(secret),
+    ]);
     const secretBytes = secret.slice('whsec_'.length);
 
     const viewer = await adminWith('viewer', 'qauth:admin:read');
-    const read = await send('GET', subscriptionPath(realm.id, subscription.id), viewer.token);
+    const read = await send(
+      'GET',
+      subscriptionPath(realm.id, subscription.id),
+      viewer.token
+    );
     expect(read.statusCode, read.body).toBe(200);
     expect(read.json()).not.toHaveProperty('secret');
-    const listed = await send('GET', `${subscriptionsPath(realm.id)}?limit=100`, viewer.token);
+    const listed = await send(
+      'GET',
+      `${subscriptionsPath(realm.id)}?limit=100`,
+      viewer.token
+    );
     expect(listed.statusCode, listed.body).toBe(200);
-    expect(listed.json<{ items: SubscriptionBody[] }>().items.map((item) => item.id)).toEqual([
-      subscription.id,
-    ]);
+    expect(
+      listed.json<{ items: SubscriptionBody[] }>().items.map((item) => item.id)
+    ).toEqual([subscription.id]);
     for (const answer of [read, listed]) {
       expect(answer.body).not.toContain(secretBytes);
       expect(answer.body).not.toContain('whsec_');
@@ -452,24 +551,47 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     // Refused by the body schema, before an approval is asked for.
     for (const [url, message] of [
       ['http://93.184.215.14/hooks/qauth', 'url must be an https URL'],
-      ['https://user:pass@93.184.215.14/hooks/qauth', 'url must not carry a user name or password'],
+      [
+        'https://user:pass@93.184.215.14/hooks/qauth',
+        'url must not carry a user name or password',
+      ],
     ] as const) {
-      const refused = await send('POST', subscriptionsPath(realm.id), securityAdmin.token, {
-        url,
-        categories: ['user'],
-      });
+      const refused = await send(
+        'POST',
+        subscriptionsPath(realm.id),
+        securityAdmin.token,
+        {
+          url,
+          categories: ['user'],
+        }
+      );
       expect(refused.statusCode, url).toBe(400);
       expect(refused.body, url).toContain(message);
     }
 
     // A private address passes the schema; the egress client refuses it, with
     // the deployment allowlist naming none, before anything is stored.
-    for (const url of ['https://10.0.0.5/hook', 'https://127.0.0.1:8443/hook']) {
+    for (const url of [
+      'https://10.0.0.5/hook',
+      'https://127.0.0.1:8443/hook',
+    ]) {
       const body = { url, categories: ['user'] };
-      const approvalId = await fileAndApprove(realm.id, securityAdmin, 'webhooks.create', {}, body);
-      const refused = await send('POST', subscriptionsPath(realm.id), securityAdmin.token, body, {
-        'qauth-approval': approvalId,
-      });
+      const approvalId = await fileAndApprove(
+        realm.id,
+        securityAdmin,
+        'webhooks.create',
+        {},
+        body
+      );
+      const refused = await send(
+        'POST',
+        subscriptionsPath(realm.id),
+        securityAdmin.token,
+        body,
+        {
+          'qauth-approval': approvalId,
+        }
+      );
       expect(refused.statusCode, refused.body).toBe(422);
       expect(refused.json()).toMatchObject({
         code: 'unprocessable_content',
@@ -478,7 +600,11 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       expect(refused.body).toContain('public addresses');
     }
 
-    const listed = await send('GET', subscriptionsPath(realm.id), securityAdmin.token);
+    const listed = await send(
+      'GET',
+      subscriptionsPath(realm.id),
+      securityAdmin.token
+    );
     expect(listed.json<{ items: unknown[] }>().items).toEqual([]);
     // No secret was made for a refused subscription.
     expect(await webhookKeys()).toBe(keysBefore);
@@ -533,13 +659,17 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     // Two at once, for the one place left.
     const answers = await Promise.all(
       approvals.map((approval) =>
-        send('POST', subscriptionsPath(realmId), by.token, body, { 'qauth-approval': approval })
+        send('POST', subscriptionsPath(realmId), by.token, body, {
+          'qauth-approval': approval,
+        })
       )
     );
-    expect(answers.map(({ statusCode }) => statusCode).sort()).toEqual([201, 422]);
-    expect(answers.find(({ statusCode }) => statusCode === 422)?.body).toContain(
-      'the realm holds the most subscriptions one holds, 50'
-    );
+    expect(answers.map(({ statusCode }) => statusCode).sort()).toEqual([
+      201, 422,
+    ]);
+    expect(
+      answers.find(({ statusCode }) => statusCode === 422)?.body
+    ).toContain('the realm holds the most subscriptions one holds, 50');
   }, 120_000);
 
   it('signs with both secrets after a rotation until its overlap ends, then with the new one alone', async () => {
@@ -550,7 +680,12 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const body = { overlapSeconds: 3600 };
     const rotatePath = `${subscriptionPath(realm.id, first.id)}/rotate-secret`;
 
-    const unapproved = await send('POST', rotatePath, securityAdmin.token, body);
+    const unapproved = await send(
+      'POST',
+      rotatePath,
+      securityAdmin.token,
+      body
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
@@ -579,22 +714,38 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     expect(await signatures(realm.id, first.id)).toEqual(
       [signatureBy(first.secret), signatureBy(rotated.secret ?? '')].sort()
     );
-    const read = await send('GET', subscriptionPath(realm.id, first.id), securityAdmin.token);
-    expect(read.json()).toMatchObject({ previousSecretExpiresAt: rotated.previousSecretExpiresAt });
+    const read = await send(
+      'GET',
+      subscriptionPath(realm.id, first.id),
+      securityAdmin.token
+    );
+    expect(read.json()).toMatchObject({
+      previousSecretExpiresAt: rotated.previousSecretExpiresAt,
+    });
     expect(read.json()).not.toHaveProperty('secret');
     const rows = await auditRows(realm.id, 'webhooks.rotateSecret');
     expect(rows.map((row) => row.outcome)).toEqual(['denied', 'succeeded']);
-    expect(rows.at(-1)?.masked_diff).toMatchObject({ after: { secret: '***', version: 2 } });
+    expect(rows.at(-1)?.masked_diff).toMatchObject({
+      after: { secret: '***', version: 2 },
+    });
     // Neither secret is in a diff, an event, a stored row or a later read (#1509).
     const later = [
       read,
-      await send('GET', `${subscriptionsPath(realm.id)}?limit=100`, securityAdmin.token),
+      await send(
+        'GET',
+        `${subscriptionsPath(realm.id)}?limit=100`,
+        securityAdmin.token
+      ),
       await send(
         'GET',
         `${subscriptionPath(realm.id, first.id)}/deliveries?limit=100`,
         securityAdmin.token
       ),
-      await send('GET', `/admin/v1-rc.0/realms/${realm.id}/events?limit=200`, securityAdmin.token),
+      await send(
+        'GET',
+        `/admin/v1-rc.0/realms/${realm.id}/events?limit=200`,
+        securityAdmin.token
+      ),
       await send(
         'GET',
         `/admin/v1-rc.0/realms/${realm.id}/approvals/${approvalId}`,
@@ -603,7 +754,9 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     ];
     for (const secret of [first.secret, rotated.secret ?? '']) {
       const secretBytes = secret.slice('whsec_'.length);
-      expect(JSON.stringify(rows.at(-1)?.masked_diff)).not.toContain(secretBytes);
+      expect(JSON.stringify(rows.at(-1)?.masked_diff)).not.toContain(
+        secretBytes
+      );
       expect(await storedCopiesOf(secretBytes)).toBe(0);
       for (const answered of later) {
         expect(answered.statusCode, answered.body).toBe(200);
@@ -613,7 +766,8 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     }
 
     // The signer-role job ends the overlap once its time has come, and not before.
-    const { createWebhookSecretOverlapJob } = await import('./jobs/webhook-secret-overlap');
+    const { createWebhookSecretOverlapJob } =
+      await import('./jobs/webhook-secret-overlap');
     const job = createWebhookSecretOverlapJob({
       secrets: app().webhookSecrets,
       subscriptions: app().repositories.webhookSubscriptions,
@@ -622,13 +776,17 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const log = app().log;
     const signal = new AbortController().signal;
     await job.run({ signal, now: () => expiresAt - 1, log });
-    expect(Object.values(await keyStatuses(realm.id, first.id)).sort()).toEqual(['active', 'next']);
+    expect(Object.values(await keyStatuses(realm.id, first.id)).sort()).toEqual(
+      ['active', 'next']
+    );
     await job.run({ signal, now: () => expiresAt + 1, log });
-    expect(Object.values(await keyStatuses(realm.id, first.id)).sort()).toEqual([
-      'active',
-      'retired',
-    ]);
-    const ended = await app().repositories.webhookSubscriptions.findById(realm.id, first.id);
+    expect(Object.values(await keyStatuses(realm.id, first.id)).sort()).toEqual(
+      ['active', 'retired']
+    );
+    const ended = await app().repositories.webhookSubscriptions.findById(
+      realm.id,
+      first.id
+    );
     expect(ended).toMatchObject({ previousSecretExpiresAt: null, version: 2 });
   });
 
@@ -636,16 +794,26 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const realm = await defaultRealm();
     const stored = await storedSubscription(realm.id);
     // A security admin's role holds every permission; its token's scopes stop short.
-    for (const scope of ['qauth:admin:read', 'qauth:admin:read qauth:admin:write']) {
+    for (const scope of [
+      'qauth:admin:read',
+      'qauth:admin:read qauth:admin:write',
+    ]) {
       const reader = await adminWith('security-admin', scope);
-      const listed = await send('GET', subscriptionsPath(realm.id), reader.token);
+      const listed = await send(
+        'GET',
+        subscriptionsPath(realm.id),
+        reader.token
+      );
       expect(listed.statusCode, listed.body).toBe(200);
       expect(listed.headers['cache-control']).toBe('no-store');
-      expect(listed.json<{ items: SubscriptionBody[] }>().items.map((item) => item.id)).toEqual([
-        stored.id,
-      ]);
       expect(
-        (await send('GET', subscriptionPath(realm.id, stored.id), reader.token)).statusCode
+        listed
+          .json<{ items: SubscriptionBody[] }>()
+          .items.map((item) => item.id)
+      ).toEqual([stored.id]);
+      expect(
+        (await send('GET', subscriptionPath(realm.id, stored.id), reader.token))
+          .statusCode
       ).toBe(200);
 
       const refused = [
@@ -666,15 +834,30 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
           reader.token,
           {}
         ),
-        await send('POST', `${subscriptionPath(realm.id, stored.id)}/test`, reader.token, {}),
-        await send('DELETE', subscriptionPath(realm.id, stored.id), reader.token, undefined, {
-          'if-match': '"1"',
-        }),
+        await send(
+          'POST',
+          `${subscriptionPath(realm.id, stored.id)}/test`,
+          reader.token,
+          {}
+        ),
+        await send(
+          'DELETE',
+          subscriptionPath(realm.id, stored.id),
+          reader.token,
+          undefined,
+          {
+            'if-match': '"1"',
+          }
+        ),
       ];
       for (const response of refused) {
         expect(response.statusCode, response.body).toBe(403);
-        expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-        expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+        expect(response.headers['www-authenticate']).toContain(
+          'error="insufficient_scope"'
+        );
+        expect(response.headers['www-authenticate']).toContain(
+          'qauth:admin:security'
+        );
       }
     }
     const listed = await send(
@@ -684,7 +867,12 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     );
     expect(listed.json<{ items: unknown[] }>().items).toHaveLength(1);
     expect(
-      (await app().repositories.webhookSubscriptions.findById(realm.id, stored.id))?.version
+      (
+        await app().repositories.webhookSubscriptions.findById(
+          realm.id,
+          stored.id
+        )
+      )?.version
     ).toBe(1);
   });
 
@@ -694,7 +882,13 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const hook = await created(realm.id, securityAdmin);
     const path = subscriptionPath(realm.id, hook.id);
     const params = { subscriptionId: hook.id };
-    const testApproval = await fileAndApprove(realm.id, securityAdmin, 'webhooks.test', params, {});
+    const testApproval = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'webhooks.test',
+      params,
+      {}
+    );
     const tested = await send(
       'POST',
       `${path}/test`,
@@ -707,7 +901,11 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     // Neither role holds webhooks.security, whatever the token's scopes say.
     for (const role of ['viewer', 'editor'] as const) {
       const reader = await adminWith(role);
-      for (const url of [subscriptionsPath(realm.id), path, `${path}/deliveries`]) {
+      for (const url of [
+        subscriptionsPath(realm.id),
+        path,
+        `${path}/deliveries`,
+      ]) {
         const read = await send('GET', url, reader.token);
         expect(read.statusCode, `${role} ${url}: ${read.body}`).toBe(200);
         expect(read.body).not.toContain('whsec_');
@@ -726,26 +924,47 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
         ],
         [
           'webhooks.update',
-          await send('PATCH', path, reader.token, JSON.stringify({ enabled: false }), {
-            'content-type': MERGE_PATCH,
-            'if-match': '"1"',
-          }),
+          await send(
+            'PATCH',
+            path,
+            reader.token,
+            JSON.stringify({ enabled: false }),
+            {
+              'content-type': MERGE_PATCH,
+              'if-match': '"1"',
+            }
+          ),
         ],
-        ['webhooks.rotateSecret', await send('POST', `${path}/rotate-secret`, reader.token, {})],
+        [
+          'webhooks.rotateSecret',
+          await send('POST', `${path}/rotate-secret`, reader.token, {}),
+        ],
         ['webhooks.test', await send('POST', `${path}/test`, reader.token, {})],
         [
           'webhooks.deliveries.redeliver',
-          await send('POST', `${path}/deliveries/${delivery.id}/redeliver`, reader.token, {}),
+          await send(
+            'POST',
+            `${path}/deliveries/${delivery.id}/redeliver`,
+            reader.token,
+            {}
+          ),
         ],
         [
           'webhooks.delete',
-          await send('DELETE', path, reader.token, undefined, { 'if-match': '"1"' }),
+          await send('DELETE', path, reader.token, undefined, {
+            'if-match': '"1"',
+          }),
         ],
       ];
       for (const [operation, response] of changes) {
-        expect(response.statusCode, `${role} ${operation}: ${response.body}`).toBe(403);
+        expect(
+          response.statusCode,
+          `${role} ${operation}: ${response.body}`
+        ).toBe(403);
         // Refused for the permission, not for a missing approval.
-        expect(response.json<{ code: string }>().code, operation).not.toBe('approval_required');
+        expect(response.json<{ code: string }>().code, operation).not.toBe(
+          'approval_required'
+        );
       }
       // Nor can such an admin file a change for another to approve.
       const filed = await send(
@@ -761,9 +980,13 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       );
       expect(filed.statusCode, filed.body).toBe(403);
     }
-    expect(await app().repositories.webhookSubscriptions.findById(realm.id, hook.id)).toMatchObject(
-      { version: 1, enabled: true, previousSecretExpiresAt: null }
-    );
+    expect(
+      await app().repositories.webhookSubscriptions.findById(realm.id, hook.id)
+    ).toMatchObject({
+      version: 1,
+      enabled: true,
+      previousSecretExpiresAt: null,
+    });
   });
 
   it("never lets a realm's admin read or change another realm's subscription", async () => {
@@ -780,18 +1003,28 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       `${subscriptionsPath(realm.id)}?limit=100`,
       securityAdmin.token
     );
-    expect(listed.json<{ items: SubscriptionBody[] }>().items.map((item) => item.id)).toEqual([
-      own.id,
-    ]);
+    expect(
+      listed.json<{ items: SubscriptionBody[] }>().items.map((item) => item.id)
+    ).toEqual([own.id]);
     const underOwn = [
       await send('GET', ownPath, securityAdmin.token),
-      await send('PATCH', ownPath, securityAdmin.token, JSON.stringify({ enabled: false }), {
-        'content-type': MERGE_PATCH,
+      await send(
+        'PATCH',
+        ownPath,
+        securityAdmin.token,
+        JSON.stringify({ enabled: false }),
+        {
+          'content-type': MERGE_PATCH,
+          'if-match': '"1"',
+        }
+      ),
+      await send('DELETE', ownPath, securityAdmin.token, undefined, {
         'if-match': '"1"',
       }),
-      await send('DELETE', ownPath, securityAdmin.token, undefined, { 'if-match': '"1"' }),
     ];
-    expect(underOwn.map((response) => response.statusCode)).toEqual([404, 404, 404]);
+    expect(underOwn.map((response) => response.statusCode)).toEqual([
+      404, 404, 404,
+    ]);
     // Neither can a change be filed against it.
     const filed = await send(
       'POST',
@@ -834,13 +1067,21 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const underOther = [
       await send('GET', subscriptionsPath(elsewhereRealm), securityAdmin.token),
       await send('GET', otherPath, securityAdmin.token),
-      await send('PATCH', otherPath, securityAdmin.token, JSON.stringify({ enabled: false }), {
-        'content-type': MERGE_PATCH,
-        'if-match': '"1"',
-      }),
+      await send(
+        'PATCH',
+        otherPath,
+        securityAdmin.token,
+        JSON.stringify({ enabled: false }),
+        {
+          'content-type': MERGE_PATCH,
+          'if-match': '"1"',
+        }
+      ),
       await send('POST', `${otherPath}/rotate-secret`, securityAdmin.token, {}),
       await send('POST', `${otherPath}/test`, securityAdmin.token, {}),
-      await send('DELETE', otherPath, securityAdmin.token, undefined, { 'if-match': '"1"' }),
+      await send('DELETE', otherPath, securityAdmin.token, undefined, {
+        'if-match': '"1"',
+      }),
     ];
     expect(underOther.map((response) => response.statusCode)).toEqual([
       404, 404, 404, 404, 404, 404,
@@ -851,7 +1092,9 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       elsewhere.id
     );
     expect(untouched).toMatchObject({ version: 1, enabled: true });
-    expect(Object.values(await keyStatuses(elsewhereRealm, elsewhere.id))).toEqual(['active']);
+    expect(
+      Object.values(await keyStatuses(elsewhereRealm, elsewhere.id))
+    ).toEqual(['active']);
   });
 
   it('queues a test event for the subscription alone, then updates and deletes it, each once approved and audited with its diff', async () => {
@@ -866,7 +1109,13 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     const params = { subscriptionId: subscription.id };
 
     // The test event: queued for this subscription and no other.
-    const testApproval = await fileAndApprove(realm.id, securityAdmin, 'webhooks.test', params, {});
+    const testApproval = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'webhooks.test',
+      params,
+      {}
+    );
     const tested = await send(
       'POST',
       `${path}/test`,
@@ -882,9 +1131,15 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       type: string;
       subject_type: string;
       subject_id: string;
-    }>(`SELECT type, subject_type, subject_id FROM events WHERE id = $1`, [eventId]);
+    }>(`SELECT type, subject_type, subject_id FROM events WHERE id = $1`, [
+      eventId,
+    ]);
     expect(events).toEqual([
-      { type: WEBHOOK_TEST, subject_type: 'webhook_subscription', subject_id: subscription.id },
+      {
+        type: WEBHOOK_TEST,
+        subject_type: 'webhook_subscription',
+        subject_id: subscription.id,
+      },
     ]);
     const { rows: deliveries } = await app().dbPool.query<{
       destination_kind: string;
@@ -895,9 +1150,15 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       [eventId]
     );
     expect(deliveries).toEqual([
-      { destination_kind: 'webhook', destination_id: subscription.id, status: 'pending' },
+      {
+        destination_kind: 'webhook',
+        destination_id: subscription.id,
+        status: 'pending',
+      },
     ]);
-    expect(deliveries.map((row) => row.destination_id)).not.toContain(bystander.id);
+    expect(deliveries.map((row) => row.destination_id)).not.toContain(
+      bystander.id
+    );
 
     // An update that would move it to a private address is refused at filing.
     const moved = await send(
@@ -918,15 +1179,30 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
 
     // An update: disabled, renamed, against the version its If-Match names.
     const etag = await etagOf(realm.id, subscription.id, securityAdmin);
-    const change = { description: 'Paused for the CRM migration', enabled: false };
-    const unapproved = await send('PATCH', path, securityAdmin.token, JSON.stringify(change), {
-      'content-type': MERGE_PATCH,
-      'if-match': etag,
-    });
+    const change = {
+      description: 'Paused for the CRM migration',
+      enabled: false,
+    };
+    const unapproved = await send(
+      'PATCH',
+      path,
+      securityAdmin.token,
+      JSON.stringify(change),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+      }
+    );
     expect(unapproved.statusCode).toBe(403);
-    const noVersion = await send('PATCH', path, securityAdmin.token, JSON.stringify(change), {
-      'content-type': MERGE_PATCH,
-    });
+    const noVersion = await send(
+      'PATCH',
+      path,
+      securityAdmin.token,
+      JSON.stringify(change),
+      {
+        'content-type': MERGE_PATCH,
+      }
+    );
     expect(noVersion.statusCode).toBe(428);
     const updateApproval = await fileAndApprove(
       realm.id,
@@ -935,11 +1211,17 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
       params,
       change
     );
-    const updated = await send('PATCH', path, securityAdmin.token, JSON.stringify(change), {
-      'content-type': MERGE_PATCH,
-      'if-match': etag,
-      'qauth-approval': updateApproval,
-    });
+    const updated = await send(
+      'PATCH',
+      path,
+      securityAdmin.token,
+      JSON.stringify(change),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+        'qauth-approval': updateApproval,
+      }
+    );
     expect(updated.statusCode, updated.body).toBe(200);
     expect(updated.headers['etag']).toBe('"2"');
     expect(updated.json()).toMatchObject({
@@ -951,7 +1233,13 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     expect(updated.json()).not.toHaveProperty('secret');
 
     // A disabled subscription receives no test event.
-    const pausedTest = await fileAndApprove(realm.id, securityAdmin, 'webhooks.test', params, {});
+    const pausedTest = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'webhooks.test',
+      params,
+      {}
+    );
     const refusedTest = await send(
       'POST',
       `${path}/test`,
@@ -964,7 +1252,12 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     expect(refusedTest.statusCode, refusedTest.body).toBe(409);
 
     // A deletion: the subscription and its secrets go.
-    const deleteApproval = await fileAndApprove(realm.id, securityAdmin, 'webhooks.delete', params);
+    const deleteApproval = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'webhooks.delete',
+      params
+    );
     const deleted = await send('DELETE', path, securityAdmin.token, undefined, {
       'if-match': '"2"',
       'qauth-approval': deleteApproval,
@@ -973,25 +1266,46 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
     expect((await send('GET', path, securityAdmin.token)).statusCode).toBe(404);
     expect(await keyStatuses(realm.id, subscription.id)).toEqual({});
     expect(
-      await app().repositories.webhookSubscriptions.findById(realm.id, bystander.id)
+      await app().repositories.webhookSubscriptions.findById(
+        realm.id,
+        bystander.id
+      )
     ).toMatchObject({ version: 1 });
 
     // Each change has its audit row, with its diff.
     const applied = async (operationId: string) =>
-      (await auditRows(realm.id, operationId)).filter((row) => row.outcome === 'succeeded');
-    expect((await applied('webhooks.create')).map((row) => row.masked_diff)).toEqual([
-      expect.objectContaining({ before: null, after: expect.objectContaining({ secret: '***' }) }),
-      expect.objectContaining({ before: null, after: expect.objectContaining({ secret: '***' }) }),
+      (await auditRows(realm.id, operationId)).filter(
+        (row) => row.outcome === 'succeeded'
+      );
+    expect(
+      (await applied('webhooks.create')).map((row) => row.masked_diff)
+    ).toEqual([
+      expect.objectContaining({
+        before: null,
+        after: expect.objectContaining({ secret: '***' }),
+      }),
+      expect.objectContaining({
+        before: null,
+        after: expect.objectContaining({ secret: '***' }),
+      }),
     ]);
-    expect((await applied('webhooks.test')).map((row) => row.masked_diff)).toEqual([
+    expect(
+      (await applied('webhooks.test')).map((row) => row.masked_diff)
+    ).toEqual([
       expect.objectContaining({
         before: null,
         after: { subscription: subscription.id, event: eventId },
       }),
     ]);
-    expect((await applied('webhooks.update')).map((row) => row.masked_diff)).toEqual([
+    expect(
+      (await applied('webhooks.update')).map((row) => row.masked_diff)
+    ).toEqual([
       expect.objectContaining({
-        before: expect.objectContaining({ description: null, enabled: true, version: 1 }),
+        before: expect.objectContaining({
+          description: null,
+          enabled: true,
+          version: 1,
+        }),
         after: expect.objectContaining({
           description: 'Paused for the CRM migration',
           enabled: false,
@@ -999,13 +1313,19 @@ describe('the admin webhook subscription operations (#537, real containers)', ()
         }),
       }),
     ]);
-    expect((await applied('webhooks.delete')).map((row) => row.masked_diff)).toEqual([
+    expect(
+      (await applied('webhooks.delete')).map((row) => row.masked_diff)
+    ).toEqual([
       expect.objectContaining({
         before: expect.objectContaining({ id: subscription.id, version: 2 }),
         after: null,
       }),
     ]);
-    for (const operationId of ['webhooks.test', 'webhooks.update', 'webhooks.delete']) {
+    for (const operationId of [
+      'webhooks.test',
+      'webhooks.update',
+      'webhooks.delete',
+    ]) {
       const rows = await auditRows(realm.id, operationId);
       expect(
         rows.every((row) => row.operation_class === 'security'),

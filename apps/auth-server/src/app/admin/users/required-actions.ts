@@ -34,10 +34,13 @@ import type { DataTransaction } from './account-data';
 /** A transaction of `fastify.db`: the admin call's. */
 export type RequiredActionTransaction = DataTransaction;
 
-type RequiredActionsRepository = FastifyInstance['repositories']['userRequiredActions'];
+type RequiredActionsRepository =
+  FastifyInstance['repositories']['userRequiredActions'];
 
 /** An action a user may owe, as the repository stores it. */
-export type UserRequiredAction = Parameters<RequiredActionsRepository['remove']>[2];
+export type UserRequiredAction = Parameters<
+  RequiredActionsRepository['remove']
+>[2];
 
 /** One action a user owes, as the repository reads it. */
 type PendingUserRequiredAction = Awaited<
@@ -45,7 +48,9 @@ type PendingUserRequiredAction = Awaited<
 >[number];
 
 /** A bulk job, as the repository reads it. */
-type RequiredActionJob = NonNullable<Awaited<ReturnType<RequiredActionsRepository['findJob']>>>;
+type RequiredActionJob = NonNullable<
+  Awaited<ReturnType<RequiredActionsRepository['findJob']>>
+>;
 
 /**
  * Every action, in the order the database's CHECK lists them
@@ -59,7 +64,10 @@ export const USER_REQUIRED_ACTIONS = Object.freeze([
   'complete_profile',
 ] as const satisfies readonly UserRequiredAction[]);
 
-type Missing = Exclude<UserRequiredAction, (typeof USER_REQUIRED_ACTIONS)[number]>;
+type Missing = Exclude<
+  UserRequiredAction,
+  (typeof USER_REQUIRED_ACTIONS)[number]
+>;
 const everyAction: [Missing] extends [never] ? true : Missing = true;
 void everyAction;
 
@@ -82,14 +90,18 @@ export const requiredActionSchema = z.enum(USER_REQUIRED_ACTIONS).meta({
 export const requiredActionRequesterSchema = z
   .union([
     z.object({
-      type: z.literal('user').meta({ description: "A person's admin account." }),
+      type: z
+        .literal('user')
+        .meta({ description: "A person's admin account." }),
       userId: z.uuid(),
     }),
     z.object({
-      type: z.literal('client').meta({ description: 'A service account, by its client.' }),
-      client_id: z
-        .string()
-        .meta({ description: "The OAuth client_id of the service account's client." }),
+      type: z
+        .literal('client')
+        .meta({ description: 'A service account, by its client.' }),
+      client_id: z.string().meta({
+        description: "The OAuth client_id of the service account's client.",
+      }),
     }),
   ])
   .meta({ id: 'AdminRequiredActionRequester' });
@@ -118,12 +130,16 @@ export const adminUserRequiredActionSchema = z
       description:
         'The admin who asked for it first; null when no admin did, or when a release before this one recorded it.',
     }),
-    requestedAt: timestamp.meta({ description: 'When it was first asked for.' }),
+    requestedAt: timestamp.meta({
+      description: 'When it was first asked for.',
+    }),
   })
   .meta({ id: 'AdminUserRequiredAction' });
 
 /** What `users.requiredActions.list` answers: one page, oldest first. */
-export const adminUserRequiredActionListSchema = pageSchema(adminUserRequiredActionSchema).meta({
+export const adminUserRequiredActionListSchema = pageSchema(
+  adminUserRequiredActionSchema
+).meta({
   id: 'AdminUserRequiredActionList',
 });
 
@@ -155,7 +171,9 @@ export const adminRequiredActionJobSchema = z
     }),
     processed: z.int().meta({ description: 'The members read so far.' }),
     added: z.int().meta({ description: 'The members it asked the action of.' }),
-    alreadyPending: z.int().meta({ description: 'The members who owed the action already.' }),
+    alreadyPending: z
+      .int()
+      .meta({ description: 'The members who owed the action already.' }),
     skipped: z.int().meta({
       description:
         "The members no admin asks an action of: a service account's account, or an admin's.",
@@ -169,11 +187,17 @@ export const adminRequiredActionJobSchema = z
   })
   .meta({ id: 'AdminRequiredActionJob' });
 
-export type AdminUserRequiredAction = z.infer<typeof adminUserRequiredActionSchema>;
-export type AdminRequiredActionJob = z.infer<typeof adminRequiredActionJobSchema>;
+export type AdminUserRequiredAction = z.infer<
+  typeof adminUserRequiredActionSchema
+>;
+export type AdminRequiredActionJob = z.infer<
+  typeof adminRequiredActionJobSchema
+>;
 
 /** An action the account owes, as the admin API shows it. */
-export function adminRequiredActionOf(row: PendingUserRequiredAction): AdminUserRequiredAction {
+export function adminRequiredActionOf(
+  row: PendingUserRequiredAction
+): AdminUserRequiredAction {
   return {
     action: row.action,
     source: row.source,
@@ -183,7 +207,9 @@ export function adminRequiredActionOf(row: PendingUserRequiredAction): AdminUser
 }
 
 /** A job, as the admin API shows it. */
-export function adminRequiredActionJobOf(job: RequiredActionJob): AdminRequiredActionJob {
+export function adminRequiredActionJobOf(
+  job: RequiredActionJob
+): AdminRequiredActionJob {
   return {
     id: job.id,
     groupId: job.groupId,
@@ -255,12 +281,22 @@ export async function requireActionableAccount(
   if (row === undefined) throw new NotFoundError('User', userId);
   const bound =
     row.isServiceAccount ||
-    (await server.repositories.serviceAccounts.findByUser(realmId, row.id, tx)) !== undefined;
+    (await server.repositories.serviceAccounts.findByUser(
+      realmId,
+      row.id,
+      tx
+    )) !== undefined;
   if (bound) throw new AccountAdministrationConflictError('service_account');
-  const grants = await server.repositories.adminGrants.listByUser(realmId, row.id, tx);
+  const grants = await server.repositories.adminGrants.listByUser(
+    realmId,
+    row.id,
+    tx
+  );
   // A grant whose custom role is disabled counts, as the account's state counts it.
   if (grants.some((grant) => grant.revokedAt === null)) {
-    throw new AccountAdministrationConflictError('administrator_required_actions');
+    throw new AccountAdministrationConflictError(
+      'administrator_required_actions'
+    );
   }
 }
 
@@ -275,20 +311,34 @@ export async function requireActionableAccount(
 export async function listAccountRequiredActions(
   server: RequiredActionServer,
   account: { readonly realmId: string; readonly userId: string },
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined },
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  },
   tx: RequiredActionTransaction
 ): Promise<Page<AdminUserRequiredAction>> {
   const { realmId, userId } = account;
-  if ((await server.repositories.users.findById(realmId, userId, tx)) === undefined) {
+  if (
+    (await server.repositories.users.findById(realmId, userId, tx)) ===
+    undefined
+  ) {
     throw new NotFoundError('User', userId);
   }
-  const rows = await server.repositories.userRequiredActions.listForUser(realmId, userId, tx);
+  const rows = await server.repositories.userRequiredActions.listForUser(
+    realmId,
+    userId,
+    tx
+  );
   return readPage(
     {
       list: page.list,
       limit: page.limit,
       cursor: page.cursor,
-      position: (row: PendingUserRequiredAction) => ({ at: row.createdAt, id: row.id }),
+      position: (row: PendingUserRequiredAction) => ({
+        at: row.createdAt,
+        id: row.id,
+      }),
       item: adminRequiredActionOf,
     },
     async (keyset) =>

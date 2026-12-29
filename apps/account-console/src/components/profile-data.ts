@@ -39,7 +39,10 @@ export interface ConsoleProfileField {
   /** For a date: the first and the last day the field takes, as `YYYY-MM-DD`. */
   readonly min?: string;
   readonly max?: string;
-  readonly options?: readonly { readonly value: string; readonly label: string }[];
+  readonly options?: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
   readonly value: string | null;
 }
 
@@ -66,7 +69,9 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 
 /** `value` when it is a whole number from `least` up, else `undefined`. */
 const wholeFrom = (least: number, value: unknown): number | undefined =>
-  typeof value === 'number' && Number.isInteger(value) && value >= least ? value : undefined;
+  typeof value === 'number' && Number.isInteger(value) && value >= least
+    ? value
+    : undefined;
 
 const dayOf = (value: unknown): string | undefined =>
   isText(value) && isFullDate(value) ? value : undefined;
@@ -83,7 +88,9 @@ function optionsOf(value: unknown): ConsoleProfileField['options'] {
       ? [{ value: option['value'], label: option['label'] }]
       : []
   );
-  return options.length === value.length && options.length > 0 ? options : undefined;
+  return options.length === value.length && options.length > 0
+    ? options
+    : undefined;
 }
 
 /** A field of the account API's answer, or `undefined` for one the contract refuses. */
@@ -133,10 +140,17 @@ function fieldOf(value: unknown): ConsoleProfileField | undefined {
 }
 
 /** The account API's `Profile` under its `ETag`, or `undefined` when it is not what the contract states. */
-export function consoleProfileOf(value: unknown, etag: unknown): ConsoleProfile | undefined {
+export function consoleProfileOf(
+  value: unknown,
+  etag: unknown
+): ConsoleProfile | undefined {
   if (!isRecord(value) || !isEntityTag(etag)) return undefined;
   const { fields, groups } = value;
-  if (!Array.isArray(fields) || fields.length > PROFILE_MAX_FIELDS || !Array.isArray(groups)) {
+  if (
+    !Array.isArray(fields) ||
+    fields.length > PROFILE_MAX_FIELDS ||
+    !Array.isArray(groups)
+  ) {
     return undefined;
   }
   const read = fields.map(fieldOf);
@@ -145,7 +159,8 @@ export function consoleProfileOf(value: unknown, etag: unknown): ConsoleProfile 
       ? { id: group['id'], name: group['name'] }
       : undefined
   );
-  if (read.includes(undefined) || belongsTo.includes(undefined)) return undefined;
+  if (read.includes(undefined) || belongsTo.includes(undefined))
+    return undefined;
   return {
     etag,
     fields: read as ConsoleProfileField[],
@@ -167,16 +182,27 @@ function schemaFieldOf(
   const validators: ProfileField['validators'][number][] = [];
   switch (field.type) {
     case 'text':
-      validators.push({ kind: 'length', min: field.minLength ?? 0, max: field.maxLength });
+      validators.push({
+        kind: 'length',
+        min: field.minLength ?? 0,
+        max: field.maxLength,
+      });
       if (field.format !== undefined) validators.push({ kind: field.format });
       break;
     case 'date':
-      validators.push({ kind: 'dateRange', min: field.min ?? null, max: field.max ?? null });
+      validators.push({
+        kind: 'dateRange',
+        min: field.min ?? null,
+        max: field.max ?? null,
+      });
       break;
     case 'choice':
       validators.push({
         kind: 'options',
-        options: (field.options ?? []).map(({ value, label }) => ({ value, label })),
+        options: (field.options ?? []).map(({ value, label }) => ({
+          value,
+          label,
+        })),
       });
       break;
   }
@@ -248,12 +274,15 @@ export function detailsChangeOf(
 
 /** The fields a refused change names (`/fields/<name>`), each with its reason. */
 export function refusalsOf(
-  errors: readonly { readonly pointer: string; readonly reason: string }[] | undefined
+  errors:
+    | readonly { readonly pointer: string; readonly reason: string }[]
+    | undefined
 ): Refusals {
   const refusals = new Map<string, string>();
   for (const { pointer, reason } of errors ?? []) {
     const name = /^\/fields\/([^/]+)$/.exec(pointer)?.[1];
-    if (name !== undefined && PROFILE_FIELD_NAME_PATTERN.test(name)) refusals.set(name, reason);
+    if (name !== undefined && PROFILE_FIELD_NAME_PATTERN.test(name))
+      refusals.set(name, reason);
   }
   return refusals;
 }
@@ -268,18 +297,25 @@ export interface ProfileUpdateInput {
  * The action's input, checked: the `ETag`, and one to 64 values under names a
  * field may have. What a value may be is the account API's to say.
  */
-export function profileUpdateInputOf(value: unknown): ProfileUpdateInput | undefined {
+export function profileUpdateInputOf(
+  value: unknown
+): ProfileUpdateInput | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 2) return undefined;
   const { etag, fields } = value;
   if (!isEntityTag(etag) || !isRecord(fields)) return undefined;
   const entries = Object.entries(fields);
-  if (entries.length === 0 || entries.length > PROFILE_MAX_FIELDS) return undefined;
+  if (entries.length === 0 || entries.length > PROFILE_MAX_FIELDS)
+    return undefined;
   for (const [name, held] of entries) {
     if (!PROFILE_FIELD_NAME_PATTERN.test(name)) return undefined;
     if (held === null) continue;
-    if (!isText(held) || held.length === 0 || held.length > VALUE_MAX_UNITS) return undefined;
+    if (!isText(held) || held.length === 0 || held.length > VALUE_MAX_UNITS)
+      return undefined;
   }
-  return { etag, fields: Object.fromEntries(entries) as ProfileUpdateInput['fields'] };
+  return {
+    etag,
+    fields: Object.fromEntries(entries) as ProfileUpdateInput['fields'],
+  };
 }
 
 // ── The states the checks' build shows ─────────────────────────────
@@ -296,7 +332,11 @@ export interface ProfileDetailsPreview {
 }
 
 /** A realm with no field of its own, and a person in no group. */
-export const PREVIEW_NO_DETAILS: ConsoleProfile = { etag: '"none"', fields: [], groups: [] };
+export const PREVIEW_NO_DETAILS: ConsoleProfile = {
+  etag: '"none"',
+  fields: [],
+  groups: [],
+};
 
 /**
  * The states of the person's own details the checks' build shows by
@@ -309,7 +349,12 @@ export const PREVIEW_NO_DETAILS: ConsoleProfile = { etag: '"none"', fields: [], 
 export const DETAILS_PREVIEWS = {
   unsaved: { typed: { nickname: 'Countess' } },
   refused: {
-    typed: { nickname: '', pronunciation: 'a', website: 'example', birthdate: '2030-01-01' },
+    typed: {
+      nickname: '',
+      pronunciation: 'a',
+      website: 'example',
+      birthdate: '2030-01-01',
+    },
     checked: true,
   },
   saved: { said: 'saved' },

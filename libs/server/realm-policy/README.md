@@ -29,7 +29,8 @@ const minScore = policyField(z.number().int().min(0).max(4), {
   secret: false, // write-only, never stored or returned
   environmentBound: false, // left out of a sandbox promotion unless selected
   doc: {
-    summary: 'The lowest zxcvbn strength score, from 0 to 4, a new password may have.',
+    summary:
+      'The lowest zxcvbn strength score, from 0 to 4, a new password may have.',
     link: 'https://docs.qauth.dev/reference/realm-policies/#password',
   },
 });
@@ -89,7 +90,9 @@ const {
 // changes: [{ path: 'password.minScore', before: 2, after: 1, direction: 'loosening',
 //             class: 'security', effects: ['credential-path'], ... }]
 const stored = parseRealmPolicies(row.policies); // defaults filled, unknown members refused
-const representation = toRealmPoliciesRepresentation(stored, ['mail.smtp.password']);
+const representation = toRealmPoliciesRepresentation(stored, [
+  'mail.smtp.password',
+]);
 // representation.mail.smtp.passwordSet === true; the value itself is never there
 const schema = toJsonSchema('representation'); // or 'document' (the realm file), 'input'
 ```
@@ -114,11 +117,19 @@ two forms, so the store sees one document. `@qauth-labs/fastify-plugin-realm-pol
 the realms table as `fastify.policyStore`.
 
 ```typescript
-const store = createPolicyStore({ storage, seeds: defaultsFromEnv(env), secrets });
+const store = createPolicyStore({
+  storage,
+  seeds: defaultsFromEnv(env),
+  secrets,
+});
 
 store.ofRealm(row); // the policies of a realm row already loaded: no query
 await store.get(realmId); // { version, hasPolicies, schemaVersion, policies }
-await store.update(realmId, { password: { minScore: 3 } }, { expectedVersion: 4, tx });
+await store.update(
+  realmId,
+  { password: { minScore: 3 } },
+  { expectedVersion: 4, tx }
+);
 await store.seedRealms(tx); // at boot: fill realms with no policies, complete missing fields
 ```
 

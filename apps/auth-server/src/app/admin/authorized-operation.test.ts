@@ -17,7 +17,9 @@ import type { AdminCaller, AdminTransaction } from './pipeline';
 const APP_SRC = join(__dirname, '..', '..');
 
 /** A grant as the pipeline hands one over, for an approved `issue-for-other` operation. */
-function grant(overrides: Partial<AuthorizedOperationGrant> = {}): AuthorizedOperationGrant {
+function grant(
+  overrides: Partial<AuthorizedOperationGrant> = {}
+): AuthorizedOperationGrant {
   return {
     request: {} as FastifyRequest,
     transaction: {} as AdminTransaction,
@@ -26,7 +28,11 @@ function grant(overrides: Partial<AuthorizedOperationGrant> = {}): AuthorizedOpe
     effects: ['issue-for-other'],
     permissions: ['users.security'],
     approvalId: '0192a000-0000-7000-8000-000000000001',
-    adminToken: { issuer: 'https://auth.example.test', clientId: 'console', jkt: 'thumbprint' },
+    adminToken: {
+      issuer: 'https://auth.example.test',
+      clientId: 'console',
+      jkt: 'thumbprint',
+    },
     params: { realmId: 'realm', userId: 'user' },
     body: { scopes: ['qauth:account:read'], nested: { kept: true } },
     ...overrides,
@@ -38,7 +44,9 @@ function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [path] : [];
+    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
+      ? [path]
+      : [];
   });
 }
 
@@ -56,7 +64,9 @@ describe('the capability of an approved security operation (#523)', () => {
     const context = spendAuthorizedOperation(issued, 'issue-for-other');
     expect(context.params).toEqual({ realmId: 'realm', userId: 'user' });
     expect(Object.isFrozen(context.params)).toBe(true);
-    expect(Object.isFrozen((context.body as { nested: object }).nested)).toBe(true);
+    expect(Object.isFrozen((context.body as { nested: object }).nested)).toBe(
+      true
+    );
     expect(context.adminToken).toEqual({
       issuer: 'https://auth.example.test',
       clientId: 'console',
@@ -88,7 +98,10 @@ describe('the capability of an approved security operation (#523)', () => {
     const copied = { ...issued } as AuthorizedOperation;
     for (const candidate of [forged, copied, null, undefined, 'capability']) {
       expect(() =>
-        spendAuthorizedOperation(candidate as unknown as AuthorizedOperation, 'issue-for-other')
+        spendAuthorizedOperation(
+          candidate as unknown as AuthorizedOperation,
+          'issue-for-other'
+        )
       ).toThrow(/only the admin pipeline issues one/);
     }
 
@@ -109,7 +122,13 @@ describe('the capability of an approved security operation (#523)', () => {
     expect(() => issueAuthorizedOperation(grant({ effects: [] }))).toThrow();
     expect(() =>
       issueAuthorizedOperation(
-        grant({ adminToken: { issuer: 'https://auth.example.test', clientId: 'console', jkt: '' } })
+        grant({
+          adminToken: {
+            issuer: 'https://auth.example.test',
+            clientId: 'console',
+            jkt: '',
+          },
+        })
       )
     ).toThrow();
   });
@@ -130,10 +149,15 @@ describe('the capability of an approved security operation (#523)', () => {
   it('is issued and retired by the admin pipeline alone', () => {
     const callers = sourceFiles(APP_SRC)
       .filter((file) =>
-        /\b(issueAuthorizedOperation|retireAuthorizedOperation)\b/.test(readFileSync(file, 'utf8'))
+        /\b(issueAuthorizedOperation|retireAuthorizedOperation)\b/.test(
+          readFileSync(file, 'utf8')
+        )
       )
       .map((file) => relative(APP_SRC, file).split(sep).join('/'))
       .sort();
-    expect(callers).toEqual(['app/admin/authorized-operation.ts', 'app/admin/pipeline.ts']);
+    expect(callers).toEqual([
+      'app/admin/authorized-operation.ts',
+      'app/admin/pipeline.ts',
+    ]);
   });
 });

@@ -79,7 +79,12 @@ const DEPARTMENT = {
 } as const;
 
 interface ProfileBody {
-  fields: { name: string; value: string | null; editable: boolean; verified: boolean }[];
+  fields: {
+    name: string;
+    value: string | null;
+    editable: boolean;
+    verified: boolean;
+  }[];
   groups: { id: string; name: string }[];
 }
 
@@ -93,7 +98,9 @@ describe('the account API’s profile (#698, real containers)', () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer({ ...baseEnvironment(infra, await generateJwtPem()) });
+    booted = await bootAuthServer({
+      ...baseEnvironment(infra, await generateJwtPem()),
+    });
   }, 240_000);
 
   afterAll(async () => {
@@ -107,7 +114,8 @@ describe('the account API’s profile (#698, real containers)', () => {
       return;
     }
     await resetE2eState(booted.app);
-    const realm = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
+    const realm =
+      await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     realmId = realm.id;
     await setSchema([NICKNAME, BIRTHDATE, DEPARTMENT]);
@@ -121,17 +129,23 @@ describe('the account API’s profile (#698, real containers)', () => {
   /** Set the realm's user profile schema, at the counter its policies have now. */
   async function setSchema(fields: readonly unknown[]): Promise<void> {
     const current = await app().policyStore.get(realmId);
-    if (current === undefined) throw new Error(`no policies for realm ${realmId}`);
+    if (current === undefined)
+      throw new Error(`no policies for realm ${realmId}`);
     await app().policyStore.update(
       realmId,
-      { userProfile: { fields } } as Parameters<FastifyInstance['policyStore']['update']>[1],
+      { userProfile: { fields } } as Parameters<
+        FastifyInstance['policyStore']['update']
+      >[1],
       { expectedVersion: current.version }
     );
     app().realmHostCache.clear();
   }
 
   function person(): Promise<string> {
-    return registerPasswordAccount(app(), `profile-${randomUUID()}@example.com`);
+    return registerPasswordAccount(
+      app(),
+      `profile-${randomUUID()}@example.com`
+    );
   }
 
   /** An account API token, as the code exchange mints it for the account console. */
@@ -168,7 +182,11 @@ describe('the account API’s profile (#698, real containers)', () => {
     return app().inject({
       method: 'PATCH',
       url: PROFILE,
-      headers: { authorization: `Bearer ${bearer}`, 'content-type': MERGE_PATCH, ...headers },
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': MERGE_PATCH,
+        ...headers,
+      },
       payload: JSON.stringify(body),
     });
   }
@@ -177,19 +195,28 @@ describe('the account API’s profile (#698, real containers)', () => {
   async function change(bearer: string, fields: Record<string, string | null>) {
     const current = await read(bearer);
     expect(current.statusCode, current.body).toBe(200);
-    return patch(bearer, { fields }, { 'if-match': String(current.headers['etag']) });
+    return patch(
+      bearer,
+      { fields },
+      { 'if-match': String(current.headers['etag']) }
+    );
   }
 
   /** The account's attribute rows as the database holds them, its address left out. */
   async function storedRows(userId: string): Promise<string[]> {
-    const rows = await app().repositories.userAttributes.listForAccount(realmId, userId);
+    const rows = await app().repositories.userAttributes.listForAccount(
+      realmId,
+      userId
+    );
     return rows
       .filter((row) => row.key !== 'email')
       .map((row) => `${row.key} ${row.source} ${row.value} ${row.verified}`);
   }
 
   /** The recorded changes of the account's profile, oldest first: who acted, and the fields. */
-  async function profileEvents(userId: string): Promise<Record<string, unknown>[]> {
+  async function profileEvents(
+    userId: string
+  ): Promise<Record<string, unknown>[]> {
     const { rows } = await app().dbPool.query<Record<string, unknown>>(
       'SELECT actor_type, actor_id, actor_delegation_chain, client_id, data FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       ['urn:qauth:event:user.profile_changed:v1-rc.0', userId]
@@ -198,7 +225,9 @@ describe('the account API’s profile (#698, real containers)', () => {
   }
 
   /** What each refused field says: its pointer and its reason. */
-  function refusalsOf(response: LightMyRequestResponse): [string, string | undefined][] {
+  function refusalsOf(
+    response: LightMyRequestResponse
+  ): [string, string | undefined][] {
     return response
       .json<{ errors: { pointer: string; reason?: string }[] }>()
       .errors.map(({ pointer, reason }) => [pointer, reason]);
@@ -255,16 +284,23 @@ describe('the account API’s profile (#698, real containers)', () => {
       groups: [],
     });
 
-    const updated = await change(bearer, { nickname: 'Countess', birthdate: '1815-12-10' });
+    const updated = await change(bearer, {
+      nickname: 'Countess',
+      birthdate: '1815-12-10',
+    });
     // The date is before the realm's earliest day: nothing is written, the nickname included.
     expect(updated.statusCode, updated.body).toBe(422);
     expect(refusalsOf(updated)).toEqual([['/fields/birthdate', 'not_allowed']]);
     expect(await storedRows(userId)).toEqual([]);
 
-    const saved = await change(bearer, { nickname: 'Countess', birthdate: '1915-12-10' });
+    const saved = await change(bearer, {
+      nickname: 'Countess',
+      birthdate: '1915-12-10',
+    });
     expect(saved.statusCode, saved.body).toBe(200);
     expect(saved.headers['etag']).not.toBe(blank.headers['etag']);
-    const values = (body: ProfileBody) => body.fields.map(({ name, value }) => [name, value]);
+    const values = (body: ProfileBody) =>
+      body.fields.map(({ name, value }) => [name, value]);
     expect(values(saved.json())).toEqual([
       ['nickname', 'Countess'],
       ['birthdate', '1915-12-10'],
@@ -282,7 +318,9 @@ describe('the account API’s profile (#698, real containers)', () => {
     // `null` empties an optional field, and a field left out keeps its value.
     const emptied = await change(bearer, { birthdate: null });
     expect(emptied.statusCode, emptied.body).toBe(200);
-    expect(await storedRows(userId)).toEqual(['nickname self_reported Countess false']);
+    expect(await storedRows(userId)).toEqual([
+      'nickname self_reported Countess false',
+    ]);
     // A required one is not emptied.
     const required = await change(bearer, { nickname: null });
     expect(required.statusCode, required.body).toBe(422);
@@ -314,11 +352,16 @@ describe('the account API’s profile (#698, real containers)', () => {
       )
     );
 
-    const refused = await change(bearer, { nickname: 'Countess', department: 'ops' });
+    const refused = await change(bearer, {
+      nickname: 'Countess',
+      department: 'ops',
+    });
     expect(refused.statusCode, refused.body).toBe(422);
     expect(refused.json()).toMatchObject({ code: 'unprocessable_content' });
     expect(refusalsOf(refused)).toEqual([['/fields/department', 'read_only']]);
-    expect(await storedRows(userId)).toEqual(['department admin_reported eng false']);
+    expect(await storedRows(userId)).toEqual([
+      'department admin_reported eng false',
+    ]);
     const { fields } = (await read(bearer)).json<ProfileBody>();
     expect(fields[2]).toMatchObject({ value: 'eng', editable: false });
   });
@@ -327,7 +370,12 @@ describe('the account API’s profile (#698, real containers)', () => {
     const userId = await person();
     const bearer = await token(userId);
     await app().repositories.userAttributes.upsertMany(userId, [
-      { source: 'oidc_example', attrKey: 'birthdate', attrValue: '1915-12-10', verified: true },
+      {
+        source: 'oidc_example',
+        attrKey: 'birthdate',
+        attrValue: '1915-12-10',
+        verified: true,
+      },
       // Expired: no longer the server's word, so the person's field stays theirs.
       {
         source: 'oidc_example',
@@ -339,15 +387,25 @@ describe('the account API’s profile (#698, real containers)', () => {
     ]);
 
     const { fields } = (await read(bearer)).json<ProfileBody>();
-    expect(fields[0]).toMatchObject({ value: null, editable: true, verified: false });
-    expect(fields[1]).toMatchObject({ value: '1915-12-10', editable: false, verified: true });
+    expect(fields[0]).toMatchObject({
+      value: null,
+      editable: true,
+      verified: false,
+    });
+    expect(fields[1]).toMatchObject({
+      value: '1915-12-10',
+      editable: false,
+      verified: true,
+    });
 
     for (const value of ['1990-01-01', null]) {
       const refused = await change(bearer, { birthdate: value });
       expect(refused.statusCode, refused.body).toBe(422);
       expect(refusalsOf(refused)).toEqual([['/fields/birthdate', 'read_only']]);
     }
-    expect((await change(bearer, { nickname: 'Countess' })).statusCode).toBe(200);
+    expect((await change(bearer, { nickname: 'Countess' })).statusCode).toBe(
+      200
+    );
     expect(await storedRows(userId)).toEqual([
       'birthdate oidc_example 1915-12-10 true',
       'nickname oidc_example Old true',
@@ -360,7 +418,10 @@ describe('the account API’s profile (#698, real containers)', () => {
     const bearer = await token(userId);
     const before = await app().repositories.users.findById(realmId, userId);
     const addresses = () =>
-      app().repositories.userAttributes.findByUserIdAndSource(userId, 'self_reported');
+      app().repositories.userAttributes.findByUserIdAndSource(
+        userId,
+        'self_reported'
+      );
     const addressRows = await addresses();
 
     const refused = await change(bearer, {
@@ -379,21 +440,34 @@ describe('the account API’s profile (#698, real containers)', () => {
       ['/fields/firstName', 'unknown'],
     ]);
     // A claim's own spelling is no field's name at all.
-    for (const name of ['email_verified', 'client_id', 'auth_time', 'contact.address']) {
+    for (const name of [
+      'email_verified',
+      'client_id',
+      'auth_time',
+      'contact.address',
+    ]) {
       const invalid = await change(bearer, { [name]: 'x' });
       expect(invalid.statusCode, `${name}: ${invalid.body}`).toBe(400);
       expect(invalid.json()).toMatchObject({ code: 'validation_error' });
     }
     // More members than a schema has fields are refused as one, before any is read.
-    const many = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`${i}`, 'x']));
+    const many = Object.fromEntries(
+      Array.from({ length: 65 }, (_, i) => [`${i}`, 'x'])
+    );
     const tooMany = await change(bearer, many);
     expect(tooMany.statusCode, tooMany.body).toBe(400);
     expect(refusalsOf(tooMany)).toHaveLength(1);
     // Nor is there a member beside `fields`.
-    const beside = await patch(bearer, { email: 'x@example.com' }, { 'if-match': '*' });
+    const beside = await patch(
+      bearer,
+      { email: 'x@example.com' },
+      { 'if-match': '*' }
+    );
     expect(beside.statusCode, beside.body).toBe(400);
 
-    expect(await app().repositories.users.findById(realmId, userId)).toEqual(before);
+    expect(await app().repositories.users.findById(realmId, userId)).toEqual(
+      before
+    );
     expect(await addresses()).toEqual(addressRows);
     expect(await storedRows(userId)).toEqual([]);
   });
@@ -402,9 +476,19 @@ describe('the account API’s profile (#698, real containers)', () => {
     const userId = await person();
     const other = await person();
     const { groups } = app().repositories;
-    const settings = { description: 'Never shown', attributes: {}, isDefault: false };
-    const research = await groups.create(realmId, { ...settings, name: 'Research' });
-    const editors = await groups.create(realmId, { ...settings, name: 'Editors' });
+    const settings = {
+      description: 'Never shown',
+      attributes: {},
+      isDefault: false,
+    };
+    const research = await groups.create(realmId, {
+      ...settings,
+      name: 'Research',
+    });
+    const editors = await groups.create(realmId, {
+      ...settings,
+      name: 'Editors',
+    });
     if (!research || !editors) throw new Error('no groups');
     await groups.addMember(realmId, research.id, userId);
     await groups.addMember(realmId, editors.id, userId);
@@ -416,9 +500,9 @@ describe('the account API’s profile (#698, real containers)', () => {
       { id: editors.id, name: 'Editors' },
       { id: research.id, name: 'Research' },
     ]);
-    expect((await read(await token(other))).json<ProfileBody>().groups).toEqual([
-      { id: editors.id, name: 'Editors' },
-    ]);
+    expect((await read(await token(other))).json<ProfileBody>().groups).toEqual(
+      [{ id: editors.id, name: 'Editors' }]
+    );
     const joined = await patch(bearer, { groups: [] }, { 'if-match': '*' });
     expect(joined.statusCode, joined.body).toBe(400);
 
@@ -430,7 +514,9 @@ describe('the account API’s profile (#698, real containers)', () => {
       { 'if-match': String(profile.headers['etag']) }
     );
     expect(saved.statusCode, saved.body).toBe(200);
-    expect(saved.json<ProfileBody>().groups).toEqual([{ id: editors.id, name: 'Editors' }]);
+    expect(saved.json<ProfileBody>().groups).toEqual([
+      { id: editors.id, name: 'Editors' },
+    ]);
   });
 
   it('changes the version the caller read, and no other', async () => {
@@ -438,7 +524,11 @@ describe('the account API’s profile (#698, real containers)', () => {
     const bearer = await token(userId);
     const etag = String((await read(bearer)).headers['etag']);
 
-    const unnamed = await patch(bearer, { fields: { nickname: 'Countess' } }, {});
+    const unnamed = await patch(
+      bearer,
+      { fields: { nickname: 'Countess' } },
+      {}
+    );
     expect(unnamed.statusCode, unnamed.body).toBe(428);
     const json = await patch(
       bearer,
@@ -453,12 +543,22 @@ describe('the account API’s profile (#698, real containers)', () => {
       )
     );
     // Two changes of one version: the account's lock lets one through.
-    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 412]);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([
+      200, 412,
+    ]);
     expect(await storedRows(userId)).toHaveLength(1);
     // A schema the admin changed since makes the form stale too.
     const current = String((await read(bearer)).headers['etag']);
-    await setSchema([{ ...NICKNAME, label: 'Call name' }, BIRTHDATE, DEPARTMENT]);
-    const stale = await patch(bearer, { fields: { nickname: 'Ada' } }, { 'if-match': current });
+    await setSchema([
+      { ...NICKNAME, label: 'Call name' },
+      BIRTHDATE,
+      DEPARTMENT,
+    ]);
+    const stale = await patch(
+      bearer,
+      { fields: { nickname: 'Ada' } },
+      { 'if-match': current }
+    );
     expect(stale.statusCode, stale.body).toBe(412);
   });
 
@@ -471,7 +571,9 @@ describe('the account API’s profile (#698, real containers)', () => {
     expect(forbidden.statusCode, forbidden.body).toBe(403);
 
     const delegated = await token(userId, { act: { sub: 'support-agent' } });
-    expect((await change(delegated, { nickname: 'Countess' })).statusCode).toBe(200);
+    expect((await change(delegated, { nickname: 'Countess' })).statusCode).toBe(
+      200
+    );
     // The event says who acted, and which field: never the value.
     expect(await profileEvents(userId)).toEqual([
       {
@@ -482,8 +584,12 @@ describe('the account API’s profile (#698, real containers)', () => {
         data: { fields: ['nickname'] },
       },
     ]);
-    expect(await storedRows(userId)).toEqual(['nickname self_reported Countess false']);
+    expect(await storedRows(userId)).toEqual([
+      'nickname self_reported Countess false',
+    ]);
     expect(await storedRows(other)).toEqual([]);
-    expect((await read(await token(other))).json<ProfileBody>().fields[0]?.value).toBeNull();
+    expect(
+      (await read(await token(other))).json<ProfileBody>().fields[0]?.value
+    ).toBeNull();
   });
 });

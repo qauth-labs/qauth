@@ -100,7 +100,8 @@ export function accountPoliciesOf(
   },
   realm: RealmRow
 ): AccountPolicies {
-  const { accounts, notices, password, mail, signIn } = sources.policyStore.ofRealm(realm).policies;
+  const { accounts, notices, password, mail, signIn } =
+    sources.policyStore.ofRealm(realm).policies;
   return Object.freeze({
     requireVerifiedAccount: accounts.requireVerifiedAccount,
     allowSignUp: accounts.allowSignUp,

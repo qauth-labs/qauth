@@ -1,7 +1,15 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -97,7 +105,9 @@ describe('one audience per API family and a guard for each (#509, real container
           scope.get(
             probePath(family),
             {
-              preHandler: requireFamilyToken(family, { subjects: ['user', 'client'] }),
+              preHandler: requireFamilyToken(family, {
+                subjects: ['user', 'client'],
+              }),
               config: { surface: 'api' },
             },
             async (request) => ({ sub: request.jwtPayload?.sub })
@@ -147,7 +157,11 @@ describe('one audience per API family and a guard for each (#509, real container
   async function seedMachineClient(
     clientId: string,
     audience: string[] | null,
-    extra: { realmId?: string; enabled?: boolean; metadata?: Record<string, unknown> } = {}
+    extra: {
+      realmId?: string;
+      enabled?: boolean;
+      metadata?: Record<string, unknown>;
+    } = {}
   ): Promise<void> {
     await app().repositories.oauthClients.create({
       realmId: extra.realmId ?? (await realmId()),
@@ -164,7 +178,9 @@ describe('one audience per API family and a guard for each (#509, real container
     });
   }
 
-  function tokenRequest(form: Record<string, string>): Promise<LightMyRequestResponse> {
+  function tokenRequest(
+    form: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -174,7 +190,10 @@ describe('one audience per API family and a guard for each (#509, real container
   }
 
   /** A client_credentials token for `clientId`, asking for `resource`. */
-  function machineToken(clientId: string, resource?: string): Promise<LightMyRequestResponse> {
+  function machineToken(
+    clientId: string,
+    resource?: string
+  ): Promise<LightMyRequestResponse> {
     return tokenRequest({
       grant_type: 'client_credentials',
       client_id: clientId,
@@ -184,17 +203,26 @@ describe('one audience per API family and a guard for each (#509, real container
     });
   }
 
-  function call(path: string, token: string, host?: string): Promise<LightMyRequestResponse> {
+  function call(
+    path: string,
+    token: string,
+    host?: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'GET',
       url: path,
-      headers: { authorization: `Bearer ${token}`, ...(host === undefined ? {} : { host }) },
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(host === undefined ? {} : { host }),
+      },
     });
   }
 
   /** The `reason` of every `token.request_failed` event, in the order recorded. */
   async function tokenFailureReasons(): Promise<unknown[]> {
-    const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
+    const { rows } = await app().dbPool.query<{
+      data: Record<string, unknown>;
+    }>(
       `SELECT data FROM events WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq`
     );
     return rows.map((row) => row.data['reason']);
@@ -214,8 +242,13 @@ describe('one audience per API family and a guard for each (#509, real container
     it("admits each family's token on its own family and refuses it on the other two", async () => {
       const tokens = {} as Record<ApiFamily, string>;
       for (const family of API_FAMILIES) {
-        await seedMachineClient(familyClientId(family), [API_FAMILY_AUDIENCES[family]]);
-        const response = await machineToken(familyClientId(family), API_FAMILY_AUDIENCES[family]);
+        await seedMachineClient(familyClientId(family), [
+          API_FAMILY_AUDIENCES[family],
+        ]);
+        const response = await machineToken(
+          familyClientId(family),
+          API_FAMILY_AUDIENCES[family]
+        );
         if (family === 'admin') {
           // A client_credentials token names no account, and only an account
           // with an admin grant gets the admin audience (#510): the guard is
@@ -235,7 +268,9 @@ describe('one audience per API family and a guard for each (#509, real container
         expect(response.statusCode).toBe(200);
         const token = response.json<{ access_token: string }>().access_token;
         // The token endpoint maps the RFC 8707 resource value to the audience.
-        expect(decodeJwtClaims(token)['aud']).toBe(API_FAMILY_AUDIENCES[family]);
+        expect(decodeJwtClaims(token)['aud']).toBe(
+          API_FAMILY_AUDIENCES[family]
+        );
         tokens[family] = token;
       }
 
@@ -243,11 +278,18 @@ describe('one audience per API family and a guard for each (#509, real container
         API_FAMILIES.map((routeFamily) => ({ tokenFamily, routeFamily }))
       ).flat();
       for (const { tokenFamily, routeFamily } of matrix) {
-        const response = await call(probePath(routeFamily), tokens[tokenFamily]);
+        const response = await call(
+          probePath(routeFamily),
+          tokens[tokenFamily]
+        );
         expect(
           { tokenFamily, routeFamily, status: response.statusCode },
           `${tokenFamily} token on the ${routeFamily} family`
-        ).toEqual({ tokenFamily, routeFamily, status: tokenFamily === routeFamily ? 200 : 401 });
+        ).toEqual({
+          tokenFamily,
+          routeFamily,
+          status: tokenFamily === routeFamily ? 200 : 401,
+        });
         if (tokenFamily === routeFamily) {
           expect(response.json()).toEqual({ sub: familyClientId(tokenFamily) });
         }
@@ -259,7 +301,10 @@ describe('one audience per API family and a guard for each (#509, real container
     it("is refused by a client_credentials client's audience allowlist when it does not list it", async () => {
       await seedMachineClient('plain-machine', ['https://api.example.com']);
       for (const family of API_FAMILIES) {
-        const response = await machineToken('plain-machine', API_FAMILY_AUDIENCES[family]);
+        const response = await machineToken(
+          'plain-machine',
+          API_FAMILY_AUDIENCES[family]
+        );
         expect(response.statusCode).toBe(400);
         expect(response.json()).toMatchObject({ error: 'invalid_target' });
       }
@@ -276,10 +321,15 @@ describe('one audience per API family and a guard for each (#509, real container
       await seedMachineClient('self-registered', [API_FAMILY_AUDIENCES.admin], {
         metadata: { registrationType: 'dynamic' },
       });
-      const response = await machineToken('self-registered', API_FAMILY_AUDIENCES.admin);
+      const response = await machineToken(
+        'self-registered',
+        API_FAMILY_AUDIENCES.admin
+      );
       expect(response.statusCode).toBe(400);
       expect(response.json()).toMatchObject({ error: 'invalid_target' });
-      expect(await tokenFailureReasons()).toEqual(['reserved_audience_not_listed']);
+      expect(await tokenFailureReasons()).toEqual([
+        'reserved_audience_not_listed',
+      ]);
     });
 
     it('binds it through the authorization code flow only for a client that lists it', async () => {
@@ -335,14 +385,16 @@ describe('one audience per API family and a guard for each (#509, real container
 
       const refused = await authorize('unlisted-app', pkcePair().challenge);
       expect(refused.statusCode).toBe(302);
-      expect(new URL(refused.headers['location'] as string).searchParams.get('error')).toBe(
-        'invalid_target'
-      );
+      expect(
+        new URL(refused.headers['location'] as string).searchParams.get('error')
+      ).toBe('invalid_target');
 
       const { verifier, challenge } = pkcePair();
       const granted = await authorize('account-console', challenge);
       expect(granted.statusCode).toBe(302);
-      const code = new URL(granted.headers['location'] as string).searchParams.get('code');
+      const code = new URL(
+        granted.headers['location'] as string
+      ).searchParams.get('code');
       expect(code).not.toBeNull();
       const token = await tokenRequest({
         grant_type: 'authorization_code',
@@ -353,9 +405,16 @@ describe('one audience per API family and a guard for each (#509, real container
       });
       expect(token.statusCode).toBe(200);
       const accessToken = token.json<{ access_token: string }>().access_token;
-      expect(decodeJwtClaims(accessToken)).toMatchObject({ aud: account, sub: userId });
-      expect((await call(probePath('account'), accessToken)).statusCode).toBe(200);
-      expect((await call(probePath('developer'), accessToken)).statusCode).toBe(401);
+      expect(decodeJwtClaims(accessToken)).toMatchObject({
+        aud: account,
+        sub: userId,
+      });
+      expect((await call(probePath('account'), accessToken)).statusCode).toBe(
+        200
+      );
+      expect((await call(probePath('developer'), accessToken)).statusCode).toBe(
+        401
+      );
     });
 
     it('refuses a code at the gate, unspent, once the client no longer lists it; a code without resource leaves it out', async () => {
@@ -385,7 +444,10 @@ describe('one audience per API family and a guard for each (#509, real container
         ['openid'],
         [account]
       );
-      const codeFor = async (resource: string | undefined, challenge: string) => {
+      const codeFor = async (
+        resource: string | undefined,
+        challenge: string
+      ) => {
         const response = await app().inject({
           method: 'GET',
           url: `/oauth/authorize?${new URLSearchParams({
@@ -401,7 +463,9 @@ describe('one audience per API family and a guard for each (#509, real container
           headers: { cookie: jar.header() as string },
         });
         expect(response.statusCode).toBe(302);
-        const code = new URL(response.headers['location'] as string).searchParams.get('code');
+        const code = new URL(
+          response.headers['location'] as string
+        ).searchParams.get('code');
         expect(code).not.toBeNull();
         return code as string;
       };
@@ -414,10 +478,10 @@ describe('one audience per API family and a guard for each (#509, real container
           code_verifier: verifier,
         });
       const setAudience = (audience: string[] | null) =>
-        app().dbPool.query(`UPDATE oauth_clients SET audience = $1 WHERE id = $2`, [
-          audience === null ? null : JSON.stringify(audience),
-          client.id,
-        ]);
+        app().dbPool.query(
+          `UPDATE oauth_clients SET audience = $1 WHERE id = $2`,
+          [audience === null ? null : JSON.stringify(audience), client.id]
+        );
 
       // The operator takes the family audience off the client between the
       // authorization and the redemption: the token endpoint's gate refuses.
@@ -427,24 +491,31 @@ describe('one audience per API family and a guard for each (#509, real container
       const refused = await redeem(code, bound.verifier);
       expect(refused.statusCode).toBe(400);
       expect(refused.json()).toMatchObject({ error: 'invalid_target' });
-      expect(await tokenFailureReasons()).toEqual(['reserved_audience_not_listed']);
+      expect(await tokenFailureReasons()).toEqual([
+        'reserved_audience_not_listed',
+      ]);
 
       // Not spent: listed again, the same code redeems.
       await setAudience([account]);
       const redeemed = await redeem(code, bound.verifier);
       expect(redeemed.statusCode).toBe(200);
-      expect(decodeJwtClaims(redeemed.json<{ access_token: string }>().access_token)).toMatchObject(
-        { aud: account }
-      );
+      expect(
+        decodeJwtClaims(redeemed.json<{ access_token: string }>().access_token)
+      ).toMatchObject({ aud: account });
 
       // A code that binds no resource: the family audience is left out of the
       // client's default, so the token's `aud` is the client id.
       const unbound = pkcePair();
-      const plain = await redeem(await codeFor(undefined, unbound.challenge), unbound.verifier);
-      expect(plain.statusCode).toBe(200);
-      expect(decodeJwtClaims(plain.json<{ access_token: string }>().access_token)['aud']).toBe(
-        'account-console'
+      const plain = await redeem(
+        await codeFor(undefined, unbound.challenge),
+        unbound.verifier
       );
+      expect(plain.statusCode).toBe(200);
+      expect(
+        decodeJwtClaims(plain.json<{ access_token: string }>().access_token)[
+          'aud'
+        ]
+      ).toBe('account-console');
     });
   });
 
@@ -469,17 +540,20 @@ describe('one audience per API family and a guard for each (#509, real container
       { audience: ['https://api.example.com', API_FAMILY_AUDIENCES.admin] },
       { resource: API_FAMILY_AUDIENCES.account },
       { resource: ['URN:QAUTH:AUD:developer:v1-rc.1'] },
-    ])('POST /oauth/register ignores %j and registers the client', async (metadata) => {
-      const response = await register(metadata);
-      expect(response.statusCode).toBe(201);
-      expect(response.json()).not.toHaveProperty('audience');
-      const clientId = response.json<{ client_id: string }>().client_id;
-      const { rows } = await app().dbPool.query<{ audience: unknown }>(
-        'SELECT audience FROM oauth_clients WHERE client_id = $1',
-        [clientId]
-      );
-      expect(rows).toEqual([{ audience: null }]);
-    });
+    ])(
+      'POST /oauth/register ignores %j and registers the client',
+      async (metadata) => {
+        const response = await register(metadata);
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).not.toHaveProperty('audience');
+        const clientId = response.json<{ client_id: string }>().client_id;
+        const { rows } = await app().dbPool.query<{ audience: unknown }>(
+          'SELECT audience FROM oauth_clients WHERE client_id = $1',
+          [clientId]
+        );
+        expect(rows).toEqual([{ audience: null }]);
+      }
+    );
 
     it('POST /oauth/register still ignores an ordinary audience', async () => {
       const response = await register({ audience: 'https://api.example.com' });
@@ -501,7 +575,10 @@ describe('one audience per API family and a guard for each (#509, real container
             token_endpoint_auth_method: 'none',
             ...extra,
           }),
-          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+          },
         };
       });
     }
@@ -546,7 +623,9 @@ describe('one audience per API family and a guard for each (#509, real container
   });
 
   describe("the developer portal's token", () => {
-    async function portalUser(email: string): Promise<{ userId: string; token: string }> {
+    async function portalUser(
+      email: string
+    ): Promise<{ userId: string; token: string }> {
       const userId = await registerPasswordAccount(app(), email);
       return { userId, token: await developerPortalToken(app(), userId) };
     }
@@ -572,9 +651,15 @@ describe('one audience per API family and a guard for each (#509, real container
       expect(clients.statusCode).toBe(200);
       expect(clients.json()).toMatchObject({ clients: [] });
       // The management API's first call creates the system client.
-      expect(await systemClientAudience()).toEqual([[API_FAMILY_AUDIENCES.developer]]);
-      expect((await call('/developer/v1-rc.1/clients', token)).statusCode).toBe(200);
-      expect((await call('/oauth/userinfo', token)).json()).toEqual({ sub: userId });
+      expect(await systemClientAudience()).toEqual([
+        [API_FAMILY_AUDIENCES.developer],
+      ]);
+      expect((await call('/developer/v1-rc.1/clients', token)).statusCode).toBe(
+        200
+      );
+      expect((await call('/oauth/userinfo', token)).json()).toEqual({
+        sub: userId,
+      });
       expect((await call(probePath('developer'), token)).statusCode).toBe(200);
       expect((await call(probePath('account'), token)).statusCode).toBe(401);
     });
@@ -609,7 +694,10 @@ describe('one audience per API family and a guard for each (#509, real container
 
     it("refuses a realm-A user's family token at realm B", async () => {
       await realmB();
-      const userId = await registerPasswordAccount(app(), 'realm-a-dev@example.com');
+      const userId = await registerPasswordAccount(
+        app(),
+        'realm-a-dev@example.com'
+      );
       const token = await signTestAccessToken(
         app(),
         { id: await realmId() },
@@ -631,9 +719,13 @@ describe('one audience per API family and a guard for each (#509, real container
       const developer = API_FAMILY_AUDIENCES.developer;
       // `twin` in both realms: enabled in A, disabled in B.
       await seedMachineClient('twin', [developer]);
-      await seedMachineClient('twin', [developer], { realmId: b, enabled: false });
-      const token = (await machineToken('twin', developer)).json<{ access_token: string }>()
-        .access_token;
+      await seedMachineClient('twin', [developer], {
+        realmId: b,
+        enabled: false,
+      });
+      const token = (await machineToken('twin', developer)).json<{
+        access_token: string;
+      }>().access_token;
 
       expect((await call(probePath('developer'), token)).statusCode).toBe(200);
       const atB = await call(probePath('developer'), token, HOST_B);
@@ -653,13 +745,17 @@ describe('one audience per API family and a guard for each (#509, real container
       await seedMachineClient('twin', [developer]);
       await seedMachineClient('twin', [developer], { realmId: b });
 
-      const tokenOfA = (await machineToken('twin', developer)).json<{ access_token: string }>()
-        .access_token;
+      const tokenOfA = (await machineToken('twin', developer)).json<{
+        access_token: string;
+      }>().access_token;
       const tokenOfB = (
         await app().inject({
           method: 'POST',
           url: '/oauth/token',
-          headers: { 'content-type': 'application/x-www-form-urlencoded', host: HOST_B },
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            host: HOST_B,
+          },
           payload: new URLSearchParams({
             grant_type: 'client_credentials',
             client_id: 'twin',
@@ -673,8 +769,12 @@ describe('one audience per API family and a guard for each (#509, real container
       expect(decodeJwtClaims(tokenOfB)['iss']).toBe(`https://${HOST_B}`);
 
       // Each token works in its own realm...
-      expect((await call(probePath('developer'), tokenOfA)).statusCode).toBe(200);
-      expect((await call(probePath('developer'), tokenOfB, HOST_B)).statusCode).toBe(200);
+      expect((await call(probePath('developer'), tokenOfA)).statusCode).toBe(
+        200
+      );
+      expect(
+        (await call(probePath('developer'), tokenOfB, HOST_B)).statusCode
+      ).toBe(200);
       // ...and is refused in the other, though `twin` is an active client there.
       for (const [token, host] of [
         [tokenOfA, HOST_B],
@@ -694,8 +794,13 @@ describe('one audience per API family and a guard for each (#509, real container
         for (const token of ['not-a-jwt', `${'e30'}.${'e30'}.`]) {
           const response = await call(probePath(family), token);
           expect(response.statusCode).toBe(401);
-          expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
-          expect(response.json()).toMatchObject({ status: 401, code: 'invalid_access_token' });
+          expect(response.headers['content-type']).toMatch(
+            /^application\/problem\+json/
+          );
+          expect(response.json()).toMatchObject({
+            status: 401,
+            code: 'invalid_access_token',
+          });
           expect(response.headers['www-authenticate']).toMatch(
             /^Bearer realm="OAuth", error="invalid_token", error_description="/
           );
@@ -706,18 +811,33 @@ describe('one audience per API family and a guard for each (#509, real container
     it.each(API_FAMILIES)(
       'answers a request with no token on the %s family with 401 unauthorized and a bare challenge',
       async (family) => {
-        const response = await app().inject({ method: 'GET', url: probePath(family) });
+        const response = await app().inject({
+          method: 'GET',
+          url: probePath(family),
+        });
         expect(response.statusCode).toBe(401);
-        expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
-        expect(response.json()).toMatchObject({ status: 401, code: 'unauthorized' });
-        expect(response.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
+        expect(response.headers['content-type']).toMatch(
+          /^application\/problem\+json/
+        );
+        expect(response.json()).toMatchObject({
+          status: 401,
+          code: 'unauthorized',
+        });
+        expect(response.headers['www-authenticate']).toBe(
+          'Bearer realm="OAuth"'
+        );
       }
     );
 
     it('answers a token without the scope a route needs with 403 forbidden and the insufficient_scope challenge', async () => {
-      await seedMachineClient(familyClientId('developer'), [API_FAMILY_AUDIENCES.developer]);
+      await seedMachineClient(familyClientId('developer'), [
+        API_FAMILY_AUDIENCES.developer,
+      ]);
       const token = (
-        await machineToken(familyClientId('developer'), API_FAMILY_AUDIENCES.developer)
+        await machineToken(
+          familyClientId('developer'),
+          API_FAMILY_AUDIENCES.developer
+        )
       ).json<{
         access_token: string;
       }>().access_token;

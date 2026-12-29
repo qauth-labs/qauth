@@ -1,13 +1,29 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, Heading, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { useId } from 'react';
 
 import type { SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
-import { DELIVERY_RESULTS, isTestEventType, webhookPath } from '../server/webhook-path';
+import {
+  DELIVERY_RESULTS,
+  isTestEventType,
+  webhookPath,
+} from '../server/webhook-path';
 import type { DeliveriesPanel, TestDelivery } from '../server/webhooks';
-import { ChangeOutcome, describedChange, ListFailureNotice } from './administration';
+import {
+  ChangeOutcome,
+  describedChange,
+  ListFailureNotice,
+} from './administration';
 import { useAskedReview } from './client-review';
 import { FIELD_CLASS } from './realm-policy';
 import { usersHref } from './users';
@@ -36,7 +52,11 @@ type ShownDeliveries = Extract<DeliveriesPanel, { readonly kind: 'shown' }>;
 function useUtcSecond(): (value: string) => string {
   const { formatDate } = useTranslator();
   return (value) =>
-    formatDate(new Date(value), { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' });
+    formatDate(new Date(value), {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+      timeZone: 'UTC',
+    });
 }
 
 /** The query of the tab as it is narrowed now, without a page's cursor. */
@@ -72,8 +92,12 @@ export function WebhookDeliveries({
   const { t } = useTranslator();
   return (
     <>
-      {redelivered ? <SentAgain panel={panel} webhook={webhook} view={view} /> : null}
-      {test === null ? null : <TestAnswer test={test} webhook={webhook} view={view} />}
+      {redelivered ? (
+        <SentAgain panel={panel} webhook={webhook} view={view} />
+      ) : null}
+      {test === null ? null : (
+        <TestAnswer test={test} webhook={webhook} view={view} />
+      )}
       {panel.kind === 'shown' ? (
         <History
           panel={panel}
@@ -84,7 +108,10 @@ export function WebhookDeliveries({
           security={security}
         />
       ) : (
-        <ListFailureNotice failure={panel} refused={t('admin.webhooks.refused')} />
+        <ListFailureNotice
+          failure={panel}
+          refused={t('admin.webhooks.refused')}
+        />
       )}
     </>
   );
@@ -105,7 +132,9 @@ function SentAgain({
 }) {
   const { t } = useTranslator();
   if (panel.kind !== 'shown' || panel.filters.result === null) {
-    return <ChangeOutcome>{t('admin.webhooks.done.redelivered')}</ChangeOutcome>;
+    return (
+      <ChangeOutcome>{t('admin.webhooks.done.redelivered')}</ChangeOutcome>
+    );
   }
   const { type } = panel.filters;
   const query = { tab: 'deliveries', ...(type === null ? {} : { type }) };
@@ -186,12 +215,19 @@ function AttemptFacts({
     <KeyValueList
       aria-labelledby={labelledBy}
       items={[
-        { key: 'time', label: t('admin.webhooks.attempt.time'), value: time(attempt.startedAt) },
+        {
+          key: 'time',
+          label: t('admin.webhooks.attempt.time'),
+          value: time(attempt.startedAt),
+        },
         {
           key: 'took',
           label: t('admin.webhooks.attempt.took'),
           value: t('admin.webhooks.attempt.milliseconds', {
-            count: Math.max(0, Date.parse(attempt.finishedAt) - Date.parse(attempt.startedAt)),
+            count: Math.max(
+              0,
+              Date.parse(attempt.finishedAt) - Date.parse(attempt.startedAt)
+            ),
           }),
         },
         {
@@ -221,9 +257,12 @@ function AttemptFacts({
 
 /** How an attempt ended, in words. */
 function attemptText(t: Translator['t'], attempt: Attempt): string {
-  if (attempt.result === 'delivered') return t('admin.webhooks.result.delivered');
+  if (attempt.result === 'delivered')
+    return t('admin.webhooks.result.delivered');
   const why = failureText(t, attempt.errorClass, attempt.statusCode);
-  return attempt.result === 'retry' ? t('admin.webhooks.attempt.retry', { reason: why }) : why;
+  return attempt.result === 'retry'
+    ? t('admin.webhooks.attempt.retry', { reason: why })
+    : why;
 }
 
 /** The filters, the deliveries of the page and the links to the next. */
@@ -257,7 +296,13 @@ function History({
         note: t('admin.webhooks.redeliver.effect'),
         change: describedChange(
           'webhooks.deliveries.redeliver',
-          { path: { realmId, subscriptionId: webhook.id, deliveryId: delivery.id } },
+          {
+            path: {
+              realmId,
+              subscriptionId: webhook.id,
+              deliveryId: delivery.id,
+            },
+          },
           security,
           [
             {
@@ -285,21 +330,33 @@ function History({
         if (result !== null) {
           // The page as it is: the delivery keeps its place in the history.
           const place = cursor === null ? query : { ...query, cursor };
-          window.location.assign(usersHref(view, path, { ...place, done: 'redelivered' }));
+          window.location.assign(
+            usersHref(view, path, { ...place, done: 'redelivered' })
+          );
         }
       });
   };
 
   return (
-    <section aria-labelledby="deliveries-heading" className="flex flex-col gap-4">
+    <section
+      aria-labelledby="deliveries-heading"
+      className="flex flex-col gap-4"
+    >
       <Heading level={2} id="deliveries-heading">
         {t('admin.webhooks.deliveries.heading')}
       </Heading>
       <Text>
         {t('admin.webhooks.deliveries.body')}{' '}
-        <Link href={`${WEBHOOKS_DOCS}#retries`}>{t('admin.webhooks.deliveries.docs')}</Link>
+        <Link href={`${WEBHOOKS_DOCS}#retries`}>
+          {t('admin.webhooks.deliveries.docs')}
+        </Link>
       </Text>
-      <FilterForm panel={panel} webhook={webhook} catalog={catalog} view={view} />
+      <FilterForm
+        panel={panel}
+        webhook={webhook}
+        catalog={catalog}
+        view={view}
+      />
       {review.element}
       {deliveries.length === 0 ? (
         <Text data-deliveries-empty>
@@ -329,12 +386,19 @@ function History({
         </ul>
       )}
       {cursor === null && nextCursor === null ? null : (
-        <nav aria-label={t('admin.webhooks.deliveries.pages')} className="flex flex-wrap gap-4">
+        <nav
+          aria-label={t('admin.webhooks.deliveries.pages')}
+          className="flex flex-wrap gap-4"
+        >
           {cursor === null ? null : (
-            <Link href={usersHref(view, path, query)}>{t('admin.webhooks.deliveries.newest')}</Link>
+            <Link href={usersHref(view, path, query)}>
+              {t('admin.webhooks.deliveries.newest')}
+            </Link>
           )}
           {nextCursor === null ? null : (
-            <Link href={usersHref(view, path, { ...query, cursor: nextCursor })}>
+            <Link
+              href={usersHref(view, path, { ...query, cursor: nextCursor })}
+            >
               {t('admin.webhooks.deliveries.older')}
             </Link>
           )}
@@ -365,12 +429,15 @@ function FilterForm({
   const types = (catalog ?? []).filter(
     (entry) =>
       isTestEventType(entry.type) ||
-      (picked === 'all' ? webhook.categories.includes(entry.category) : picked.includes(entry.type))
+      (picked === 'all'
+        ? webhook.categories.includes(entry.category)
+        : picked.includes(entry.type))
   );
   const offered = [
     ...types.map((entry) => ({ type: entry.type, title: entry.title })),
     // One the list lacks stays chosen, such as a type the webhook no longer gets.
-    ...(filters.type === null || types.some((entry) => entry.type === filters.type)
+    ...(filters.type === null ||
+    types.some((entry) => entry.type === filters.type)
       ? []
       : [{ type: filters.type, title: titleOf(catalog, filters.type) }]),
   ];
@@ -388,7 +455,9 @@ function FilterForm({
       <input type="hidden" name="tab" value="deliveries" />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor={`${id}-result`}>{t('admin.webhooks.filter.result')}</Label>
+          <Label htmlFor={`${id}-result`}>
+            {t('admin.webhooks.filter.result')}
+          </Label>
           <select
             id={`${id}-result`}
             name="result"
@@ -404,7 +473,9 @@ function FilterForm({
           </select>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <Label htmlFor={`${id}-type`}>{t('admin.webhooks.filter.type')}</Label>
+          <Label htmlFor={`${id}-type`}>
+            {t('admin.webhooks.filter.type')}
+          </Label>
           <select
             id={`${id}-type`}
             name="type"
@@ -465,15 +536,23 @@ function DeliveryRow({
           <Heading level={3} id={`${id}-heading`} className="text-base">
             {title}
           </Heading>
-          <span className="text-sm font-medium">{resultName(t, delivery.status)}</span>
+          <span className="text-sm font-medium">
+            {resultName(t, delivery.status)}
+          </span>
           <span className="text-muted-foreground text-sm">
-            {t('admin.webhooks.deliveries.queued', { time: time(delivery.createdAt) })}
+            {t('admin.webhooks.deliveries.queued', {
+              time: time(delivery.createdAt),
+            })}
           </span>
           {delivery.nextAttemptAt === null ? null : (
             <span className="text-sm" data-next-attempt>
               {attempts.length === 0
-                ? t('admin.webhooks.deliveries.first', { time: time(delivery.nextAttemptAt) })
-                : t('admin.webhooks.deliveries.next', { time: time(delivery.nextAttemptAt) })}
+                ? t('admin.webhooks.deliveries.first', {
+                    time: time(delivery.nextAttemptAt),
+                  })
+                : t('admin.webhooks.deliveries.next', {
+                    time: time(delivery.nextAttemptAt),
+                  })}
             </span>
           )}
           <code className="text-muted-foreground font-mono text-xs break-all">
@@ -498,15 +577,31 @@ function DeliveryRow({
       {attempts.length === 0 ? null : (
         <details>
           <summary className="text-primary-text cursor-pointer text-sm underline-offset-4 hover:underline">
-            {t('admin.webhooks.deliveries.attempts', { count: attempts.length })}
+            {t('admin.webhooks.deliveries.attempts', {
+              count: attempts.length,
+            })}
           </summary>
-          <ol className="flex flex-col gap-4 pt-3" aria-labelledby={`${id}-heading`}>
+          <ol
+            className="flex flex-col gap-4 pt-3"
+            aria-labelledby={`${id}-heading`}
+          >
             {attempts.map((attempt, index) => (
-              <li key={`${attempt.startedAt}-${String(index)}`} data-attempt={attempt.result}>
-                <p id={`${id}-attempt-${String(index)}`} className="pb-1 text-sm font-semibold">
-                  {t('admin.webhooks.attempt.number', { number: attempt.attempt })}
+              <li
+                key={`${attempt.startedAt}-${String(index)}`}
+                data-attempt={attempt.result}
+              >
+                <p
+                  id={`${id}-attempt-${String(index)}`}
+                  className="pb-1 text-sm font-semibold"
+                >
+                  {t('admin.webhooks.attempt.number', {
+                    number: attempt.attempt,
+                  })}
                 </p>
-                <AttemptFacts attempt={attempt} labelledBy={`${id}-attempt-${String(index)}`} />
+                <AttemptFacts
+                  attempt={attempt}
+                  labelledBy={`${id}-attempt-${String(index)}`}
+                />
               </li>
             ))}
           </ol>

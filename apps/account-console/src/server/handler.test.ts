@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createTestApp, NONCE, TRACE_ID } from '../testing/render';
-import { createConsoleHandler, MAX_REQUEST_BODY_BYTES, reachesServerFunctions } from './handler';
+import {
+  createConsoleHandler,
+  MAX_REQUEST_BODY_BYTES,
+  reachesServerFunctions,
+} from './handler';
 import { contentSecurityPolicy, newNonce, securityHeaders } from './headers';
 
 const SECURITY_HEADERS = [
@@ -12,14 +16,22 @@ const SECURITY_HEADERS = [
 ];
 
 /** Every answer the handler can give, one request each. */
-const ANSWERS: ReadonlyArray<{ what: string; path: string; init?: RequestInit }> = [
+const ANSWERS: ReadonlyArray<{
+  what: string;
+  path: string;
+  init?: RequestInit;
+}> = [
   { what: 'the signed-out page', path: '/signed-out' },
   { what: 'a protected route', path: '/' },
   { what: 'a path no route matches', path: '/nowhere' },
   { what: 'a missing asset', path: '/assets/missing-abcdefgh.css' },
   { what: 'a server function', path: '/_serverFn/abc' },
   { what: 'the health route', path: '/health' },
-  { what: 'a method it refuses', path: '/signed-out', init: { method: 'POST' } },
+  {
+    what: 'a method it refuses',
+    path: '/signed-out',
+    init: { method: 'POST' },
+  },
   {
     what: 'a body over the limit',
     path: '/signed-out',
@@ -34,7 +46,9 @@ describe('the security headers', () => {
   it.each(ANSWERS)('are on $what', async ({ path, init }) => {
     const response = await createTestApp().fetch(path, init);
     for (const name of SECURITY_HEADERS) {
-      expect(response.headers.get(name), name).toBe(securityHeaders(NONCE)[name]);
+      expect(response.headers.get(name), name).toBe(
+        securityHeaders(NONCE)[name]
+      );
     }
   });
 
@@ -70,9 +84,9 @@ describe('the security headers', () => {
     });
     const nonces = new Set<string>();
     for (let i = 0; i < 5; i += 1) {
-      const policy = (await handler(new Request('https://account.example/signed-out'))).headers.get(
-        'content-security-policy'
-      );
+      const policy = (
+        await handler(new Request('https://account.example/signed-out'))
+      ).headers.get('content-security-policy');
       const nonce = /'nonce-([^']+)'/.exec(policy ?? '')?.[1];
       expect(nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
       nonces.add(nonce ?? '');
@@ -84,13 +98,16 @@ describe('the security headers', () => {
   it('are set on a redirect, whose headers cannot change, by a copy of it', async () => {
     const handler = createConsoleHandler({
       assets: (_request, next) => next(),
-      render: () => Response.redirect('https://account.example/signed-out', 307),
+      render: () =>
+        Response.redirect('https://account.example/signed-out', 307),
       log: () => undefined,
       newNonce: () => NONCE,
     });
     const response = await handler(new Request('https://account.example/'));
     expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('https://account.example/signed-out');
+    expect(response.headers.get('location')).toBe(
+      'https://account.example/signed-out'
+    );
     expect(response.headers.get('cache-control')).toBe('no-store');
     for (const name of SECURITY_HEADERS) {
       expect(response.headers.get(name)).toBe(securityHeaders(NONCE)[name]);
@@ -101,14 +118,24 @@ describe('the security headers', () => {
     const handler = createConsoleHandler({
       assets: () =>
         new Response('body{}', {
-          headers: { 'content-security-policy': 'script-src *', 'referrer-policy': 'unsafe-url' },
+          headers: {
+            'content-security-policy': 'script-src *',
+            'referrer-policy': 'unsafe-url',
+          },
         }),
-      render: () => new Response('<p>page</p>', { headers: { 'x-content-type-options': 'no' } }),
+      render: () =>
+        new Response('<p>page</p>', {
+          headers: { 'x-content-type-options': 'no' },
+        }),
       log: () => undefined,
       newNonce: () => NONCE,
     });
-    const asset = await handler(new Request('https://account.example/assets/app-abcdefgh.css'));
-    const page = await handler(new Request('https://account.example/signed-out'));
+    const asset = await handler(
+      new Request('https://account.example/assets/app-abcdefgh.css')
+    );
+    const page = await handler(
+      new Request('https://account.example/signed-out')
+    );
     for (const response of [asset, page]) {
       for (const name of SECURITY_HEADERS) {
         expect(response.headers.get(name)).toBe(securityHeaders(NONCE)[name]);
@@ -145,7 +172,9 @@ describe('the request rules', () => {
       expect(response.status, method).toBe(405);
       expect(response.headers.get('allow')).toBe('GET, HEAD');
     }
-    expect((await app.fetch('/signed-out', { method: 'HEAD' })).status).toBe(200);
+    expect((await app.fetch('/signed-out', { method: 'HEAD' })).status).toBe(
+      200
+    );
   });
 
   it('answer the health route, without storing it', async () => {
@@ -155,23 +184,37 @@ describe('the request rules', () => {
   });
 
   it('answer a missing asset with a 404 page that no cache keeps', async () => {
-    const response = await createTestApp().fetch('/assets/missing-abcdefgh.css');
+    const response = await createTestApp().fetch(
+      '/assets/missing-abcdefgh.css'
+    );
     expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.text()).toContain(TRACE_ID);
   });
 
   it('hand /assets/ to the asset server, and pages to the renderer, no-store', async () => {
-    const assets = vi.fn(() => new Response('body{}', { headers: { 'cache-control': 'x' } }));
-    const render = vi.fn(() => new Response('<p>page</p>', { headers: { 'cache-control': 'y' } }));
-    const handler = createConsoleHandler({ assets, render, log: () => undefined });
+    const assets = vi.fn(
+      () => new Response('body{}', { headers: { 'cache-control': 'x' } })
+    );
+    const render = vi.fn(
+      () => new Response('<p>page</p>', { headers: { 'cache-control': 'y' } })
+    );
+    const handler = createConsoleHandler({
+      assets,
+      render,
+      log: () => undefined,
+    });
 
-    const asset = await handler(new Request('https://account.example/assets/app-abcdefgh.css'));
+    const asset = await handler(
+      new Request('https://account.example/assets/app-abcdefgh.css')
+    );
     expect(asset.headers.get('cache-control')).toBe('x');
     expect(assets).toHaveBeenCalledOnce();
     expect(render).not.toHaveBeenCalled();
 
-    const page = await handler(new Request('https://account.example/signed-out'));
+    const page = await handler(
+      new Request('https://account.example/signed-out')
+    );
     expect(page.headers.get('cache-control')).toBe('no-store');
     expect(render).toHaveBeenCalledOnce();
   });
@@ -202,7 +245,9 @@ describe('the request rules', () => {
       '/%0D%0A/evil.example',
       '/%09/evil.example/signed-out',
     ]) {
-      const response = await handler(new Request(`https://account.example${path}`));
+      const response = await handler(
+        new Request(`https://account.example${path}`)
+      );
       expect(response.status, path).toBe(404);
       expect(response.headers.get('cache-control')).toBe('no-store');
     }
@@ -235,7 +280,9 @@ describe('the request rules', () => {
       newTraceId: () => TRACE_ID,
       newNonce: () => NONCE,
     });
-    const response = await handler(new Request('https://account.example/assets/app-abcdefgh.css'));
+    const response = await handler(
+      new Request('https://account.example/assets/app-abcdefgh.css')
+    );
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
     for (const name of SECURITY_HEADERS) {
@@ -243,7 +290,11 @@ describe('the request rules', () => {
     }
     expect(await response.text()).toContain(TRACE_ID);
     expect(logged).toEqual([
-      ['error', 'a request failed', { traceId: TRACE_ID, error: 'Error: the asset server failed' }],
+      [
+        'error',
+        'a request failed',
+        { traceId: TRACE_ID, error: 'Error: the asset server failed' },
+      ],
     ]);
   });
 
@@ -255,7 +306,9 @@ describe('the request rules', () => {
       log: (...line) => logged.push(line),
       newTraceId: () => TRACE_ID,
     });
-    const response = await handler(new Request('https://account.example/signed-out?q=secret'));
+    const response = await handler(
+      new Request('https://account.example/signed-out?q=secret')
+    );
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.text()).toContain(TRACE_ID);
@@ -263,7 +316,11 @@ describe('the request rules', () => {
       [
         'error',
         'a page failed to render',
-        { traceId: TRACE_ID, path: '/signed-out', error: 'Error: the renderer failed' },
+        {
+          traceId: TRACE_ID,
+          path: '/signed-out',
+          error: 'Error: the renderer failed',
+        },
       ],
     ]);
   });
@@ -276,9 +333,15 @@ describe('the request rules', () => {
       log: (...line) => logged.push(line),
       newTraceId: () => TRACE_ID,
     });
-    expect((await handler(new Request('https://account.example/x'))).status).toBe(500);
+    expect(
+      (await handler(new Request('https://account.example/x'))).status
+    ).toBe(500);
     expect(logged).toEqual([
-      ['error', 'a page failed to render', { traceId: TRACE_ID, path: '/x', status: 500 }],
+      [
+        'error',
+        'a page failed to render',
+        { traceId: TRACE_ID, path: '/x', status: 500 },
+      ],
     ]);
   });
 });

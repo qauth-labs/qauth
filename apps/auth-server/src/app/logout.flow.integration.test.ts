@@ -2,9 +2,21 @@ import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signInInBrowser } from '../testing/browser-sign-in';
 import {
@@ -18,10 +30,17 @@ import {
   registerPasswordAccount,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { type AtPage, type FlowBrowser, flowBrowser } from '../testing/flow-browser';
+import {
+  type AtPage,
+  type FlowBrowser,
+  flowBrowser,
+} from '../testing/flow-browser';
 import { failOnce, failTransactionOnce } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
-import { SESSION_COOKIE, sessionIdOfCookie } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionIdOfCookie,
+} from '../testing/session-cookie-value';
 
 /**
  * The walks of `core.logout` (graphs/flows/core/logout, #675) on the real server, with Postgres and Redis:
@@ -88,7 +107,9 @@ describe(`${flowId}, on the real server`, () => {
     });
     app = server.app;
     browser = flowBrowser(app, ORIGIN);
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
     vetted = await newClient(true);
     unvetted = await newClient(false);
   }, 240_000);
@@ -135,7 +156,9 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   /** A browser signed in to `accounts` new accounts, the last one active. */
-  async function signedIn(accounts = 1): Promise<{ jar: CookieJar; people: Person[] }> {
+  async function signedIn(
+    accounts = 1
+  ): Promise<{ jar: CookieJar; people: Person[] }> {
     const jar = new CookieJar();
     const people: Person[] = [];
     for (let n = 0; n < accounts; n += 1) {
@@ -145,12 +168,20 @@ describe(`${flowId}, on the real server`, () => {
     }
     return { jar, people };
   }
-  const sidOf = (jar: CookieJar) => sessionIdOfCookie(defined(jar.get(SESSION_COOKIE)));
+  const sidOf = (jar: CookieJar) =>
+    sessionIdOfCookie(defined(jar.get(SESSION_COOKIE)));
 
   /** An ID token the app holds of `userId`, for the session `sid`. */
   const idToken = (userId: string, sid: string, { clientId } = vetted) =>
-    app.jwtUtils.signIdToken({ id: realmId }, { sub: userId, audience: clientId, sid });
-  const hintFor = async (jar: CookieJar, person: Person | undefined, client = vetted) => ({
+    app.jwtUtils.signIdToken(
+      { id: realmId },
+      { sub: userId, audience: clientId, sid }
+    );
+  const hintFor = async (
+    jar: CookieJar,
+    person: Person | undefined,
+    client = vetted
+  ) => ({
     id_token_hint: await idToken(defined(person).userId, sidOf(jar), client),
   });
 
@@ -193,7 +224,13 @@ describe(`${flowId}, on the real server`, () => {
     );
     const actor = { type: 'user', id: userId } as const;
     for (const { id: sid } of rows) {
-      await app.sessionService.revoke({ realmId, sid, userId, reason: 'sign_out', actor });
+      await app.sessionService.revoke({
+        realmId,
+        sid,
+        userId,
+        reason: 'sign_out',
+        actor,
+      });
     }
   }
 
@@ -204,8 +241,12 @@ describe(`${flowId}, on the real server`, () => {
   });
   const BACK_WITH_STATE = `${RETURN_URI}?state=${STATE}`;
   const endSession = (jar: CookieJar, params: Params = {}) =>
-    browser.get(jar, `/oauth/end-session?${new URLSearchParams(params).toString()}`);
-  const status = (jar: CookieJar) => browser.get(jar, '/oauth/end-session/status');
+    browser.get(
+      jar,
+      `/oauth/end-session?${new URLSearchParams(params).toString()}`
+    );
+  const status = (jar: CookieJar) =>
+    browser.get(jar, '/oauth/end-session/status');
 
   /** One walk, whose `run` answers with a response of the server. */
   const answers = (
@@ -214,8 +255,9 @@ describe(`${flowId}, on the real server`, () => {
     ends: string,
     run: () => Promise<LightMyRequestResponse>
   ) =>
-    walk({ given: { method: 'get', logoutOnly: 'none', ...given }, events, ends }, async () =>
-      httpAnswer(await run())
+    walk(
+      { given: { method: 'get', logoutOnly: 'none', ...given }, events, ends },
+      async () => httpAnswer(await run())
     );
   const ends = (
     given: Given,
@@ -241,11 +283,13 @@ describe(`${flowId}, on the real server`, () => {
       vi.restoreAllMocks();
       return response;
     });
-  const eventStore: Fault = () => failOnce(app.repositories.events, 'emitInOwnTransaction');
+  const eventStore: Fault = () =>
+    failOnce(app.repositories.events, 'emitInOwnTransaction');
   const sessionStore: Fault = () => failOnce(app.sessionService, 'revoke');
   const interactionStore: Fault = () => failTransactionOnce(app.redis);
 
-  const withErrorPage = <T>(run: () => Promise<T>) => browser.withErrorPage(realmId, run);
+  const withErrorPage = <T>(run: () => Promise<T>) =>
+    browser.withErrorPage(realmId, run);
   /** One walk in a realm that names its error page, which says `says`. */
   const endsOnErrorPage = (
     given: Given,
@@ -278,16 +322,29 @@ describe(`${flowId}, on the real server`, () => {
   describe('an app asks for a sign-out', () => {
     it('is refused before the request is read', async () => {
       await ends({ host: 'unknown' }, 'misdirected_request.host', () =>
-        app.inject({ url: '/oauth/end-session', headers: { host: 'elsewhere.example.net' } })
+        app.inject({
+          url: '/oauth/end-session',
+          headers: { host: 'elsewhere.example.net' },
+        })
       );
-      await ends({ overLimit: true }, 'too_many_requests.end_session_limit', async () => {
-        const tooMany = () =>
-          app.inject({ url: '/oauth/end-session', remoteAddress: '203.0.113.92' });
-        for (let n = 0; n < RATE_LIMIT; n += 50) {
-          await Promise.all(Array.from({ length: 50 }, tooMany));
+      await ends(
+        { overLimit: true },
+        'too_many_requests.end_session_limit',
+        async () => {
+          const tooMany = () =>
+            app.inject({
+              url: '/oauth/end-session',
+              remoteAddress: '203.0.113.92',
+            });
+          for (let n = 0; n < RATE_LIMIT; n += 50) {
+            await Promise.all(Array.from({ length: 50 }, tooMany));
+          }
+          return app.inject({
+            url: '/oauth/end-session',
+            remoteAddress: '203.0.113.92',
+          });
         }
-        return app.inject({ url: '/oauth/end-session', remoteAddress: '203.0.113.92' });
-      });
+      );
       await ends({ params: 'malformed' }, 'validation_error.params', () =>
         app.inject({ url: '/oauth/end-session?state=one&state=two' })
       );
@@ -314,16 +371,26 @@ describe(`${flowId}, on the real server`, () => {
       const disabled = await newClient(true);
       await change(disabled, 'enabled = false');
       const uri = { post_logout_redirect_uri: RETURN_URI };
-      const elsewhere = { post_logout_redirect_uri: 'https://client.example.com/other' };
+      const elsewhere = {
+        post_logout_redirect_uri: 'https://client.example.com/other',
+      };
       const refusals: readonly (readonly [Given, string, Params])[] = [
-        [{ clientGate: 'mismatch' }, 'client_mismatch', { ...hint, client_id: unvetted.clientId }],
+        [
+          { clientGate: 'mismatch' },
+          'client_mismatch',
+          { ...hint, client_id: unvetted.clientId },
+        ],
         [{ ...ASKED, returnTo: 'noClient' }, 'return_without_client', uri],
         [
           { returnTo: 'unregistered' },
           'return_not_registered',
           { ...back(), ...hint, ...elsewhere },
         ],
-        [{ ...ASKED, returnTo: 'clientUnusable' }, 'return_client_unusable', back(disabled)],
+        [
+          { ...ASKED, returnTo: 'clientUnusable' },
+          'return_client_unusable',
+          back(disabled),
+        ],
       ];
       for (const [given, state, params] of refusals) {
         await ends(given, `invalid_request.${state}`, () =>
@@ -346,7 +413,11 @@ describe(`${flowId}, on the real server`, () => {
 
   describe("the app's ID token names an account of the browser", () => {
     /** A request with the hint of the account that signed in last. */
-    async function hinted(accounts: number, params: (client: Client) => Params, client = vetted) {
+    async function hinted(
+      accounts: number,
+      params: (client: Client) => Params,
+      client = vetted
+    ) {
       const { jar, people } = await signedIn(accounts);
       const hint = await hintFor(jar, people.at(-1), client);
       const response = await endSession(jar, { ...hint, ...params(client) });
@@ -361,7 +432,9 @@ describe(`${flowId}, on the real server`, () => {
         expect(returned.headers['location']).toBe(BACK_WITH_STATE);
         return returned;
       });
-      await ends(NOWHERE, 'signed_out.page', () => says(hinted(1, nowhere), 'You are signed out'));
+      await ends(NOWHERE, 'signed_out.page', () =>
+        says(hinted(1, nowhere), 'You are signed out')
+      );
       await ends(UNVETTED, 'signed_out.offered', () =>
         says(hinted(1, back, unvetted), 'Continue to auth.example.com')
       );
@@ -379,8 +452,11 @@ describe(`${flowId}, on the real server`, () => {
 
     it("goes to the realm's error page where it names one", async () => {
       await withErrorPage(async () => {
-        await endsOnErrorPage(NOWHERE, 'signed_out.error_page', finished(true), () =>
-          hinted(1, nowhere)
+        await endsOnErrorPage(
+          NOWHERE,
+          'signed_out.error_page',
+          finished(true),
+          () => hinted(1, nowhere)
         );
         await endsOnErrorPage(
           { ...NOWHERE, otherAccounts: 'some' },
@@ -392,7 +468,12 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is answered an error while a store fails', async () => {
-      const fails = (outcome: readonly WalkEvent[], state: string, fault: Fault, left: number) =>
+      const fails = (
+        outcome: readonly WalkEvent[],
+        state: string,
+        fault: Fault,
+        left: number
+      ) =>
         breaks({}, ['END_SESSION', ...outcome], state, fault, async (fail) => {
           const { jar, people } = await signedIn();
           const params = { ...back(), ...(await hintFor(jar, people[0])) };
@@ -410,11 +491,15 @@ describe(`${flowId}, on the real server`, () => {
     const nobody = (params: Params = {}) => endSession(new CookieJar(), params);
 
     it('has nothing to end, and goes back to the app or to a page', async () => {
-      await ends({ ...NOBODY, hint: 'absent' }, 'nothing_to_end.returned', async () => {
-        const returned = await nobody(back());
-        expect(returned.headers['location']).toBe(BACK_WITH_STATE);
-        return returned;
-      });
+      await ends(
+        { ...NOBODY, hint: 'absent' },
+        'nothing_to_end.returned',
+        async () => {
+          const returned = await nobody(back());
+          expect(returned.headers['location']).toBe(BACK_WITH_STATE);
+          return returned;
+        }
+      );
       await ends({ ...NOBODY, ...NOWHERE }, 'nothing_to_end.page', () =>
         says(nobody(), 'You are signed out')
       );
@@ -432,10 +517,16 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is answered an error while the event store fails', async () => {
-      await breaks(NOBODY, ['END_SESSION', 'FAIL.server'], 'event_store', eventStore, (fail) => {
-        fail();
-        return nobody(back());
-      });
+      await breaks(
+        NOBODY,
+        ['END_SESSION', 'FAIL.server'],
+        'event_store',
+        eventStore,
+        (fail) => {
+          fail();
+          return nobody(back());
+        }
+      );
     });
 
     describe('and the ID token names the session a sign-up left', () => {
@@ -449,7 +540,9 @@ describe(`${flowId}, on the real server`, () => {
         const person = defined(people[0]);
         await endElsewhere(person);
         const sid = await logoutOnlySession(person);
-        const hint = { id_token_hint: await idToken(person.userId, sid, client) };
+        const hint = {
+          id_token_hint: await idToken(person.userId, sid, client),
+        };
         fail();
         return {
           response: await endSession(jar, { ...params, ...hint }),
@@ -481,12 +574,23 @@ describe(`${flowId}, on the real server`, () => {
       });
 
       it('is answered an error while a store fails', async () => {
-        const fails = (outcome: readonly WalkEvent[], state: string, fault: Fault, live: number) =>
-          breaks(LOGOUT_ONLY, ['END_SESSION', ...outcome], state, fault, async (fail) => {
-            const { response, left } = await leaves(back(), vetted, fail);
-            expect(left).toBe(live);
-            return response;
-          });
+        const fails = (
+          outcome: readonly WalkEvent[],
+          state: string,
+          fault: Fault,
+          live: number
+        ) =>
+          breaks(
+            LOGOUT_ONLY,
+            ['END_SESSION', ...outcome],
+            state,
+            fault,
+            async (fail) => {
+              const { response, left } = await leaves(back(), vetted, fail);
+              expect(left).toBe(live);
+              return response;
+            }
+          );
         await fails(['FAIL.server'], 'session_store', sessionStore, 1);
         await fails(['DONE', 'FAIL.server'], 'event_store', eventStore, 0);
       });
@@ -501,7 +605,11 @@ describe(`${flowId}, on the real server`, () => {
     /** The confirm step, for a browser signed in to `accounts` accounts. */
     async function ask(params: Params = {}, accounts = 1): Promise<Asked> {
       const { jar, people } = await signedIn(accounts);
-      const at = await browser.expectAt(jar, await endSession(jar, params), 'logout_confirm');
+      const at = await browser.expectAt(
+        jar,
+        await endSession(jar, params),
+        'logout_confirm'
+      );
       return { at, people };
     }
     const SIGN_OUT = { decision: 'logout' };
@@ -530,7 +638,11 @@ describe(`${flowId}, on the real server`, () => {
         [...AT_STEP, 'READ_PERSONAL']
       );
       await walk(
-        { given, events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' },
+        {
+          given,
+          events: [...AT_STEP, 'READ_PERSONAL', 'READ'],
+          ends: 'showingStep',
+        },
         step
       );
       expect(await liveOf(people)).toBe(1);
@@ -554,7 +666,8 @@ describe(`${flowId}, on the real server`, () => {
       await ends(
         { ...ASKED, ...NOWHERE },
         'signed_out.confirmed_page',
-        async () => goesTo(await browser.answer((await ask()).at, SIGN_OUT), STATUS_PAGE),
+        async () =>
+          goesTo(await browser.answer((await ask()).at, SIGN_OUT), STATUS_PAGE),
         ANSWERED
       );
       // The app dropped its return URI while the page was open.
@@ -607,7 +720,14 @@ describe(`${flowId}, on the real server`, () => {
         );
       const declines = { decision: 'stay' };
       const answersStay = (at: AtPage) => browser.answer(at, STAY);
-      await stays(declines, 'stayed.returned', back(), BACK_WITH_STATE, ANSWERED, answersStay);
+      await stays(
+        declines,
+        'stayed.returned',
+        back(),
+        BACK_WITH_STATE,
+        ANSWERED,
+        answersStay
+      );
       await stays(
         { ...declines, ...NOWHERE },
         'stayed.page',
@@ -618,7 +738,14 @@ describe(`${flowId}, on the real server`, () => {
       );
       const cancel = (at: AtPage) => browser.cancel(at);
       const cancelled: WalkEvent[] = [...AT_STEP, 'CANCEL'];
-      await stays({}, 'stayed.returned', back(), BACK_WITH_STATE, cancelled, cancel);
+      await stays(
+        {},
+        'stayed.returned',
+        back(),
+        BACK_WITH_STATE,
+        cancelled,
+        cancel
+      );
       await stays(
         {},
         'stayed.returned',
@@ -636,7 +763,9 @@ describe(`${flowId}, on the real server`, () => {
       const gone = { ...ASKED, sessionAtFinish: 'ended' };
       const late = async (params: Params, fields: Params) => {
         const { at, people } = await ask(params);
-        return browser.answer(at, fields, { meanwhile: () => endElsewhere(defined(people[0])) });
+        return browser.answer(at, fields, {
+          meanwhile: () => endElsewhere(defined(people[0])),
+        });
       };
       await ends(
         gone,
@@ -693,17 +822,23 @@ describe(`${flowId}, on the real server`, () => {
         'invalid_answer.grammar',
         async () => {
           const { at, people } = await ask();
-          const refused = await browser.answer(at, { decision: 'later' }, { json: true });
+          const refused = await browser.answer(
+            at,
+            { decision: 'later' },
+            { json: true }
+          );
           expect(await liveOf(people)).toBe(1);
           return refused;
         },
         ANSWERED
       );
-      const later = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
+      const later = () =>
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
       await ends(
         ASKED,
         'interaction_expired.finished_late',
-        async () => browser.answer((await ask()).at, SIGN_OUT, { meanwhile: later }),
+        async () =>
+          browser.answer((await ask()).at, SIGN_OUT, { meanwhile: later }),
         [...ANSWERED, 'FAIL.expired']
       );
       vi.useRealTimers();
@@ -758,9 +893,17 @@ describe(`${flowId}, on the real server`, () => {
       await fails({}, SIGN_OUT, SECOND, 'session_store', sessionStore);
       await fails(all, SIGN_OUT_OF_ALL, SECOND, 'session_store', sessionStore);
       const signOutEvent: Fault = () =>
-        failOnce(app.repositories.events, 'emitInOwnTransaction', { after: EVENTS_OF_AN_ANSWER });
+        failOnce(app.repositories.events, 'emitInOwnTransaction', {
+          after: EVENTS_OF_AN_ANSWER,
+        });
       await fails({}, SIGN_OUT, THIRD, 'event_store', signOutEvent);
-      await fails({ decision: 'stay' }, STAY, SECOND, 'event_store', signOutEvent);
+      await fails(
+        { decision: 'stay' },
+        STAY,
+        SECOND,
+        'event_store',
+        signOutEvent
+      );
       await fails(
         { sessionAtFinish: 'ended' },
         SIGN_OUT,
@@ -784,13 +927,33 @@ describe(`${flowId}, on the real server`, () => {
       const { jar } = await signedIn();
       const none = () => status(new CookieJar());
       const some = () => status(browser.copyOf(jar));
-      await ends(NOBODY, 'status.signed_out', () => says(none(), 'You are signed out'), ['STATUS']);
-      await ends({}, 'status.signed_in', () => says(some(), 'You are still signed in'), ['STATUS']);
+      await ends(
+        NOBODY,
+        'status.signed_out',
+        () => says(none(), 'You are signed out'),
+        ['STATUS']
+      );
+      await ends(
+        {},
+        'status.signed_in',
+        () => says(some(), 'You are still signed in'),
+        ['STATUS']
+      );
       await withErrorPage(async () => {
-        await endsOnErrorPage(NOBODY, 'status.error_page_signed_out', finished(true), none, [
-          'STATUS',
-        ]);
-        await endsOnErrorPage({}, 'status.error_page_signed_in', finished(false), some, ['STATUS']);
+        await endsOnErrorPage(
+          NOBODY,
+          'status.error_page_signed_out',
+          finished(true),
+          none,
+          ['STATUS']
+        );
+        await endsOnErrorPage(
+          {},
+          'status.error_page_signed_in',
+          finished(false),
+          some,
+          ['STATUS']
+        );
       });
     });
   });

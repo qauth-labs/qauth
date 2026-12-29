@@ -1,4 +1,7 @@
-import { InvalidClientError, TooManyRequestsError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 

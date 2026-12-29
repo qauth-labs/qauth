@@ -70,7 +70,9 @@ export function upstreamWaitingPage(opts: {
     body: html`<h1>${UPSTREAM_WAITING_TITLE}</h1>
       <p role="status">Taking you to ${providerName} to sign in.</p>
       <a class="alt-action" href="${redirectTo}">Continue to ${providerName}</a>
-      <a class="footer-link" href="${wayBack}">Choose another way to sign in</a>`,
+      <a class="footer-link" href="${wayBack}"
+        >Choose another way to sign in</a
+      >`,
   });
 }
 
@@ -91,12 +93,18 @@ export function upstreamErrorPage(opts: {
     cspNonce,
     title: UPSTREAM_ERROR_TITLE,
     body: html`<h1>${UPSTREAM_ERROR_TITLE}</h1>
-      <p role="alert">Something went wrong while signing you in. Please start again.</p>
-      <p class="hint">If you contact support, give them this trace id: <code>${traceId}</code></p>
+      <p role="alert">
+        Something went wrong while signing you in. Please start again.
+      </p>
+      <p class="hint">
+        If you contact support, give them this trace id: <code>${traceId}</code>
+      </p>
       ${
         wayBack === undefined
           ? ''
-          : html`<a class="alt-action" href="${wayBack}">Start signing in again</a>`
+          : html`<a class="alt-action" href="${wayBack}"
+              >Start signing in again</a
+            >`
       }`,
   });
 }

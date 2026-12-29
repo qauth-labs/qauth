@@ -71,7 +71,17 @@ export const PUBLISHED_EXAMPLE_SECRETS: readonly {
 ];
 
 /** Members that hold private or symmetric key material, in any key type. */
-const SECRET_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
+const SECRET_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'oth',
+  'k',
+  'priv',
+] as const;
 
 /** Public key members: beside a private member, they mark an object as a key without a `kty`. */
 const PUBLIC_KEY_MEMBERS = ['crv', 'x', 'y', 'n', 'e', 'pub'] as const;
@@ -97,14 +107,19 @@ function isObject(value: unknown): value is Json {
 /** A base64url segment's JSON object, or undefined when it holds none. */
 function decodeSegment(segment: string): Json | undefined {
   try {
-    const value: unknown = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
+    const value: unknown = JSON.parse(
+      Buffer.from(segment, 'base64url').toString('utf8')
+    );
     return isObject(value) ? value : undefined;
   } catch {
     return undefined;
   }
 }
 
-function decodesToThrowawayText(value: unknown, encoding: 'base64' | 'base64url'): boolean {
+function decodesToThrowawayText(
+  value: unknown,
+  encoding: 'base64' | 'base64url'
+): boolean {
   return (
     typeof value === 'string' &&
     THROWAWAY_TEXT.test(Buffer.from(value, encoding).toString('latin1'))
@@ -129,7 +144,8 @@ function isDerPrivateKey(value: string): boolean {
     const lengthBytes = length & 0x7f;
     if (lengthBytes === 0 || lengthBytes > 3) return false;
     length = 0;
-    for (let i = 0; i < lengthBytes; i += 1) length = length * 256 + bytes.readUInt8(2 + i);
+    for (let i = 0; i < lengthBytes; i += 1)
+      length = length * 256 + bytes.readUInt8(2 + i);
     offset = 2 + lengthBytes;
   }
   if (offset + length !== bytes.length) return false;
@@ -151,7 +167,9 @@ function isKeyObject(value: Json): boolean {
 
 function isPublishedExample(jwk: Json): boolean {
   return PUBLISHED_EXAMPLE_KEYS.some(({ jwk: example }) => {
-    const members = Object.keys(jwk).filter((key) => key !== 'alg' && key !== 'use');
+    const members = Object.keys(jwk).filter(
+      (key) => key !== 'alg' && key !== 'use'
+    );
     return (
       members.length === Object.keys(example).length &&
       members.every((key) => jwk[key] === example[key])
@@ -159,11 +177,17 @@ function isPublishedExample(jwk: Json): boolean {
   });
 }
 
-function checkJwk(jwk: Json, path: string, report: (path: string, message: string) => void): void {
+function checkJwk(
+  jwk: Json,
+  path: string,
+  report: (path: string, message: string) => void
+): void {
   const kid = jwk['kid'];
   const labelled =
     (typeof kid === 'string' && kid.startsWith(THROWAWAY_KID_PREFIX)) ||
-    (kid === undefined && jwk['kty'] === 'oct' && decodesToThrowawayText(jwk['k'], 'base64url'));
+    (kid === undefined &&
+      jwk['kty'] === 'oct' &&
+      decodesToThrowawayText(jwk['k'], 'base64url'));
   if (labelled) return;
   const secrets = SECRET_MEMBERS.filter((member) => member in jwk);
   if (secrets.length > 0) {
@@ -187,7 +211,9 @@ function scanValue(
   report: (path: string, message: string) => void
 ): void {
   if (Array.isArray(value)) {
-    value.forEach((item, index) => scanValue(item, `${path}[${index}]`, report));
+    value.forEach((item, index) =>
+      scanValue(item, `${path}[${index}]`, report)
+    );
     return;
   }
   if (isObject(value)) {
@@ -199,7 +225,10 @@ function scanValue(
   }
   if (typeof value !== 'string') return;
   if (value.includes('-----BEGIN')) {
-    report(path, 'a PEM block: a vector carries keys as JWKs marked as throwaway test keys');
+    report(
+      path,
+      'a PEM block: a vector carries keys as JWKs marked as throwaway test keys'
+    );
   }
   if (isDerPrivateKey(value)) {
     report(
@@ -208,8 +237,13 @@ function scanValue(
     );
   }
   if (value.startsWith('whsec_')) {
-    const published = PUBLISHED_EXAMPLE_SECRETS.some((example) => example.value === value);
-    if (!published && !decodesToThrowawayText(value.slice('whsec_'.length), 'base64')) {
+    const published = PUBLISHED_EXAMPLE_SECRETS.some(
+      (example) => example.value === value
+    );
+    if (
+      !published &&
+      !decodesToThrowawayText(value.slice('whsec_'.length), 'base64')
+    ) {
       report(
         path,
         'a webhook secret must decode to text saying it is a throwaway test secret, or be a published example listed in keys.ts'
@@ -232,24 +266,33 @@ function scanValue(
   for (const run of value.split(NOT_COMPACT_JOSE)) {
     const parts = run.split('.');
     const [header, payload] = parts;
-    if (header === undefined || payload === undefined || parts.length < 3) continue;
+    if (header === undefined || payload === undefined || parts.length < 3)
+      continue;
     const decodedHeader = decodeSegment(header);
     if (decodedHeader === undefined) continue;
     scanValue(decodedHeader, `${path}<header>`, report);
     const decodedPayload = decodeSegment(payload);
-    if (decodedPayload !== undefined) scanValue(decodedPayload, `${path}<payload>`, report);
+    if (decodedPayload !== undefined)
+      scanValue(decodedPayload, `${path}<payload>`, report);
   }
 }
 
 /** Every key the scan refuses in one parsed vector file. */
-export function scanVectorKeys(value: unknown, file = 'vector file'): KeyFinding[] {
+export function scanVectorKeys(
+  value: unknown,
+  file = 'vector file'
+): KeyFinding[] {
   const findings: KeyFinding[] = [];
-  scanValue(value, '', (path, message) => findings.push({ file, path, message }));
+  scanValue(value, '', (path, message) =>
+    findings.push({ file, path, message })
+  );
   return findings;
 }
 
 /** Scan every vector file in the tree. */
-export function scanVectorTreeKeys(root: string = findRepositoryRoot()): KeyFinding[] {
+export function scanVectorTreeKeys(
+  root: string = findRepositoryRoot()
+): KeyFinding[] {
   return listVectorFiles(root).flatMap((relativePath) => {
     const file = `${VECTORS_DIR}/${relativePath.split(sep).join('/')}`;
     let value: unknown;

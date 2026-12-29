@@ -2,12 +2,27 @@ import { randomUUID } from 'node:crypto';
 
 import { sessionCacheKey } from '@qauth-labs/fastify-plugin-sessions';
 import type * as SharedErrors from '@qauth-labs/shared-errors';
-import { ACCOUNT_STATUS_PATH, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  ACCOUNT_STATUS_PATH,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   backdateWalletPresentationSignal,
@@ -28,7 +43,11 @@ import {
   withoutNonces,
   withoutProfileFields,
 } from '../testing/e2e-harness';
-import { type AtPage, type FlowBrowser, flowBrowser } from '../testing/flow-browser';
+import {
+  type AtPage,
+  type FlowBrowser,
+  flowBrowser,
+} from '../testing/flow-browser';
 import { failOnce } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { leavePageTarget } from '../testing/leave-page';
@@ -41,7 +60,12 @@ import {
   type MockWallet,
 } from '../testing/mock-wallet';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
-import { REDIRECT_URI, STATE, type Waiting, walletWalks } from '../testing/wallet-walks';
+import {
+  REDIRECT_URI,
+  STATE,
+  type Waiting,
+  walletWalks,
+} from '../testing/wallet-walks';
 import { WALLET_RETURN_CODE_TTL_MS } from './constants';
 
 /**
@@ -68,7 +92,8 @@ type Device = 'this' | 'other';
 type Fault = { readonly failed: () => boolean };
 
 /** `count` effects that end well before the event after them. */
-const done = (count: number): WalkEvent[] => Array.from({ length: count }, () => 'DONE');
+const done = (count: number): WalkEvent[] =>
+  Array.from({ length: count }, () => 'DONE');
 
 /** A link up to the page that waits, the wallet's return, the question, the answer to it and the link. */
 const LINK_STARTED: WalkEvent[] = ['OPEN', 'OPEN_HERE', 'DONE'];
@@ -123,7 +148,9 @@ describe('the wallet, on the real server', () => {
 
   /** A wallet with a credential of someone no walk had before. */
   const walletOf = async (from = issuer, name: string = randomUUID()) =>
-    createMockWallet([await from.issue({ claims: { given_name: name, family_name: 'Doe' } })]);
+    createMockWallet([
+      await from.issue({ claims: { given_name: name, family_name: 'Doe' } }),
+    ]);
 
   /** A server for the walks of one `describe`. */
   function deployed(overrides: Readonly<Record<string, string>> = {}) {
@@ -148,12 +175,16 @@ describe('the wallet, on the real server', () => {
         OID4VP_SUBJECT_RESOLUTION: 'asserted-lookup',
         OID4VP_SUBJECT_BINDING_CLAIMS: 'given_name,family_name',
         OID4VP_ISSUER_JWKS: issuerJwksConfig([issuer]),
-        OID4VP_TRUSTED_ISSUERS: JSON.stringify({ [E2E_REALM_NAME]: [TRUSTED_ISSUER] }),
+        OID4VP_TRUSTED_ISSUERS: JSON.stringify({
+          [E2E_REALM_NAME]: [TRUSTED_ISSUER],
+        }),
         ...overrides,
       });
       const { app } = server;
       await withoutProfileFields(app);
-      const realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+      const realmId = defined(
+        await app.repositories.realms.findByName(E2E_REALM_NAME)
+      ).id;
       const clientId = `wallet-walk-${randomUUID()}`;
       await app.repositories.oauthClients.create({
         realmId,
@@ -161,7 +192,13 @@ describe('the wallet, on the real server', () => {
         clientSecretHash: 'unused',
         tokenEndpointAuthMethod: 'private_key_jwt',
         jwks: {
-          keys: [{ kty: 'OKP', crv: 'Ed25519', x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo' }],
+          keys: [
+            {
+              kty: 'OKP',
+              crv: 'Ed25519',
+              x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+            },
+          ],
         },
         name: 'Wallet walks app',
         redirectUris: [REDIRECT_URI],
@@ -197,7 +234,9 @@ describe('the wallet, on the real server', () => {
       const { version } = defined(await on.app.policyStore.get(on.realmId));
       await on.app.policyStore.update(
         on.realmId,
-        { signIn: signInPolicy } as Parameters<typeof on.app.policyStore.update>[1],
+        { signIn: signInPolicy } as Parameters<
+          typeof on.app.policyStore.update
+        >[1],
         { expectedVersion: version }
       );
       on.app.realmHostCache.clear();
@@ -231,24 +270,31 @@ describe('the wallet, on the real server', () => {
 
   const eventsFail = (app: FastifyInstance, type: string) =>
     failOnce(app.repositories.events, 'emitInOwnTransaction', {
-      when: (event) => (event as { type: string }).type === `urn:qauth:event:${type}:v1-rc.0`,
+      when: (event) =>
+        (event as { type: string }).type === `urn:qauth:event:${type}:v1-rc.0`,
     });
   const requestFails = (app: FastifyInstance) =>
     failOnce(app.repositories.oid4vpRequestStates, 'create');
   /** What the client of the signer service throws, where the request it signs is made. */
   async function signerIsAway(app: FastifyInstance) {
     // The class of the booted server, whose modules the boot loaded anew.
-    const errors = await vi.importActual<typeof SharedErrors>('@qauth-labs/shared-errors');
+    const errors = await vi.importActual<typeof SharedErrors>(
+      '@qauth-labs/shared-errors'
+    );
     return vi
       .spyOn(app.repositories.oid4vpRequestStates, 'create')
       .mockRejectedValueOnce(
-        new errors.TemporarilyUnavailableError(3, { reason: 'signer_unreachable' })
+        new errors.TemporarilyUnavailableError(3, {
+          reason: 'signer_unreachable',
+        })
       );
   }
 
   /** The one page of every refused return, which names nothing. */
   let refusalPage: string | undefined;
-  function expectRefusal(response: LightMyRequestResponse): LightMyRequestResponse {
+  function expectRefusal(
+    response: LightMyRequestResponse
+  ): LightMyRequestResponse {
     const page = withoutNonces(response.body);
     expect(decodeHtmlEntities(page)).toContain(REFUSAL_TITLE);
     refusalPage ??= page;
@@ -259,7 +305,8 @@ describe('the wallet, on the real server', () => {
     expect(decodeHtmlEntities(response.body)).toContain(words);
     return response;
   };
-  const wellFormedCode = () => Buffer.from(randomUUID().replaceAll('-', '')).toString('base64url');
+  const wellFormedCode = () =>
+    Buffer.from(randomUUID().replaceAll('-', '')).toString('base64url');
 
   /** The way to a link, and what came of it, in one deployment. */
   function linker(on: ReturnType<typeof deployed>) {
@@ -271,11 +318,16 @@ describe('the wallet, on the real server', () => {
     }
     let someone: ReturnType<typeof person> | undefined;
     /** The browser of the same person, for one walk. */
-    const signedIn = async () => on.browser.copyOf((await (someone ??= person())).jar);
+    const signedIn = async () =>
+      on.browser.copyOf((await (someone ??= person())).jar);
 
     const atLink = async (mine?: CookieJar) => {
       const jar = mine ?? (await signedIn());
-      return on.browser.expectAt(jar, await on.wallets.startLink(jar), 'wallet_link');
+      return on.browser.expectAt(
+        jar,
+        await on.wallets.startLink(jar),
+        'wallet_link'
+      );
     };
     const open = (at: AtPage, meanwhile?: () => unknown) =>
       on.browser.answer(
@@ -316,7 +368,10 @@ describe('the wallet, on the real server', () => {
           ['urn:qauth:event:wallet.link_failed:v1-rc.0']
         )
       ).rows.map(({ reason }) => reason);
-    async function notLinkedFor<T>(reason: string, run: () => Promise<T>): Promise<T> {
+    async function notLinkedFor<T>(
+      reason: string,
+      run: () => Promise<T>
+    ): Promise<T> {
       const { length } = await linkFailures();
       const result = await run();
       expect((await linkFailures()).slice(length)).toEqual([reason]);
@@ -411,11 +466,15 @@ describe('the wallet, on the real server', () => {
         return { email: address, userId: id, wallet: theirs };
       }
 
-      const atWallet = async () => on.wallets.picks(await on.wallets.atSignIn(on.clientId));
+      const atWallet = async () =>
+        on.wallets.picks(await on.wallets.atSignIn(on.clientId));
       const choose = (
         at: AtPage,
         device: Device,
-        { as = email, meanwhile }: { as?: string; meanwhile?: () => unknown } = {}
+        {
+          as = email,
+          meanwhile,
+        }: { as?: string; meanwhile?: () => unknown } = {}
       ) =>
         on.browser.answer(
           at,
@@ -441,17 +500,25 @@ describe('the wallet, on the real server', () => {
         return at;
       }
       const events = async (type: string) => {
-        const { rows } = await on.app.dbPool.query<{ reason: string | null; subject: string }>(
+        const { rows } = await on.app.dbPool.query<{
+          reason: string | null;
+          subject: string;
+        }>(
           `SELECT data->>'reason' AS reason, subject_id AS subject FROM events WHERE type = $1 ORDER BY seq`,
           [`urn:qauth:event:user.${type}:v1-rc.0`]
         );
         return rows;
       };
       /** Holds that `run` records one refused sign-in for the reason. */
-      async function refusedFor<T>(reason: string, run: () => Promise<T>): Promise<T> {
+      async function refusedFor<T>(
+        reason: string,
+        run: () => Promise<T>
+      ): Promise<T> {
         const { length } = await events('sign_in_failed');
         const result = await run();
-        expect((await events('sign_in_failed')).slice(length)).toMatchObject([{ reason }]);
+        expect((await events('sign_in_failed')).slice(length)).toMatchObject([
+          { reason },
+        ]);
         return result;
       }
       const expectSignedIn = ({ jar }: AtPage, signedIn: boolean) =>
@@ -474,29 +541,42 @@ describe('the wallet, on the real server', () => {
           async () => {
             const { length } = await events('signed_in');
             const { at, back } = await answeredHere();
-            pageSays(await on.wallets.comesBack(at.jar, back), "You're signed in");
+            pageSays(
+              await on.wallets.comesBack(at.jar, back),
+              "You're signed in"
+            );
             expectSignedIn(at, true);
             await on.wallets.expectResult(at, 'signed_in');
             const finished = await check(at);
             expectCode(finished);
-            expect((await events('signed_in')).slice(length)).toMatchObject([{ subject: userId }]);
+            expect((await events('signed_in')).slice(length)).toMatchObject([
+              { subject: userId },
+            ]);
             return finished;
           }
         );
-        await signIn.walk({ events: [...BACK, ...done(5)], ends: 'signedInOnReturn' }, async () => {
-          const { at, back } = await answeredHere();
-          return httpAnswer(await on.wallets.comesBack(at.jar, back));
-        });
+        await signIn.walk(
+          { events: [...BACK, ...done(5)], ends: 'signedInOnReturn' },
+          async () => {
+            const { at, back } = await answeredHere();
+            return httpAnswer(await on.wallets.comesBack(at.jar, back));
+          }
+        );
       });
 
       it('signs a person in by a wallet on another device, on the page that waited', async () => {
-        await reaches({}, 'signed_in.after_scan', [...CHECKED, ...done(4)], async () => {
-          const at = await answeredThere();
-          const finished = await check(at);
-          expectCode(finished);
-          expectSignedIn(at, true);
-          return finished;
-        });
+        await reaches(
+          {},
+          'signed_in.after_scan',
+          [...CHECKED, ...done(4)],
+          async () => {
+            const at = await answeredThere();
+            const finished = await check(at);
+            expectCode(finished);
+            expectSignedIn(at, true);
+            return finished;
+          }
+        );
         await reaches(
           {},
           'server_error.store',
@@ -513,25 +593,39 @@ describe('the wallet, on the real server', () => {
 
       it('waits until the wallet has answered', async () => {
         await signIn.walk(
-          { given: { walletAnswer: 'none' }, events: CHECKED, ends: 'waitingForScan' },
+          {
+            given: { walletAnswer: 'none' },
+            events: CHECKED,
+            ends: 'waitingForScan',
+          },
           async () => {
             const at = await waits('other');
             expect((await check(at)).statusCode).toBe(200);
             expect((await on.wallets.waitingAt(at)).handle).toBe(at.handle);
           }
         );
-        await signIn.walk({ events: [...HERE, 'CHECK'], ends: 'waitingForReturn' }, async () => {
-          const { at } = await answeredHere();
-          expect((await check(at)).statusCode).toBe(200);
-          expectSignedIn(at, false);
-          expect((await on.wallets.waitingAt(at)).handle).toBe(at.handle);
-        });
+        await signIn.walk(
+          { events: [...HERE, 'CHECK'], ends: 'waitingForReturn' },
+          async () => {
+            const { at } = await answeredHere();
+            expect((await check(at)).statusCode).toBe(200);
+            expectSignedIn(at, false);
+            expect((await on.wallets.waitingAt(at)).handle).toBe(at.handle);
+          }
+        );
       });
 
       it('goes back to the first step from every page that offers another way', async () => {
         const first = async (at: AtPage) => {
-          const response = await on.browser.answerAs(at, SIGN_IN, {}, JSON_ANSWER);
-          expect((await on.browser.stepOf(at)).step).toBe(stepUrn('identifier'));
+          const response = await on.browser.answerAs(
+            at,
+            SIGN_IN,
+            {},
+            JSON_ANSWER
+          );
+          expect((await on.browser.stepOf(at)).step).toBe(
+            stepUrn('identifier')
+          );
           return response;
         };
         const goesBack = (
@@ -539,17 +633,33 @@ describe('the wallet, on the real server', () => {
           events: readonly WalkEvent[],
           at: () => Promise<AtPage>,
           answer = first
-        ) => reaches(given, 'step_continues.first_step', events, async () => answer(await at()));
+        ) =>
+          reaches(given, 'step_continues.first_step', events, async () =>
+            answer(await at())
+          );
 
         await goesBack({}, ['PICK', 'PASSWORD'], atWallet);
         await goesBack({}, [...SCAN, 'PASSWORD'], () => waits('other'));
         await goesBack({}, [...HERE, 'PASSWORD'], () => waits('this'));
-        await goesBack({}, [...HERE, 'EXPIRE', 'PASSWORD'], () => expired('this'));
-        await goesBack({ walletAnswer: 'failed' }, [...CHECKED, 'PASSWORD'], () =>
-          rejected('other')
+        await goesBack({}, [...HERE, 'EXPIRE', 'PASSWORD'], () =>
+          expired('this')
         );
-        await goesBack({ offerAtStart: 'gone' }, ['PICK', 'SCAN', 'PASSWORD'], unavailable);
-        await goesBack({ offerAtStart: 'gone' }, ['PICK', 'SCAN', 'CONTINUE'], unavailable, check);
+        await goesBack(
+          { walletAnswer: 'failed' },
+          [...CHECKED, 'PASSWORD'],
+          () => rejected('other')
+        );
+        await goesBack(
+          { offerAtStart: 'gone' },
+          ['PICK', 'SCAN', 'PASSWORD'],
+          unavailable
+        );
+        await goesBack(
+          { offerAtStart: 'gone' },
+          ['PICK', 'SCAN', 'CONTINUE'],
+          unavailable,
+          check
+        );
       });
 
       /** The page that says the request expired. */
@@ -579,15 +689,28 @@ describe('the wallet, on the real server', () => {
       }
 
       it('starts again from every page that offers it', async () => {
-        const again = (given: Given, events: readonly WalkEvent[], at: () => Promise<AtPage>) =>
+        const again = (
+          given: Given,
+          events: readonly WalkEvent[],
+          at: () => Promise<AtPage>
+        ) =>
           signIn.walk({ given, events, ends: 'choosingDevice' }, async () => {
             const page = await at();
-            const { statusCode } = await on.browser.answerAs(page, WALLET, {}, JSON_ANSWER);
+            const { statusCode } = await on.browser.answerAs(
+              page,
+              WALLET,
+              {},
+              JSON_ANSWER
+            );
             expect(statusCode).toBe(200);
             expect((await on.browser.stepOf(page)).step).toBe(WALLET);
           });
         // A result's own answer starts again: "Try again".
-        const tries = (given: Given, events: readonly WalkEvent[], at: () => Promise<AtPage>) =>
+        const tries = (
+          given: Given,
+          events: readonly WalkEvent[],
+          at: () => Promise<AtPage>
+        ) =>
           signIn.walk({ given, events, ends: 'choosingDevice' }, async () => {
             const page = await at();
             expect((await check(page)).statusCode).toBe(200);
@@ -595,22 +718,33 @@ describe('the wallet, on the real server', () => {
           });
         await again({}, [...SCAN, 'START_AGAIN'], () => waits('other'));
         await again({}, [...HERE, 'START_AGAIN'], () => waits('this'));
-        await tries({}, [...SCAN, 'EXPIRE', 'TRY_AGAIN'], () => expired('other'));
-        await tries({ walletAnswer: 'failed' }, [...HERE, 'CHECK', 'TRY_AGAIN'], () =>
-          rejected('this')
+        await tries({}, [...SCAN, 'EXPIRE', 'TRY_AGAIN'], () =>
+          expired('other')
+        );
+        await tries(
+          { walletAnswer: 'failed' },
+          [...HERE, 'CHECK', 'TRY_AGAIN'],
+          () => rejected('this')
         );
       });
 
       it('leaves a sign-in nobody goes on with', async () => {
-        const leaves = (given: Given, events: readonly WalkEvent[], at: () => Promise<AtPage>) =>
-          signIn.walk({ given, events: [...events, 'ABANDON'], ends: 'abandoned' }, async () =>
-            on.wallets.expires(await at())
+        const leaves = (
+          given: Given,
+          events: readonly WalkEvent[],
+          at: () => Promise<AtPage>
+        ) =>
+          signIn.walk(
+            { given, events: [...events, 'ABANDON'], ends: 'abandoned' },
+            async () => on.wallets.expires(await at())
           );
         await leaves({}, ['PICK'], atWallet);
         await leaves({}, SCAN, () => waits('other'));
         await leaves({}, HERE, () => waits('this'));
         await leaves({}, [...SCAN, 'EXPIRE'], () => expired('other'));
-        await leaves({ walletAnswer: 'failed' }, CHECKED, () => rejected('other'));
+        await leaves({ walletAnswer: 'failed' }, CHECKED, () =>
+          rejected('other')
+        );
         await leaves({ offerAtStart: 'gone' }, ['PICK', 'SCAN'], unavailable);
         await leaves({}, [...BACK, ...done(5), 'TAB_GOES_ON'], signedInHere);
       });
@@ -641,28 +775,39 @@ describe('the wallet, on the real server', () => {
             });
             const refused = await check(at);
             expect(refused.statusCode).toBe(410);
-            expect(refused.json()).toMatchObject({ code: 'interaction_expired' });
+            expect(refused.json()).toMatchObject({
+              code: 'interaction_expired',
+            });
             await on.wallets.expectResult(at, 'signed_in');
           }
         );
-        await reaches({}, 'access_denied.cancelled', [...AT_RESULT, 'CANCEL'], async () => {
-          const cancelled = await on.browser.cancel(await signedInHere());
-          const { searchParams } = new URL(leavePageTarget(cancelled));
-          expect(Object.fromEntries(searchParams)).toMatchObject({
-            error: 'access_denied',
-            state: STATE,
-          });
-          return cancelled;
-        });
+        await reaches(
+          {},
+          'access_denied.cancelled',
+          [...AT_RESULT, 'CANCEL'],
+          async () => {
+            const cancelled = await on.browser.cancel(await signedInHere());
+            const { searchParams } = new URL(leavePageTarget(cancelled));
+            expect(Object.fromEntries(searchParams)).toMatchObject({
+              error: 'access_denied',
+              state: STATE,
+            });
+            return cancelled;
+          }
+        );
       });
 
       it('starts nothing the realm does not take, or that cannot be made', async () => {
-        await reaches({ offer: 'off' }, 'invalid_answer.not_offered', ['PICK'], () =>
-          realm.withWalletOff(async (turnOff) => {
-            await turnOff();
-            const at = await on.wallets.atSignIn(on.clientId);
-            return on.browser.answerAs(at, WALLET, {}, JSON_ANSWER);
-          })
+        await reaches(
+          { offer: 'off' },
+          'invalid_answer.not_offered',
+          ['PICK'],
+          () =>
+            realm.withWalletOff(async (turnOff) => {
+              await turnOff();
+              const at = await on.wallets.atSignIn(on.clientId);
+              return on.browser.answerAs(at, WALLET, {}, JSON_ANSWER);
+            })
         );
         await reaches(
           {},
@@ -693,46 +838,81 @@ describe('the wallet, on the real server', () => {
           events: readonly WalkEvent[],
           run: () => Promise<LightMyRequestResponse>
         ) =>
-          reaches(given, `return_refused.${state}`, events, async () => expectRefusal(await run()));
+          reaches(given, `return_refused.${state}`, events, async () =>
+            expectRefusal(await run())
+          );
         const SPENT: WalkEvent[] = [...BACK, 'DONE'];
 
-        await refuses({ code: 'malformed' }, 'malformed_code', BACK, async () => {
-          const { at } = await answeredHere();
-          return on.browser.get(at.jar, `${RETURN_PATH}?response_code=short`);
-        });
+        await refuses(
+          { code: 'malformed' },
+          'malformed_code',
+          BACK,
+          async () => {
+            const { at } = await answeredHere();
+            return on.browser.get(at.jar, `${RETURN_PATH}?response_code=short`);
+          }
+        );
         await refuses({}, 'spent_code', [...BACK, 'FAIL.spent'], async () => {
           const { at, back } = await answeredHere();
           await on.wallets.comesBack(at.jar, back);
           return on.wallets.comesBack(at.jar, back);
         });
-        await refuses({ landing: 'otherBrowser' }, 'other_browser', SPENT, async () => {
-          const { at, back } = await answeredHere();
-          const refused = await on.wallets.comesBack(new CookieJar(), back);
-          // The tab that started is told at once.
-          await check(at);
-          await on.wallets.expectResult(at, 'rejected');
-          return refused;
-        });
-        await refuses({ interaction: 'left' }, 'interaction_left', SPENT, async () => {
-          const { at, back } = await answeredHere();
-          await on.wallets.leaves(at, WALLET);
-          return on.wallets.comesBack(at.jar, back);
-        });
-        await refuses({ interaction: 'busy' }, 'interaction_busy', SPENT, async () => {
-          const { at, back } = await answeredHere();
-          await on.wallets.keepsBusy(at);
-          return on.wallets.comesBack(at.jar, back);
-        });
-        await refuses({ walletAnswer: 'none' }, 'no_response', SPENT, async () => {
-          const { at, back } = await answeredHere();
-          await on.wallets.losesResponse(at);
-          return on.wallets.comesBack(at.jar, back);
-        });
-        await reaches({}, 'server_error.store', [...BACK, 'FAIL.server'], async () => {
-          const { at, back } = await answeredHere();
-          const fault = failOnce(on.app.repositories.oid4vpRequestStates, 'redeemResponseCode');
-          return under(fault, () => on.wallets.comesBack(at.jar, back));
-        });
+        await refuses(
+          { landing: 'otherBrowser' },
+          'other_browser',
+          SPENT,
+          async () => {
+            const { at, back } = await answeredHere();
+            const refused = await on.wallets.comesBack(new CookieJar(), back);
+            // The tab that started is told at once.
+            await check(at);
+            await on.wallets.expectResult(at, 'rejected');
+            return refused;
+          }
+        );
+        await refuses(
+          { interaction: 'left' },
+          'interaction_left',
+          SPENT,
+          async () => {
+            const { at, back } = await answeredHere();
+            await on.wallets.leaves(at, WALLET);
+            return on.wallets.comesBack(at.jar, back);
+          }
+        );
+        await refuses(
+          { interaction: 'busy' },
+          'interaction_busy',
+          SPENT,
+          async () => {
+            const { at, back } = await answeredHere();
+            await on.wallets.keepsBusy(at);
+            return on.wallets.comesBack(at.jar, back);
+          }
+        );
+        await refuses(
+          { walletAnswer: 'none' },
+          'no_response',
+          SPENT,
+          async () => {
+            const { at, back } = await answeredHere();
+            await on.wallets.losesResponse(at);
+            return on.wallets.comesBack(at.jar, back);
+          }
+        );
+        await reaches(
+          {},
+          'server_error.store',
+          [...BACK, 'FAIL.server'],
+          async () => {
+            const { at, back } = await answeredHere();
+            const fault = failOnce(
+              on.app.repositories.oid4vpRequestStates,
+              'redeemResponseCode'
+            );
+            return under(fault, () => on.wallets.comesBack(at.jar, back));
+          }
+        );
       });
 
       it('says the sign-in was not completed, wherever the person is', async () => {
@@ -746,7 +926,11 @@ describe('the wallet, on the real server', () => {
           return at;
         };
         await signIn.walk(
-          { given: { returnTime: 'over' }, events: [...HERE, 'CHECK'], ends: 'sayingRejected' },
+          {
+            given: { returnTime: 'over' },
+            events: [...HERE, 'CHECK'],
+            ends: 'sayingRejected',
+          },
           async () => {
             const at = await notBack();
             await check(at);
@@ -769,7 +953,11 @@ describe('the wallet, on the real server', () => {
           reason?: string
         ) =>
           signIn.walk(
-            { given, events: [...BACK, 'DONE', ...events], ends: 'backWithNothing' },
+            {
+              given,
+              events: [...BACK, 'DONE', ...events],
+              ends: 'backWithNothing',
+            },
             async () => {
               const { at, back } = await answered();
               const returns = () => on.wallets.comesBack(at.jar, back);
@@ -782,9 +970,14 @@ describe('the wallet, on the real server', () => {
               return httpAnswer(response);
             }
           );
-        const rogue = await walletOf(await createMockIssuer('https://rogue.example.net', 'k1'));
+        const rogue = await walletOf(
+          await createMockIssuer('https://rogue.example.net', 'k1')
+        );
         const gone = await holder();
-        await on.app.dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [gone.userId]);
+        await on.app.dbPool.query(
+          'UPDATE users SET enabled = false WHERE id = $1',
+          [gone.userId]
+        );
 
         await backWithNothing({ walletAnswer: 'failed' }, [], async () => {
           const at = await waits('this');
@@ -821,12 +1014,19 @@ describe('the wallet, on the real server', () => {
           },
           async () => {
             const at = await waits('this');
-            await on.wallets.comesBack(at.jar, await on.wallets.declines(at, wallet));
+            await on.wallets.comesBack(
+              at.jar,
+              await on.wallets.declines(at, wallet)
+            );
             await on.wallets.expectResult(at, 'rejected');
           }
         );
         await signIn.walk(
-          { given: { account: 'none' }, events: [...CHECKED, ...done(4)], ends: 'sayingRejected' },
+          {
+            given: { account: 'none' },
+            events: [...CHECKED, ...done(4)],
+            ends: 'sayingRejected',
+          },
           async () => {
             const at = await answeredThere(wallet, 'nobody@example.test');
             await refusedFor('not_resolved', () => check(at));
@@ -843,11 +1043,15 @@ describe('the wallet, on the real server', () => {
         ) =>
           reaches({}, 'server_error.store', [...BACK, ...events], async () => {
             const { at, back } = await answered();
-            const failed = await under(fault(), () => on.wallets.comesBack(at.jar, back));
+            const failed = await under(fault(), () =>
+              on.wallets.comesBack(at.jar, back)
+            );
             expectSignedIn(at, false);
             return failed;
           });
-        const rogue = await walletOf(await createMockIssuer('https://rogue.example.net', 'k1'));
+        const rogue = await walletOf(
+          await createMockIssuer('https://rogue.example.net', 'k1')
+        );
         await fails([...done(3), 'FAIL.server'], answeredHere, () =>
           failOnce(on.app.repositories.users, 'findById')
         );
@@ -868,17 +1072,33 @@ describe('the wallet, on the real server', () => {
           expect((await on.browser.stepOf(at)).step).toBe(stepUrn('password'));
         };
         await realm.withMfa(async () => {
-          await reaches(owed, 'step_continues.further_step', [...CHECKED, ...done(3)], async () => {
-            const at = await answeredThere();
-            const further = await check(at);
-            await expectFurther(at);
-            return further;
-          });
+          await reaches(
+            owed,
+            'step_continues.further_step',
+            [...CHECKED, ...done(3)],
+            async () => {
+              const at = await answeredThere();
+              const further = await check(at);
+              expect(further.json()).toMatchObject({
+                result: 'step',
+                interaction: { step: stepUrn('password') },
+              });
+              await expectFurther(at);
+              return further;
+            }
+          );
           await signIn.walk(
-            { given: owed, events: [...BACK, ...done(4)], ends: 'moreOnReturn' },
+            {
+              given: owed,
+              events: [...BACK, ...done(4)],
+              ends: 'moreOnReturn',
+            },
             async () => {
               const { at, back } = await answeredHere();
-              const page = pageSays(await on.wallets.comesBack(at.jar, back), 'One more step');
+              const page = pageSays(
+                await on.wallets.comesBack(at.jar, back),
+                'One more step'
+              );
               expect(page.headers['set-cookie']).toBeUndefined();
               return httpAnswer(page);
             }
@@ -892,7 +1112,10 @@ describe('the wallet, on the real server', () => {
               await on.wallets.comesBack(at.jar, back);
               await expectFurther(at);
               // The tab draws its page again, at the step the sign-in stands at now.
-              return on.browser.get(new CookieJar(), `/interaction/v1-rc.0/${at.id}`);
+              return on.browser.get(
+                new CookieJar(),
+                `/interaction/v1-rc.0/${at.id}`
+              );
             }
           );
         });
@@ -935,44 +1158,67 @@ describe('the wallet, on the real server', () => {
           [...LINK_MADE, 'TAB_GOES_ON', 'CONTINUE'],
           async () => closes(await check(await linked()), 'closed')
         );
-        await reaches({}, 'askingPerson', LINK_ASKED, async () => (await asked()).page);
+        await reaches(
+          {},
+          'askingPerson',
+          LINK_ASKED,
+          async () => (await asked()).page
+        );
         const renews = await person();
         const wallet = await walletOf();
         for (const holder of ['nobody', 'thisAccount']) {
           await reaches({ holder }, 'linkedOnReturn', LINK_MADE, async () => {
-            const { at, page } = await asked(wallet, on.browser.copyOf(renews.jar));
+            const { at, page } = await asked(
+              wallet,
+              on.browser.copyOf(renews.jar)
+            );
             const response = await on.wallets.answersPage(at.jar, page, 'link');
             expect(await credentials(renews.userId)).toBe(1);
-            await on.wallets.expectResult(at, holder === 'nobody' ? 'linked' : 'rebound');
+            await on.wallets.expectResult(
+              at,
+              holder === 'nobody' ? 'linked' : 'rebound'
+            );
             return response;
           });
         }
       });
 
       it('asks who is there before the link page', async () => {
-        await reaches({ session: 'none' }, 'sign_in_started.no_session', ['OPEN'], async () => {
-          const jar = new CookieJar();
-          const response = await on.wallets.startLink(jar);
-          await on.browser.expectAt(jar, response, 'identifier');
-          return response;
-        });
-        await reaches({ session: 'old' }, 'sign_in_started.old_sign_in', ['OPEN'], async () => {
-          const { jar, userId } = await person();
-          await on.app.dbPool.query(
-            'UPDATE sessions SET auth_time = auth_time - 600000 WHERE user_id = $1',
-            [userId]
-          );
-          const { rows } = await on.app.dbPool.query<{ id: string }>(
-            'SELECT id FROM sessions WHERE user_id = $1',
-            [userId]
-          );
-          await on.app.redis.del(rows.map(({ id }) => sessionCacheKey(on.realmId, id)));
-          const response = await on.wallets.startLink(jar);
-          expect((await on.browser.stepOf(on.browser.pageOf(jar, response))).step).not.toBe(
-            WALLET_LINK
-          );
-          return response;
-        });
+        await reaches(
+          { session: 'none' },
+          'sign_in_started.no_session',
+          ['OPEN'],
+          async () => {
+            const jar = new CookieJar();
+            const response = await on.wallets.startLink(jar);
+            await on.browser.expectAt(jar, response, 'identifier');
+            return response;
+          }
+        );
+        await reaches(
+          { session: 'old' },
+          'sign_in_started.old_sign_in',
+          ['OPEN'],
+          async () => {
+            const { jar, userId } = await person();
+            await on.app.dbPool.query(
+              'UPDATE sessions SET auth_time = auth_time - 600000 WHERE user_id = $1',
+              [userId]
+            );
+            const { rows } = await on.app.dbPool.query<{ id: string }>(
+              'SELECT id FROM sessions WHERE user_id = $1',
+              [userId]
+            );
+            await on.app.redis.del(
+              rows.map(({ id }) => sessionCacheKey(on.realmId, id))
+            );
+            const response = await on.wallets.startLink(jar);
+            expect(
+              (await on.browser.stepOf(on.browser.pageOf(jar, response))).step
+            ).not.toBe(WALLET_LINK);
+            return response;
+          }
+        );
         await reaches(
           { offer: 'notConfigured' },
           'account_finished.unavailable',
@@ -981,7 +1227,10 @@ describe('the wallet, on the real server', () => {
             realm.withWalletOff(async (turnOff) => {
               await turnOff();
               const jar = await signedIn();
-              const at = on.browser.pageOf(jar, await on.wallets.startLink(jar));
+              const at = on.browser.pageOf(
+                jar,
+                await on.wallets.startLink(jar)
+              );
               await on.wallets.expectResult(at, 'unavailable');
               return closes(await check(at), 'closed');
             })
@@ -1037,7 +1286,10 @@ describe('the wallet, on the real server', () => {
           }
         );
         await link.walk(
-          { events: ['OPEN', 'OPEN_HERE', 'FAIL.build'], ends: 'sayingUnavailable' },
+          {
+            events: ['OPEN', 'OPEN_HERE', 'FAIL.build'],
+            ends: 'sayingUnavailable',
+          },
           async () => {
             const at = await atLink();
             await under(requestFails(on.app), () => open(at));
@@ -1057,7 +1309,10 @@ describe('the wallet, on the real server', () => {
         );
         await link.walk(
           {
-            events: [...LINK_STARTED, { event: 'CHECK', then: { sessionNow: 'gone' } }],
+            events: [
+              ...LINK_STARTED,
+              { event: 'CHECK', then: { sessionNow: 'gone' } },
+            ],
             ends: 'sayingExpired',
           },
           async () => {
@@ -1101,33 +1356,57 @@ describe('the wallet, on the real server', () => {
         await again({}, [...LINK_STARTED, 'START_AGAIN'], waits, (at) =>
           on.browser.answerAs(at, WALLET_LINK, {}, { json: true })
         );
-        await again({}, [...LINK_STARTED, 'EXPIRE', 'TRY_AGAIN'], expired, check);
+        await again(
+          {},
+          [...LINK_STARTED, 'EXPIRE', 'TRY_AGAIN'],
+          expired,
+          check
+        );
         await again(
           { walletAnswer: 'failed' },
           [...LINK_STARTED, 'CHECK', 'TRY_AGAIN'],
           rejected,
           check
         );
-        const cancels = (events: readonly WalkEvent[], at: () => Promise<AtPage>) =>
-          reaches({}, 'account_finished.cancelled', [...events, 'CANCEL'], async () =>
-            closes(await on.browser.cancel(await at()), 'cancelled')
+        const cancels = (
+          events: readonly WalkEvent[],
+          at: () => Promise<AtPage>
+        ) =>
+          reaches(
+            {},
+            'account_finished.cancelled',
+            [...events, 'CANCEL'],
+            async () => closes(await on.browser.cancel(await at()), 'cancelled')
           );
         await cancels(['OPEN'], atLink);
         await cancels(LINK_STARTED, waits);
       });
 
       it('leaves a link nobody goes on with', async () => {
-        const leaves = (given: Given, events: readonly WalkEvent[], at: () => Promise<AtPage>) =>
-          link.walk({ given, events: [...events, 'ABANDON'], ends: 'abandoned' }, async () =>
-            on.wallets.expires(await at())
+        const leaves = (
+          given: Given,
+          events: readonly WalkEvent[],
+          at: () => Promise<AtPage>
+        ) =>
+          link.walk(
+            { given, events: [...events, 'ABANDON'], ends: 'abandoned' },
+            async () => on.wallets.expires(await at())
           );
         await leaves({}, ['OPEN'], atLink);
         await leaves({}, LINK_STARTED, waits);
         await leaves({}, LINK_ASKED, async () => (await asked()).at);
         await leaves({}, [...LINK_MADE, 'TAB_GOES_ON'], linked);
         await leaves({}, [...LINK_STARTED, 'EXPIRE'], expired);
-        await leaves({ walletAnswer: 'failed' }, [...LINK_STARTED, 'CHECK'], rejected);
-        await leaves({ offerAtStart: 'gone' }, ['OPEN', 'OPEN_HERE'], unavailable);
+        await leaves(
+          { walletAnswer: 'failed' },
+          [...LINK_STARTED, 'CHECK'],
+          rejected
+        );
+        await leaves(
+          { offerAtStart: 'gone' },
+          ['OPEN', 'OPEN_HERE'],
+          unavailable
+        );
       });
 
       it('refuses a return this browser may not finish', async () => {
@@ -1137,53 +1416,95 @@ describe('the wallet, on the real server', () => {
           events: readonly WalkEvent[],
           run: () => Promise<LightMyRequestResponse>
         ) =>
-          reaches(given, `return_refused.${state}`, events, async () => expectRefusal(await run()));
+          reaches(given, `return_refused.${state}`, events, async () =>
+            expectRefusal(await run())
+          );
         const SPENT: WalkEvent[] = [...LINK_BACK, 'DONE'];
 
         await refuses({ code: 'malformed' }, 'malformed_code', LINK_BACK, () =>
           on.browser.get(new CookieJar(), RETURN_PATH)
         );
-        await refuses({}, 'spent_code', [...LINK_BACK, 'FAIL.spent'], async () => {
-          const at = await waits();
-          return on.browser.get(at.jar, `${RETURN_PATH}?response_code=${wellFormedCode()}`);
-        });
-        await refuses({ landing: 'otherBrowser' }, 'other_browser', SPENT, async () => {
-          const { at, back } = await answered();
-          const refused = await on.wallets.comesBack(new CookieJar(), back);
-          await check(at);
-          await on.wallets.expectResult(at, 'rejected');
-          return refused;
-        });
-        await refuses({ interaction: 'left' }, 'interaction_left', SPENT, async () => {
-          const { at, back } = await answered();
-          await on.wallets.leaves(at, WALLET_LINK);
-          return on.wallets.comesBack(at.jar, back);
-        });
-        await refuses({ interaction: 'busy' }, 'interaction_busy', SPENT, async () => {
-          const { at, back } = await answered();
-          await on.wallets.keepsBusy(at);
-          return on.wallets.comesBack(at.jar, back);
-        });
+        await refuses(
+          {},
+          'spent_code',
+          [...LINK_BACK, 'FAIL.spent'],
+          async () => {
+            const at = await waits();
+            return on.browser.get(
+              at.jar,
+              `${RETURN_PATH}?response_code=${wellFormedCode()}`
+            );
+          }
+        );
+        await refuses(
+          { landing: 'otherBrowser' },
+          'other_browser',
+          SPENT,
+          async () => {
+            const { at, back } = await answered();
+            const refused = await on.wallets.comesBack(new CookieJar(), back);
+            await check(at);
+            await on.wallets.expectResult(at, 'rejected');
+            return refused;
+          }
+        );
+        await refuses(
+          { interaction: 'left' },
+          'interaction_left',
+          SPENT,
+          async () => {
+            const { at, back } = await answered();
+            await on.wallets.leaves(at, WALLET_LINK);
+            return on.wallets.comesBack(at.jar, back);
+          }
+        );
+        await refuses(
+          { interaction: 'busy' },
+          'interaction_busy',
+          SPENT,
+          async () => {
+            const { at, back } = await answered();
+            await on.wallets.keepsBusy(at);
+            return on.wallets.comesBack(at.jar, back);
+          }
+        );
         await refuses(
           {},
           'other_session',
-          [...LINK_STARTED, { event: 'WALLET_RETURNS', then: { sessionNow: 'gone' } }, 'DONE'],
+          [
+            ...LINK_STARTED,
+            { event: 'WALLET_RETURNS', then: { sessionNow: 'gone' } },
+            'DONE',
+          ],
           async () => {
             const { at, back } = await answered();
             at.jar.drop(SESSION_COOKIE);
             return on.wallets.comesBack(at.jar, back);
           }
         );
-        await refuses({ walletAnswer: 'none' }, 'no_response', SPENT, async () => {
-          const { at, back } = await answered();
-          await on.wallets.losesResponse(at);
-          return on.wallets.comesBack(at.jar, back);
-        });
-        await reaches({}, 'server_error.store', [...LINK_BACK, 'FAIL.server'], async () => {
-          const { at, back } = await answered();
-          const fault = failOnce(on.app.repositories.oid4vpRequestStates, 'redeemResponseCode');
-          return under(fault, () => on.wallets.comesBack(at.jar, back));
-        });
+        await refuses(
+          { walletAnswer: 'none' },
+          'no_response',
+          SPENT,
+          async () => {
+            const { at, back } = await answered();
+            await on.wallets.losesResponse(at);
+            return on.wallets.comesBack(at.jar, back);
+          }
+        );
+        await reaches(
+          {},
+          'server_error.store',
+          [...LINK_BACK, 'FAIL.server'],
+          async () => {
+            const { at, back } = await answered();
+            const fault = failOnce(
+              on.app.repositories.oid4vpRequestStates,
+              'redeemResponseCode'
+            );
+            return under(fault, () => on.wallets.comesBack(at.jar, back));
+          }
+        );
       });
 
       it('takes the answer only from the page it showed, while everything still holds', async () => {
@@ -1191,25 +1512,40 @@ describe('the wallet, on the real server', () => {
           given: Given,
           state: string,
           events: readonly WalkEvent[],
-          answer: (page: Awaited<ReturnType<typeof asked>>) => Promise<LightMyRequestResponse>
+          answer: (
+            page: Awaited<ReturnType<typeof asked>>
+          ) => Promise<LightMyRequestResponse>
         ) =>
-          reaches(given, `return_refused.${state}`, [...LINK_ASKED, ...events], async () =>
-            expectRefusal(await answer(await asked()))
+          reaches(
+            given,
+            `return_refused.${state}`,
+            [...LINK_ASKED, ...events],
+            async () => expectRefusal(await answer(await asked()))
           );
         const whileAsked =
           (meanwhile: (at: Waiting) => unknown) =>
           ({ at, page }: Awaited<ReturnType<typeof asked>>) =>
-            on.wallets.answersPage(at.jar, page, 'link', { meanwhile: () => meanwhile(at) });
+            on.wallets.answersPage(at.jar, page, 'link', {
+              meanwhile: () => meanwhile(at),
+            });
 
-        await refuses({ formOrigin: 'elsewhere' }, 'not_the_page', ['LINK_IT'], async (shown) => {
-          const { at, page } = shown;
-          const refused = await on.wallets.answersPage(at.jar, page, 'link', {
-            site: 'cross-site',
-          });
-          // The page still works.
-          pageSays(await on.wallets.answersPage(at.jar, page, 'link'), 'Wallet credential');
-          return refused;
-        });
+        await refuses(
+          { formOrigin: 'elsewhere' },
+          'not_the_page',
+          ['LINK_IT'],
+          async (shown) => {
+            const { at, page } = shown;
+            const refused = await on.wallets.answersPage(at.jar, page, 'link', {
+              site: 'cross-site',
+            });
+            // The page still works.
+            pageSays(
+              await on.wallets.answersPage(at.jar, page, 'link'),
+              'Wallet credential'
+            );
+            return refused;
+          }
+        );
         await refuses(
           {},
           'interaction_left',
@@ -1248,35 +1584,55 @@ describe('the wallet, on the real server', () => {
             await on.wallets.expectResult(at, 'rejected');
             return response;
           });
-        const rogue = await walletOf(await createMockIssuer('https://rogue.example.net', 'k1'));
+        const rogue = await walletOf(
+          await createMockIssuer('https://rogue.example.net', 'k1')
+        );
         const returns = async (from?: MockWallet) => {
           const { at, back } = await answered(from);
           return { at, response: await on.wallets.comesBack(at.jar, back) };
         };
 
-        await backRejected({ walletAnswer: 'failed' }, [...LINK_BACK, 'DONE'], async () => {
-          const at = await waits();
-          const back = await on.wallets.declines(at, await walletOf());
-          return { at, response: await on.wallets.comesBack(at.jar, back) };
-        });
+        await backRejected(
+          { walletAnswer: 'failed' },
+          [...LINK_BACK, 'DONE'],
+          async () => {
+            const at = await waits();
+            const back = await on.wallets.declines(at, await walletOf());
+            return { at, response: await on.wallets.comesBack(at.jar, back) };
+          }
+        );
         await backRejected({}, [...LINK_ASKED, 'DECLINE'], async () => {
           const { at, page } = await asked();
-          return { at, response: await on.wallets.answersPage(at.jar, page, 'cancel') };
-        });
-        await backRejected({}, [...LINK_BACK, 'DONE', 'FAIL.refused', 'DONE'], () =>
-          notLinkedFor('rejected', () => returns(rogue))
-        );
-        await backRejected({}, [...LINK_CONFIRMED, 'DONE', 'FAIL.refused', 'DONE'], async () => {
-          const { at, page } = await asked();
-          // What the wallet presented no longer checks out, as a credential revoked in between.
-          const meanwhile = () => on.wallets.losesPresentation(at);
-          return notLinkedFor('rejected', async () => ({
+          return {
             at,
-            response: await on.wallets.answersPage(at.jar, page, 'link', { meanwhile }),
-          }));
+            response: await on.wallets.answersPage(at.jar, page, 'cancel'),
+          };
         });
+        await backRejected(
+          {},
+          [...LINK_BACK, 'DONE', 'FAIL.refused', 'DONE'],
+          () => notLinkedFor('rejected', () => returns(rogue))
+        );
+        await backRejected(
+          {},
+          [...LINK_CONFIRMED, 'DONE', 'FAIL.refused', 'DONE'],
+          async () => {
+            const { at, page } = await asked();
+            // What the wallet presented no longer checks out, as a credential revoked in between.
+            const meanwhile = () => on.wallets.losesPresentation(at);
+            return notLinkedFor('rejected', async () => ({
+              at,
+              response: await on.wallets.answersPage(at.jar, page, 'link', {
+                meanwhile,
+              }),
+            }));
+          }
+        );
         await link.walk(
-          { events: [...LINK_ASKED, 'DECLINE', 'TAB_GOES_ON'], ends: 'sayingRejected' },
+          {
+            events: [...LINK_ASKED, 'DECLINE', 'TAB_GOES_ON'],
+            ends: 'sayingRejected',
+          },
           async () => {
             const { at, page } = await asked();
             await on.wallets.answersPage(at.jar, page, 'cancel');
@@ -1322,7 +1678,8 @@ describe('the wallet, on the real server', () => {
       OID4VP_SUBJECT_CLAIM: 'given_name',
       OID4VP_SUBJECT_CLAIM_ISSUERS: TRUSTED_ISSUER,
     });
-    const { person, check, asked, credentials, notLinkedFor, closes } = linker(on);
+    const { person, check, asked, credentials, notLinkedFor, closes } =
+      linker(on);
     const reaches = ends(link);
 
     /** A credential another account linked first, presented for this one. */
@@ -1368,7 +1725,11 @@ describe('the wallet, on the real server', () => {
         }
       );
       await link.walk(
-        { given: HELD, events: [...LINK_MADE, 'TAB_GOES_ON', 'ABANDON'], ends: 'abandoned' },
+        {
+          given: HELD,
+          events: [...LINK_MADE, 'TAB_GOES_ON', 'ABANDON'],
+          ends: 'abandoned',
+        },
         async () => on.wallets.expires(await conflict())
       );
     });
@@ -1376,7 +1737,9 @@ describe('the wallet, on the real server', () => {
 
   describe('where the request is too large to show', () => {
     // Credential types that take 9 characters each in a link: past what a QR code or a link may hold.
-    const on = deployed({ OID4VP_REQUESTED_VCT: `${DEFAULT_VCT},urn:${'漢'.repeat(1500)}` });
+    const on = deployed({
+      OID4VP_REQUESTED_VCT: `${DEFAULT_VCT},urn:${'漢'.repeat(1500)}`,
+    });
     const CANNOT = { request: 'cannotShow' };
 
     const expectCannotShow = async (at: AtPage) => {
@@ -1388,21 +1751,30 @@ describe('the wallet, on the real server', () => {
     it(`${signIn.id} offers to start again, or another way`, async () => {
       const EVENTS: WalkEvent[] = ['PICK', 'SCAN', 'DONE'];
       const at = async () => {
-        const page = await on.wallets.picks(await on.wallets.atSignIn(on.clientId));
+        const page = await on.wallets.picks(
+          await on.wallets.atSignIn(on.clientId)
+        );
         const fields = { login_hint: 'someone@example.test', device: 'other' };
         await on.browser.answer(page, fields, { json: true });
         return expectCannotShow(page);
       };
       await signIn.walk(
-        { given: CANNOT, events: [...EVENTS, 'START_AGAIN'], ends: 'choosingDevice' },
+        {
+          given: CANNOT,
+          events: [...EVENTS, 'START_AGAIN'],
+          ends: 'choosingDevice',
+        },
         async () => {
           const page = await at();
           await on.browser.answerAs(page, WALLET, {}, { json: true });
           expect((await on.browser.stepOf(page)).step).toBe(WALLET);
         }
       );
-      await ends(signIn)(CANNOT, 'step_continues.first_step', [...EVENTS, 'PASSWORD'], async () =>
-        on.browser.answerAs(await at(), SIGN_IN, {}, { json: true })
+      await ends(signIn)(
+        CANNOT,
+        'step_continues.first_step',
+        [...EVENTS, 'PASSWORD'],
+        async () => on.browser.answerAs(await at(), SIGN_IN, {}, { json: true })
       );
       await signIn.walk(
         { given: CANNOT, events: [...EVENTS, 'ABANDON'], ends: 'abandoned' },
@@ -1419,15 +1791,22 @@ describe('the wallet, on the real server', () => {
         return expectCannotShow(page);
       };
       await link.walk(
-        { given: CANNOT, events: [...EVENTS, 'START_AGAIN'], ends: 'confirming' },
+        {
+          given: CANNOT,
+          events: [...EVENTS, 'START_AGAIN'],
+          ends: 'confirming',
+        },
         async () => {
           const page = await at();
           await on.browser.answerAs(page, WALLET_LINK, {}, { json: true });
           expect((await on.browser.stepOf(page)).step).toBe(WALLET_LINK);
         }
       );
-      await ends(link)(CANNOT, 'account_finished.cancelled', [...EVENTS, 'CANCEL'], async () =>
-        on.browser.cancel(await at())
+      await ends(link)(
+        CANNOT,
+        'account_finished.cancelled',
+        [...EVENTS, 'CANCEL'],
+        async () => on.browser.cancel(await at())
       );
       await link.walk(
         { given: CANNOT, events: [...EVENTS, 'ABANDON'], ends: 'abandoned' },

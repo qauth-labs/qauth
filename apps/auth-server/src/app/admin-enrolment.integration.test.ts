@@ -6,9 +6,24 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
-import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
+import Fastify, {
+  type FastifyInstance,
+  type LightMyRequestResponse,
+} from 'fastify';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -118,7 +133,9 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    await Promise.all(commandDatabases.splice(0).map(async (database) => database.close()));
+    await Promise.all(
+      commandDatabases.splice(0).map(async (database) => database.close())
+    );
     await Promise.all(booted.splice(0).map(async (server) => server.close()));
   });
 
@@ -158,14 +175,19 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     app: FastifyInstance,
     ...extra: string[]
   ): Promise<{ readonly token: string; readonly accountId: string }> {
-    const { breakGlassDependencies } = await import('./helpers/break-glass-host');
-    const { parseBreakGlassArguments, runBreakGlass } = await import('./helpers/break-glass');
+    const { breakGlassDependencies } =
+      await import('./helpers/break-glass-host');
+    const { parseBreakGlassArguments, runBreakGlass } =
+      await import('./helpers/break-glass');
     const { ADMIN_ROLE_CATALOG } = await import('./helpers/admin-roles');
     const { env } = await import('../config/env');
     const database = Fastify({ logger: false });
     commandDatabases.push(database);
     await database.register(databasePlugin, {
-      config: { connectionString: variables()['DATABASE_URL'] ?? '', pool: { max: 2, min: 0 } },
+      config: {
+        connectionString: variables()['DATABASE_URL'] ?? '',
+        pool: { max: 2, min: 0 },
+      },
       adminRoleCatalog: ADMIN_ROLE_CATALOG,
     });
     await database.ready();
@@ -210,7 +232,8 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
       [createHash('sha256').update(Buffer.from(token, 'base64url')).digest()]
     );
     const accountId = rows[0]?.user_id;
-    if (accountId === undefined) throw new Error('no enrolment holds the printed token');
+    if (accountId === undefined)
+      throw new Error('no enrolment holds the printed token');
     return { token, accountId };
   }
 
@@ -235,7 +258,9 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
   function locationOf(response: LightMyRequestResponse): string {
     expect(response.statusCode, response.body).toBe(303);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** A start that must lead to the ceremony page of a new interaction. */
@@ -248,7 +273,10 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async function read(app: FastifyInstance, id: string): Promise<StepView> {
-    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
@@ -267,8 +295,13 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
       headers: { cookie: flow.jar.header() ?? '' },
     });
     expect(response.statusCode, response.body).toBe(200);
-    const personal = response.json<{ data: Record<string, { user: { id: string } }> }>().data;
-    const user = personal[ADMIN_ENROLMENT]?.user as { id: string; name: string };
+    const personal = response.json<{
+      data: Record<string, { user: { id: string } }>;
+    }>().data;
+    const user = personal[ADMIN_ENROLMENT]?.user as {
+      id: string;
+      name: string;
+    };
     return { view, options, user };
   }
 
@@ -283,30 +316,45 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
       method: 'POST',
       url: `${INTERACTION_API_PREFIX}/${flow.id}/answer`,
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
-      payload: new URLSearchParams({ type: ADMIN_ENROLMENT, csrf, ...fields }).toString(),
+      payload: new URLSearchParams({
+        type: ADMIN_ENROLMENT,
+        csrf,
+        ...fields,
+      }).toString(),
     });
     flow.jar.absorb(response.headers['set-cookie']);
     return response;
   }
 
   async function credentialsOf(app: FastifyInstance, userId: string) {
-    const { rows } = await app.dbPool.query<{ provider_type: string; external_sub: string }>(
+    const { rows } = await app.dbPool.query<{
+      provider_type: string;
+      external_sub: string;
+    }>(
       'SELECT provider_type, external_sub FROM user_credentials WHERE user_id = $1',
       [userId]
     );
     return rows;
   }
 
-  async function usedAtOf(app: FastifyInstance, userId: string): Promise<number | null> {
+  async function usedAtOf(
+    app: FastifyInstance,
+    userId: string
+  ): Promise<number | null> {
     const { rows } = await app.dbPool.query<{ used_at: string | null }>(
       'SELECT used_at FROM admin_enrolments WHERE user_id = $1',
       [userId]
     );
-    return rows[0]?.used_at === null || rows[0] === undefined ? null : Number(rows[0].used_at);
+    return rows[0]?.used_at === null || rows[0] === undefined
+      ? null
+      : Number(rows[0].used_at);
   }
 
   async function eventsOf(app: FastifyInstance, type: string, userId: string) {
-    const { rows } = await app.dbPool.query<{ data: Record<string, unknown>; category: string }>(
+    const { rows } = await app.dbPool.query<{
+      data: Record<string, unknown>;
+      category: string;
+    }>(
       'SELECT data, category FROM events WHERE type = $1 AND subject_id = $2 ORDER BY seq',
       [`urn:qauth:event:${type}:v1-rc.0`, userId]
     );
@@ -340,13 +388,20 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     expect(view.alternatives).toEqual([]);
     expect(options).toMatchObject({
       rp: { id: RP_ID },
-      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      authenticatorSelection: {
+        residentKey: 'required',
+        userVerification: 'required',
+      },
       attestation: 'none',
     });
     expect(user.name).toMatch(/^admin-/);
     const passkey = softPasskey(RP_ID, user.id);
-    const enrolled = await answer(app, flow, { webauthn_response: passkey.create(options) });
-    expect(locationOf(enrolled)).toBe('/auth/admin-enrolment/status?result=enrolled');
+    const enrolled = await answer(app, flow, {
+      webauthn_response: passkey.create(options),
+    });
+    expect(locationOf(enrolled)).toBe(
+      '/auth/admin-enrolment/status?result=enrolled'
+    );
 
     // One passkey, no password, the token spent.
     expect(await credentialsOf(app, accountId)).toEqual([
@@ -356,8 +411,14 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     const added = await eventsOf(app, 'user.credential_added', accountId);
     expect(added).toHaveLength(1);
     expect(added[0]?.data).toMatchObject({ type: 'passkey' });
-    const completed = await eventsOf(app, 'admin.enrolment_completed', accountId);
-    expect(completed).toEqual([{ category: 'admin', data: { credentialId: expect.any(String) } }]);
+    const completed = await eventsOf(
+      app,
+      'admin.enrolment_completed',
+      accountId
+    );
+    expect(completed).toEqual([
+      { category: 'admin', data: { credentialId: expect.any(String) } },
+    ]);
     // The admin events still form one chain.
     expect((await app.repositories.events.verifyChain(realm.id)).ok).toBe(true);
 
@@ -373,8 +434,12 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     // is stored, and the interaction ends as refused.
     const second = await ceremonyOf(app, other);
     const late = softPasskey(RP_ID, second.user.id);
-    const refused = await answer(app, other, { webauthn_response: late.create(second.options) });
-    expect(locationOf(refused)).toBe('/auth/admin-enrolment/status?result=refused');
+    const refused = await answer(app, other, {
+      webauthn_response: late.create(second.options),
+    });
+    expect(locationOf(refused)).toBe(
+      '/auth/admin-enrolment/status?result=refused'
+    );
     expect(await credentialsOf(app, accountId)).toHaveLength(1);
 
     // A new start with the used token is refused, and starts nothing.
@@ -388,18 +453,23 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     const app = await boot();
     const realm = await realmOf(app);
     const { token, accountId } = await enrolAdmin(app);
-    const { approverRefusal, loadApprover } = await import('./admin/approvals/two-admin');
+    const { approverRefusal, loadApprover } =
+      await import('./admin/approvals/two-admin');
     const approverOf = async () => {
       const loaded = await loadApprover(
         app,
         { realmId: realm.id, accountId, kind: 'human' },
         realm
       );
-      if (loaded === undefined) throw new Error('the enrolled account is not found');
+      if (loaded === undefined)
+        throw new Error('the enrolled account is not found');
       return loaded.record;
     };
     const created = await approverOf();
-    const made = Math.max(created.createdAt, ...created.grants.map((grant) => grant.createdAt));
+    const made = Math.max(
+      created.createdAt,
+      ...created.grants.map((grant) => grant.createdAt)
+    );
     // The database stores both times to the second (`EXTRACT(EPOCH FROM
     // NOW())::bigint * 1000`), so an enrolment in the run's second would
     // record its security change as the grant's creation, and rule 3 would
@@ -413,21 +483,36 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     const enrolled = await answer(app, flow, {
       webauthn_response: softPasskey(RP_ID, user.id).create(options),
     });
-    expect(locationOf(enrolled)).toBe('/auth/admin-enrolment/status?result=enrolled');
+    expect(locationOf(enrolled)).toBe(
+      '/auth/admin-enrolment/status?result=enrolled'
+    );
 
-    const providers = (await credentialsOf(app, accountId)).map((row) => row.provider_type);
+    const providers = (await credentialsOf(app, accountId)).map(
+      (row) => row.provider_type
+    );
     expect(providers).toEqual(['webauthn']);
     expect(providers).not.toContain('password');
 
     // The enrolment moved the grant's security change: the window runs
     // from it, later than the account's and the grant's creation.
     const record = await approverOf();
-    const changed = Math.max(...record.grants.map((grant) => grant.lastSecurityChangeAt));
+    const changed = Math.max(
+      ...record.grants.map((grant) => grant.lastSecurityChangeAt)
+    );
     expect(changed).toBeGreaterThanOrEqual(before - 1_000);
     expect(changed).toBeGreaterThan(made);
-    const requester = { realmId: realm.id, accountId: randomUUID(), kind: 'human' as const };
+    const requester = {
+      realmId: realm.id,
+      accountId: randomUUID(),
+      kind: 'human' as const,
+    };
     const refusalAt = (at: number) =>
-      approverRefusal(record, { realmId: realm.id, requester, createdAt: at }, realm, at);
+      approverRefusal(
+        record,
+        { realmId: realm.id, requester, createdAt: at },
+        realm,
+        at
+      );
     for (const at of [changed + 1, changed + DAY, changed + WINDOW - 1]) {
       expect(refusalAt(at)).not.toBeNull();
     }
@@ -440,7 +525,9 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     const used = await enrolAdmin(app);
     const flow = await start(app, used.token);
     const { options, user } = await ceremonyOf(app, flow);
-    await answer(app, flow, { webauthn_response: softPasskey(RP_ID, user.id).create(options) });
+    await answer(app, flow, {
+      webauthn_response: softPasskey(RP_ID, user.id).create(options),
+    });
     expect(await usedAtOf(app, used.accountId)).not.toBeNull();
 
     // An enrolment of one minute, read two minutes on.
@@ -490,7 +577,9 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     const enrolled = await answer(app, flow, {
       webauthn_response: passkey.create(shown.options),
     });
-    expect(locationOf(enrolled)).toBe('/auth/admin-enrolment/status?result=enrolled');
+    expect(locationOf(enrolled)).toBe(
+      '/auth/admin-enrolment/status?result=enrolled'
+    );
     expect(await credentialsOf(app, accountId)).toHaveLength(1);
   }, 180_000);
 
@@ -513,7 +602,9 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
       payload: new URLSearchParams({ csrf }).toString(),
     });
-    expect(locationOf(cancelled)).toBe('/auth/admin-enrolment/status?result=cancelled');
+    expect(locationOf(cancelled)).toBe(
+      '/auth/admin-enrolment/status?result=cancelled'
+    );
     expect(await usedAtOf(app, accountId)).toBeNull();
 
     // The URL works again until it expires.
@@ -522,6 +613,8 @@ describe('the one-time admin enrolment (#621, real containers)', () => {
     const enrolled = await answer(app, again, {
       webauthn_response: softPasskey(RP_ID, user.id).create(options),
     });
-    expect(locationOf(enrolled)).toBe('/auth/admin-enrolment/status?result=enrolled');
+    expect(locationOf(enrolled)).toBe(
+      '/auth/admin-enrolment/status?result=enrolled'
+    );
   }, 180_000);
 });

@@ -16,10 +16,11 @@ const ENV_EXAMPLE = readFileSync(
 );
 
 describe('.env.example', () => {
-  it.each(CONFIG_KEY_REGISTRY.filter((key) => key.tier === 'stable').map((key) => key.name))(
-    'shows the stable key %s',
-    (name) => {
-      expect(ENV_EXAMPLE).toMatch(new RegExp(`^(# )?${name}=`, 'm'));
-    }
-  );
+  it.each(
+    CONFIG_KEY_REGISTRY.filter((key) => key.tier === 'stable').map(
+      (key) => key.name
+    )
+  )('shows the stable key %s', (name) => {
+    expect(ENV_EXAMPLE).toMatch(new RegExp(`^(# )?${name}=`, 'm'));
+  });
 });

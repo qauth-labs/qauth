@@ -41,7 +41,11 @@ export const TWIN_URL_VARIABLE = 'PORTAL_TWIN_URL';
 export const DEFAULT_CLIENT_ID = 'system';
 
 /** The hosts on which plain `http` is allowed: this machine's loopback names, as the node SDK allows. */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
 
 /** `raw` as an `https` URL, or `http` on a loopback host, with no user, password, query or fragment. */
 function secureUrl(variable: string, raw: string | undefined): URL {
@@ -54,12 +58,22 @@ function secureUrl(variable: string, raw: string | undefined): URL {
     throw new Error(`${variable} is not a URL.`);
   }
   const secure =
-    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+    url.protocol === 'https:' ||
+    (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
   if (!secure) {
-    throw new Error(`${variable} must use https (plain http only on a loopback host).`);
+    throw new Error(
+      `${variable} must use https (plain http only on a loopback host).`
+    );
   }
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    throw new Error(`${variable} must have no user, password, query or fragment.`);
+  if (
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    throw new Error(
+      `${variable} must have no user, password, query or fragment.`
+    );
   }
   return url;
 }
@@ -102,7 +116,9 @@ export function parseClientKey(text: string): ClientKey {
     );
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a file that holds no JWK.`);
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a file that holds no JWK.`
+    );
   }
   const jwk = parsed as Record<string, unknown>;
   if (!['EC', 'OKP', 'RSA'].includes(String(jwk['kty']))) {
@@ -111,11 +127,16 @@ export function parseClientKey(text: string): ClientKey {
     );
   }
   if (typeof jwk['d'] !== 'string' || jwk['d'] === '') {
-    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a key with no private part.`);
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a key with no private part.`
+    );
   }
   // The client assertion is signed with the key's own `alg`: a key exported
   // without one (as Node and jose write it) must have it added.
-  if (typeof jwk['alg'] !== 'string' || !CLIENT_KEY_ALGORITHMS.includes(jwk['alg'])) {
+  if (
+    typeof jwk['alg'] !== 'string' ||
+    !CLIENT_KEY_ALGORITHMS.includes(jwk['alg'])
+  ) {
     throw new Error(
       `${CLIENT_KEY_FILE_VARIABLE} names a key with no alg, or one a client assertion is not signed with: add "alg", one of ${CLIENT_KEY_ALGORITHMS.join(', ')}.`
     );
@@ -181,7 +202,9 @@ export function readPortalSettings(
   secureUrl(ISSUER_VARIABLE, raw.issuer);
   const publicUrl = secureUrl(PUBLIC_URL_VARIABLE, raw.publicUrl);
   if (publicUrl.pathname !== '/') {
-    throw new Error(`${PUBLIC_URL_VARIABLE} is the portal's origin, with no path.`);
+    throw new Error(
+      `${PUBLIC_URL_VARIABLE} is the portal's origin, with no path.`
+    );
   }
   const clientId = raw.clientId?.trim() || DEFAULT_CLIENT_ID;
   const keyFile = raw.clientKeyFile?.trim() ?? '';
@@ -195,7 +218,9 @@ export function readPortalSettings(
   if ((raw.twinUrl?.trim() ?? '') !== '') {
     const twinUrl = secureUrl(TWIN_URL_VARIABLE, raw.twinUrl);
     if (twinUrl.pathname !== '/') {
-      throw new Error(`${TWIN_URL_VARIABLE} is the other portal's origin, with no path.`);
+      throw new Error(
+        `${TWIN_URL_VARIABLE} is the other portal's origin, with no path.`
+      );
     }
     twinOrigin = twinUrl.origin;
   }
@@ -203,7 +228,9 @@ export function readPortalSettings(
   try {
     text = readFile(keyFile);
   } catch {
-    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a file the portal cannot read.`);
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a file the portal cannot read.`
+    );
   }
   return {
     issuer: (raw.issuer as string).trim(),
@@ -220,12 +247,13 @@ export function readPortalSettings(
  * refuses; the portal, which does not load the registry, refuses them itself,
  * so a deployment never runs believing a session lifetime it set still holds.
  */
-export const REMOVED_PORTAL_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
-  PORTAL_SESSION_SECRET:
-    'The portal keeps its sessions on its own server and its cookie holds a session id alone, so no secret signs it; it signs in as the system client with PORTAL_ISSUER, PORTAL_CLIENT_ID, PORTAL_CLIENT_KEY_FILE and PORTAL_URL.',
-  PORTAL_SESSION_TTL:
-    "A portal session lasts eight hours at most and no setting changes it, while the access token inside it is refreshed on the portal's server as it falls due.",
-});
+export const REMOVED_PORTAL_SETTINGS: Readonly<Record<string, string>> =
+  Object.freeze({
+    PORTAL_SESSION_SECRET:
+      'The portal keeps its sessions on its own server and its cookie holds a session id alone, so no secret signs it; it signs in as the system client with PORTAL_ISSUER, PORTAL_CLIENT_ID, PORTAL_CLIENT_KEY_FILE and PORTAL_URL.',
+    PORTAL_SESSION_TTL:
+      "A portal session lasts eight hours at most and no setting changes it, while the access token inside it is refreshed on the portal's server as it falls due.",
+  });
 
 /**
  * Refuse an environment that sets a removed portal setting. Blank is unset,

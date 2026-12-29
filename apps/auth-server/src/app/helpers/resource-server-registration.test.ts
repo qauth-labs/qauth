@@ -16,8 +16,16 @@ import {
 
 /** The rules of a developer's resource server (#605). */
 
-const READ = { scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false };
-const WRITE = { scope: 'notes:write', text: { en: 'Change your notes' }, sensitive: true };
+const READ = {
+  scope: 'notes:read',
+  text: { en: 'Read your notes' },
+  sensitive: false,
+};
+const WRITE = {
+  scope: 'notes:write',
+  text: { en: 'Change your notes' },
+  sensitive: true,
+};
 
 describe('the status of a developer’s resource server (#605)', () => {
   it('starts pending while the realm asks for approval, and approved otherwise', () => {
@@ -32,8 +40,12 @@ describe('the status of a developer’s resource server (#605)', () => {
       { before: [WRITE], after: [{ ...WRITE, sensitive: false }] },
     ];
     for (const scopes of grantsMore) {
-      expect(statusAfterDeveloperChange('approved', scopes, true)).toBe('pending');
-      expect(statusAfterDeveloperChange('approved', scopes, false)).toBe('approved');
+      expect(statusAfterDeveloperChange('approved', scopes, true)).toBe(
+        'pending'
+      );
+      expect(statusAfterDeveloperChange('approved', scopes, false)).toBe(
+        'approved'
+      );
     }
   });
 
@@ -43,7 +55,9 @@ describe('the status of a developer’s resource server (#605)', () => {
       { before: [READ], after: [{ ...READ, sensitive: true }] },
       { before: [READ], after: [READ] },
     ]) {
-      expect(statusAfterDeveloperChange('approved', scopes, true)).toBe('approved');
+      expect(statusAfterDeveloperChange('approved', scopes, true)).toBe(
+        'approved'
+      );
     }
   });
 
@@ -51,13 +65,19 @@ describe('the status of a developer’s resource server (#605)', () => {
     for (const current of ['pending', 'rejected'] as const) {
       const scopes = { before: [READ], after: [READ] };
       expect(statusAfterDeveloperChange(current, scopes, true)).toBe('pending');
-      expect(statusAfterDeveloperChange(current, scopes, false)).toBe('approved');
+      expect(statusAfterDeveloperChange(current, scopes, false)).toBe(
+        'approved'
+      );
     }
   });
 
   it('leaves one an admin disabled to the admin: 403', () => {
     expect(() =>
-      statusAfterDeveloperChange('disabled', { before: [READ], after: [READ] }, false)
+      statusAfterDeveloperChange(
+        'disabled',
+        { before: [READ], after: [READ] },
+        false
+      )
     ).toThrow(expect.objectContaining({ statusCode: 403 }));
   });
 });
@@ -67,11 +87,17 @@ describe('the indicator a developer registers (#605)', () => {
     maxEnvironmentLaxity: 'production',
     issuer: 'https://auth.example.com',
   };
-  const development = { ...production, maxEnvironmentLaxity: 'development' as const };
+  const development = {
+    ...production,
+    maxEnvironmentLaxity: 'development' as const,
+  };
 
   it('is https, or loopback http in a development realm only', () => {
     expect(() =>
-      assertDeveloperResourceIndicator(production, 'https://mcp.example.com/mcp')
+      assertDeveloperResourceIndicator(
+        production,
+        'https://mcp.example.com/mcp'
+      )
     ).not.toThrow();
     expect(() =>
       assertDeveloperResourceIndicator(development, 'http://localhost:8088/mcp')
@@ -82,7 +108,10 @@ describe('the indicator a developer registers (#605)', () => {
       [development, 'http://mcp.example.com/mcp'],
       [production, 'https://mcp.example.com/mcp#tools'],
     ] as const) {
-      expect(() => assertDeveloperResourceIndicator(realm, resource), resource).toThrow(
+      expect(
+        () => assertDeveloperResourceIndicator(realm, resource),
+        resource
+      ).toThrow(
         expect.objectContaining({
           statusCode: 422,
           fields: [expect.objectContaining({ pointer: '/resource' })],
@@ -93,24 +122,39 @@ describe('the indicator a developer registers (#605)', () => {
 
   it('reads a realm with no ceiling as a production realm', () => {
     expect(() =>
-      assertDeveloperResourceIndicator({ maxEnvironmentLaxity: null } as never, 'http://localhost/')
+      assertDeveloperResourceIndicator(
+        { maxEnvironmentLaxity: null } as never,
+        'http://localhost/'
+      )
     ).toThrow(expect.objectContaining({ statusCode: 422 }));
   });
 });
 
 describe('an indicator of the realm itself (#605)', () => {
   const refused = (issuer: string, resource: string) => () =>
-    assertDeveloperResourceIndicator({ maxEnvironmentLaxity: 'production', issuer }, resource);
+    assertDeveloperResourceIndicator(
+      { maxEnvironmentLaxity: 'production', issuer },
+      resource
+    );
 
   it('is refused: the issuer, in any spelling, and what the auth server answers under it', () => {
     for (const [issuer, resource] of [
       ['https://auth.example.com', 'https://auth.example.com'],
       ['https://auth.example.com', 'https://AUTH.example.com:443'],
       ['https://auth.example.com', 'https://auth.example.com/oauth/userinfo'],
-      ['https://auth.example.com', 'https://auth.example.com/developer/v1-rc.1'],
+      [
+        'https://auth.example.com',
+        'https://auth.example.com/developer/v1-rc.1',
+      ],
       ['https://auth.example.com', 'https://auth.example.com/x/../oauth/token'],
-      ['https://auth.example.com/realms/a', 'https://auth.example.com/realms/a'],
-      ['https://auth.example.com/realms/a', 'https://auth.example.com/realms/a/oauth/token'],
+      [
+        'https://auth.example.com/realms/a',
+        'https://auth.example.com/realms/a',
+      ],
+      [
+        'https://auth.example.com/realms/a',
+        'https://auth.example.com/realms/a/oauth/token',
+      ],
     ] as const) {
       expect(refused(issuer, resource), resource).toThrow(
         expect.objectContaining({
@@ -125,7 +169,10 @@ describe('an indicator of the realm itself (#605)', () => {
     for (const [issuer, resource] of [
       ['https://auth.example.com', 'https://auth.example.com/mcp'],
       ['https://auth.example.com', 'https://api.example.com/oauth'],
-      ['https://auth.example.com/realms/a', 'https://auth.example.com/realms/ab'],
+      [
+        'https://auth.example.com/realms/a',
+        'https://auth.example.com/realms/ab',
+      ],
     ] as const) {
       expect(refused(issuer, resource), resource).not.toThrow();
     }
@@ -139,10 +186,18 @@ describe('the pending resource servers of a realm (#605)', () => {
 
   it('are bounded: one more is refused with 403 once the realm holds the most', async () => {
     await expect(
-      assertPendingRoom(holding(MAX_PENDING_RESOURCE_SERVERS_PER_REALM - 1), 'realm-1', {} as never)
+      assertPendingRoom(
+        holding(MAX_PENDING_RESOURCE_SERVERS_PER_REALM - 1),
+        'realm-1',
+        {} as never
+      )
     ).resolves.toBeUndefined();
     await expect(
-      assertPendingRoom(holding(MAX_PENDING_RESOURCE_SERVERS_PER_REALM), 'realm-1', {} as never)
+      assertPendingRoom(
+        holding(MAX_PENDING_RESOURCE_SERVERS_PER_REALM),
+        'realm-1',
+        {} as never
+      )
     ).rejects.toMatchObject({ statusCode: 403 });
   });
 });
@@ -150,7 +205,11 @@ describe('the pending resource servers of a realm (#605)', () => {
 describe('a resource server an admin can approve (#605)', () => {
   it('fits what an approver is shown in full', () => {
     expect(() =>
-      assertApprovable({ resource: 'https://mcp.example.com/mcp', name: 'Notes', scopes: [READ] })
+      assertApprovable({
+        resource: 'https://mcp.example.com/mcp',
+        name: 'Notes',
+        scopes: [READ],
+      })
     ).not.toThrow();
     const many = Array.from({ length: 30 }, (_, index) => ({
       scope: `notes:${index}`,
@@ -158,7 +217,11 @@ describe('a resource server an admin can approve (#605)', () => {
       sensitive: false,
     }));
     expect(() =>
-      assertApprovable({ resource: 'https://mcp.example.com/mcp', name: 'Notes', scopes: many })
+      assertApprovable({
+        resource: 'https://mcp.example.com/mcp',
+        name: 'Notes',
+        scopes: many,
+      })
     ).toThrow(expect.objectContaining({ statusCode: 422 }));
   });
 });
@@ -167,11 +230,16 @@ describe('resourceServerApprovalRequired (#605)', () => {
   it('reads the realm’s resourceServers.approvalRequired', () => {
     const store = (approvalRequired: boolean) => ({
       policyStore: {
-        ofRealm: () => ({ policies: { resourceServers: { approvalRequired } } }) as never,
+        ofRealm: () =>
+          ({ policies: { resourceServers: { approvalRequired } } }) as never,
       },
     });
-    expect(resourceServerApprovalRequired(store(true), {} as RealmRow)).toBe(true);
-    expect(resourceServerApprovalRequired(store(false), {} as RealmRow)).toBe(false);
+    expect(resourceServerApprovalRequired(store(true), {} as RealmRow)).toBe(
+      true
+    );
+    expect(resourceServerApprovalRequired(store(false), {} as RealmRow)).toBe(
+      false
+    );
   });
 });
 
@@ -196,7 +264,9 @@ describe('what a developer may not take from the realm (#605)', () => {
         },
         scopesListedByOthers: async (realmId, developerId, scopes, tx) => {
           expect([realmId, developerId, tx]).toEqual([REALM, OWNER, TX]);
-          return scopes.filter((scope) => (options.listed ?? []).includes(scope));
+          return scopes.filter((scope) =>
+            (options.listed ?? []).includes(scope)
+          );
         },
       },
       protectedResources: {
@@ -210,11 +280,14 @@ describe('what a developer may not take from the realm (#605)', () => {
           expect([realmId, developerId, tx]).toEqual([REALM, OWNER, TX]);
           return (options.registrations ?? [])
             .filter((row) => row.ownerUserId !== developerId)
-            .flatMap((row) => row.scopes.filter((scope) => scopes.includes(scope)));
+            .flatMap((row) =>
+              row.scopes.filter((scope) => scopes.includes(scope))
+            );
         },
       },
       realmScopes: {
-        listByRealm: async () => (options.catalog ?? []).map((scope) => ({ scope })) as never,
+        listByRealm: async () =>
+          (options.catalog ?? []).map((scope) => ({ scope })) as never,
       },
     };
   }
@@ -224,8 +297,13 @@ describe('what a developer may not take from the realm (#605)', () => {
       audiences: ['https://api.example.com'],
       registered: ['https://notes.example.com/mcp'],
     });
-    for (const resource of ['https://api.example.com', 'https://notes.example.com/mcp']) {
-      await expect(assertIndicatorUnused(used, REALM, OWNER, resource, TX)).rejects.toMatchObject({
+    for (const resource of [
+      'https://api.example.com',
+      'https://notes.example.com/mcp',
+    ]) {
+      await expect(
+        assertIndicatorUnused(used, REALM, OWNER, resource, TX)
+      ).rejects.toMatchObject({
         statusCode: 409,
         constraint: 'protected_resources_realm_resource',
       });
@@ -254,7 +332,14 @@ describe('what a developer may not take from the realm (#605)', () => {
       'own',
     ].map((scope) => ({ scope }));
     await expect(
-      assertScopesUnused(used, REALM, OWNER, scopes, new Set(scopes.map(({ scope }) => scope)), TX)
+      assertScopesUnused(
+        used,
+        REALM,
+        OWNER,
+        scopes,
+        new Set(scopes.map(({ scope }) => scope)),
+        TX
+      )
     ).rejects.toMatchObject({
       statusCode: 422,
       fields: [1, 2, 3, 4].map((index) =>
@@ -263,7 +348,14 @@ describe('what a developer may not take from the realm (#605)', () => {
     });
     // Only what a change adds is checked: one it keeps stays.
     await expect(
-      assertScopesUnused(used, REALM, OWNER, scopes, new Set(['notes:read', 'own']), TX)
+      assertScopesUnused(
+        used,
+        REALM,
+        OWNER,
+        scopes,
+        new Set(['notes:read', 'own']),
+        TX
+      )
     ).resolves.toBeUndefined();
     await expect(
       assertScopesUnused(used, REALM, OWNER, scopes, new Set(), TX)

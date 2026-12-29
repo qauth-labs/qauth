@@ -50,7 +50,8 @@ describe('generateRefreshToken', () => {
 
 describe('hashRefreshToken', () => {
   it('should hash a token', () => {
-    const token = 'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
+    const token =
+      'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
     const hash = hashRefreshToken(token);
     expect(hash).toBeDefined();
     expect(hash.length).toBe(64);
@@ -58,22 +59,26 @@ describe('hashRefreshToken', () => {
   });
 
   it('should produce the same hash for the same token', () => {
-    const token = 'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
+    const token =
+      'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
     const hash1 = hashRefreshToken(token);
     const hash2 = hashRefreshToken(token);
     expect(hash1).toBe(hash2);
   });
 
   it('should produce different hashes for different tokens', () => {
-    const token1 = 'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
-    const token2 = 'b2c3d4e5f6789012345678901234567890123456789012345678901234567890';
+    const token1 =
+      'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
+    const token2 =
+      'b2c3d4e5f6789012345678901234567890123456789012345678901234567890';
     const hash1 = hashRefreshToken(token1);
     const hash2 = hashRefreshToken(token2);
     expect(hash1).not.toBe(hash2);
   });
 
   it('should produce valid hex format hash', () => {
-    const token = 'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
+    const token =
+      'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
     const hash = hashRefreshToken(token);
     expect(isValidRefreshTokenFormat(hash)).toBe(true);
   });
@@ -81,7 +86,8 @@ describe('hashRefreshToken', () => {
 
 describe('isValidRefreshTokenFormat', () => {
   it('should validate correct 64-character hex token', () => {
-    const token = 'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
+    const token =
+      'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678';
     expect(isValidRefreshTokenFormat(token)).toBe(true);
   });
 
@@ -91,29 +97,35 @@ describe('isValidRefreshTokenFormat', () => {
   });
 
   it('should reject tokens that are too long', () => {
-    const token = 'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678901';
+    const token =
+      'a1b2c3d4e5f67890123456789012345678901234567890123456789012345678901';
     expect(isValidRefreshTokenFormat(token)).toBe(false);
   });
 
   it('should reject tokens with invalid characters', () => {
-    const token = 'a1b2c3d4e5f6789012345678901234567890123456789012345678901234567g';
+    const token =
+      'a1b2c3d4e5f6789012345678901234567890123456789012345678901234567g';
     expect(isValidRefreshTokenFormat(token)).toBe(false);
   });
 
   it('should accept uppercase hex characters', () => {
-    const token = 'A1B2C3D4E5F67890123456789012345678901234567890123456789012345678';
+    const token =
+      'A1B2C3D4E5F67890123456789012345678901234567890123456789012345678';
     expect(isValidRefreshTokenFormat(token)).toBe(true);
   });
 
   it('should accept mixed case hex characters', () => {
-    const token = 'a1B2c3D4e5F67890123456789012345678901234567890123456789012345678';
+    const token =
+      'a1B2c3D4e5F67890123456789012345678901234567890123456789012345678';
     expect(isValidRefreshTokenFormat(token)).toBe(true);
   });
 
   it('should reject empty, null, and undefined tokens', () => {
     expect(isValidRefreshTokenFormat('')).toBe(false);
     expect(isValidRefreshTokenFormat(null as unknown as string)).toBe(false);
-    expect(isValidRefreshTokenFormat(undefined as unknown as string)).toBe(false);
+    expect(isValidRefreshTokenFormat(undefined as unknown as string)).toBe(
+      false
+    );
     expect(isValidRefreshTokenFormat('0'.repeat(63))).toBe(false);
     expect(isValidRefreshTokenFormat('0'.repeat(65))).toBe(false);
     expect(isValidRefreshTokenFormat('0'.repeat(64))).toBe(true);

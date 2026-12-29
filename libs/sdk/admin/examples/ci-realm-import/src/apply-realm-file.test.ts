@@ -17,7 +17,10 @@ import {
   WORKLOAD_TOKEN,
 } from './fake-admin.js';
 
-const FILE = { format: 'urn:qauth:realm-file:v1-rc.0', clients: [{ clientId: 'ci-deployer' }] };
+const FILE = {
+  format: 'urn:qauth:realm-file:v1-rc.0',
+  clients: [{ clientId: 'ci-deployer' }],
+};
 
 function setup({ secretClient = false } = {}) {
   const fake = createFakeAdmin({ secretClient });
@@ -46,7 +49,12 @@ test('applies the plan once a human approved it', async () => {
     approvalIntervalMs: 5,
     report: (line) => lines.push(line),
   });
-  assert.deepEqual(result, { applied: true, digest: 'sha256:2f1c0a7e', changes: 1, secrets: 0 });
+  assert.deepEqual(result, {
+    applied: true,
+    digest: 'sha256:2f1c0a7e',
+    changes: 1,
+    secrets: 0,
+  });
   assert.equal(fake.applied(), 1);
   assert.ok(lines.some((line) => line.includes(`/approvals/${REALM_ID}/`)));
   // Nothing the job reports holds the admin token.
@@ -64,7 +72,8 @@ test('fails with a typed error, and applies nothing, when nobody approves in tim
       approvalTimeoutMs: 40,
       approvalIntervalMs: 5,
     }),
-    (error: unknown) => error instanceof ApprovalError && error.reason === 'timeout'
+    (error: unknown) =>
+      error instanceof ApprovalError && error.reason === 'timeout'
   );
   assert.equal(fake.applied(), 0);
 });
@@ -81,7 +90,9 @@ test('refuses, before applying, a plan that creates a client with a secret and n
     /nothing was applied/
   );
   assert.equal(fake.applied(), 0);
-  assert.ok(fake.requests.every((request) => !request.endsWith('/imports/apply')));
+  assert.ok(
+    fake.requests.every((request) => !request.endsWith('/imports/apply'))
+  );
 });
 
 test('hands the secrets of the clients it creates to keepSecrets, never to its report', async () => {

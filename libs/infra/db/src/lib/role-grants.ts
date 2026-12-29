@@ -18,7 +18,11 @@ const MAX_IDENTIFIER_BYTES = 63;
  *   which Postgres would truncate to some other role's name.
  */
 export function quoteRoleName(role: string, caller: string): string {
-  if (role === '' || role.includes('\0') || Buffer.byteLength(role) > MAX_IDENTIFIER_BYTES) {
+  if (
+    role === '' ||
+    role.includes('\0') ||
+    Buffer.byteLength(role) > MAX_IDENTIFIER_BYTES
+  ) {
     throw new TypeError(`${caller}: not a valid role name`);
   }
   return `"${role.replaceAll('"', '""')}"`;

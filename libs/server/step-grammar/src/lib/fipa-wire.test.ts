@@ -21,8 +21,12 @@ const schema = fipaWireSchema();
 ajv.addSchema(schema);
 const definition = (name: string) => {
   const validate = ajv.getSchema(`${String(schema['$id'])}#/$defs/${name}`);
-  if (validate === undefined) throw new Error(`the wire schema defines no ${name}`);
-  return (value: unknown) => ({ valid: validate(value) === true, errors: validate.errors });
+  if (validate === undefined)
+    throw new Error(`the wire schema defines no ${name}`);
+  return (value: unknown) => ({
+    valid: validate(value) === true,
+    errors: validate.errors,
+  });
 };
 const request = definition('request');
 const response = definition('response');
@@ -31,15 +35,18 @@ const steps = loadVectors<
   { step: { type: string; answer: Json } },
   { fipa: { status: number; body: Json } }
 >('interaction/steps');
-const requests = loadVectors<Json, { params?: Json; assertion?: { claims: Json } }>(
-  'first-party/challenge-request'
-);
-const responses = loadVectors<{ body: unknown }, { outcome?: string; error?: string }>(
-  'first-party/challenge-response'
-);
+const requests = loadVectors<
+  Json,
+  { params?: Json; assertion?: { claims: Json } }
+>('first-party/challenge-request');
+const responses = loadVectors<
+  { body: unknown },
+  { outcome?: string; error?: string }
+>('first-party/challenge-response');
 
 const AUTHENTICATION = {
-  client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+  client_assertion_type:
+    'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
   client_assertion: 'header.payload.signature',
 };
 
@@ -52,22 +59,24 @@ describe('the published wire schema', () => {
 });
 
 describe('it describes the answers', () => {
-  it.each(steps.cases.map((vector) => [vector.id, vector.expected.fipa.body] as const))(
-    'the mapper’s, for the step example %s',
-    (_id, body) => {
-      const { valid, errors } = response(body);
-      expect(errors).toBeNull();
-      expect(valid).toBe(true);
-      expect(response({ ...body, error_description: 'x' }).valid).toBe(false);
-    }
-  );
+  it.each(
+    steps.cases.map((vector) => [vector.id, vector.expected.fipa.body] as const)
+  )('the mapper’s, for the step example %s', (_id, body) => {
+    const { valid, errors } = response(body);
+    expect(errors).toBeNull();
+    expect(valid).toBe(true);
+    expect(response({ ...body, error_description: 'x' }).valid).toBe(false);
+  });
 
   it.each(responses.cases.map((vector) => [vector.id, vector] as const))(
     'the shared vector %s, unless the vector is of an answer the endpoint never gives',
     (_id, { input, expected }) => {
-      const wrong = ['iss_mismatch', 'invalid_response'].includes(expected.error ?? '');
+      const wrong = ['iss_mismatch', 'invalid_response'].includes(
+        expected.error ?? ''
+      );
       const foreign =
-        expected.outcome === 'unavailable' && (input.body as Json)['iss'] === undefined;
+        expected.outcome === 'unavailable' &&
+        (input.body as Json)['iss'] === undefined;
       // A wrong issuer is a well-formed answer of another server.
       if (expected.error === 'iss_mismatch') return;
       expect(response(input.body).valid).toBe(!wrong && !foreign);
@@ -78,8 +87,13 @@ describe('it describes the answers', () => {
     const body = structuredClone(
       steps.cases.find(({ id }) => id === 'password')?.expected.fipa.body
     ) as Json;
-    expect(response({ ...body, qauth_interaction_error: 'invalid_credentials' }).valid).toBe(true);
-    expect(response({ ...body, qauth_interaction_error: 'code_expired' }).valid).toBe(false);
+    expect(
+      response({ ...body, qauth_interaction_error: 'invalid_credentials' })
+        .valid
+    ).toBe(true);
+    expect(
+      response({ ...body, qauth_interaction_error: 'code_expired' }).valid
+    ).toBe(false);
   });
 });
 
@@ -106,20 +120,24 @@ describe('it describes the requests', () => {
   );
 
   // A case that sends nothing has an `error` instead.
-  const sent = requests.cases.flatMap(({ id, expected: { params, assertion } }) =>
-    params === undefined || assertion === undefined
-      ? []
-      : [{ id, params, claims: assertion.claims }]
+  const sent = requests.cases.flatMap(
+    ({ id, expected: { params, assertion } }) =>
+      params === undefined || assertion === undefined
+        ? []
+        : [{ id, params, claims: assertion.claims }]
   );
 
-  it.each(sent)('the shared vector $id, and the claims of its assertion', ({ params, claims }) => {
-    const { valid, errors } = request({ ...AUTHENTICATION, ...params });
-    expect(errors).toBeNull();
-    expect(valid).toBe(true);
-    expect(definition('clientAssertion')(claims).valid).toBe(true);
-    const unnamed = Object.fromEntries(
-      Object.entries(claims).filter(([name]) => name !== 'qauth_end_user_ip')
-    );
-    expect(definition('clientAssertion')(unnamed).valid).toBe(false);
-  });
+  it.each(sent)(
+    'the shared vector $id, and the claims of its assertion',
+    ({ params, claims }) => {
+      const { valid, errors } = request({ ...AUTHENTICATION, ...params });
+      expect(errors).toBeNull();
+      expect(valid).toBe(true);
+      expect(definition('clientAssertion')(claims).valid).toBe(true);
+      const unnamed = Object.fromEntries(
+        Object.entries(claims).filter(([name]) => name !== 'qauth_end_user_ip')
+      );
+      expect(definition('clientAssertion')(unnamed).valid).toBe(false);
+    }
+  );
 });

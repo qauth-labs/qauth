@@ -21,7 +21,13 @@ import { z } from 'zod';
  */
 
 /** The roles a process can hold, in the order the server lists them. */
-export const SERVICE_ROLE_NAMES = ['web', 'api', 'admin', 'signer', 'delivery'] as const;
+export const SERVICE_ROLE_NAMES = [
+  'web',
+  'api',
+  'admin',
+  'signer',
+  'delivery',
+] as const;
 
 /** One of {@link SERVICE_ROLE_NAMES}. */
 export type ServiceRole = (typeof SERVICE_ROLE_NAMES)[number];
@@ -46,10 +52,14 @@ export function isServiceRole(value: string): value is ServiceRole {
 export function parseServiceRoles(
   value: string | undefined
 ): { readonly roles: readonly ServiceRole[] } | { readonly problem: string } {
-  if (value === undefined || value.trim() === '') return { roles: SERVICE_ROLE_NAMES };
+  if (value === undefined || value.trim() === '')
+    return { roles: SERVICE_ROLE_NAMES };
   const entries = value.split(',').map((entry) => entry.trim());
   if (entries.some((entry) => entry === '')) {
-    return { problem: 'SERVICE_ROLES has an empty entry; list roles separated by single commas' };
+    return {
+      problem:
+        'SERVICE_ROLES has an empty entry; list roles separated by single commas',
+    };
   }
   if (entries.includes(ALL_SERVICE_ROLES)) {
     return entries.length === 1
@@ -70,7 +80,8 @@ export function parseServiceRoles(
 /** Blank is unset, as `${VAR:-}` in a Compose file expands to. */
 function optionalSetting<T extends z.ZodType>(schema: T) {
   return z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     schema.optional()
   );
 }
@@ -101,9 +112,13 @@ export const serviceRolesEnvSchema = z.object({
   SIGNER_URL: optionalSetting(
     z
       .url('SIGNER_URL must be a URL')
-      .refine((value) => !URL.canParse(value) || new URL(value).protocol === 'https:', {
-        message: 'SIGNER_URL must be an https URL: the signer service is reached over mutual TLS',
-      })
+      .refine(
+        (value) => !URL.canParse(value) || new URL(value).protocol === 'https:',
+        {
+          message:
+            'SIGNER_URL must be an https URL: the signer service is reached over mutual TLS',
+        }
+      )
   ),
   /** This process's certificate for internal traffic, as a PEM file. */
   INTERNAL_TLS_CERT_PATH: optionalSetting(z.string()),
@@ -117,7 +132,9 @@ export type ServiceRolesEnv = z.infer<typeof serviceRolesEnvSchema>;
 
 /** `SERVICE_ROLES` as the operator would write it: `all`, or the list. */
 export function describeServiceRoles(roles: readonly ServiceRole[]): string {
-  return SERVICE_ROLE_NAMES.every((role) => roles.includes(role)) ? 'all' : roles.join(',');
+  return SERVICE_ROLE_NAMES.every((role) => roles.includes(role))
+    ? 'all'
+    : roles.join(',');
 }
 
 /**
@@ -138,7 +155,10 @@ export const SESSION_COOKIE_ROLES: readonly ServiceRole[] = ['web', 'api'];
  * verifier's signing key (`OID4VP_VERIFIER_SIGNING_KEY*`). A blank value is
  * unset.
  */
-export function isKeyMaterialVariable(name: string, value: string | undefined): boolean {
+export function isKeyMaterialVariable(
+  name: string,
+  value: string | undefined
+): boolean {
   if (value === undefined || value.trim() === '') return false;
   if (name === 'KEK_PROVIDER') return value.trim() !== 'local';
   return (

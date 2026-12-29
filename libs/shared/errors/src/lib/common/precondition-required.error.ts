@@ -15,7 +15,9 @@ export class PreconditionRequiredError extends Error {
 
   /** @param details - structured context for the operator-facing log. */
   constructor(details?: Readonly<Record<string, unknown>>) {
-    super('The request must name the version of the resource it changes, in If-Match');
+    super(
+      'The request must name the version of the resource it changes, in If-Match'
+    );
     this.name = 'PreconditionRequiredError';
     this.details = details;
     // Ensure proper prototype chain for instanceof checks

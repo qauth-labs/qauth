@@ -24,7 +24,10 @@ const ALLOWED: Readonly<Record<string, string>> = {
 
 /** Every group and field name of the registry, and every dotted path. */
 function policyNames(): string[] {
-  return REALM_POLICY_REGISTRY.fields().flatMap(({ path, segments }) => [path, ...segments]);
+  return REALM_POLICY_REGISTRY.fields().flatMap(({ path, segments }) => [
+    path,
+    ...segments,
+  ]);
 }
 
 describe('admin events are always on — realm policies', () => {
@@ -34,13 +37,18 @@ describe('admin events are always on — realm policies', () => {
 
   it('scans every field of the registry', () => {
     expect(policyNames()).toEqual(
-      expect.arrayContaining(['tokens.accessTokenLifespanSeconds', 'mail', 'smtp', 'password'])
+      expect.arrayContaining([
+        'tokens.accessTokenLifespanSeconds',
+        'mail',
+        'smtp',
+        'password',
+      ])
     );
   });
 
   it('fails on a policy such as admin.auditEnabled', () => {
-    expect(findEventNames([...policyNames(), 'admin.auditEnabled'], ALLOWED)).toEqual([
-      'admin.auditEnabled',
-    ]);
+    expect(
+      findEventNames([...policyNames(), 'admin.auditEnabled'], ALLOWED)
+    ).toEqual(['admin.auditEnabled']);
   });
 });

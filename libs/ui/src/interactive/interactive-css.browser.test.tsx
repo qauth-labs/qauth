@@ -35,7 +35,9 @@ function mount(html: string, withStylesheet: boolean): HTMLElement {
 
 /** Hidden the way `sr-only` hides: 1×1, clipped, still rendered and in the layout. */
 function isSrOnly(element: Element): boolean {
-  const style = (element.ownerDocument.defaultView as Window).getComputedStyle(element);
+  const style = (element.ownerDocument.defaultView as Window).getComputedStyle(
+    element
+  );
   return (
     style.position === 'absolute' &&
     style.width === '1px' &&
@@ -55,29 +57,43 @@ describe('interactive.css', () => {
     const html = renderToString(<Checkbox name="remember">Remember</Checkbox>);
     expect(html).toContain('style="');
     const root = mount(html, false);
-    expect(isSrOnly(root.querySelector('input') as HTMLInputElement)).toBe(false);
+    expect(isSrOnly(root.querySelector('input') as HTMLInputElement)).toBe(
+      false
+    );
   });
 
   it.each([
     ['Checkbox', Checkbox],
     ['Switch', Switch],
-  ] as const)("%s: the stylesheet hides React Aria's input, which stays focusable", (_, Toggle) => {
-    const root = mount(renderToString(<Toggle name="remember">Remember</Toggle>), true);
-    const input = root.querySelector('input') as HTMLInputElement;
-    expect(isSrOnly(input)).toBe(true);
-    expect(input.tabIndex).toBe(0);
-    input.focus();
-    expect(input.ownerDocument.activeElement).toBe(input);
-  });
+  ] as const)(
+    "%s: the stylesheet hides React Aria's input, which stays focusable",
+    (_, Toggle) => {
+      const root = mount(
+        renderToString(<Toggle name="remember">Remember</Toggle>),
+        true
+      );
+      const input = root.querySelector('input') as HTMLInputElement;
+      expect(isSrOnly(input)).toBe(true);
+      expect(input.tabIndex).toBe(0);
+      input.focus();
+      expect(input.ownerDocument.activeElement).toBe(input);
+    }
+  );
 
   it("Select: the stylesheet hides React Aria's native select", () => {
     const root = mount(
       renderToString(
-        <Select label="Language" name="locale" options={[{ value: 'en', label: 'English' }]} />
+        <Select
+          label="Language"
+          name="locale"
+          options={[{ value: 'en', label: 'English' }]}
+        />
       ),
       true
     );
-    const container = root.querySelector('[data-react-aria-prevent-focus]') as HTMLElement;
+    const container = root.querySelector(
+      '[data-react-aria-prevent-focus]'
+    ) as HTMLElement;
     expect(container.querySelector('select')).toBeTruthy();
     expect(isSrOnly(container)).toBe(true);
   });

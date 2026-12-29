@@ -3,8 +3,14 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
-import { ACCOUNT_RESULTS, answerAccountStatus } from '../helpers/account-status';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  ACCOUNT_RESULTS,
+  answerAccountStatus,
+} from '../helpers/account-status';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 
 /**
  * GET /interaction/v1-rc.0/account/status (#709): the page an account ceremony
@@ -50,6 +56,7 @@ export default async function (fastify: FastifyInstance) {
         },
       },
     },
-    async (request, reply) => answerAccountStatus(fastify, request, reply, request.query.result)
+    async (request, reply) =>
+      answerAccountStatus(fastify, request, reply, request.query.result)
   );
 }

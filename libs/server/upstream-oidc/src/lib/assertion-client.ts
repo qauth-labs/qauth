@@ -4,7 +4,10 @@ import {
   upstreamClientAssertionOf,
 } from '@qauth-labs/server-federation';
 
-import { upstreamAssertionIssuerProblem, upstreamClientIdProblem } from './config';
+import {
+  upstreamAssertionIssuerProblem,
+  upstreamClientIdProblem,
+} from './config';
 
 /**
  * WHOSE CLIENT A PROVIDER'S CLIENT ASSERTIONS SPEAK FOR (#1073): the client
@@ -41,7 +44,10 @@ export function upstreamAssertionClientOf(config: {
   readonly clientId: string;
   readonly clientAuthentication:
     | { readonly method: 'client_secret_basic' | 'client_secret_post' }
-    | { readonly method: 'private_key_jwt'; readonly signingAlgorithm: UpstreamAssertionAlgorithm }
+    | {
+        readonly method: 'private_key_jwt';
+        readonly signingAlgorithm: UpstreamAssertionAlgorithm;
+      }
     | {
         readonly method: 'signed_client_secret';
         readonly signingAlgorithm: UpstreamAssertionAlgorithm;
@@ -87,10 +93,12 @@ export function declaredUpstreamAssertionClient(
   const { clientId, assertionIssuer, algorithm } = declared;
   if (clientId === undefined) throw new TypeError('the client id is not set');
   const clientIdProblem = upstreamClientIdProblem(clientId);
-  if (clientIdProblem !== undefined) throw new TypeError(`the client id ${clientIdProblem}`);
+  if (clientIdProblem !== undefined)
+    throw new TypeError(`the client id ${clientIdProblem}`);
   if (assertionIssuer !== undefined) {
     const problem = upstreamAssertionIssuerProblem(assertionIssuer);
-    if (problem !== undefined) throw new TypeError(`the assertion issuer ${problem}`);
+    if (problem !== undefined)
+      throw new TypeError(`the assertion issuer ${problem}`);
   }
   return Object.freeze({
     clientId,

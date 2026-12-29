@@ -8,7 +8,11 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["default", "^default", { "externalDependencies": ["typescript"] }],
+      "inputs": [
+        "default",
+        "^default",
+        { "externalDependencies": ["typescript"] }
+      ],
       "options": {
         "command": "tsc -p tsconfig.app.json --noEmit",
         "cwd": "apps/migration-runner"
@@ -29,7 +33,13 @@
         "main": "apps/migration-runner/src/main.ts",
         "tsConfig": "apps/migration-runner/tsconfig.app.json",
         "external": ["pg-native"],
-        "assets": [{ "input": "libs/infra/db/drizzle", "glob": "**/*", "output": "drizzle" }],
+        "assets": [
+          {
+            "input": "libs/infra/db/drizzle",
+            "glob": "**/*",
+            "output": "drizzle"
+          }
+        ],
         "esbuildOptions": {
           "sourcemap": false,
           "logOverride": { "empty-import-meta": "error" },
@@ -59,7 +69,11 @@
         "command": "vitest run --config vitest.integration.config.mts {projectRoot}",
         "cwd": "{workspaceRoot}"
       },
-      "inputs": ["integration", "^default", { "dependentTasksOutputFiles": "**/*" }],
+      "inputs": [
+        "integration",
+        "^default",
+        { "dependentTasksOutputFiles": "**/*" }
+      ],
       "metadata": {
         "description": "The suite runs the built runner, dist/apps/migration-runner/main.js, so the build's outputs are inputs beside the shared `integration` ones (nx.json): a change that only the build reads, such as pnpm-workspace.yaml, rebuilds the runner and runs the suite. CI selects this target by its inputs (#1044)."
       },

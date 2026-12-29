@@ -35,13 +35,19 @@ const ADDRESS_LESS: readonly ClientAddressSource[] = [
 
 describe('ladderEndUserIp', () => {
   it('hands the ladder the client address key', () => {
-    expect(ladderEndUserIp({ ip: '203.0.113.7' })).toEqual({ endUserIp: '203.0.113.7' });
-    expect(ladderEndUserIp({ ip: '::ffff:203.0.113.7' })).toEqual({ endUserIp: '203.0.113.7' });
+    expect(ladderEndUserIp({ ip: '203.0.113.7' })).toEqual({
+      endUserIp: '203.0.113.7',
+    });
+    expect(ladderEndUserIp({ ip: '::ffff:203.0.113.7' })).toEqual({
+      endUserIp: '203.0.113.7',
+    });
     // An IPv6 client by its /64, as every other per-address key.
     expect(ladderEndUserIp({ ip: '2001:db8:1:2:aaaa:bbbb:cccc:7' })).toEqual({
       endUserIp: '2001:db8:1:2::',
     });
-    expect(ladderEndUserIp({ socket: { remoteAddress: '198.51.100.9' } })).toEqual({
+    expect(
+      ladderEndUserIp({ socket: { remoteAddress: '198.51.100.9' } })
+    ).toEqual({
       endUserIp: '198.51.100.9',
     });
   });
@@ -68,11 +74,13 @@ function knownIpLadder() {
   const ladder: PasswordAttemptsDependencies['ladder'] = {
     async reserve({ endUserIp }) {
       const exempt = endUserIp !== undefined && known.has(endUserIp);
-      if (state.waiting && !exempt) return { kind: 'wait', retryAfterSeconds: 8 };
+      if (state.waiting && !exempt)
+        return { kind: 'wait', retryAfterSeconds: 8 };
       return {
         kind: 'reserved',
         async settle(outcome) {
-          if (outcome === 'success' && endUserIp !== undefined) known.add(endUserIp);
+          if (outcome === 'success' && endUserIp !== undefined)
+            known.add(endUserIp);
           return { ceilingReached: false };
         },
       };
@@ -81,9 +89,12 @@ function knownIpLadder() {
   return { ladder, known, state };
 }
 
-function gateOver(ladder: PasswordAttemptsDependencies['ladder']): PasswordAttempts {
+function gateOver(
+  ladder: PasswordAttemptsDependencies['ladder']
+): PasswordAttempts {
   return createPasswordAttempts({
-    identifierDigest: async ({ identifier }) => `digest-of-${identifier.length}`,
+    identifierDigest: async ({ identifier }) =>
+      `digest-of-${identifier.length}`,
     ladder,
     hardAction: {
       ceilingReached: async () => undefined,
@@ -97,7 +108,11 @@ function gateOver(ladder: PasswordAttemptsDependencies['ladder']): PasswordAttem
 
 /** One sign-in attempt from `request`, as the login routes reserve it. */
 const reserveFrom = (gate: PasswordAttempts, request: ClientAddressSource) =>
-  gate.reserve({ realmId: REALM_ID, identifier: IDENTIFIER, ...ladderEndUserIp(request) });
+  gate.reserve({
+    realmId: REALM_ID,
+    identifier: IDENTIFIER,
+    ...ladderEndUserIp(request),
+  });
 
 describe('the failure ladder’s known-IP exemption (#615) for a request with no client address', () => {
   it('never records an address-less sign-in as a known IP', async () => {
@@ -106,7 +121,8 @@ describe('the failure ladder’s known-IP exemption (#615) for a request with no
 
     for (const request of ADDRESS_LESS) {
       const attempt = await reserveFrom(gate, request);
-      if (attempt.kind !== 'reserved') throw new Error('expected a reservation');
+      if (attempt.kind !== 'reserved')
+        throw new Error('expected a reservation');
       await attempt.succeeded({ userId: 'user-1', ignoredMark: false });
     }
     expect(known.size).toBe(0);
@@ -120,16 +136,22 @@ describe('the failure ladder’s known-IP exemption (#615) for a request with no
     // An address-less client and an addressed one each sign in once.
     for (const request of [{}, { ip: '203.0.113.7' }]) {
       const attempt = await reserveFrom(gate, request);
-      if (attempt.kind !== 'reserved') throw new Error('expected a reservation');
+      if (attempt.kind !== 'reserved')
+        throw new Error('expected a reservation');
       await attempt.succeeded({ userId: 'user-1', ignoredMark: false });
     }
 
     state.waiting = true;
     // The addressed client is known, so the exemption is live here...
-    expect(await reserveFrom(gate, { ip: '203.0.113.7' })).toMatchObject({ kind: 'reserved' });
+    expect(await reserveFrom(gate, { ip: '203.0.113.7' })).toMatchObject({
+      kind: 'reserved',
+    });
     // ...but no address-less client is, the one that signed in included.
     for (const request of ADDRESS_LESS) {
-      expect(await reserveFrom(gate, request)).toEqual({ kind: 'wait', retryAfterSeconds: 8 });
+      expect(await reserveFrom(gate, request)).toEqual({
+        kind: 'wait',
+        retryAfterSeconds: 8,
+      });
     }
   });
 });
@@ -140,7 +162,10 @@ describe('realmPasswordLadderReader (#1603, ADR-017 Decision 7)', () => {
   /** The ladder of a realm that saved `saved`, and the store it was read from. */
   function ladderOf(saved: Partial<BruteForce> = {}) {
     const defaults = defaultsFromEnv({});
-    const policies = { ...defaults, bruteForce: { ...defaults.bruteForce, ...saved } };
+    const policies = {
+      ...defaults,
+      bruteForce: { ...defaults.bruteForce, ...saved },
+    };
     const get = vi.fn(async () => ({ policies }) as never);
     return { get, read: realmPasswordLadderReader({ get }) };
   }
@@ -184,7 +209,9 @@ describe('realmPasswordLadderReader (#1603, ADR-017 Decision 7)', () => {
 function noticesThat(canSend: boolean) {
   return {
     canSend: vi.fn<PasswordDisabledNotices['canSend']>(async () => canSend),
-    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(async () => true),
+    passwordDisabled: vi.fn<PasswordDisabledNotices['passwordDisabled']>(
+      async () => true
+    ),
   };
 }
 
@@ -210,7 +237,11 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
   });
 
   describe('at the 100th consecutive failure', () => {
-    const INPUT = { realmId: REALM_ID, userId: 'user-1', identifier: IDENTIFIER };
+    const INPUT = {
+      realmId: REALM_ID,
+      userId: 'user-1',
+      identifier: IDENTIFIER,
+    };
 
     function hardActionWith(canSend: boolean) {
       const notices = noticesThat(canSend);
@@ -248,7 +279,9 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
         { realmId: REALM_ID, userId: 'user-1', credentialId: 'credential-1' },
         PASSWORD_DISABLED_ALERT
       );
-      await vi.waitFor(() => expect(notices.passwordDisabled).toHaveBeenCalledWith(INPUT));
+      await vi.waitFor(() =>
+        expect(notices.passwordDisabled).toHaveBeenCalledWith(INPUT)
+      );
       expect(log.warn).not.toHaveBeenCalled();
     });
 

@@ -76,16 +76,24 @@ export class FirstPartyBackend {
     endUserIp?: string,
     claims: ClientAssertionClaims = {}
   ): Promise<Record<string, string>> {
-    return clientAssertionFields(this.options.key, this.options.clientId, this.options.audience, {
-      ...claims,
-      ...(endUserIp === undefined
-        ? {}
-        : { extra: { qauth_end_user_ip: endUserIp, ...claims.extra } }),
-    });
+    return clientAssertionFields(
+      this.options.key,
+      this.options.clientId,
+      this.options.audience,
+      {
+        ...claims,
+        ...(endUserIp === undefined
+          ? {}
+          : { extra: { qauth_end_user_ip: endUserIp, ...claims.extra } }),
+      }
+    );
   }
 
   /** A form-encoded POST from the backend's address. */
-  post(url: string, form: Readonly<Record<string, string>>): Promise<LightMyRequestResponse> {
+  post(
+    url: string,
+    form: Readonly<Record<string, string>>
+  ): Promise<LightMyRequestResponse> {
     return this.options.app.inject({
       method: 'POST',
       url,
@@ -97,7 +105,11 @@ export class FirstPartyBackend {
 
   /** A GET from the backend's address. */
   get(url: string): Promise<LightMyRequestResponse> {
-    return this.options.app.inject({ method: 'GET', url, remoteAddress: this.options.peer });
+    return this.options.app.inject({
+      method: 'GET',
+      url,
+      remoteAddress: this.options.peer,
+    });
   }
 
   /** A new sign-in session of one end user. */
@@ -169,8 +181,11 @@ export class FirstPartySession {
    * Round 0: the authorization request, PKCE and the listing, with `extra`;
    * a `null` member of `extra` is left out.
    */
-  async start(extra: Readonly<Record<string, string | null>> = {}): Promise<ChallengeAnswer> {
-    if (this.handle !== undefined) throw new Error('this session has a transaction already');
+  async start(
+    extra: Readonly<Record<string, string | null>> = {}
+  ): Promise<ChallengeAnswer> {
+    if (this.handle !== undefined)
+      throw new Error('this session has a transaction already');
     const form: Record<string, string | null> = {
       response_type: 'code',
       code_challenge: this.pkce.challenge,
@@ -183,7 +198,9 @@ export class FirstPartySession {
     };
     return this.round(
       Object.fromEntries(
-        Object.entries(form).filter((entry): entry is [string, string] => entry[1] !== null)
+        Object.entries(form).filter(
+          (entry): entry is [string, string] => entry[1] !== null
+        )
       )
     );
   }
@@ -198,7 +215,8 @@ export class FirstPartySession {
     fields: Readonly<Record<string, string>> = {}
   ): Promise<ChallengeAnswer> {
     const handle = this.handle;
-    if (handle === undefined) throw new Error('this session holds no auth_session');
+    if (handle === undefined)
+      throw new Error('this session holds no auth_session');
     this.spent = handle;
     return this.round({
       auth_session: handle,
@@ -216,17 +234,26 @@ export class FirstPartySession {
     return this.backend.exchange(code, this.pkce.verifier);
   }
 
-  private async round(fields: Readonly<Record<string, string>>): Promise<ChallengeAnswer> {
-    if (this.busy) throw new Error('one round at a time: the last one has not answered');
+  private async round(
+    fields: Readonly<Record<string, string>>
+  ): Promise<ChallengeAnswer> {
+    if (this.busy)
+      throw new Error('one round at a time: the last one has not answered');
     this.busy = true;
     try {
-      const form = { ...(await this.backend.assertion(this.options.endUserIp)), ...fields };
+      const form = {
+        ...(await this.backend.assertion(this.options.endUserIp)),
+        ...fields,
+      };
       const startedAt = performance.now();
       const response = await this.backend.post(AUTHORIZE_CHALLENGE_PATH, form);
       const elapsedMs = performance.now() - startedAt;
       const body = response.json() as Record<string, unknown>;
       // Each answer's handle replaces the last; an answer with none ends the transaction.
-      this.handle = typeof body['auth_session'] === 'string' ? body['auth_session'] : undefined;
+      this.handle =
+        typeof body['auth_session'] === 'string'
+          ? body['auth_session']
+          : undefined;
       return { status: response.statusCode, body, response, elapsedMs };
     } finally {
       this.busy = false;

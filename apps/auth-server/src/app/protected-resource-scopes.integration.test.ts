@@ -8,7 +8,16 @@ import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -53,23 +62,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while a test
 // sets one, the real ones otherwise.
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** Keys this suite sets that the harness does not clear between boots. */
 const SUITE_KEYS = [
@@ -105,7 +120,9 @@ interface TokenResponse {
 
 /** The claims of a compact JWT, unverified: the token endpoint signed it in this process. */
 function claimsOf(token: string): { aud: string | string[]; scope?: string } {
-  return JSON.parse(Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8'));
+  return JSON.parse(
+    Buffer.from(defined(token.split('.')[1]), 'base64url').toString('utf8')
+  );
 }
 
 /** A token's `aud`, as a list. */
@@ -115,7 +132,9 @@ function audienceOf(token: string): string[] {
 
 /** A token's scopes, as a list. */
 function scopesOf(token: string): string[] {
-  return (claimsOf(token).scope ?? '').split(' ').filter((scope) => scope.length > 0);
+  return (claimsOf(token).scope ?? '')
+    .split(' ')
+    .filter((scope) => scope.length > 0);
 }
 
 describe('the scopes of a registered protected resource (#1087, real containers)', () => {
@@ -137,7 +156,8 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       ...baseEnvironment(infra, await generateJwtPem()),
       // A dynamically registered client may register with `files:read`, the
       // narrower of the resource's two scopes.
-      DEFAULT_DYNAMIC_REGISTRATION_SCOPES: 'openid profile email offline_access files:read',
+      DEFAULT_DYNAMIC_REGISTRATION_SCOPES:
+        'openid profile email offline_access files:read',
       CIMD_ENABLED: 'true',
       // Sized for humans; a test sends a burst from one address.
       REGISTER_CLIENT_RATE_LIMIT: '1000',
@@ -161,7 +181,10 @@ describe('the scopes of a registered protected resource (#1087, real containers)
     net.dns.clear();
     net.dns.set(CIMD_HOST, [CIMD_ADDRESS]);
     documentHost.handler = (_req, _body, res) => {
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=600' });
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'max-age=600',
+      });
       res.end(
         JSON.stringify({
           client_id: CIMD_ID,
@@ -191,22 +214,31 @@ describe('the scopes of a registered protected resource (#1087, real containers)
   }
 
   /** Register the files resource in the default realm, open to `clients`. */
-  async function registerResource(clients: 'any_client' | string[]): Promise<string> {
-    const row = await server().repositories.protectedResources.create(realmId, RESOURCE, {
-      scopes: [
-        { scope: 'files:read', text: READ_TEXT, sensitive: false },
-        { scope: 'files:write', text: WRITE_TEXT, sensitive: true },
-      ],
-      anyClient: clients === 'any_client',
-      clientIds: clients === 'any_client' ? [] : clients,
-      accessTokenSigningAlg: null,
-    });
+  async function registerResource(
+    clients: 'any_client' | string[]
+  ): Promise<string> {
+    const row = await server().repositories.protectedResources.create(
+      realmId,
+      RESOURCE,
+      {
+        scopes: [
+          { scope: 'files:read', text: READ_TEXT, sensitive: false },
+          { scope: 'files:write', text: WRITE_TEXT, sensitive: true },
+        ],
+        anyClient: clients === 'any_client',
+        clientIds: clients === 'any_client' ? [] : clients,
+        accessTokenSigningAlg: null,
+      }
+    );
     if (row === undefined) throw new Error('resource not registered');
     return row.id;
   }
 
   /** An operator-provisioned public client with its own scope list. */
-  async function createClient(clientId: string, scopes: string[]): Promise<void> {
+  async function createClient(
+    clientId: string,
+    scopes: string[]
+  ): Promise<void> {
     await server().repositories.oauthClients.create({
       realmId,
       clientId,
@@ -224,8 +256,12 @@ describe('the scopes of a registered protected resource (#1087, real containers)
 
   /** The scopes of a consent step: each scope with the words it is shown with. */
   function shownScopes(view: InteractionStepView): Record<string, string> {
-    const { scopes } = view.params[CONSENT] as { scopes: { scope: string; text?: string }[] };
-    return Object.fromEntries(scopes.map(({ scope, text }) => [scope, text ?? scope]));
+    const { scopes } = view.params[CONSENT] as {
+      scopes: { scope: string; text?: string }[];
+    };
+    return Object.fromEntries(
+      scopes.map(({ scope, text }) => [scope, text ?? scope])
+    );
   }
 
   /**
@@ -237,8 +273,16 @@ describe('the scopes of a registered protected resource (#1087, real containers)
    */
   async function authorize(
     clientId: string,
-    params: { scope: string; resource?: string | readonly string[]; ui_locales?: string }
-  ): Promise<{ shown: Record<string, string>; code: string; verifier: string }> {
+    params: {
+      scope: string;
+      resource?: string | readonly string[];
+      ui_locales?: string;
+    }
+  ): Promise<{
+    shown: Record<string, string>;
+    code: string;
+    verifier: string;
+  }> {
     const app = server();
     const pkce = pkcePair();
     const query = new URLSearchParams({
@@ -251,8 +295,10 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       state: 'protected-resource-state',
       prompt: 'consent',
     });
-    for (const resource of [params.resource ?? []].flat()) query.append('resource', resource);
-    if (params.ui_locales !== undefined) query.set('ui_locales', params.ui_locales);
+    for (const resource of [params.resource ?? []].flat())
+      query.append('resource', resource);
+    if (params.ui_locales !== undefined)
+      query.set('ui_locales', params.ui_locales);
     const response = await app.inject({
       method: 'GET',
       url: `/oauth/authorize?${query.toString()}`,
@@ -272,7 +318,9 @@ describe('the scopes of a registered protected resource (#1087, real containers)
   }
 
   /** `POST /oauth/token` with a form. */
-  function tokenRequest(form: Record<string, string>): Promise<LightMyRequestResponse> {
+  function tokenRequest(
+    form: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -317,7 +365,10 @@ describe('the scopes of a registered protected resource (#1087, real containers)
     });
     expect(response.statusCode, response.body).toBe(201);
     const body = response.json<{ client_id: string; scope?: string }>();
-    return { clientId: body.client_id, scopes: (body.scope ?? '').split(' ').filter(Boolean) };
+    return {
+      clientId: body.client_id,
+      scopes: (body.scope ?? '').split(' ').filter(Boolean),
+    };
   }
 
   it('grants a CIMD client no operator listed the scope for its resource, after consent, with the resource as aud', async () => {
@@ -334,9 +385,14 @@ describe('the scopes of a registered protected resource (#1087, real containers)
 
     // The operator granted the client nothing: its own list is still empty,
     // and the consent is recorded for the resource.
-    const client = await server().repositories.oauthClients.findByClientId(realmId, CIMD_ID);
+    const client = await server().repositories.oauthClients.findByClientId(
+      realmId,
+      CIMD_ID
+    );
     expect(client?.scopes).toEqual([]);
-    const { rows } = await server().dbPool.query<{ resource_scopes: Record<string, string[]> }>(
+    const { rows } = await server().dbPool.query<{
+      resource_scopes: Record<string, string[]>;
+    }>(
       `SELECT c.resource_scopes FROM oauth_consents c
          JOIN oauth_clients o ON o.id = c.oauth_client_id
         WHERE o.client_id = $1 AND c.revoked_at IS NULL`,
@@ -348,7 +404,10 @@ describe('the scopes of a registered protected resource (#1087, real containers)
   it('drops the scope when the request names another resource, or none', async () => {
     await registerResource('any_client');
 
-    const other = await authorize(CIMD_ID, { scope: 'files:read', resource: OTHER_RESOURCE });
+    const other = await authorize(CIMD_ID, {
+      scope: 'files:read',
+      resource: OTHER_RESOURCE,
+    });
     expect(other.shown).toEqual({});
     const otherTokens = await exchange(CIMD_ID, other.code, other.verifier);
     expect(scopesOf(otherTokens.access_token)).toEqual([]);
@@ -368,7 +427,10 @@ describe('the scopes of a registered protected resource (#1087, real containers)
     expect(both.shown).toEqual({});
     const bothTokens = await exchange(CIMD_ID, both.code, both.verifier);
     expect(scopesOf(bothTokens.access_token)).toEqual([]);
-    expect(audienceOf(bothTokens.access_token)).toEqual([RESOURCE, OTHER_RESOURCE]);
+    expect(audienceOf(bothTokens.access_token)).toEqual([
+      RESOURCE,
+      OTHER_RESOURCE,
+    ]);
   });
 
   it('drops the scope without its resource even for a client that lists it itself', async () => {
@@ -395,7 +457,11 @@ describe('the scopes of a registered protected resource (#1087, real containers)
     expect(Object.keys(shown)).toEqual(['openid', 'files:read', 'files:write']);
     expect(shown['files:write']).toBe(WRITE_TEXT.en);
     const tokens = await exchange(registered.clientId, code, verifier);
-    expect(scopesOf(tokens.access_token)).toEqual(['openid', 'files:read', 'files:write']);
+    expect(scopesOf(tokens.access_token)).toEqual([
+      'openid',
+      'files:read',
+      'files:write',
+    ]);
     expect(audienceOf(tokens.access_token)).toEqual([RESOURCE]);
   });
 
@@ -409,11 +475,18 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       resource: RESOURCE,
     });
     expect(Object.keys(outside.shown)).toEqual(['openid']);
-    const outsideTokens = await exchange('outside-app', outside.code, outside.verifier);
+    const outsideTokens = await exchange(
+      'outside-app',
+      outside.code,
+      outside.verifier
+    );
     expect(scopesOf(outsideTokens.access_token)).toEqual(['openid']);
 
     // The CIMD client is outside the list too.
-    const cimd = await authorize(CIMD_ID, { scope: 'files:read', resource: RESOURCE });
+    const cimd = await authorize(CIMD_ID, {
+      scope: 'files:read',
+      resource: RESOURCE,
+    });
     expect(cimd.shown).toEqual({});
 
     const listed = await authorize('listed-app', {
@@ -421,8 +494,15 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       resource: RESOURCE,
     });
     expect(Object.keys(listed.shown)).toEqual(['openid', 'files:read']);
-    const listedTokens = await exchange('listed-app', listed.code, listed.verifier);
-    expect(scopesOf(listedTokens.access_token)).toEqual(['openid', 'files:read']);
+    const listedTokens = await exchange(
+      'listed-app',
+      listed.code,
+      listed.verifier
+    );
+    expect(scopesOf(listedTokens.access_token)).toEqual([
+      'openid',
+      'files:read',
+    ]);
   });
 
   it("shows the resource's text in the request's ui_locales, and English when it has none in it", async () => {
@@ -433,7 +513,10 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       resource: RESOURCE,
       ui_locales: 'tr-TR en',
     });
-    expect(turkish.shown).toEqual({ 'files:read': READ_TEXT.tr, 'files:write': WRITE_TEXT.en });
+    expect(turkish.shown).toEqual({
+      'files:read': READ_TEXT.tr,
+      'files:write': WRITE_TEXT.en,
+    });
 
     const german = await authorize(CIMD_ID, {
       scope: 'files:read',
@@ -495,7 +578,8 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       url: '/.well-known/oauth-authorization-server',
     });
     expect(response.statusCode, response.body).toBe(200);
-    const supported = response.json<{ scopes_supported?: string[] }>().scopes_supported ?? [];
+    const supported =
+      response.json<{ scopes_supported?: string[] }>().scopes_supported ?? [];
     expect(supported).not.toContain('files:read');
     expect(supported).not.toContain('files:write');
   });

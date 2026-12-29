@@ -1,4 +1,10 @@
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { InvalidTokenError } from './errors';
@@ -31,7 +37,11 @@ function jwksFetch(jwks: { keys: JWK[] }) {
 async function signToken(
   key: CryptoKey,
   claims: Record<string, unknown>,
-  opts: { issuer?: string; audience?: string | string[]; expSeconds?: number } = {}
+  opts: {
+    issuer?: string;
+    audience?: string | string[];
+    expSeconds?: number;
+  } = {}
 ): Promise<string> {
   let jwt = new SignJWT(claims)
     .setProtectedHeader({ alg: 'EdDSA' })
@@ -97,14 +107,20 @@ describe('JwtValidator', () => {
       { sub: 's', client_id: 'c' },
       { audience: 'https://other-resource.example.com' }
     );
-    await expect(validator(fetchImpl).validate(token)).rejects.toBeInstanceOf(InvalidTokenError);
-    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(/audience/i);
+    await expect(validator(fetchImpl).validate(token)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
+    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
+      /audience/i
+    );
   });
 
   it('rejects a token with no aud claim at all', async () => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
     const token = await signToken(privateKey, { sub: 's', client_id: 'c' });
-    await expect(validator(fetchImpl).validate(token)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator(fetchImpl).validate(token)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
   });
 
   it('rejects a token from an untrusted issuer', async () => {
@@ -114,7 +130,9 @@ describe('JwtValidator', () => {
       { sub: 's', client_id: 'c' },
       { issuer: 'https://evil.example.com', audience: RESOURCE }
     );
-    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(/issuer/i);
+    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
+      /issuer/i
+    );
   });
 
   it('rejects an expired token', async () => {
@@ -124,7 +142,9 @@ describe('JwtValidator', () => {
       { sub: 's', client_id: 'c' },
       { audience: RESOURCE, expSeconds: -10 }
     );
-    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(/expired/i);
+    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
+      /expired/i
+    );
   });
 
   it('rejects a token signed by an unknown key (no matching JWK)', async () => {
@@ -134,14 +154,16 @@ describe('JwtValidator', () => {
       { sub: 's', client_id: 'c' },
       { audience: RESOURCE }
     );
-    await expect(validator(fetchImpl).validate(token)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator(fetchImpl).validate(token)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
   });
 
   it('rejects a structurally invalid token', async () => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
-    await expect(validator(fetchImpl).validate('not-a-jwt')).rejects.toBeInstanceOf(
-      InvalidTokenError
-    );
+    await expect(
+      validator(fetchImpl).validate('not-a-jwt')
+    ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   it('never includes the token in the thrown reason', async () => {
@@ -198,7 +220,9 @@ describe('JwtValidator — RFC 9068 typ enforcement (#283)', () => {
       { sub: 'user-1', client_id: 'client-1', token_use: 'access' },
       { audience: RESOURCE }
     );
-    await expect(validator(fetchImpl).validate(token)).resolves.toMatchObject({ sub: 'user-1' });
+    await expect(validator(fetchImpl).validate(token)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
   });
 
   it('rejects an ID token presented as an access token on typ grounds ALONE', async () => {
@@ -221,12 +245,18 @@ describe('JwtValidator — RFC 9068 typ enforcement (#283)', () => {
       { sub: 'user-1', token_use: 'id' },
       { audience: RESOURCE }
     );
-    await expect(validator(fetchImpl).validate(asAccessToken)).resolves.toMatchObject({
+    await expect(
+      validator(fetchImpl).validate(asAccessToken)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
 
-    await expect(validator(fetchImpl).validate(idToken)).rejects.toThrow(InvalidTokenError);
-    await expect(validator(fetchImpl).validate(idToken)).rejects.toThrow(/typ is not at\+jwt/);
+    await expect(validator(fetchImpl).validate(idToken)).rejects.toThrow(
+      InvalidTokenError
+    );
+    await expect(validator(fetchImpl).validate(idToken)).rejects.toThrow(
+      /typ is not at\+jwt/
+    );
   });
 
   it('coexists with the ADR-005 hybrid header members (pqc_alg / pqc_kid)', async () => {
@@ -235,7 +265,12 @@ describe('JwtValidator — RFC 9068 typ enforcement (#283)', () => {
     // header additionally carries the non-critical PQC members (#245). A
     // classical resource server must still verify it AND read its `typ`.
     const token = await signWithHeader(
-      { typ: 'at+jwt', kid: 'test-key-1', pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' },
+      {
+        typ: 'at+jwt',
+        kid: 'test-key-1',
+        pqc_alg: 'ML-DSA-65',
+        pqc_kid: 'mldsa-1',
+      },
       { sub: 'user-hybrid', client_id: 'client-1', token_use: 'access' },
       { audience: RESOURCE }
     );
@@ -247,11 +282,18 @@ describe('JwtValidator — RFC 9068 typ enforcement (#283)', () => {
   it('rejects a hybrid-header ID token — pqc members do not launder a wrong typ', async () => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
     const token = await signWithHeader(
-      { typ: 'JWT', kid: 'test-key-1', pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' },
+      {
+        typ: 'JWT',
+        kid: 'test-key-1',
+        pqc_alg: 'ML-DSA-65',
+        pqc_kid: 'mldsa-1',
+      },
       { sub: 'user-1', token_use: 'id' },
       { audience: RESOURCE }
     );
-    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(/typ is not at\+jwt/);
+    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
+      /typ is not at\+jwt/
+    );
   });
 
   it('accepts a typ-less token by default (AS not yet on #283, or still draining)', async () => {
@@ -282,13 +324,23 @@ describe('JwtValidator — RFC 9068 typ enforcement (#283)', () => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
     // The flag governs only the ABSENT case; it can never be used to tolerate a
     // token that positively declares itself to be something else.
-    const token = await signWithHeader({ typ: 'JWT' }, { sub: 'user-1' }, { audience: RESOURCE });
-    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(/typ is not at\+jwt/);
+    const token = await signWithHeader(
+      { typ: 'JWT' },
+      { sub: 'user-1' },
+      { audience: RESOURCE }
+    );
+    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
+      /typ is not at\+jwt/
+    );
   });
 
   it('reads typ from the signed header — a spliced header fails at the signature', async () => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
-    const idToken = await signWithHeader({ typ: 'JWT' }, { sub: 'user-1' }, { audience: RESOURCE });
+    const idToken = await signWithHeader(
+      { typ: 'JWT' },
+      { sub: 'user-1' },
+      { audience: RESOURCE }
+    );
     const [, payload, signature] = idToken.split('.');
     const forgedHeader = Buffer.from(
       JSON.stringify({ alg: 'EdDSA', typ: 'at+jwt', kid: 'test-key-1' })
@@ -307,13 +359,17 @@ describe('JwtValidator — sender-constrained tokens (RFC 9449 §7.2)', () => {
   // refused whatever its confirmation method: accepting it as a plain bearer
   // would let anyone who copied it use it.
   const DPOP_CNF = { jkt: '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I' };
-  const CERT_CNF = { 'x5t#S256': 'bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2' };
+  const CERT_CNF = {
+    'x5t#S256': 'bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2',
+  };
   const ordinary = { sub: 'user-1', client_id: 'client-1', scope: 'mcp:read' };
 
   it('accepts the same claims without cnf (pins the refusal below on cnf alone)', async () => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
     const token = await signToken(privateKey, ordinary, { audience: RESOURCE });
-    await expect(validator(fetchImpl).validate(token)).resolves.toMatchObject({ sub: 'user-1' });
+    await expect(validator(fetchImpl).validate(token)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
   });
 
   it('refuses a DPoP-bound token (cnf.jkt) presented without a proof', async () => {
@@ -340,7 +396,9 @@ describe('JwtValidator — sender-constrained tokens (RFC 9449 §7.2)', () => {
       .setAudience(RESOURCE)
       .setExpirationTime('300s')
       .sign(privateKey);
-    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(/DPoP-bound/);
+    await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
+      /DPoP-bound/
+    );
   });
 
   it('refuses a certificate-bound (mTLS, cnf.x5t#S256) token', async () => {
@@ -363,7 +421,11 @@ describe('JwtValidator — sender-constrained tokens (RFC 9449 §7.2)', () => {
     ['a nested cnf (jkt one level down)', { inner: { jkt: DPOP_CNF.jkt } }],
   ])('fails closed on %s', async (_label, cnf) => {
     const fetchImpl = jwksFetch({ keys: [publicJwk] });
-    const token = await signToken(privateKey, { ...ordinary, cnf }, { audience: RESOURCE });
+    const token = await signToken(
+      privateKey,
+      { ...ordinary, cnf },
+      { audience: RESOURCE }
+    );
     await expect(validator(fetchImpl).validate(token)).rejects.toThrow(
       /sender-constrained token presented without a proof/
     );
@@ -386,10 +448,17 @@ describe('JwtValidator — ES384 tokens (#1245)', () => {
   async function p384(kid: string) {
     const pair = await generateKeyPair('ES384', { extractable: true });
     const jwk = await exportJWK(pair.publicKey);
-    return { privateKey: pair.privateKey, jwk: { ...jwk, alg: 'ES384', use: 'sig', kid } };
+    return {
+      privateKey: pair.privateKey,
+      jwk: { ...jwk, alg: 'ES384', use: 'sig', kid },
+    };
   }
 
-  function es384Token(key: CryptoKey, kid: string, alg = 'ES384'): Promise<string> {
+  function es384Token(
+    key: CryptoKey,
+    kid: string,
+    alg = 'ES384'
+  ): Promise<string> {
     return new SignJWT({ sub: 'user-1', client_id: 'client-1' })
       .setProtectedHeader({ alg, kid, typ: 'at+jwt' })
       .setIssuedAt()
@@ -403,7 +472,9 @@ describe('JwtValidator — ES384 tokens (#1245)', () => {
     const { privateKey: ecKey, jwk } = await p384('ec-1');
     const fetchImpl = jwksFetch({ keys: [{ ...publicJwk }, jwk] });
 
-    const result = await validator(fetchImpl).validate(await es384Token(ecKey, 'ec-1'));
+    const result = await validator(fetchImpl).validate(
+      await es384Token(ecKey, 'ec-1')
+    );
 
     expect(result.sub).toBe('user-1');
   });
@@ -418,9 +489,9 @@ describe('JwtValidator — ES384 tokens (#1245)', () => {
       fetch: jwksFetch({ keys: [jwk] }) as never,
     });
 
-    await expect(pinned.validate(await es384Token(ecKey, 'ec-1'))).rejects.toBeInstanceOf(
-      InvalidTokenError
-    );
+    await expect(
+      pinned.validate(await es384Token(ecKey, 'ec-1'))
+    ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 
   it('refuses an EdDSA token that names the P-384 key, and an ES384 token another key signed', async () => {
@@ -436,7 +507,9 @@ describe('JwtValidator — ES384 tokens (#1245)', () => {
       .setAudience(RESOURCE)
       .setExpirationTime('300s')
       .sign(privateKey);
-    await expect(validator(fetchImpl).validate(confused)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(
+      validator(fetchImpl).validate(confused)
+    ).rejects.toBeInstanceOf(InvalidTokenError);
     await expect(
       validator(fetchImpl).validate(await es384Token(other.privateKey, 'ec-1'))
     ).rejects.toBeInstanceOf(InvalidTokenError);
@@ -451,8 +524,17 @@ describe('JwtValidator — an RS256 access token (#1177)', () => {
    */
   async function rsaToken() {
     const rsa = await generateKeyPair('RS256', { extractable: true });
-    const rsaJwk = { ...(await exportJWK(rsa.publicKey)), alg: 'RS256', kid: 'rsa-1', use: 'sig' };
-    const token = await new SignJWT({ sub: 'user-1', client_id: 'client-1', scope: 'read' })
+    const rsaJwk = {
+      ...(await exportJWK(rsa.publicKey)),
+      alg: 'RS256',
+      kid: 'rsa-1',
+      use: 'sig',
+    };
+    const token = await new SignJWT({
+      sub: 'user-1',
+      client_id: 'client-1',
+      scope: 'read',
+    })
       .setProtectedHeader({ alg: 'RS256', kid: 'rsa-1', typ: 'at+jwt' })
       .setIssuedAt()
       .setIssuer(ISSUER)
@@ -464,7 +546,9 @@ describe('JwtValidator — an RS256 access token (#1177)', () => {
 
   it('is refused by the default algorithms, which stay the realm classical ones', async () => {
     const { token, fetch } = await rsaToken();
-    await expect(validator(fetch).validate(token)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator(fetch).validate(token)).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
   });
 
   it('is accepted by a resource server that allows RS256, at a JWKS that also holds OKP keys', async () => {

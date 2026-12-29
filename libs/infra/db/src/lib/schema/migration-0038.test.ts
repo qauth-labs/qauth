@@ -44,7 +44,9 @@ describe('migration 0038 (refresh family start and session end)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal', () => {
-    expect(journal.entries.find((entry) => entry.tag === MIGRATION_TAG)?.idx).toBe(38);
+    expect(
+      journal.entries.find((entry) => entry.tag === MIGRATION_TAG)?.idx
+    ).toBe(38);
   });
 
   it('locks authorization_codes, then refresh_tokens, before anything else', () => {
@@ -56,7 +58,9 @@ describe('migration 0038 (refresh family start and session end)', () => {
 
   it('keeps its own statements after the locks, the backfill as one statement', () => {
     const touching = (table: string) =>
-      statements.slice(2).filter((statement) => statement.includes(`"${table}"`));
+      statements
+        .slice(2)
+        .filter((statement) => statement.includes(`"${table}"`));
     expect(statements[2]).toBe(
       'ALTER TABLE "refresh_tokens" ADD COLUMN "family_created_at" bigint;'
     );
@@ -64,7 +68,9 @@ describe('migration 0038 (refresh family start and session end)', () => {
       'ALTER TABLE "authorization_codes" ADD COLUMN "session_expires_at" bigint;',
     ]);
     expect(
-      statements.filter((statement) => statement.startsWith('UPDATE "refresh_tokens"'))
+      statements.filter((statement) =>
+        statement.startsWith('UPDATE "refresh_tokens"')
+      )
     ).toHaveLength(1);
     expect(statements).toHaveLength(13);
   });

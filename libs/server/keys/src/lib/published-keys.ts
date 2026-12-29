@@ -11,10 +11,17 @@ import {
 import type { KidDenylistView } from './kid-denylist';
 import { isRealmId } from './realm-id';
 import type { RealmJwks, Signer, VerificationKey } from './signer';
-import { SignerAccessDeniedError, SignerRequestRefusedError } from './signer-errors';
+import {
+  SignerAccessDeniedError,
+  SignerRequestRefusedError,
+} from './signer-errors';
 import type { PublicKeyRecord, SignerKeyStore } from './signer-key-store';
 import { isSignerCallAllowed, isSignerCaller } from './signer-policy';
-import { isJwksPurpose, isVerificationKeyPurpose, REALM_JWKS_PURPOSES } from './signer-typ';
+import {
+  isJwksPurpose,
+  isVerificationKeyPurpose,
+  REALM_JWKS_PURPOSES,
+} from './signer-typ';
 
 /**
  * A realm's published keys (`realm_public_keys`), read without a KEK
@@ -39,7 +46,17 @@ export const DEFAULT_PUBLISHED_KEY_CACHE_SIZE = 256;
  * The private members of every JWK key type (RFC 7518 §6, RFC 8037 §2,
  * RFC 9964), as the `realm_public_keys` CHECK lists them.
  */
-export const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
+export const PRIVATE_JWK_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'oth',
+  'k',
+  'priv',
+] as const;
 
 /**
  * Whether a published key is inside its publication window at `at`.
@@ -56,7 +73,9 @@ export function isPublishedAt(record: PublicKeyRecord, at: number): boolean {
 }
 
 /** A fixed order, so every node serves the same JWKS: purpose, then publication, then `kid`. */
-export function sortForPublication(records: readonly PublicKeyRecord[]): PublicKeyRecord[] {
+export function sortForPublication(
+  records: readonly PublicKeyRecord[]
+): PublicKeyRecord[] {
   const rank = (purpose: string) => {
     const index = (REALM_JWKS_PURPOSES as readonly string[]).indexOf(purpose);
     return index === -1 ? Number.MAX_SAFE_INTEGER : index;
@@ -77,7 +96,9 @@ export function sortForPublication(records: readonly PublicKeyRecord[]): PublicK
 export function publicJwkOf(record: PublicKeyRecord): JWK {
   const jwk = structuredClone(record.publicJwk) as JWK;
   if (PRIVATE_JWK_MEMBERS.some((member) => Object.hasOwn(jwk, member))) {
-    throw new Error(`The published key '${record.kid}' carries a private member`);
+    throw new Error(
+      `The published key '${record.kid}' carries a private member`
+    );
   }
   return deepFreeze({ ...jwk, kid: record.kid });
 }
@@ -141,7 +162,9 @@ export const PQC_ALGS_JWK_MEMBER = CORE_PQC_ALGS_JWK_MEMBER;
  * a denylist took out of the list, gets no member, and a verifier keeps its
  * whole-JWKS rule.
  */
-function setAlgorithmsByKid(records: readonly PublicKeyRecord[]): Map<string, readonly string[]> {
+function setAlgorithmsByKid(
+  records: readonly PublicKeyRecord[]
+): Map<string, readonly string[]> {
   const marked = new Map<string, readonly string[]>();
   for (const purpose of SET_PURPOSES) {
     const definition = KEY_PURPOSES[purpose];
@@ -150,21 +173,28 @@ function setAlgorithmsByKid(records: readonly PublicKeyRecord[]): Map<string, re
     for (const record of purposeKeys) {
       if (typeof record.pairId !== 'string') continue;
       const set = bySet.get(record.pairId) ?? { mlDsa: [], hashBased: [] };
-      if (isHybridCompanion(definition, record.algorithm)) set.mlDsa.push(record.algorithm);
+      if (isHybridCompanion(definition, record.algorithm))
+        set.mlDsa.push(record.algorithm);
       else if (isHashBasedCompanion(definition, record.algorithm)) {
         set.hashBased.push(record.algorithm);
       }
       bySet.set(record.pairId, set);
     }
     for (const record of purposeKeys) {
-      if (!leadsHybridSet(definition, record.algorithm) || record.pairId === undefined) continue;
+      if (
+        !leadsHybridSet(definition, record.algorithm) ||
+        record.pairId === undefined
+      )
+        continue;
       if (record.pairId === null) {
         marked.set(record.kid, []);
         continue;
       }
       const set = bySet.get(record.pairId);
       const algorithms =
-        set === undefined ? [] : [...new Set([...set.mlDsa.sort(), ...set.hashBased.sort()])];
+        set === undefined
+          ? []
+          : [...new Set([...set.mlDsa.sort(), ...set.hashBased.sort()])];
       if (algorithms.length > 0) marked.set(record.kid, algorithms);
     }
   }
@@ -217,7 +247,8 @@ export function realmJwksOf(
  *   JWKS is served for
  */
 export function jwksPurposesOf(purpose: unknown): readonly string[] {
-  if (purpose === undefined || purpose === 'token_signing') return REALM_JWKS_PURPOSES;
+  if (purpose === undefined || purpose === 'token_signing')
+    return REALM_JWKS_PURPOSES;
   if (!isJwksPurpose(purpose)) {
     throw new SignerRequestRefusedError(
       'PURPOSE_NOT_ALLOWED',
@@ -248,7 +279,8 @@ export function publicKeyIdentity(
     RSA: ['kty', 'n', 'e'],
     AKP: ['kty', 'alg', 'pub'],
   };
-  const names = typeof jwk['kty'] === 'string' ? members[jwk['kty']] : undefined;
+  const names =
+    typeof jwk['kty'] === 'string' ? members[jwk['kty']] : undefined;
   if (names === undefined) return undefined;
   const identity: Record<string, string> = {};
   for (const name of names) {
@@ -262,7 +294,10 @@ export function publicKeyIdentity(
 /** The realm id a caller named, lower-cased, or a refusal. */
 export function resolveRealmId(realmId: unknown): string {
   if (!isRealmId(realmId)) {
-    throw new SignerRequestRefusedError('INVALID_REALM_ID', 'A realm id is a UUID');
+    throw new SignerRequestRefusedError(
+      'INVALID_REALM_ID',
+      'A realm id is a UUID'
+    );
   }
   return realmId.toLowerCase();
 }
@@ -271,7 +306,10 @@ export function resolveRealmId(realmId: unknown): string {
 export type PublishedKeyStore = Pick<SignerKeyStore, 'listPublicKeys'>;
 
 /** The signer's two public reads, answered from the published keys. */
-export type PublishedKeyReader = Pick<Signer, 'getVerificationKeys' | 'getJwks'>;
+export type PublishedKeyReader = Pick<
+  Signer,
+  'getVerificationKeys' | 'getJwks'
+>;
 
 /** Options of {@link createPublishedKeyReader}. */
 export interface PublishedKeyReaderOptions {
@@ -306,7 +344,8 @@ export function createPublishedKeyReader(
   options: PublishedKeyReaderOptions = {}
 ): PublishedKeyReader {
   const now = options.now ?? Date.now;
-  const refreshIntervalMs = options.refreshIntervalMs ?? DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS;
+  const refreshIntervalMs =
+    options.refreshIntervalMs ?? DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS;
   const keyDenylist = options.keyDenylist;
   const lists = new BoundedCache<
     string,
@@ -314,13 +353,21 @@ export function createPublishedKeyReader(
   >(options.cacheSize ?? DEFAULT_PUBLISHED_KEY_CACHE_SIZE);
   const pending = new Map<string, Promise<readonly PublicKeyRecord[]>>();
 
-  function authorize(caller: unknown, operation: 'getVerificationKeys' | 'getJwks'): void {
+  function authorize(
+    caller: unknown,
+    operation: 'getVerificationKeys' | 'getJwks'
+  ): void {
     if (!isSignerCallAllowed(caller, operation)) {
-      throw new SignerAccessDeniedError(isSignerCaller(caller) ? caller : undefined, operation);
+      throw new SignerAccessDeniedError(
+        isSignerCaller(caller) ? caller : undefined,
+        operation
+      );
     }
   }
 
-  function listPublicKeys(realmId: string): Promise<readonly PublicKeyRecord[]> {
+  function listPublicKeys(
+    realmId: string
+  ): Promise<readonly PublicKeyRecord[]> {
     const revision = keyDenylist?.revision() ?? 0;
     const cached = lists.get(realmId);
     if (
@@ -342,7 +389,9 @@ export function createPublishedKeyReader(
           const value = Object.freeze(
             keyDenylist === undefined
               ? [...records]
-              : records.filter((record) => !keyDenylist.isDenied(realmId, record.kid))
+              : records.filter(
+                  (record) => !keyDenylist.isDenied(realmId, record.kid)
+                )
           );
           const current = lists.get(realmId);
           if (

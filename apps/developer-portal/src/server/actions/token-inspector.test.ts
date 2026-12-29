@@ -28,7 +28,12 @@ const TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
 const INSPECTION: TokenInspection = {
   issuedByRealm: true,
   tokenType: 'access_token',
-  key: { kid: 'k1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+  key: {
+    kid: 'k1',
+    algorithm: 'ES384',
+    purpose: 'token_signing',
+    state: 'active',
+  },
   subject: 'user-1',
   client_id: 'app-1',
   audience: [],
@@ -46,7 +51,12 @@ function failure(code: string, status: number) {
   // The words of a failed call, as the auth-server sends them: none may reach the page.
   return {
     ok: false as const,
-    error: { code, message: 'words of the auth-server', details: ['more words'], status },
+    error: {
+      code,
+      message: 'words of the auth-server',
+      details: ['more words'],
+      status,
+    },
   };
 }
 
@@ -57,13 +67,22 @@ describe('the token inspector server function (#607)', () => {
 
   it('inspects with the portal session token as a Bearer credential, never cached', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('dev-token');
-    vi.mocked(authServerClient.inspectToken).mockResolvedValue({ ok: true, data: INSPECTION });
+    vi.mocked(authServerClient.inspectToken).mockResolvedValue({
+      ok: true,
+      data: INSPECTION,
+    });
 
     const result = await inspectTokenHandler({ data: { token: TOKEN } });
 
     expect(result).toEqual({ kind: 'inspected', inspection: INSPECTION });
-    expect(authServerClient.inspectToken).toHaveBeenCalledWith('dev-token', TOKEN);
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(authServerClient.inspectToken).toHaveBeenCalledWith(
+      'dev-token',
+      TOKEN
+    );
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
     // What it answers is the API's reading of the token, never the token.
     expect(JSON.stringify(result)).not.toContain(TOKEN);
   });
@@ -85,10 +104,17 @@ describe('the token inspector server function (#607)', () => {
     ['VALIDATION_ERROR', 400, { kind: 'failed' }],
     ['NETWORK_ERROR', 0, { kind: 'failed' }],
     ['UNKNOWN', 500, { kind: 'failed' }],
-  ])('answers %s (%i) as one kind and nothing more', async (code, status, answer) => {
-    vi.mocked(readAccessToken).mockResolvedValue('dev-token');
-    vi.mocked(authServerClient.inspectToken).mockResolvedValue(failure(code, status));
+  ])(
+    'answers %s (%i) as one kind and nothing more',
+    async (code, status, answer) => {
+      vi.mocked(readAccessToken).mockResolvedValue('dev-token');
+      vi.mocked(authServerClient.inspectToken).mockResolvedValue(
+        failure(code, status)
+      );
 
-    expect(await inspectTokenHandler({ data: { token: TOKEN } })).toEqual(answer);
-  });
+      expect(await inspectTokenHandler({ data: { token: TOKEN } })).toEqual(
+        answer
+      );
+    }
+  );
 });

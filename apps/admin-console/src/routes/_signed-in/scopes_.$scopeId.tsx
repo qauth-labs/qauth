@@ -1,4 +1,11 @@
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -15,7 +22,11 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { MappersTab } from '../../components/mappers';
 import {
   localesOf,
@@ -62,7 +73,16 @@ export const Route = createFileRoute('/_signed-in/scopes_/$scopeId')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.scopes.scope.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.scopes.scope.title')
+          ),
+        },
+      ],
+    };
   },
   component: ScopePage,
 });
@@ -75,24 +95,37 @@ function ScopePage() {
     <ConsoleShell view={view} current="scopes">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/scopes')}>{t('admin.scopes.back')}</Link>
+          <Link href={usersHref(view, '/scopes')}>
+            {t('admin.scopes.back')}
+          </Link>
         </p>
         {data.kind === 'shown' ? (
           <ScopeScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="scope-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="scope-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="scope-heading"
               heading={t('admin.scopes.not-found.heading')}
-              body={t('admin.scopes.not-found.body', { realm: view.selected.name })}
+              body={t('admin.scopes.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="scope-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="scope-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="scope-heading">
               {t('admin.scopes.scope.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.scopes.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.scopes.refused')}
+            />
           </section>
         )}
       </div>
@@ -122,11 +155,19 @@ interface ScopeReview {
   readonly note: string;
 }
 
-function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view: ConsoleView }) {
+function ScopeScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownScope;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const scopeLabel = useScopeLabel();
-  const scopePreview = useScopePreview(data.kind === 'shown' ? data.clients : null);
+  const scopePreview = useScopePreview(
+    data.kind === 'shown' ? data.clients : null
+  );
   const tabName = useTabName();
   const { scope: held, etag } = data;
   const [review, setReview] = useState<ScopeReview | null>(null);
@@ -163,7 +204,10 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
     setPreviewing(true);
     const answer = await previewOperation(
       { operation: 'scopes.update', request: { path, body } },
-      { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+      {
+        csrf: view.csrf,
+        returnTo: `${window.location.pathname}${window.location.search}`,
+      }
     ).finally(() => setPreviewing(false));
     if (answer === undefined) {
       setPreviewError(t('admin.step-up.lost'));
@@ -198,7 +242,10 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
         request: { path, headers: { 'if-match': answer.preview.etag }, body },
         preview,
         labels: Object.fromEntries(
-          preview.changes.map((change) => [change.path, scopeLabel(change.path) ?? change.path])
+          preview.changes.map((change) => [
+            change.path,
+            scopeLabel(change.path) ?? change.path,
+          ])
         ),
       },
     });
@@ -250,12 +297,16 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
       {moved ? (
         <Alert variant="warning">
           {t('admin.scopes.moved')}{' '}
-          <a href={usersHref(view, scopePath(held.id))}>{t('admin.users.moved-action')}</a>
+          <a href={usersHref(view, scopePath(held.id))}>
+            {t('admin.users.moved-action')}
+          </a>
         </Alert>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.scopes.stale')}</Alert>
       ) : null}
-      {previewError === null ? null : <Alert variant="error">{previewError}</Alert>}
+      {previewError === null ? null : (
+        <Alert variant="error">{previewError}</Alert>
+      )}
       {review === null ? null : (
         <div ref={reviewRef} tabIndex={-1} className="outline-none">
           <ChangeReview
@@ -270,19 +321,34 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
           </ChangeReview>
         </div>
       )}
-      <section aria-labelledby="scope-details-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="scope-details-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="scope-details-heading">
           {t('admin.scopes.details')}
         </Heading>
         <KeyValueList
           aria-labelledby="scope-details-heading"
           items={[
-            { key: 'id', label: t('admin.scopes.field.id'), value: held.id, mono: true },
-            { key: 'scope', label: t('admin.scopes.field.scope'), value: held.scope, mono: true },
+            {
+              key: 'id',
+              label: t('admin.scopes.field.id'),
+              value: held.id,
+              mono: true,
+            },
+            {
+              key: 'scope',
+              label: t('admin.scopes.field.scope'),
+              value: held.scope,
+              mono: true,
+            },
             {
               key: 'kind',
               label: t('admin.scopes.field.kind'),
-              value: held.system ? t('admin.scopes.kind.system') : t('admin.scopes.kind.added'),
+              value: held.system
+                ? t('admin.scopes.kind.system')
+                : t('admin.scopes.kind.added'),
             },
             {
               key: 'texts',
@@ -330,7 +396,11 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
         {SCOPE_TABS.map((tab) => (
           <a
             key={tab}
-            href={usersHref(view, scopePath(held.id), tab === 'settings' ? {} : { tab })}
+            href={usersHref(
+              view,
+              scopePath(held.id),
+              tab === 'settings' ? {} : { tab }
+            )}
             aria-current={tab === data.tab ? 'page' : undefined}
             className={
               tab === data.tab
@@ -342,7 +412,11 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
           </a>
         ))}
       </nav>
-      <section aria-label={tabName(data.tab)} data-tab={data.tab} className="flex flex-col gap-6">
+      <section
+        aria-label={tabName(data.tab)}
+        data-tab={data.tab}
+        className="flex flex-col gap-6"
+      >
         {data.tab === 'settings' ? (
           <>
             <ScopeForm
@@ -359,7 +433,10 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
               onReview={reviewUpdate}
             />
             {held.system ? null : (
-              <section aria-labelledby="scope-delete-heading" className="flex flex-col gap-3">
+              <section
+                aria-labelledby="scope-delete-heading"
+                className="flex flex-col gap-3"
+              >
                 <Heading level={2} id="scope-delete-heading">
                   {t('admin.scopes.delete.heading')}
                 </Heading>
@@ -408,7 +485,11 @@ function ScopeScreen({ data, view }: { readonly data: ShownScope; readonly view:
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function ScopeDoneNotice({ done }: { readonly done: Exclude<ScopesDone, 'deleted'> }) {
+function ScopeDoneNotice({
+  done,
+}: {
+  readonly done: Exclude<ScopesDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'created':

@@ -37,10 +37,14 @@ const ROW: AdminAuditRowContent = {
 
 describe('adminAuditHashPayload', () => {
   it('covers every column of admin_audit_log except the two hashes', () => {
-    const columns = getTableConfig(adminAuditLog).columns.map((column) => column.name);
+    const columns = getTableConfig(adminAuditLog).columns.map(
+      (column) => column.name
+    );
     const hashed = Object.keys(adminAuditHashPayload(ROW));
 
-    expect([...hashed, 'prev_hash', 'row_hash'].sort()).toEqual([...columns].sort());
+    expect([...hashed, 'prev_hash', 'row_hash'].sort()).toEqual(
+      [...columns].sort()
+    );
   });
 });
 
@@ -64,7 +68,9 @@ describe('computeAdminAuditRowHash', () => {
       .update(canonical, 'utf8')
       .digest();
 
-    expect(computeAdminAuditRowHash(ADMIN_AUDIT_GENESIS_HASH, ROW).equals(expected)).toBe(true);
+    expect(
+      computeAdminAuditRowHash(ADMIN_AUDIT_GENESIS_HASH, ROW).equals(expected)
+    ).toBe(true);
   });
 
   it('does not depend on the member order of the JSON columns', () => {
@@ -103,7 +109,14 @@ describe('computeAdminAuditRowHash', () => {
     [
       'approvals',
       {
-        approvals: [{ approverId: 'a', credentialId: 'c', approverCreatedBy: null, approvedAt: 1 }],
+        approvals: [
+          {
+            approverId: 'a',
+            credentialId: 'c',
+            approverCreatedBy: null,
+            approvedAt: 1,
+          },
+        ],
       },
     ],
     ['requestDigest', { requestDigest: null }],
@@ -111,9 +124,10 @@ describe('computeAdminAuditRowHash', () => {
     ['createdAt', { createdAt: 1_800_000_000_001 }],
   ])('changes when %s changes', (_column, change) => {
     expect(
-      computeAdminAuditRowHash(ADMIN_AUDIT_GENESIS_HASH, { ...ROW, ...change }).equals(
-        computeAdminAuditRowHash(ADMIN_AUDIT_GENESIS_HASH, ROW)
-      )
+      computeAdminAuditRowHash(ADMIN_AUDIT_GENESIS_HASH, {
+        ...ROW,
+        ...change,
+      }).equals(computeAdminAuditRowHash(ADMIN_AUDIT_GENESIS_HASH, ROW))
     ).toBe(false);
   });
 });

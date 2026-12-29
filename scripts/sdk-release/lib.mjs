@@ -15,7 +15,8 @@
  */
 
 /** A version QAuth releases before 1.0: `0.Y.Z` or the release candidate `0.Y.Z-rc.N`. */
-const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.(0|[1-9]\d*))?$/;
+const VERSION =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.(0|[1-9]\d*))?$/;
 
 /** A problem with a tag, a version or a packed package. */
 export class SdkReleaseError extends Error {
@@ -33,7 +34,9 @@ export class SdkReleaseError extends Error {
 export function distTagFor(version) {
   const match = VERSION.exec(version);
   if (!match) {
-    throw new SdkReleaseError(`${version} is not a release version (X.Y.Z or X.Y.Z-rc.N)`);
+    throw new SdkReleaseError(
+      `${version} is not a release version (X.Y.Z or X.Y.Z-rc.N)`
+    );
   }
   if (match[1] !== '0') {
     throw new SdkReleaseError(
@@ -46,7 +49,9 @@ export function distTagFor(version) {
 /** QAuth's release tag `vX.Y.Z` or `vX.Y.Z-rc.N` → its version, checked by {@link distTagFor}. */
 export function parseReleaseTag(tag) {
   if (!tag.startsWith('v')) {
-    throw new SdkReleaseError(`${tag} is not a QAuth release tag (vX.Y.Z or vX.Y.Z-rc.N)`);
+    throw new SdkReleaseError(
+      `${tag} is not a QAuth release tag (vX.Y.Z or vX.Y.Z-rc.N)`
+    );
   }
   const version = tag.slice(1);
   distTagFor(version);
@@ -70,7 +75,8 @@ function releaseHeadings(changelog) {
 /** The newest version the CHANGELOG has a section for (the dry run stamps this one). */
 export function latestReleasedVersion(changelog) {
   const [latest] = releaseHeadings(changelog);
-  if (latest === undefined) throw new SdkReleaseError('CHANGELOG.md has no `## [X.Y.Z]` section');
+  if (latest === undefined)
+    throw new SdkReleaseError('CHANGELOG.md has no `## [X.Y.Z]` section');
   return latest;
 }
 
@@ -80,12 +86,16 @@ export function hasReleaseSection(changelog, version) {
 }
 
 /** The CHANGELOG heading that holds `version`'s notes: its own, or `Unreleased` for a candidate. */
-const notesHeading = (version) => (version.includes('-rc.') ? 'Unreleased' : version);
+const notesHeading = (version) =>
+  version.includes('-rc.') ? 'Unreleased' : version;
 
 /** The index of the `## [heading]` line in `lines`; throws when there is none. */
 function sectionStart(lines, heading) {
   const start = lines.findIndex((line) => headingName(line) === heading);
-  if (start === -1) throw new SdkReleaseError(`CHANGELOG.md has no \`## [${heading}]\` section`);
+  if (start === -1)
+    throw new SdkReleaseError(
+      `CHANGELOG.md has no \`## [${heading}]\` section`
+    );
   return start;
 }
 
@@ -124,7 +134,9 @@ const headingAnchor = (text) =>
  */
 export function changelogAnchor(changelog, version) {
   const lines = changelog.split('\n');
-  return headingAnchor(lines[sectionStart(lines, notesHeading(version))].slice(3));
+  return headingAnchor(
+    lines[sectionStart(lines, notesHeading(version))].slice(3)
+  );
 }
 
 /** The file the draft release attaches with `version`'s notes in full. */
@@ -134,7 +146,8 @@ export const releaseNotesFileName = (version) => `release-notes-${version}.md`;
 export const UPGRADE_GUIDE_URL = 'https://docs.qauth.dev/operate/upgrades/';
 
 /** Where the docs say how to install the `qauth` command and check who built it. */
-export const CLI_GUIDE_URL = 'https://docs.qauth.dev/operate/realm-file/#install-it';
+export const CLI_GUIDE_URL =
+  'https://docs.qauth.dev/operate/realm-file/#install-it';
 
 /** A repository's web address, `https://<host>/<owner>/<name>`, as the workflow builds it. */
 const REPOSITORY_URL = /^https:\/\/[\w.-]+(?::\d+)?(?:\/[\w.-]+){2}$/;
@@ -188,8 +201,14 @@ export function releaseBody(changelog, version, repositoryUrl) {
  */
 export function releaseFiles(changelog, version, repositoryUrl) {
   return [
-    { name: 'release-body.md', text: releaseBody(changelog, version, repositoryUrl) },
-    { name: releaseNotesFileName(version), text: `${releaseNotes(changelog, version)}\n` },
+    {
+      name: 'release-body.md',
+      text: releaseBody(changelog, version, repositoryUrl),
+    },
+    {
+      name: releaseNotesFileName(version),
+      text: `${releaseNotes(changelog, version)}\n`,
+    },
   ];
 }
 
@@ -215,7 +234,8 @@ function forbiddenReason(file) {
 
 /** Why a file outside the allowed set is there, for a message that says what to fix. */
 function reasonFor(file) {
-  if (/\.[cm]?tsx?$/.test(file) && !/\.d\.ts$/.test(file)) return 'a TypeScript source';
+  if (/\.[cm]?tsx?$/.test(file) && !/\.d\.ts$/.test(file))
+    return 'a TypeScript source';
   return 'not in the allowed set (package.json, README.md, LICENSE, dist/**/*.js, dist/**/*.d.ts)';
 }
 
@@ -226,13 +246,20 @@ export function checkFileList(files) {
     if (file.endsWith('/')) continue;
     const forbidden = forbiddenReason(file);
     if (forbidden) problems.push(`${file}: ${forbidden}`);
-    else if (!ALLOWED_FILE.test(file)) problems.push(`${file}: ${reasonFor(file)}`);
+    else if (!ALLOWED_FILE.test(file))
+      problems.push(`${file}: ${reasonFor(file)}`);
   }
-  for (const required of ['package/package.json', 'package/README.md', 'package/LICENSE']) {
+  for (const required of [
+    'package/package.json',
+    'package/README.md',
+    'package/LICENSE',
+  ]) {
     if (!files.includes(required)) problems.push(`${required} is missing`);
   }
   if (!files.some((file) => /^package\/dist\/.+\.js$/.test(file))) {
-    problems.push('package/dist holds no JavaScript: was the npm build run before packing?');
+    problems.push(
+      'package/dist holds no JavaScript: was the npm build run before packing?'
+    );
   }
   return problems;
 }
@@ -242,14 +269,16 @@ export function checkFileContent(file, text) {
   const problems = [];
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text))
     problems.push(`${file}: holds a private key`);
-  if (/sourceMappingURL=/.test(text)) problems.push(`${file}: points at a source map`);
+  if (/sourceMappingURL=/.test(text))
+    problems.push(`${file}: points at a source map`);
   if (/(?:^|[\s'"(])\/(?:home|Users|tmp|runner)\/[\w.-]+\//m.test(text)) {
     problems.push(`${file}: holds an absolute build-machine path`);
   }
   return problems;
 }
 
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value) =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** A path in the manifest that must point into `./dist`. */
 const inDist = (path) => typeof path === 'string' && path.startsWith('./dist/');
@@ -262,10 +291,14 @@ export function checkManifest(manifest, { projectRoot, version }) {
   };
 
   need(
-    typeof manifest.name === 'string' && manifest.name.startsWith('@qauth-labs/'),
+    typeof manifest.name === 'string' &&
+      manifest.name.startsWith('@qauth-labs/'),
     'name must be in the @qauth-labs scope'
   );
-  need(manifest.version === version, `version is ${manifest.version}, the tag says ${version}`);
+  need(
+    manifest.version === version,
+    `version is ${manifest.version}, the tag says ${version}`
+  );
   need(manifest.private !== true, 'private: true cannot be published');
   need(manifest.type === 'module', 'type must be "module": the build is ESM');
   need(manifest.license === 'Apache-2.0', 'license must be Apache-2.0');
@@ -282,26 +315,43 @@ export function checkManifest(manifest, { projectRoot, version }) {
   need(typeof manifest.homepage === 'string', 'homepage is missing');
   need(inDist(manifest.main), 'main must point into ./dist');
   need(inDist(manifest.types), 'types must point into ./dist');
-  need(Array.isArray(manifest.files) && manifest.files.includes('dist'), 'files must list dist');
+  need(
+    Array.isArray(manifest.files) && manifest.files.includes('dist'),
+    'files must list dist'
+  );
 
   if (!isObject(manifest.exports) || !isObject(manifest.exports['.'])) {
     problems.push('exports must map "." to { types, import }');
   } else {
     for (const [entry, target] of Object.entries(manifest.exports)) {
       if (entry === './package.json') continue;
-      if (!isObject(target) || !inDist(target.types) || !inDist(target.import)) {
-        problems.push(`exports["${entry}"] must give types and import inside ./dist`);
+      if (
+        !isObject(target) ||
+        !inDist(target.types) ||
+        !inDist(target.import)
+      ) {
+        problems.push(
+          `exports["${entry}"] must give types and import inside ./dist`
+        );
       }
     }
   }
 
-  for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+  for (const field of [
+    'dependencies',
+    'peerDependencies',
+    'optionalDependencies',
+  ]) {
     for (const [name, range] of Object.entries(manifest[field] ?? {})) {
       if (name.startsWith('@qauth-labs/')) {
-        problems.push(`${field}.${name}: an SDK depends on no workspace package`);
+        problems.push(
+          `${field}.${name}: an SDK depends on no workspace package`
+        );
       }
       if (/^(workspace|catalog|link|file):/.test(String(range))) {
-        problems.push(`${field}.${name}: "${range}" was not resolved by pnpm pack`);
+        problems.push(
+          `${field}.${name}: "${range}" was not resolved by pnpm pack`
+        );
       }
     }
   }
@@ -330,7 +380,8 @@ export function valueExportsFromReport(markdown) {
       continue;
     }
     const item = /^- `([^`]+)`( \(type\))?$/.exec(line);
-    if (item && entry !== undefined && item[2] === undefined) report[entry].push(item[1]);
+    if (item && entry !== undefined && item[2] === undefined)
+      report[entry].push(item[1]);
   }
   return report;
 }

@@ -14,7 +14,16 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { exportJWK, generateKeyPair, type JWK } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -50,23 +59,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while a test
 // sets one, the real ones otherwise.
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 /** The trusted ID-JAG issuer, on a private address. */
 const ISSUER = 'https://idp.egress.test';
@@ -80,7 +95,9 @@ const OTHER_REALM = 'other';
 const OTHER_HOST = 'other.example.com';
 
 /** The deployment allowlist: the issuer's range, for the default realm only. */
-const ALLOWLIST = { entries: [{ cidr: '10.0.0.0/24', realms: [E2E_REALM_NAME] }] };
+const ALLOWLIST = {
+  entries: [{ cidr: '10.0.0.0/24', realms: [E2E_REALM_NAME] }],
+};
 
 const KEY_ID = 'issuer-key-1';
 
@@ -112,7 +129,12 @@ describe('the egress allowlist (real containers)', () => {
     infra = await startE2eInfrastructure();
     jwt = await generateJwtPem();
     const { publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519' });
-    issuerJwk = { ...(await exportJWK(publicKey)), kid: KEY_ID, alg: 'EdDSA', use: 'sig' };
+    issuerJwk = {
+      ...(await exportJWK(publicKey)),
+      kid: KEY_ID,
+      alg: 'EdDSA',
+      use: 'sig',
+    };
     net = await createFixtureNetwork();
     issuer = await net.serve(ISSUER_ADDRESS, () => undefined);
     privateKeys = await net.serve(PRIVATE_KEYS_ADDRESS, () => undefined);
@@ -136,7 +158,8 @@ describe('the egress allowlist (real containers)', () => {
     net.dns.set('idp.egress.test', [ISSUER_ADDRESS]);
     net.dns.set('keys.egress.test', [PRIVATE_KEYS_ADDRESS]);
     net.dns.set('public-keys.egress.test', [PUBLIC_KEYS_ADDRESS]);
-    for (const server of [issuer, privateKeys, publicKeys]) server.requests.length = 0;
+    for (const server of [issuer, privateKeys, publicKeys])
+      server.requests.length = 0;
     issuer.handler = (req, body, res) =>
       req.url === '/.well-known/openid-configuration'
         ? json({ issuer: ISSUER, jwks_uri: jwksUri })(req, body, res)
@@ -154,7 +177,9 @@ describe('the egress allowlist (real containers)', () => {
   });
 
   /** Boot the server with the allowlist file and a trusted private issuer, and a second realm. */
-  async function boot(options: BootAuthServerOptions = {}): Promise<FastifyInstance> {
+  async function boot(
+    options: BootAuthServerOptions = {}
+  ): Promise<FastifyInstance> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const server = await bootAuthServer(
       {
@@ -190,7 +215,8 @@ describe('the egress allowlist (real containers)', () => {
     url: string,
     source: 'operator' | 'admin' | 'client' | 'end_user' | 'remote_document',
     realm: string
-  ) => app.egress.request({ method: 'GET', url, purpose: 'test', source, realm });
+  ) =>
+    app.egress.request({ method: 'GET', url, purpose: 'test', source, realm });
 
   describe('an operator-set destination on a private address', () => {
     it('is reachable when an entry names its realm, and refused for another realm', async () => {
@@ -201,7 +227,9 @@ describe('the egress allowlist (real containers)', () => {
       expect(res.status).toBe(200);
       expect(JSON.parse(res.body.toString())).toMatchObject({ issuer: ISSUER });
 
-      await expect(get(app, url, 'operator', OTHER_REALM)).rejects.toMatchObject({
+      await expect(
+        get(app, url, 'operator', OTHER_REALM)
+      ).rejects.toMatchObject({
         reason: 'address',
         outcome: 'blocked',
       });
@@ -211,13 +239,20 @@ describe('the egress allowlist (real containers)', () => {
     it('is the ID-JAG discovery fetch, which reaches the issuer only for the named realm', async () => {
       const app = await boot();
       // After the boot: the app's own instance of the module, and of `env`.
-      const { createIdJagIssuerKeyResolver } = await import('./helpers/id-jag-issuer-keys');
-      const request = { issuer: ISSUER, keyId: KEY_ID, algorithm: 'EdDSA' as const };
+      const { createIdJagIssuerKeyResolver } =
+        await import('./helpers/id-jag-issuer-keys');
+      const request = {
+        issuer: ISSUER,
+        keyId: KEY_ID,
+        algorithm: 'EdDSA' as const,
+      };
 
       await expect(
         createIdJagIssuerKeyResolver(app, E2E_REALM_NAME)(request)
       ).resolves.toMatchObject({ identifier: ISSUER });
-      expect(issuer.requests.map(({ url }) => url)).toEqual(['/.well-known/openid-configuration']);
+      expect(issuer.requests.map(({ url }) => url)).toEqual([
+        '/.well-known/openid-configuration',
+      ]);
       expect(publicKeys.requests.map(({ url }) => url)).toEqual(['/jwks']);
 
       // The caches are per issuer; empty them so the other realm has to fetch.
@@ -230,8 +265,13 @@ describe('the egress allowlist (real containers)', () => {
 
     it('does not hold the issuer back for the named realm after another realm was refused', async () => {
       const app = await boot();
-      const { createIdJagIssuerKeyResolver } = await import('./helpers/id-jag-issuer-keys');
-      const request = { issuer: ISSUER, keyId: KEY_ID, algorithm: 'EdDSA' as const };
+      const { createIdJagIssuerKeyResolver } =
+        await import('./helpers/id-jag-issuer-keys');
+      const request = {
+        issuer: ISSUER,
+        keyId: KEY_ID,
+        algorithm: 'EdDSA' as const,
+      };
 
       await expect(
         createIdJagIssuerKeyResolver(app, OTHER_REALM)(request)
@@ -249,11 +289,15 @@ describe('the egress allowlist (real containers)', () => {
       writeFileSync(
         allowlistPath,
         JSON.stringify({
-          entries: [{ cidr: '10.0.0.0/24', realms: [E2E_REALM_NAME, OTHER_REALM] }],
+          entries: [
+            { cidr: '10.0.0.0/24', realms: [E2E_REALM_NAME, OTHER_REALM] },
+          ],
         })
       );
 
-      await expect(get(app, `${ISSUER}/x`, 'operator', OTHER_REALM)).rejects.toMatchObject({
+      await expect(
+        get(app, `${ISSUER}/x`, 'operator', OTHER_REALM)
+      ).rejects.toMatchObject({
         reason: 'address',
       });
       expect(issuer.requests).toHaveLength(0);
@@ -265,7 +309,9 @@ describe('the egress allowlist (real containers)', () => {
       'is refused as a %s destination, even for the realm the entry names',
       async (source) => {
         const app = await boot();
-        await expect(get(app, `${ISSUER}/x`, source, E2E_REALM_NAME)).rejects.toMatchObject({
+        await expect(
+          get(app, `${ISSUER}/x`, source, E2E_REALM_NAME)
+        ).rejects.toMatchObject({
           reason: 'address',
           outcome: 'blocked',
         });
@@ -276,7 +322,8 @@ describe('the egress allowlist (real containers)', () => {
     it('is refused as the jwks_uri an allowlisted discovery document names', async () => {
       jwksUri = 'https://keys.egress.test/jwks';
       const app = await boot();
-      const { createIdJagIssuerKeyResolver } = await import('./helpers/id-jag-issuer-keys');
+      const { createIdJagIssuerKeyResolver } =
+        await import('./helpers/id-jag-issuer-keys');
 
       await expect(
         createIdJagIssuerKeyResolver(
@@ -305,9 +352,15 @@ describe('the egress allowlist (real containers)', () => {
           `${ISSUER}/client.json`,
           await defaultRealmCimdPolicy(app)
         )
-      ).rejects.toMatchObject({ detail: expect.stringContaining('CIMD fetch blocked') });
-      await expect(fetchClientJwkSet(app, `${ISSUER}/jwks`)).rejects.toMatchObject({
-        errorDescription: expect.stringContaining('client jwks_uri fetch blocked'),
+      ).rejects.toMatchObject({
+        detail: expect.stringContaining('CIMD fetch blocked'),
+      });
+      await expect(
+        fetchClientJwkSet(app, `${ISSUER}/jwks`)
+      ).rejects.toMatchObject({
+        errorDescription: expect.stringContaining(
+          'client jwks_uri fetch blocked'
+        ),
       });
       expect(issuer.requests).toHaveLength(0);
     });
@@ -327,13 +380,20 @@ describe('the egress allowlist (real containers)', () => {
 
     it('has no path in the published API documents', async () => {
       const { readFileSync } = await import('node:fs');
-      for (const file of ['apps/docs-site/public/openapi.json', 'stable-surface/openapi.json']) {
-        const document = JSON.parse(readFileSync(join(__dirname, '../../../..', file), 'utf8')) as {
+      for (const file of [
+        'apps/docs-site/public/openapi.json',
+        'stable-surface/openapi.json',
+      ]) {
+        const document = JSON.parse(
+          readFileSync(join(__dirname, '../../../..', file), 'utf8')
+        ) as {
           paths: Record<string, unknown>;
         };
         const paths = Object.keys(document.paths);
         expect(paths.length).toBeGreaterThan(0);
-        expect(paths.filter((path) => /egress|allowlist/i.test(path))).toEqual([]);
+        expect(paths.filter((path) => /egress|allowlist/i.test(path))).toEqual(
+          []
+        );
       }
     });
 
@@ -382,9 +442,16 @@ describe('the egress allowlist (real containers)', () => {
           `https://127.0.0.1:${fixture.port}/client.json`,
           await defaultRealmCimdPolicy(app)
         )
-      ).rejects.toMatchObject({ errorDescription: expect.stringContaining('CIMD fetch blocked') });
+      ).rejects.toMatchObject({
+        errorDescription: expect.stringContaining('CIMD fetch blocked'),
+      });
       await expect(
-        get(app, `https://127.0.0.1:${fixture.port}/x`, 'operator', E2E_REALM_NAME)
+        get(
+          app,
+          `https://127.0.0.1:${fixture.port}/x`,
+          'operator',
+          E2E_REALM_NAME
+        )
       ).rejects.toMatchObject({ reason: 'address', outcome: 'blocked' });
       expect(fixture.connections).toBe(0);
     });
@@ -395,7 +462,11 @@ describe('the egress allowlist (real containers)', () => {
       const clientId = `${fixture.origin}/client.json`;
 
       await expect(
-        fetchAndValidateCimdDocument(app, clientId, await defaultRealmCimdPolicy(app))
+        fetchAndValidateCimdDocument(
+          app,
+          clientId,
+          await defaultRealmCimdPolicy(app)
+        )
       ).resolves.toMatchObject({
         client_id: clientId,
         client_name: 'Local fixture client',

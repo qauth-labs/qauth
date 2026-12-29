@@ -13,7 +13,15 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -138,10 +146,18 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     });
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      const code = 'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      const code =
+        'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
       const purpose =
-        'purpose' in mail && typeof mail.purpose === 'string' ? mail.purpose : undefined;
+        'purpose' in mail && typeof mail.purpose === 'string'
+          ? mail.purpose
+          : undefined;
       mails.set(to, [
         ...(mails.get(to) ?? []),
         {
@@ -219,7 +235,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
         state: 'reset-state',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -229,7 +246,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The interaction id of a redirect to a ceremony page. */
@@ -273,9 +292,15 @@ describe('the password reset and the session epoch (#642, real containers)', () 
    * Wait until `count` mails went to `to`, and return them. The mail goes out
    * after the answer, off the request path.
    */
-  async function mailed(to: string, count: number): Promise<readonly SentMail[]> {
+  async function mailed(
+    to: string,
+    count: number
+  ): Promise<readonly SentMail[]> {
     const deadline = performance.now() + 5_000;
-    while ((mails.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (mails.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const sent = mails.get(to) ?? [];
@@ -287,10 +312,16 @@ describe('the password reset and the session epoch (#642, real containers)', () 
   async function atPasswordStep(
     email: string,
     extra: Record<string, string> = {}
-  ): Promise<{ jar: CookieJar; id: string; challenge: { verifier: string; challenge: string } }> {
+  ): Promise<{
+    jar: CookieJar;
+    id: string;
+    challenge: { verifier: string; challenge: string };
+  }> {
     const jar = new CookieJar();
     const challenge = pkcePair();
-    const id = interactionIdOf(await authorize(jar, extra, challenge.challenge));
+    const id = interactionIdOf(
+      await authorize(jar, extra, challenge.challenge)
+    );
     expect((await read(id)).step).toBe(IDENTIFIER);
     const identified = await answer(jar, id, IDENTIFIER, { login_hint: email });
     expect(identified.statusCode, identified.body).toBe(303);
@@ -304,7 +335,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
    * endpoint's redirect, or a form answer: a `303` on the realm origin or the
    * page that leaves it for the client (#619).
    */
-  async function codeOf(jar: CookieJar, response: LightMyRequestResponse): Promise<string> {
+  async function codeOf(
+    jar: CookieJar,
+    response: LightMyRequestResponse
+  ): Promise<string> {
     let location =
       response.statusCode === 302
         ? String(response.headers['location'])
@@ -312,7 +346,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     if (!location.startsWith(REDIRECT_URI)) {
       const consentId = interactionIdOf(response);
       expect((await read(consentId)).step).toBe(CONSENT);
-      const allowed = await answer(jar, consentId, CONSENT, { decision: 'allow' });
+      const allowed = await answer(jar, consentId, CONSENT, {
+        decision: 'allow',
+      });
       location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
@@ -322,7 +358,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     return code;
   }
 
-  async function exchange(code: string, verifier: string): Promise<LightMyRequestResponse> {
+  async function exchange(
+    code: string,
+    verifier: string
+  ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -337,7 +376,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     });
   }
 
-  async function refresh(refreshToken: string): Promise<LightMyRequestResponse> {
+  async function refresh(
+    refreshToken: string
+  ): Promise<LightMyRequestResponse> {
     return server().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -362,7 +403,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       "SELECT credential_data, disabled_at FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
       [email]
     );
-    if (row === undefined) throw new Error(`no password credential for ${email}`);
+    if (row === undefined)
+      throw new Error(`no password credential for ${email}`);
     return row;
   }
 
@@ -410,7 +452,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
 
     const { elapsed: ownerElapsed, ...owner } = await start(OWNER_EMAIL);
     const { elapsed: unknownElapsed, ...unknown } = await start(UNKNOWN_EMAIL);
-    const { elapsed: disabledElapsed, ...disabled } = await start(DISABLED_EMAIL);
+    const { elapsed: disabledElapsed, ...disabled } =
+      await start(DISABLED_EMAIL);
 
     expect(unknown).toEqual(owner);
     expect(disabled).toEqual(owner);
@@ -457,7 +500,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
         fifth = await answer(jar, id, EMAIL_CODE, { otp: wrong });
         expect(fifth.statusCode, fifth.body).toBe(303);
         if (attempt < 5) {
-          expect(await read(id)).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+          expect(await read(id)).toMatchObject({
+            step: EMAIL_CODE,
+            error: 'invalid_credentials',
+          });
         }
       }
       const shown = (view: StepView) => ({
@@ -480,7 +526,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const known = await burn(OWNER_EMAIL, true);
 
     // The fifth wrong code burned it: the first step again, saying why.
-    expect(known.location.endsWith(`${CEREMONY_PAGE_PREFIX}<id>`), known.location).toBe(true);
+    expect(
+      known.location.endsWith(`${CEREMONY_PAGE_PREFIX}<id>`),
+      known.location
+    ).toBe(true);
     expect(known.first.step).toBe(IDENTIFIER);
     expect(known.first.notice).toBe('code_burned');
     expect(known.first.error).toBeUndefined();
@@ -492,7 +541,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     // five wrong codes above count against this client's IP too, and five
     // more would ask it for a captcha before the first step: the second
     // reset comes as from another IP, so that only the identifier differs.
-    const ipKeys = await server().redis.keys(`${ROUND_LIMITS_KEY_PREFIX}:*:ip:*`);
+    const ipKeys = await server().redis.keys(
+      `${ROUND_LIMITS_KEY_PREFIX}:*:ip:*`
+    );
     expect(ipKeys.length).toBeGreaterThan(0);
     await server().redis.del(...ipKeys);
     const unknown = await burn(UNKNOWN_EMAIL, false);
@@ -529,7 +580,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       }
     );
     expect(retired, output.join('\n')).toBe(0);
-    const unmatchable = (await passwordOf(OWNER_EMAIL)).credential_data['password_hash'];
+    const unmatchable = (await passwordOf(OWNER_EMAIL)).credential_data[
+      'password_hash'
+    ];
     expect(unmatchable).toMatch(/^\$argon2id\$/);
     mails.clear();
 
@@ -537,51 +590,78 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const reset = await atPasswordStep(OWNER_EMAIL);
     await answer(reset.jar, reset.id, PASSWORD_RESET);
     const [codeMail] = await mailed(OWNER_EMAIL, 1);
-    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    await answer(reset.jar, reset.id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     expect((await read(reset.id)).step).toBe(NEW_PASSWORD);
     const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
       new_password: NEW_PASSWORD_VALUE,
     });
     expect([200, 303], done.body).toContain(done.statusCode);
 
-    const stored = (await passwordOf(OWNER_EMAIL)).credential_data['password_hash'] as string;
+    const stored = (await passwordOf(OWNER_EMAIL)).credential_data[
+      'password_hash'
+    ] as string;
     expect(stored).toMatch(/^\$argon2id\$/);
     expect(stored).not.toBe(unmatchable);
-    expect(await server().passwordHasher.verifyPassword(stored, NEW_PASSWORD_VALUE)).toBe(true);
+    expect(
+      await server().passwordHasher.verifyPassword(stored, NEW_PASSWORD_VALUE)
+    ).toBe(true);
     expect(await eventsOf('user.password_reset', userId)).toBe(1);
     expect(await eventsOf('user.imported_password_retired', userId)).toBe(1);
   });
 
   it('resets a password-only account and ends everything the old password opened', async () => {
     const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES
+    );
 
     // A browser that signed in before the reset, and the refresh token its
     // code started.
     const before = await atPasswordStep(OWNER_EMAIL);
-    const signedIn = await answer(before.jar, before.id, PASSWORD, { password: E2E_PASSWORD });
+    const signedIn = await answer(before.jar, before.id, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
     // The consent is stored: the sign-in leaves for the client at once.
     expect(leavePageTarget(signedIn).startsWith(REDIRECT_URI)).toBe(true);
     expect(before.jar.header() ?? '').toContain('qauth_session');
-    const oldTokens = await exchange(await codeOf(before.jar, signedIn), before.challenge.verifier);
+    const oldTokens = await exchange(
+      await codeOf(before.jar, signedIn),
+      before.challenge.verifier
+    );
     expect(oldTokens.statusCode, oldTokens.body).toBe(200);
-    const oldRefreshToken = (oldTokens.json() as { refresh_token?: string }).refresh_token;
-    if (oldRefreshToken === undefined) throw new Error('the sign-in started no refresh family');
+    const oldRefreshToken = (oldTokens.json() as { refresh_token?: string })
+      .refresh_token;
+    if (oldRefreshToken === undefined)
+      throw new Error('the sign-in started no refresh family');
     // While its session lives, that browser gets a code without a sign-in:
     // one such code is held, not exchanged, until after the reset.
     const held = pkcePair();
-    const heldCode = await codeOf(before.jar, await authorize(before.jar, {}, held.challenge));
+    const heldCode = await codeOf(
+      before.jar,
+      await authorize(before.jar, {}, held.challenge)
+    );
 
     // Two wrong passwords count on the password's ladder; a second factor's
     // counter and the password's disabled mark are set as the ladder sets them.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const wrong = await atPasswordStep(OWNER_EMAIL);
-      const refused = await answer(wrong.jar, wrong.id, PASSWORD, { password: 'not-the-password' });
+      const refused = await answer(wrong.jar, wrong.id, PASSWORD, {
+        password: 'not-the-password',
+      });
       expect(refused.statusCode, refused.body).toBe(303);
-      expect(await read(wrong.id)).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+      expect(await read(wrong.id)).toMatchObject({
+        step: PASSWORD,
+        error: 'invalid_credentials',
+      });
     }
     const [passwordCounter] = await ladderKeys('password');
-    if (passwordCounter === undefined) throw new Error('the wrong passwords were not counted');
+    if (passwordCounter === undefined)
+      throw new Error('the wrong passwords were not counted');
     const totpCounter = passwordCounter.replace(/:password$/, ':totp');
     await server().redis.set(totpCounter, 'a second factor’s run of failures');
     await query(
@@ -589,7 +669,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       [userId, Date.now()]
     );
     const signedInEvents = await eventsOf('user.signed_in', userId);
-    const oldHash = (await passwordOf(OWNER_EMAIL)).credential_data['password_hash'];
+    const oldHash = (await passwordOf(OWNER_EMAIL)).credential_data[
+      'password_hash'
+    ];
     // A first-party sign-in of the account in progress at the authorization
     // challenge endpoint (#647): its user known, its next handle bound.
     const native = await startAuthSession(server().redis, {
@@ -609,9 +691,15 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       server().log
     );
     if (!nativeRound.taken) throw new Error('expected the handle to be taken');
-    const nativeAttached = await attachAuthSessionUser(server().redis, nativeRound.state, userId);
+    const nativeAttached = await attachAuthSessionUser(
+      server().redis,
+      nativeRound.state,
+      userId
+    );
     if (nativeAttached === null) throw new Error('expected the user to attach');
-    expect(await bindAuthSession(server().redis, nativeAttached)).not.toBeNull();
+    expect(
+      await bindAuthSession(server().redis, nativeAttached)
+    ).not.toBeNull();
     const nativeTransaction = REDIS_KEYS.AUTH_SESSION_TRANSACTION(
       realmId,
       native.state.transactionId
@@ -624,7 +712,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const started = await answer(reset.jar, reset.id, PASSWORD_RESET);
     expect(started.statusCode, started.body).toBe(303);
     const [codeMail] = await mailed(OWNER_EMAIL, 1);
-    const coded = await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const coded = await answer(reset.jar, reset.id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     const asked = await read(reset.id);
     expect(asked.step).toBe(NEW_PASSWORD);
@@ -639,16 +729,22 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     // Its code carries no amr and no auth_time, and names a logout-only
     // session (#1144), which no cookie names.
     const code = await codeOf(reset.jar, done);
-    const [stored] = await query<{ auth_time: unknown; amr: unknown; session_id: unknown }>(
+    const [stored] = await query<{
+      auth_time: unknown;
+      amr: unknown;
+      session_id: unknown;
+    }>(
       'SELECT auth_time, amr, session_id FROM authorization_codes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
       [userId]
     );
     expect(stored).toMatchObject({ auth_time: null, amr: null });
     const sid = stored?.session_id;
     if (typeof sid !== 'string') throw new Error('the code names no session');
-    expect(await query('SELECT kind, amr, revoked_at FROM sessions WHERE id = $1', [sid])).toEqual([
-      { kind: 'reset', amr: [], revoked_at: null },
-    ]);
+    expect(
+      await query('SELECT kind, amr, revoked_at FROM sessions WHERE id = $1', [
+        sid,
+      ])
+    ).toEqual([{ kind: 'reset', amr: [], revoked_at: null }]);
     const tokens = await exchange(code, reset.challenge.verifier);
     expect(tokens.statusCode, tokens.body).toBe(200);
     // Its refresh family is linked to the reset's session in a table of its
@@ -672,7 +768,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(idToken).not.toHaveProperty('amr');
     expect(idToken['sid']).toBe(sid);
     // Nor does the access token (#662): the mailbox is no sign-in.
-    const accessToken = decodeJwtClaims((tokens.json() as { access_token: string }).access_token);
+    const accessToken = decodeJwtClaims(
+      (tokens.json() as { access_token: string }).access_token
+    );
     expect(accessToken['sub']).toBe(userId);
     expect(accessToken).not.toHaveProperty('auth_time');
     expect(accessToken).not.toHaveProperty('amr');
@@ -680,7 +778,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     // The new password, the verified address, the cleared mark.
     const password = await passwordOf(OWNER_EMAIL);
     expect(password.credential_data).toMatchObject({ email_verified: true });
-    expect(password.credential_data['password_hash']).toEqual(expect.any(String));
+    expect(password.credential_data['password_hash']).toEqual(
+      expect.any(String)
+    );
     expect(password.credential_data['password_hash']).not.toBe(oldHash);
     expect(password.disabled_at).toBeNull();
     // Every refresh token issued before the reset fails.
@@ -708,26 +808,39 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await server().redis.get(nativeTransaction)).toBeNull();
     // The epoch advanced once.
     expect(
-      await query('SELECT epoch FROM user_session_epochs WHERE user_id = $1', [userId])
+      await query('SELECT epoch FROM user_session_epochs WHERE user_id = $1', [
+        userId,
+      ])
     ).toEqual([{ epoch: 1 }]);
     // The password's run of failures is gone; the second factor's stays.
     expect(await ladderKeys('password')).toEqual([]);
-    expect(await server().redis.get(totpCounter)).toBe('a second factor’s run of failures');
+    expect(await server().redis.get(totpCounter)).toBe(
+      'a second factor’s run of failures'
+    );
     // One event, one notice, and no sign-in recorded.
     expect(await eventsOf('user.password_reset', userId)).toBe(1);
     expect(await eventsOf('user.signed_in', userId)).toBe(signedInEvents);
     const sent = await mailed(OWNER_EMAIL, 2);
-    expect(sent.map((mail) => mail.template)).toEqual(['code', 'password_changed']);
+    expect(sent.map((mail) => mail.template)).toEqual([
+      'code',
+      'password_changed',
+    ]);
 
     // The new password signs in. A session created within the margin after
     // the reset (the clocks of two nodes may differ by that much) counts as
     // older than it, so the sign-in waits it out.
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
     const next = await atPasswordStep(OWNER_EMAIL);
-    const withNew = await answer(next.jar, next.id, PASSWORD, { password: NEW_PASSWORD_VALUE });
+    const withNew = await answer(next.jar, next.id, PASSWORD, {
+      password: NEW_PASSWORD_VALUE,
+    });
     expect(leavePageTarget(withNew).startsWith(REDIRECT_URI)).toBe(true);
     expect(next.jar.header() ?? '').toContain('qauth_session');
-    expect(locationOf(await authorize(next.jar)).startsWith(REDIRECT_URI)).toBe(true);
+    expect(locationOf(await authorize(next.jar)).startsWith(REDIRECT_URI)).toBe(
+      true
+    );
 
     // The app's RP-initiated logout with the reset's ID token ends the reset's
     // logout-only session at once, though no browser holds it, and the client
@@ -742,9 +855,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
         url: `/oauth/end-session?${new URLSearchParams({ id_token_hint: resetIdToken }).toString()}`,
       });
       expect(loggedOut.statusCode, loggedOut.body).toBe(200);
-      expect(await query('SELECT revoked_reason FROM sessions WHERE id = $1', [sid])).toEqual([
-        { revoked_reason: 'sign_out' },
-      ]);
+      expect(
+        await query('SELECT revoked_reason FROM sessions WHERE id = $1', [sid])
+      ).toEqual([{ revoked_reason: 'sign_out' }]);
       // The browser session the new password signed in is that browser's
       // own, and this request carried no cookie: it lives on.
       expect(
@@ -757,7 +870,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
         "SELECT data FROM events WHERE type = 'urn:qauth:event:user.client_session_ended:v1-rc.0' AND subject_id = $1 AND data->>'sid' = $2",
         [userId, sid]
       );
-      expect(notices.map((notice) => notice.data)).toEqual([{ sid, reason: 'sign_out' }]);
+      expect(notices.map((notice) => notice.data)).toEqual([
+        { sid, reason: 'sign_out' },
+      ]);
       expect(await eventsOf('user.sign_out_failed', userId)).toBe(0);
     } finally {
       await query(
@@ -771,12 +886,16 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     await registerPasswordAccount(server(), OWNER_EMAIL);
     mails.clear();
 
-    const fresh: readonly Record<string, string>[] = [{ prompt: 'login' }, { max_age: '0' }];
+    const fresh: readonly Record<string, string>[] = [
+      { prompt: 'login' },
+      { max_age: '0' },
+    ];
     for (const extra of fresh) {
       const { jar, id } = await atPasswordStep(OWNER_EMAIL, extra);
-      expect((await read(id)).alternatives ?? [], JSON.stringify(extra)).not.toContain(
-        PASSWORD_RESET
-      );
+      expect(
+        (await read(id)).alternatives ?? [],
+        JSON.stringify(extra)
+      ).not.toContain(PASSWORD_RESET);
       const refused = await answer(jar, id, PASSWORD_RESET);
       expect(refused.statusCode, JSON.stringify(extra)).toBe(400);
       expect((await read(id)).step).toBe(PASSWORD);
@@ -818,16 +937,22 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const [codeMail] = await mailed(PASSKEY_EMAIL, 1);
     // A right code: the passkey is next, which these pages cannot ask for, so
     // the reset goes no further. No new password is ever asked for.
-    const coded = await answer(jar, id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const coded = await answer(jar, id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     expect(coded.statusCode, coded.body).toBe(410);
     expect((await read(id)).step).toBe(EMAIL_CODE);
 
     expect(await passwordOf(PASSKEY_EMAIL)).toEqual(before);
     expect(await eventsOf('user.password_reset', userId)).toBe(0);
-    expect(await query('SELECT 1 FROM user_session_epochs WHERE user_id = $1', [userId])).toEqual(
-      []
-    );
-    expect((mails.get(PASSKEY_EMAIL) ?? []).map((mail) => mail.template)).toEqual(['code']);
+    expect(
+      await query('SELECT 1 FROM user_session_epochs WHERE user_id = $1', [
+        userId,
+      ])
+    ).toEqual([]);
+    expect(
+      (mails.get(PASSKEY_EMAIL) ?? []).map((mail) => mail.template)
+    ).toEqual(['code']);
   });
 
   it('resets past a passkey bound after a password-only sign-in while it is new, and not after (#1064)', async () => {
@@ -864,7 +989,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const reset = await atPasswordStep(PASSKEY_EMAIL);
     await answer(reset.jar, reset.id, PASSWORD_RESET);
     const [codeMail] = await mailed(PASSKEY_EMAIL, 1);
-    const coded = await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const coded = await answer(reset.jar, reset.id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     expect((await read(reset.id)).step).toBe(NEW_PASSWORD);
     const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
@@ -882,7 +1009,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
 
     // Once the window passed, the passkey is a full factor: the mailbox alone
     // goes no further, as for any passkey-bound account.
-    const laterId = await registerPasswordAccount(server(), SETTLED_PASSKEY_EMAIL);
+    const laterId = await registerPasswordAccount(
+      server(),
+      SETTLED_PASSKEY_EMAIL
+    );
     await bind(laterId, 'c2V0dGxlZC1wYXNza2V5', Date.now() - 1);
     const before = await passwordOf(SETTLED_PASSKEY_EMAIL);
     const blocked = await atPasswordStep(SETTLED_PASSKEY_EMAIL);
@@ -902,9 +1032,18 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     mails.clear();
     const snapshot = async () => ({
       user: await query('SELECT * FROM users WHERE id = $1', [userId]),
-      credentials: await query('SELECT * FROM user_credentials WHERE user_id = $1', [userId]),
-      attributes: await query('SELECT * FROM user_attributes WHERE user_id = $1', [userId]),
-      epochs: await query('SELECT * FROM user_session_epochs WHERE user_id = $1', [userId]),
+      credentials: await query(
+        'SELECT * FROM user_credentials WHERE user_id = $1',
+        [userId]
+      ),
+      attributes: await query(
+        'SELECT * FROM user_attributes WHERE user_id = $1',
+        [userId]
+      ),
+      epochs: await query(
+        'SELECT * FROM user_session_epochs WHERE user_id = $1',
+        [userId]
+      ),
     });
     const before = await snapshot();
 
@@ -916,7 +1055,10 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     // A guess at the code is refused as any wrong code is.
     const guessed = await answer(jar, id, EMAIL_CODE, { otp: '12345678' });
     expect(guessed.statusCode, guessed.body).toBe(303);
-    expect(await read(id)).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+    expect(await read(id)).toMatchObject({
+      step: EMAIL_CODE,
+      error: 'invalid_credentials',
+    });
 
     // A reset of another account after it: its mail goes out, so the
     // dispatch ran, and none went to the disabled user's address.
@@ -930,25 +1072,36 @@ describe('the password reset and the session epoch (#642, real containers)', () 
 
   it('never resets an unclaimed account: its code ends it with the new password, and the address is registered anew (#641)', async () => {
     // Its address never proved.
-    const userId = await registerPasswordAccount(server(), UNCLAIMED_EMAIL, undefined, {
-      emailVerified: false,
-    });
+    const userId = await registerPasswordAccount(
+      server(),
+      UNCLAIMED_EMAIL,
+      undefined,
+      {
+        emailVerified: false,
+      }
+    );
     mails.clear();
 
     const { jar, id } = await atPasswordStep(UNCLAIMED_EMAIL);
     await answer(jar, id, PASSWORD_RESET);
     const [codeMail] = await mailed(UNCLAIMED_EMAIL, 1);
     expect(codeMail?.template).toBe('code');
-    const coded = await answer(jar, id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    const coded = await answer(jar, id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     expect(coded.statusCode, coded.body).toBe(303);
     // Nothing is ended before the new password, which is a registration's.
-    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(1);
+    expect(
+      await query('SELECT 1 FROM users WHERE id = $1', [userId])
+    ).toHaveLength(1);
     const asked = await read(id);
     expect(asked.step).toBe(NEW_PASSWORD);
     expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
     await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
     // The account is gone, and no reset was recorded of it.
-    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(0);
+    expect(
+      await query('SELECT 1 FROM users WHERE id = $1', [userId])
+    ).toHaveLength(0);
     expect(await eventsOf('user.password_reset', userId)).toBe(0);
     expect(await eventsOf('user.unclaimed_ended', userId)).toBe(1);
   });
@@ -972,10 +1125,15 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     await answer(jar, id, PASSWORD_RESET);
     // No code is mailed for it; a guess is refused as any wrong code is.
     await answer(jar, id, EMAIL_CODE, { otp: '12345678' });
-    expect(await read(id)).toMatchObject({ step: EMAIL_CODE, error: 'invalid_credentials' });
+    expect(await read(id)).toMatchObject({
+      step: EMAIL_CODE,
+      error: 'invalid_credentials',
+    });
     expect(mails.get(moved) ?? []).toEqual([]);
 
-    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(1);
+    expect(
+      await query('SELECT 1 FROM users WHERE id = $1', [userId])
+    ).toHaveLength(1);
     expect(await passwordOf(moved)).toEqual(before);
     expect(await eventsOf('user.unclaimed_ended', userId)).toBe(0);
     expect(await eventsOf('user.password_reset', userId)).toBe(0);
@@ -986,24 +1144,40 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const reset = await atPasswordStep(OWNER_EMAIL);
     await answer(reset.jar, reset.id, PASSWORD_RESET);
     const [codeMail] = await mailed(OWNER_EMAIL, 1);
-    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    await answer(reset.jar, reset.id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
       new_password: NEW_PASSWORD_VALUE,
     });
-    expect(leavePageTarget(done).startsWith(REDIRECT_URI), done.body).toBe(true);
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI), done.body).toBe(
+      true
+    );
   }
 
   /** An unredeemed code of a sign-in with the old password. */
   async function oldCode(): Promise<{ code: string; verifier: string }> {
     const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES
+    );
     const before = await atPasswordStep(OWNER_EMAIL);
-    const signedIn = await answer(before.jar, before.id, PASSWORD, { password: E2E_PASSWORD });
-    return { code: await codeOf(before.jar, signedIn), verifier: before.challenge.verifier };
+    const signedIn = await answer(before.jar, before.id, PASSWORD, {
+      password: E2E_PASSWORD,
+    });
+    return {
+      code: await codeOf(before.jar, signedIn),
+      verifier: before.challenge.verifier,
+    };
   }
 
   /** The owner changes the password through the real account API. */
-  async function changePassword(userId: string): Promise<LightMyRequestResponse> {
+  async function changePassword(
+    userId: string
+  ): Promise<LightMyRequestResponse> {
     const sid = await signedInSession(server(), realmId, userId);
     const bearer = await signTestAccessToken(
       server(),
@@ -1021,20 +1195,34 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     return server().inject({
       method: 'POST',
       url: `${contract.ACCOUNT_API_PREFIX}/password/change`,
-      headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
-      payload: JSON.stringify({ currentPassword: E2E_PASSWORD, newPassword: NEW_PASSWORD_VALUE }),
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        'content-type': 'application/json',
+      },
+      payload: JSON.stringify({
+        currentPassword: E2E_PASSWORD,
+        newPassword: NEW_PASSWORD_VALUE,
+      }),
     });
   }
 
   async function account(): Promise<string> {
     const userId = await registerPasswordAccount(server(), OWNER_EMAIL);
-    await server().repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, SCOPES);
+    await server().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      SCOPES
+    );
     return userId;
   }
 
   async function liveSessions(userId: string): Promise<number> {
     return (
-      await query('SELECT id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL', [userId])
+      await query(
+        'SELECT id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL',
+        [userId]
+      )
     ).length;
   }
 
@@ -1045,13 +1233,21 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const { policies } = server().policyStore.ofRealm(realm);
     await query(
       'UPDATE realms SET policies = $2, policies_version = policies_version + 1 WHERE id = $1',
-      [realmId, JSON.stringify({ ...policies, signIn: { ...policies.signIn, mfa: 'required' } })]
+      [
+        realmId,
+        JSON.stringify({
+          ...policies,
+          signIn: { ...policies.signIn, mfa: 'required' },
+        }),
+      ]
     );
     mails.clear();
     const reset = await atPasswordStep(OWNER_EMAIL);
     await answer(reset.jar, reset.id, PASSWORD_RESET);
     const [codeMail] = await mailed(OWNER_EMAIL, 1);
-    await answer(reset.jar, reset.id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    await answer(reset.jar, reset.id, EMAIL_CODE, {
+      otp: codeMail?.code ?? '',
+    });
     const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
       new_password: NEW_PASSWORD_VALUE,
     });
@@ -1087,11 +1283,15 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     }
     expect(between).toBeGreaterThan(0);
     const { signInOvertaken } = await import('./helpers/password-reset');
-    expect(await signInOvertaken(server(), realmId, userId, { receivedAt: between })).toBe(true);
+    expect(
+      await signInOvertaken(server(), realmId, userId, { receivedAt: between })
+    ).toBe(true);
     // One that comes in after it, with the new password, stands.
-    expect(await signInOvertaken(server(), realmId, userId, { receivedAt: Date.now() + 1 })).toBe(
-      false
-    );
+    expect(
+      await signInOvertaken(server(), realmId, userId, {
+        receivedAt: Date.now() + 1,
+      })
+    ).toBe(false);
   });
 
   it('ends the refresh family of a code being redeemed while the reset runs', async () => {
@@ -1106,24 +1306,31 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     let swept = (): void => undefined;
     const isSwept = new Promise<void>((resolve) => (swept = resolve));
     const { authorizationCodes } = server().repositories;
-    const invalidate = authorizationCodes.invalidateForUser.bind(authorizationCodes);
+    const invalidate =
+      authorizationCodes.invalidateForUser.bind(authorizationCodes);
     const spies = [
-      vi.spyOn(refreshTokens, 'create').mockImplementationOnce(async (data, tx) => {
-        const row = await create(data, tx);
-        written();
-        await isSwept;
-        return row;
-      }),
-      vi.spyOn(refreshTokens, 'revokeAllForUser').mockImplementationOnce(async (...args) => {
-        await revoke(...args);
-        swept();
-      }),
+      vi
+        .spyOn(refreshTokens, 'create')
+        .mockImplementationOnce(async (data, tx) => {
+          const row = await create(data, tx);
+          written();
+          await isSwept;
+          return row;
+        }),
+      vi
+        .spyOn(refreshTokens, 'revokeAllForUser')
+        .mockImplementationOnce(async (...args) => {
+          await revoke(...args);
+          swept();
+        }),
       // The codes' sweep waits for the redemption's row lock, so it goes on
       // once the reset has started it.
-      vi.spyOn(authorizationCodes, 'invalidateForUser').mockImplementationOnce((...args) => {
-        setTimeout(swept, 300);
-        return invalidate(...args);
-      }),
+      vi
+        .spyOn(authorizationCodes, 'invalidateForUser')
+        .mockImplementationOnce((...args) => {
+          setTimeout(swept, 300);
+          return invalidate(...args);
+        }),
     ];
     let tokens: LightMyRequestResponse;
     try {
@@ -1164,7 +1371,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(signedIn.headers['location']).toBeUndefined();
     // The change ends every session but the one it came through, its token's.
     expect(await liveSessions(userId)).toBe(1);
-    expect(String((await authorize(jar)).headers['location'])).not.toContain('code=');
+    expect(String((await authorize(jar)).headers['location'])).not.toContain(
+      'code='
+    );
   });
 
   it.each(['a password change', 'a reset'] as const)(
@@ -1180,16 +1389,22 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       const service = server().sessionService;
       const revoke = service.revokeAllForUser.bind(service);
       let tokens: LightMyRequestResponse | undefined;
-      const spy = vi.spyOn(service, 'revokeAllForUser').mockImplementationOnce(async (...args) => {
-        await query('UPDATE authorization_codes SET used = false, used_at = NULL WHERE code = $1', [
-          held.code,
-        ]);
-        tokens = await exchange(held.code, held.verifier);
-        return revoke(...args);
-      });
+      const spy = vi
+        .spyOn(service, 'revokeAllForUser')
+        .mockImplementationOnce(async (...args) => {
+          await query(
+            'UPDATE authorization_codes SET used = false, used_at = NULL WHERE code = $1',
+            [held.code]
+          );
+          tokens = await exchange(held.code, held.verifier);
+          return revoke(...args);
+        });
       try {
         if (ending === 'a reset') await resetPassword();
-        else expect((await changePassword(owner?.user_id ?? '')).statusCode).toBe(204);
+        else
+          expect((await changePassword(owner?.user_id ?? '')).statusCode).toBe(
+            204
+          );
       } finally {
         spy.mockRestore();
       }
@@ -1222,7 +1437,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const userId = await account();
     const { users } = server().repositories;
     const redeemable = async (link: string) =>
-      (await users.findRedeemableSetupLink(realmId, link, Date.now())) !== undefined;
+      (await users.findRedeemableSetupLink(realmId, link, Date.now())) !==
+      undefined;
 
     const beforeChange = await resetLink(userId);
     expect(await redeemable(beforeChange)).toBe(true);
@@ -1231,7 +1447,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
 
     const beforeReset = await resetLink(userId);
     // A sign-in begun within the margin of the change would start over.
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
     expect(await redeemable(beforeReset)).toBe(true);
     await resetPassword();
     expect(await redeemable(beforeReset)).toBe(false);
@@ -1239,7 +1457,9 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const beforeDisablement = await resetLink(userId);
     expect(await redeemable(beforeDisablement)).toBe(true);
     for (const enabled of [false, true]) {
-      await server().db.transaction((tx) => users.setEnabled(realmId, userId, enabled, tx));
+      await server().db.transaction((tx) =>
+        users.setEnabled(realmId, userId, enabled, tx)
+      );
     }
     expect(await redeemable(beforeDisablement)).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 5));

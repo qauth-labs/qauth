@@ -57,14 +57,17 @@ class CannotRun extends Error {}
  */
 function reasonOf(err: unknown): string {
   let current: unknown = err;
-  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
+  while (current instanceof Error && current.cause instanceof Error)
+    current = current.cause;
   if (current instanceof AggregateError && current.errors[0] instanceof Error) {
     current = current.errors[0];
   }
   if (!(current instanceof Error)) return String(current);
   const code = (current as { code?: unknown }).code;
   const message = current.message !== '' ? current.message : current.name;
-  return typeof code === 'string' && !message.includes(code) ? `${message} (${code})` : message;
+  return typeof code === 'string' && !message.includes(code)
+    ? `${message} (${code})`
+    : message;
 }
 
 async function main(): Promise<number> {
@@ -81,7 +84,10 @@ async function main(): Promise<number> {
   }
 
   const db = drizzle({
-    connection: { connectionString: databaseUrl, connectionTimeoutMillis: CONNECT_TIMEOUT_MS },
+    connection: {
+      connectionString: databaseUrl,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    },
   });
   // An idle connection that fails emits on the pool; unheard, Node would exit
   // with 1, as for a broken chain. The next query fails instead, and exits 3.
@@ -107,18 +113,22 @@ async function main(): Promise<number> {
           as "known"
       `);
       if (rows[0]?.known !== true) {
-        throw new CannotRun(`Realm ${realmId} not found: no realm and no event has that id.`);
+        throw new CannotRun(
+          `Realm ${realmId} not found: no realm and no event has that id.`
+        );
       }
     }
-    if (realmId === undefined) throw new Error('unreachable: the arguments name a realm');
+    if (realmId === undefined)
+      throw new Error('unreachable: the arguments name a realm');
 
-    const report = await createEventsRepository(db as unknown as Database).verifyChain(
-      realmId,
-      args.from
-    );
-    const label = args.realm === undefined ? realmId : `"${args.realm}" (${realmId})`;
+    const report = await createEventsRepository(
+      db as unknown as Database
+    ).verifyChain(realmId, args.from);
+    const label =
+      args.realm === undefined ? realmId : `"${args.realm}" (${realmId})`;
     if (args.json) console.log(chainReportJson(report));
-    else for (const line of describeChainReport(report, label)) console.log(line);
+    else
+      for (const line of describeChainReport(report, label)) console.log(line);
     return report.ok ? VERIFY_CHAIN_EXIT.verified : VERIFY_CHAIN_EXIT.broken;
   } finally {
     // The verdict stands even when closing the connections fails.
@@ -133,7 +143,9 @@ main().then(
   (err: unknown) => {
     // Not a verdict on the chain: the check did not run to its end.
     console.error(
-      err instanceof CannotRun ? err.message : `The chain could not be checked: ${reasonOf(err)}`
+      err instanceof CannotRun
+        ? err.message
+        : `The chain could not be checked: ${reasonOf(err)}`
     );
     process.exitCode = VERIFY_CHAIN_EXIT.cannotRun;
   }

@@ -19,8 +19,14 @@ import {
   createRealmsRepository,
   type DatabaseInstance,
 } from '@qauth-labs/infra-db';
-import { SignerKeyNotFoundError, UpstreamClientNotFoundError } from '@qauth-labs/server-keys';
-import { createKeyFactory, createLocalKekProvider } from '@qauth-labs/server-keys/custody';
+import {
+  SignerKeyNotFoundError,
+  UpstreamClientNotFoundError,
+} from '@qauth-labs/server-keys';
+import {
+  createKeyFactory,
+  createLocalKekProvider,
+} from '@qauth-labs/server-keys/custody';
 import {
   requireDockerOrSkip,
   type StartedPostgres,
@@ -29,17 +35,35 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { signerPlugin } from './fastify-plugin-signer';
 import { createRepositoryKeyStore } from './repository-key-stores';
 
-const KEK_ENV = { KEK: Buffer.alloc(32, 0xa1).toString('base64'), NODE_ENV: 'test' };
-const CLAIMS = { sub: 'user-1', aud: 'client-1', iat: 1_800_000_000, exp: 1_800_000_300 };
+const KEK_ENV = {
+  KEK: Buffer.alloc(32, 0xa1).toString('base64'),
+  NODE_ENV: 'test',
+};
+const CLAIMS = {
+  sub: 'user-1',
+  aud: 'client-1',
+  iat: 1_800_000_000,
+  exp: 1_800_000_300,
+};
 
 /** The protected header of a compact JWS, unverified. */
 function protectedHeader(token: string): { kid?: string; alg?: string } {
-  return JSON.parse(Buffer.from(defined(token.split('.')[0]), 'base64url').toString('utf8'));
+  return JSON.parse(
+    Buffer.from(defined(token.split('.')[0]), 'base64url').toString('utf8')
+  );
 }
 
 describe('signer wiring integration (real Postgres)', () => {
@@ -57,10 +81,14 @@ describe('signer wiring integration (real Postgres)', () => {
     // Count what the repositories send: drizzle calls `query` on the pool.
     const pool = database.pool;
     const query = pool.query.bind(pool) as (...args: unknown[]) => unknown;
-    (pool as unknown as { query: (...args: unknown[]) => unknown }).query = (...args) => {
+    (pool as unknown as { query: (...args: unknown[]) => unknown }).query = (
+      ...args
+    ) => {
       const [config] = args;
       statements.push(
-        typeof config === 'string' ? config : String((config as { text?: string }).text)
+        typeof config === 'string'
+          ? config
+          : String((config as { text?: string }).text)
       );
       return query(...args);
     };
@@ -96,7 +124,10 @@ describe('signer wiring integration (real Postgres)', () => {
   function keyFactory() {
     return createKeyFactory({
       store: createRepositoryKeyStore(db()),
-      kekProvider: createLocalKekProvider({ env: KEK_ENV, warn: () => undefined }),
+      kekProvider: createLocalKekProvider({
+        env: KEK_ENV,
+        warn: () => undefined,
+      }),
       enabledSignatureAlgorithms: ['EdDSA'],
       hybridSigning: false,
     });
@@ -144,7 +175,11 @@ describe('signer wiring integration (real Postgres)', () => {
       const { claims } = await verifyWithHeader(
         token,
         await importPublicSigningJwk(jwk, alg as JwsAlgorithm),
-        { algorithms: [alg as JwsAlgorithm], issuer, currentDate: new Date(1_800_000_000_000) }
+        {
+          algorithms: [alg as JwsAlgorithm],
+          issuer,
+          currentDate: new Date(1_800_000_000_000),
+        }
       );
       expect(claims['iss']).toBe(issuer);
     }
@@ -155,7 +190,12 @@ describe('signer wiring integration (real Postgres)', () => {
     const realmId = await seedRealm('a.example.test');
     await provision(realmId);
     const server = await app();
-    const request = { realmId, purpose: 'token_signing', typ: 'at+jwt', claims: CLAIMS } as const;
+    const request = {
+      realmId,
+      purpose: 'token_signing',
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    } as const;
     await server.signer.signJws('local', request);
     statements.length = 0;
 
@@ -187,7 +227,10 @@ describe('signer wiring integration (real Postgres)', () => {
   describe('scoped keys (#547)', () => {
     /** Every key row and public row of the realm, as `kid` and scope. */
     async function rowsOf(realmId: string) {
-      const keys = await database?.pool.query<{ kid: string; scope_id: string | null }>(
+      const keys = await database?.pool.query<{
+        kid: string;
+        scope_id: string | null;
+      }>(
         'SELECT kid, scope_id FROM realm_keys WHERE realm_id = $1 ORDER BY created_at, kid',
         [realmId]
       );
@@ -195,14 +238,21 @@ describe('signer wiring integration (real Postgres)', () => {
         'SELECT kid FROM realm_public_keys WHERE realm_id = $1 ORDER BY kid',
         [realmId]
       );
-      return { keys: keys?.rows ?? [], published: (published?.rows ?? []).map((row) => row.kid) };
+      return {
+        keys: keys?.rows ?? [],
+        published: (published?.rows ?? []).map((row) => row.kid),
+      };
     }
 
     it("removes a subscription's key rows when the subscription is deleted, in the same transaction", async () => {
       const realmId = await seedRealm('a.example.test');
       await provision(realmId);
       const keys = keyFactory();
-      const scope = { realmId, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
+      const scope = {
+        realmId,
+        purpose: 'webhook_signing',
+        scopeId: 'sub-1',
+      } as const;
       const [active] = await keys.createKey(scope);
       assert.isDefined(active);
       const [next] = await keys.createKey({ ...scope, status: 'next' });
@@ -210,8 +260,16 @@ describe('signer wiring integration (real Postgres)', () => {
       const [kept] = await keys.createKey({ ...scope, scopeId: 'sub-2' });
       assert.isDefined(kept);
       const server = await app(0);
-      const request = { realmId, subscriptionId: 'sub-1', id: 'evt_1', timestamp: 1, body: '{}' };
-      expect((await server.signer.signWebhook('delivery', request)).split(' ')).toHaveLength(2);
+      const request = {
+        realmId,
+        subscriptionId: 'sub-1',
+        id: 'evt_1',
+        timestamp: 1,
+        body: '{}',
+      };
+      expect(
+        (await server.signer.signWebhook('delivery', request)).split(' ')
+      ).toHaveLength(2);
 
       // The owner's deletion calls the hook in its own transaction; a
       // failure after it takes the key rows back with it.
@@ -221,9 +279,13 @@ describe('signer wiring integration (real Postgres)', () => {
           throw new Error('the subscription delete failed');
         })
       ).rejects.toThrow('the subscription delete failed');
-      expect((await rowsOf(realmId)).keys.map((row) => row.kid)).toContain(active.kid);
+      expect((await rowsOf(realmId)).keys.map((row) => row.kid)).toContain(
+        active.kid
+      );
 
-      const deleted = await db().transaction((tx) => keys.deleteScopedKeys({ ...scope, tx }));
+      const deleted = await db().transaction((tx) =>
+        keys.deleteScopedKeys({ ...scope, tx })
+      );
 
       expect([...deleted].sort()).toEqual([active.kid, next.kid].sort());
       const remaining = (await rowsOf(realmId)).keys;
@@ -231,9 +293,9 @@ describe('signer wiring integration (real Postgres)', () => {
         { kid: kept.kid, scope_id: 'sub-2' },
       ]);
       expect(remaining.filter((row) => row.scope_id === null)).toHaveLength(4);
-      await expect(server.signer.signWebhook('delivery', request)).rejects.toBeInstanceOf(
-        SignerKeyNotFoundError
-      );
+      await expect(
+        server.signer.signWebhook('delivery', request)
+      ).rejects.toBeInstanceOf(SignerKeyNotFoundError);
       await server.close();
     });
 
@@ -241,12 +303,18 @@ describe('signer wiring integration (real Postgres)', () => {
       const realmId = await seedRealm('a.example.test');
       await provision(realmId);
       const keys = keyFactory();
-      const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
+      const scope = {
+        realmId,
+        purpose: 'upstream_client_assertion',
+        scopeId: 'idp-1',
+      } as const;
       const [active] = await keys.createKey(scope);
       assert.isDefined(active);
       const server = await app(0);
       expect(
-        (await server.signer.getUpstreamJwks('admin', realmId, 'idp-1')).keys.map((key) => key.kid)
+        (
+          await server.signer.getUpstreamJwks('admin', realmId, 'idp-1')
+        ).keys.map((key) => key.kid)
       ).toEqual([active.kid]);
       const publishedBefore = (await rowsOf(realmId)).published;
 
@@ -255,7 +323,9 @@ describe('signer wiring integration (real Postgres)', () => {
       expect((await rowsOf(realmId)).published).toEqual(
         publishedBefore.filter((kid) => kid !== active.kid)
       );
-      await expect(server.signer.getUpstreamJwks('admin', realmId, 'idp-1')).resolves.toEqual({
+      await expect(
+        server.signer.getUpstreamJwks('admin', realmId, 'idp-1')
+      ).resolves.toEqual({
         keys: [],
       });
       await server.close();

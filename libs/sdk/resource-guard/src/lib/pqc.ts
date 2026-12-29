@@ -77,7 +77,12 @@ const PQC_PARALLEL_HYBRID_ID_V1_RC_1 = 'urn:qauth:jws:parallel-hybrid:v1-rc.1';
 const HBS_HEADER_MEMBERS = ['pqc_hbs_alg', 'pqc_hbs_kid'] as const;
 
 /** The protected-header members of the carrier; any one of them asserts a post-quantum signature. */
-const PQC_HEADER_MEMBERS = ['pqc_ver', 'pqc_alg', 'pqc_kid', ...HBS_HEADER_MEMBERS] as const;
+const PQC_HEADER_MEMBERS = [
+  'pqc_ver',
+  'pqc_alg',
+  'pqc_kid',
+  ...HBS_HEADER_MEMBERS,
+] as const;
 
 const PQC_MODES: readonly string[] = ['off', 'accept', 'required'];
 
@@ -87,7 +92,8 @@ const PQC_MODES: readonly string[] = ['off', 'accept', 'required'];
  */
 export const PQC_REFUSAL = {
   /** Step 2: the token asserts no post-quantum signature, and the guard requires one. */
-  required: 'token carries no post-quantum signature, which this resource requires',
+  required:
+    'token carries no post-quantum signature, which this resource requires',
   /** Step 3. */
   version: 'unsupported post-quantum carrier version',
   /** Step 4. */
@@ -97,13 +103,15 @@ export const PQC_REFUSAL = {
   /** Step 5: the request's `PQC-Signature` field does not parse; no other source is tried. */
   field: PQC_SIGNATURE_FIELD_REFUSAL,
   /** Step 6. */
-  transportAlgorithm: 'post-quantum algorithm reported with the signature does not match the token',
+  transportAlgorithm:
+    'post-quantum algorithm reported with the signature does not match the token',
   /** Step 7. */
   key: 'no matching post-quantum key',
   /** Step 8. */
   signature: 'post-quantum signature verification failed',
   /** Step 9: the token asserts no hash-based signature, and the guard requires one. */
-  hbsRequired: 'token carries no hash-based signature, which this resource requires',
+  hbsRequired:
+    'token carries no hash-based signature, which this resource requires',
   /** Step 10. */
   hbsAlgorithm: 'unsupported hash-based algorithm',
   /** Step 11: no SLH-DSA signature reached the guard. */
@@ -185,7 +193,9 @@ export function configuredPqcMode(value: unknown): PqcMode | undefined {
     return undefined;
   }
   if (typeof value !== 'string' || !PQC_MODES.includes(value)) {
-    throw new ResourceGuardConfigError("`pqc` must be 'off', 'accept' or 'required'");
+    throw new ResourceGuardConfigError(
+      "`pqc` must be 'off', 'accept' or 'required'"
+    );
   }
   return value as PqcMode;
 }
@@ -248,7 +258,10 @@ export class PqcPolicy {
   #keyAlgorithmsOf(
     protectedHeader: Readonly<Record<string, unknown>>
   ): readonly string[] | undefined {
-    return this.#jwks.pqcAlgorithmsOf(protectedHeader['alg'], protectedHeader['kid']);
+    return this.#jwks.pqcAlgorithmsOf(
+      protectedHeader['alg'],
+      protectedHeader['kid']
+    );
   }
 
   /**
@@ -297,13 +310,19 @@ export class PqcPolicy {
    *   when no post-quantum check applies to it.
    * @throws {InvalidTokenError} when the token is refused.
    */
-  assess(protectedHeader: Readonly<Record<string, unknown>>): PqcAssertion | null {
+  assess(
+    protectedHeader: Readonly<Record<string, unknown>>
+  ): PqcAssertion | null {
     const keyAlgorithms = this.#keyAlgorithmsOf(protectedHeader);
     const mode = this.mode(keyAlgorithms);
     if (mode === 'off') {
       return null;
     }
-    if (!PQC_HEADER_MEMBERS.some((member) => protectedHeader[member] !== undefined)) {
+    if (
+      !PQC_HEADER_MEMBERS.some(
+        (member) => protectedHeader[member] !== undefined
+      )
+    ) {
       if (mode === 'required') {
         throw new InvalidTokenError(PQC_REFUSAL.required);
       }
@@ -327,7 +346,10 @@ export class PqcPolicy {
       alg,
       kid: protectedHeader['pqc_kid'],
       hbs: assertsHashBased
-        ? { alg: protectedHeader['pqc_hbs_alg'], kid: protectedHeader['pqc_hbs_kid'] }
+        ? {
+            alg: protectedHeader['pqc_hbs_alg'],
+            kid: protectedHeader['pqc_hbs_kid'],
+          }
         : undefined,
       hbsRequired: this.requiresHashBasedSignature(keyAlgorithms),
     };
@@ -378,14 +400,23 @@ export class PqcPolicy {
     if (assertion.kid !== undefined && typeof assertion.kid !== 'string') {
       throw new InvalidTokenError(PQC_REFUSAL.key);
     }
-    const { publicKey, key } = await this.#publicKey(assertion.alg, assertion.kid, PQC_REFUSAL.key);
+    const { publicKey, key } = await this.#publicKey(
+      assertion.alg,
+      assertion.kid,
+      PQC_REFUSAL.key
+    );
     const signatureBytes = decodeBase64Url(
       signature,
       ML_DSA_PARAMETER_SETS[assertion.alg].signatureBytes
     );
     if (
       signatureBytes === undefined ||
-      !verifyMlDsa(assertion.alg, publicKey, signingInputOf(token), signatureBytes)
+      !verifyMlDsa(
+        assertion.alg,
+        publicKey,
+        signingInputOf(token),
+        signatureBytes
+      )
     ) {
       throw new InvalidTokenError(PQC_REFUSAL.signature);
     }
@@ -433,14 +464,21 @@ export class PqcPolicy {
     }
     const expectedBytes = SLH_DSA_PARAMETER_SETS[alg].signatureBytes;
     const signatureBytes = decodeBase64Url(signature, expectedBytes);
-    if (signatureBytes === undefined || signatureBytes.length !== expectedBytes) {
+    if (
+      signatureBytes === undefined ||
+      signatureBytes.length !== expectedBytes
+    ) {
       throw new InvalidTokenError(PQC_REFUSAL.hbsSignature);
     }
     const transportAlg = transport['pqc_hbs_alg'];
     if (transportAlg !== undefined && transportAlg !== alg) {
       throw new InvalidTokenError(PQC_REFUSAL.hbsTransportAlgorithm);
     }
-    const { publicKey, key } = await this.#publicKey(alg, kid, PQC_REFUSAL.hbsKey);
+    const { publicKey, key } = await this.#publicKey(
+      alg,
+      kid,
+      PQC_REFUSAL.hbsKey
+    );
     if (!verifySlhDsa(alg, publicKey, signingInputOf(token), signatureBytes)) {
       throw new InvalidTokenError(PQC_REFUSAL.hbsSignature);
     }
@@ -475,7 +513,9 @@ export class PqcPolicy {
         : await outcomeOf(
             () => this.checkHashBased(token, assertion, transport),
             PQC_REFUSAL.hbsKey,
-            typeof hbsKid === 'string' ? { alg: String(assertion.hbs.alg), kid: hbsKid } : undefined
+            typeof hbsKid === 'string'
+              ? { alg: String(assertion.hbs.alg), kid: hbsKid }
+              : undefined
           );
     return { mlDsa, hashBased };
   }
@@ -496,7 +536,11 @@ export class PqcPolicy {
   async confirm(outcome: SignatureOutcome, kept: boolean): Promise<boolean> {
     if (!outcome.verified) {
       if (kept && outcome.awaitsKey !== undefined) {
-        await this.#publicKey(outcome.awaitsKey.alg, outcome.awaitsKey.kid, outcome.reason);
+        await this.#publicKey(
+          outcome.awaitsKey.alg,
+          outcome.awaitsKey.kid,
+          outcome.reason
+        );
         return false;
       }
       throw new InvalidTokenError(outcome.reason);
@@ -514,7 +558,9 @@ export class PqcPolicy {
     // kept, so it cannot be verified with this one, and with this one it
     // would not verify.
     if (key.digest !== outcome.key.digest) {
-      throw new InvalidTokenError(hashBased ? PQC_REFUSAL.hbsSignature : PQC_REFUSAL.signature);
+      throw new InvalidTokenError(
+        hashBased ? PQC_REFUSAL.hbsSignature : PQC_REFUSAL.signature
+      );
     }
     return true;
   }
@@ -551,11 +597,16 @@ export class PqcPolicy {
         ? SLH_DSA_PARAMETER_SETS[alg].publicKeyBytes
         : undefined;
     const publicKey =
-      publicKeyBytes === undefined ? undefined : decodeBase64Url(pub, publicKeyBytes);
+      publicKeyBytes === undefined
+        ? undefined
+        : decodeBase64Url(pub, publicKeyBytes);
     if (publicKey === undefined || publicKey.length !== publicKeyBytes) {
       throw new InvalidTokenError(refusal);
     }
-    return { publicKey, key: { alg, kid, digest: await sha256(pub as string) } };
+    return {
+      publicKey,
+      key: { alg, kid, digest: await sha256(pub as string) },
+    };
   }
 }
 
@@ -576,7 +627,9 @@ async function outcomeOf(
       return {
         verified: false,
         reason: error.reason,
-        ...(error.reason === keyRefusal && lookup !== undefined ? { awaitsKey: lookup } : {}),
+        ...(error.reason === keyRefusal && lookup !== undefined
+          ? { awaitsKey: lookup }
+          : {}),
       };
     }
     throw error;
@@ -589,7 +642,10 @@ function signingInputOf(token: string): Uint8Array {
 }
 
 async function sha256(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(value)
+  );
   return base64url.encode(new Uint8Array(digest));
 }
 
@@ -603,14 +659,19 @@ export function signaturesOf(
   sources: readonly (Readonly<Record<string, unknown>> | undefined)[]
 ): Readonly<Record<string, unknown>> {
   const take = (signature: string, alg: string): Record<string, unknown> => {
-    const source = sources.find((candidate) => isSignature(candidate?.[signature]));
+    const source = sources.find((candidate) =>
+      isSignature(candidate?.[signature])
+    );
     if (source === undefined) return {};
     return {
       [signature]: source[signature],
       ...(source[alg] === undefined ? {} : { [alg]: source[alg] }),
     };
   };
-  return { ...take('pqc_signature', 'pqc_alg'), ...take('pqc_hbs_signature', 'pqc_hbs_alg') };
+  return {
+    ...take('pqc_signature', 'pqc_alg'),
+    ...take('pqc_hbs_signature', 'pqc_hbs_alg'),
+  };
 }
 
 /**
@@ -663,7 +724,10 @@ export interface KeptChecks {
  */
 export class SignatureCheckCache {
   readonly #maxEntries: number;
-  readonly #entries = new Map<string, KeptChecks & { readonly expiresAtMs: number }>();
+  readonly #entries = new Map<
+    string,
+    KeptChecks & { readonly expiresAtMs: number }
+  >();
   readonly #pending = new Map<string, Promise<SignatureChecks>>();
 
   constructor(maxEntries: number = SIGNATURE_CHECK_CACHE_SIZE) {
@@ -682,7 +746,10 @@ export class SignatureCheckCache {
    * is forgotten once it settles, so a failed one is tried again by the next
    * request.
    */
-  checkOnce(key: string, check: () => Promise<SignatureChecks>): Promise<SignatureChecks> {
+  checkOnce(
+    key: string,
+    check: () => Promise<SignatureChecks>
+  ): Promise<SignatureChecks> {
     const pending = this.#pending.get(key);
     if (pending !== undefined) {
       return pending;
@@ -715,7 +782,11 @@ export class SignatureCheckCache {
    * a concurrent request's `PQC-Signature` field verified stays. A token
    * without `exp` is not kept.
    */
-  keep(key: string, checks: SignatureChecks, expiresAt: number | undefined): void {
+  keep(
+    key: string,
+    checks: SignatureChecks,
+    expiresAt: number | undefined
+  ): void {
     if (expiresAt === undefined) {
       return;
     }
@@ -732,7 +803,11 @@ export class SignatureCheckCache {
    * `expiresAt`, in place of whatever was kept for that signature. A token
    * without `exp` is not kept.
    */
-  keepPresented(key: string, mlDsa: SignatureOutcome, expiresAt: number | undefined): void {
+  keepPresented(
+    key: string,
+    mlDsa: SignatureOutcome,
+    expiresAt: number | undefined
+  ): void {
     if (expiresAt === undefined) {
       return;
     }
@@ -744,7 +819,10 @@ export class SignatureCheckCache {
   }
 
   /** Keep `entry` under `key`; at capacity, the entry kept longest goes first. */
-  #keep(key: string, entry: KeptChecks & { readonly expiresAtMs: number }): void {
+  #keep(
+    key: string,
+    entry: KeptChecks & { readonly expiresAtMs: number }
+  ): void {
     this.#entries.delete(key);
     while (this.#entries.size >= this.#maxEntries) {
       const oldest = this.#entries.keys().next();
@@ -807,7 +885,11 @@ export async function checkDetachedSignatures(
   const fromSource = async (): Promise<SignatureChecks> => {
     fetched ??= await cache.checkOnce(key, async () => {
       const answer = await sources.fetch(key);
-      const checks = await policy.checkTransport(token, assertion, answer.transport);
+      const checks = await policy.checkTransport(
+        token,
+        assertion,
+        answer.transport
+      );
       if (answer.lasting) cache.keep(key, checks, expiresAt);
       return checks;
     });
@@ -816,7 +898,9 @@ export async function checkDetachedSignatures(
 
   // Whether an outcome kept for the token holds; a kept refusal whose key
   // the JWKS now has is forgotten, so the source is asked again.
-  const holds = async (kept: SignatureOutcome | undefined): Promise<boolean> => {
+  const holds = async (
+    kept: SignatureOutcome | undefined
+  ): Promise<boolean> => {
     if (kept === undefined) return false;
     if (await policy.confirm(kept, true)) return true;
     cache.forget(key);
@@ -825,7 +909,11 @@ export async function checkDetachedSignatures(
 
   // Steps 5 to 8.
   if (sources.presented !== undefined) {
-    const verifiedWith = await policy.checkMlDsa(token, assertion, sources.presented);
+    const verifiedWith = await policy.checkMlDsa(
+      token,
+      assertion,
+      sources.presented
+    );
     cache.keepPresented(key, { verified: true, key: verifiedWith }, expiresAt);
   } else if (!(await holds(cache.get(key)?.mlDsa))) {
     await policy.confirm((await fromSource()).mlDsa, false);
@@ -855,7 +943,10 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
  * `undefined` when it is anything else. The length is bounded before
  * decoding, so an oversized value costs nothing.
  */
-function decodeBase64Url(value: unknown, maxBytes: number): Uint8Array | undefined {
+function decodeBase64Url(
+  value: unknown,
+  maxBytes: number
+): Uint8Array | undefined {
   if (
     typeof value !== 'string' ||
     value.length > Math.ceil((maxBytes * 4) / 3) ||

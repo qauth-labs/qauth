@@ -3,8 +3,14 @@ import { generateKeyPairSync } from 'node:crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
-import { createTestCertificate, type TestCertificate } from '../status/test/x509-fixtures';
-import { createVerifierSigningMaterial, verifierKeyMatchesLeaf } from './verifier-signing-material';
+import {
+  createTestCertificate,
+  type TestCertificate,
+} from '../status/test/x509-fixtures';
+import {
+  createVerifierSigningMaterial,
+  verifierKeyMatchesLeaf,
+} from './verifier-signing-material';
 
 /**
  * The VERIFIER's own signing identity, validated at boot (issue #377, Phase A).
@@ -71,12 +77,19 @@ describe('createVerifierSigningMaterial — the happy path', () => {
   });
 
   it('carries the leaf expiry, so the signing path can refuse a stale chain', () => {
-    expect(material.leafNotAfter.getTime()).toBe(leaf.certificate.validToDate.getTime());
+    expect(material.leafNotAfter.getTime()).toBe(
+      leaf.certificate.validToDate.getTime()
+    );
   });
 
   it("carries the leaf's public key and no private key (#546)", () => {
     const jwk = leaf.keys.publicKey.export({ format: 'jwk' });
-    expect(material.leafPublicKey).toEqual({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y });
+    expect(material.leafPublicKey).toEqual({
+      kty: 'EC',
+      crv: 'P-256',
+      x: jwk.x,
+      y: jwk.y,
+    });
     expect(Object.keys(material).sort()).toEqual([
       'leafDer',
       'leafNotAfter',
@@ -98,15 +111,27 @@ describe('verifierKeyMatchesLeaf (#546)', () => {
   });
 
   it("refuses another key: another leaf's, the intermediate's, another curve's", () => {
-    expect(verifierKeyMatchesLeaf(material, publishedJwk(buildPki().leaf))).toBe(false);
-    expect(verifierKeyMatchesLeaf(material, publishedJwk(intermediate))).toBe(false);
-    const p384 = generateKeyPairSync('ec', { namedCurve: 'secp384r1' }).publicKey.export({
+    expect(
+      verifierKeyMatchesLeaf(material, publishedJwk(buildPki().leaf))
+    ).toBe(false);
+    expect(verifierKeyMatchesLeaf(material, publishedJwk(intermediate))).toBe(
+      false
+    );
+    const p384 = generateKeyPairSync('ec', {
+      namedCurve: 'secp384r1',
+    }).publicKey.export({
       format: 'jwk',
     });
-    expect(verifierKeyMatchesLeaf(material, p384 as Record<string, unknown>)).toBe(false);
+    expect(
+      verifierKeyMatchesLeaf(material, p384 as Record<string, unknown>)
+    ).toBe(false);
     const own = publishedJwk(leaf);
-    expect(verifierKeyMatchesLeaf(material, { ...own, y: own['x'] })).toBe(false);
-    expect(verifierKeyMatchesLeaf(material, { ...own, kty: 'OKP' })).toBe(false);
+    expect(verifierKeyMatchesLeaf(material, { ...own, y: own['x'] })).toBe(
+      false
+    );
+    expect(verifierKeyMatchesLeaf(material, { ...own, kty: 'OKP' })).toBe(
+      false
+    );
   });
 
   it('matches by EC coordinates, not by SPKI byte equality', () => {
@@ -116,7 +141,9 @@ describe('verifierKeyMatchesLeaf (#546)', () => {
     // Comparing `crv`/`x`/`y` is form-independent, so a legitimate operator PKI
     // cannot be refused for an encoding choice its CA made.
     const { x, y, crv } = leaf.keys.publicKey.export({ format: 'jwk' });
-    expect(verifierKeyMatchesLeaf(material, { kty: 'EC', crv, x, y })).toBe(true);
+    expect(verifierKeyMatchesLeaf(material, { kty: 'EC', crv, x, y })).toBe(
+      true
+    );
   });
 });
 
@@ -150,7 +177,9 @@ describe('createVerifierSigningMaterial — operator mistakes', () => {
       expect.unreachable('an unparseable certificate must refuse the boot');
     } catch (error) {
       expect(error).toBeInstanceOf(InvalidConfigurationError);
-      expect((error as InvalidConfigurationError).details).toMatchObject({ index: 1 });
+      expect((error as InvalidConfigurationError).details).toMatchObject({
+        index: 1,
+      });
       // The offending value goes on `details`, never into the message.
       expect((error as Error).message).not.toContain('not a certificate');
     }
@@ -171,7 +200,10 @@ describe('createVerifierSigningMaterial — operator mistakes', () => {
   });
 
   it('refuses a SELF-SIGNED leaf — the certificate x509_hash may never be', () => {
-    const selfSigned = createTestCertificate({ subject: 'self', keyUsage: ['digitalSignature'] });
+    const selfSigned = createTestCertificate({
+      subject: 'self',
+      keyUsage: ['digitalSignature'],
+    });
 
     try {
       createVerifierSigningMaterial({

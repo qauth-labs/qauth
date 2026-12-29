@@ -40,10 +40,14 @@ export interface ProfileSectionData {
 }
 
 /** The profile an answer of `/profile` holds, or a failure when the console cannot read it. */
-function profileIn(answer: Awaited<ReturnType<AccountApi['call']>>): ConsoleProfile {
+function profileIn(
+  answer: Awaited<ReturnType<AccountApi['call']>>
+): ConsoleProfile {
   const profile = consoleProfileOf(answer.data, answer.etag);
   if (profile === undefined) {
-    throw new Error('the account API answered a profile the console cannot read');
+    throw new Error(
+      'the account API answered a profile the console cannot read'
+    );
   }
   return profile;
 }
@@ -60,7 +64,10 @@ async function loadProfile(): Promise<ConsoleProfile> {
   if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
   try {
     return profileIn(
-      await accountApiOf(person.session, settings.accountApiUrl).call('GET', '/profile')
+      await accountApiOf(person.session, settings.accountApiUrl).call(
+        'GET',
+        '/profile'
+      )
     );
   } catch (error) {
     if (error instanceof SessionError) throw redirect({ to: SIGNED_OUT_PATH });
@@ -73,7 +80,10 @@ async function loadProfile(): Promise<ConsoleProfile> {
 
 /** Everything the profile section shows. */
 export async function loadProfileSection(): Promise<ProfileSectionData> {
-  const [profile, addresses] = await Promise.all([loadProfile(), loadAddresses()]);
+  const [profile, addresses] = await Promise.all([
+    loadProfile(),
+    loadAddresses(),
+  ]);
   return { profile, addresses, languages: currentRequest().locales };
 }
 

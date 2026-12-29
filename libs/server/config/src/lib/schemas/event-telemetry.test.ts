@@ -21,7 +21,9 @@ import {
 
 /** The problems for `env`, as the operator reads them. */
 const problems = (env: OtlpExporterEnv) =>
-  otlpExporterProblems(env).map((problem) => `${problem.variable}: ${problem.message}`);
+  otlpExporterProblems(env).map(
+    (problem) => `${problem.variable}: ${problem.message}`
+  );
 
 describe('eventTelemetryEnvSchema', () => {
   it('is off by default, with the auth server as the service name, and leaves the exporter to its defaults', () => {
@@ -37,21 +39,26 @@ describe('eventTelemetryEnvSchema', () => {
 
   it('takes the switch as true, false, 1 or 0, and refuses anything else', () => {
     const enabled = (value: string) =>
-      eventTelemetryEnvSchema.parse({ OTEL_EVENTS_ENABLED: value }).OTEL_EVENTS_ENABLED;
+      eventTelemetryEnvSchema.parse({ OTEL_EVENTS_ENABLED: value })
+        .OTEL_EVENTS_ENABLED;
     expect(enabled('true')).toBe(true);
     expect(enabled('1')).toBe(true);
     expect(enabled('0')).toBe(false);
-    expect(eventTelemetryEnvSchema.safeParse({ OTEL_EVENTS_ENABLED: 'yes' }).success).toBe(false);
+    expect(
+      eventTelemetryEnvSchema.safeParse({ OTEL_EVENTS_ENABLED: 'yes' }).success
+    ).toBe(false);
   });
 
   it('takes a service name, and a blank one as unset', () => {
     expect(
-      eventTelemetryEnvSchema.parse({ OTEL_SERVICE_NAME: 'auth-eu-1' }).OTEL_SERVICE_NAME
+      eventTelemetryEnvSchema.parse({ OTEL_SERVICE_NAME: 'auth-eu-1' })
+        .OTEL_SERVICE_NAME
     ).toBe('auth-eu-1');
     for (const blank of ['', '   ']) {
-      expect(eventTelemetryEnvSchema.parse({ OTEL_SERVICE_NAME: blank }).OTEL_SERVICE_NAME).toBe(
-        'qauth-auth-server'
-      );
+      expect(
+        eventTelemetryEnvSchema.parse({ OTEL_SERVICE_NAME: blank })
+          .OTEL_SERVICE_NAME
+      ).toBe('qauth-auth-server');
     }
   });
 
@@ -87,7 +94,8 @@ describe('otlpExporterProblems', () => {
       problems({
         OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otel-collector:4318',
         OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'https://collector.internal/v1/logs',
-        OTEL_EXPORTER_OTLP_HEADERS: 'x-api-key=abc%3D%3D,Authorization=Basic%20dXNlcjpwYXNz',
+        OTEL_EXPORTER_OTLP_HEADERS:
+          'x-api-key=abc%3D%3D,Authorization=Basic%20dXNlcjpwYXNz',
         OTEL_EXPORTER_OTLP_LOGS_TIMEOUT: '2500',
         OTEL_EXPORTER_OTLP_COMPRESSION: 'gzip',
         OTEL_EXPORTER_OTLP_LOGS_COMPRESSION: 'none',
@@ -115,13 +123,16 @@ describe('otlpExporterProblems', () => {
     ['metadata, which OTLP headers do not take', 'x-api-key=s3cr3t;meta'],
     ['a value that decodes to a line break', 'x-api-key=a%0D%0AInjected: yes'],
     ['a value that does not decode', 'x-api-key=%E0%A4%A'],
-  ])('refuses a header list with %s, naming the rule and never the value', (_case, headers) => {
-    const found = problems({ OTEL_EXPORTER_OTLP_LOGS_HEADERS: headers });
-    expect(found).toEqual([
-      'OTEL_EXPORTER_OTLP_LOGS_HEADERS: OTEL_EXPORTER_OTLP_LOGS_HEADERS must be name=value pairs, comma-separated and URL-encoded',
-    ]);
-    expect(found.join()).not.toContain(headers);
-  });
+  ])(
+    'refuses a header list with %s, naming the rule and never the value',
+    (_case, headers) => {
+      const found = problems({ OTEL_EXPORTER_OTLP_LOGS_HEADERS: headers });
+      expect(found).toEqual([
+        'OTEL_EXPORTER_OTLP_LOGS_HEADERS: OTEL_EXPORTER_OTLP_LOGS_HEADERS must be name=value pairs, comma-separated and URL-encoded',
+      ]);
+      expect(found.join()).not.toContain(headers);
+    }
+  );
 
   it.each(['0', '1.5', 'ten', '-5', String(OTLP_TIMEOUT_MAX_MILLIS + 1)])(
     'refuses the timeout %s',
@@ -196,7 +207,9 @@ describe('otlpExporterProblems — TLS files', () => {
 describe('otlpLogsTimeoutMillis', () => {
   it('takes the logs timeout over the general one, and neither when malformed', () => {
     expect(otlpLogsTimeoutMillis({})).toBeUndefined();
-    expect(otlpLogsTimeoutMillis({ OTEL_EXPORTER_OTLP_TIMEOUT: '2000' })).toBe(2000);
+    expect(otlpLogsTimeoutMillis({ OTEL_EXPORTER_OTLP_TIMEOUT: '2000' })).toBe(
+      2000
+    );
     expect(
       otlpLogsTimeoutMillis({
         OTEL_EXPORTER_OTLP_TIMEOUT: '2000',

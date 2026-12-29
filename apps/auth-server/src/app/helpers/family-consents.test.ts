@@ -152,7 +152,11 @@ describe('toFamilyConsent (#915, #691)', () => {
       })
     );
 
-    expect(client).toEqual({ kind: 'unverified', declaredName: 'Example Notes', newClient: false });
+    expect(client).toEqual({
+      kind: 'unverified',
+      declaredName: 'Example Notes',
+      newClient: false,
+    });
   });
 
   it('leaves the declared name out when nothing showable is left of it', () => {
@@ -167,7 +171,10 @@ describe('toFamilyConsent (#915, #691)', () => {
   it('never carries a redirect, a logo or federation data', () => {
     const { client } = represent(
       row({
-        clientMetadata: { registrationType: 'cimd', logo_uri: 'https://cdn.example.net/l.png' },
+        clientMetadata: {
+          registrationType: 'cimd',
+          logo_uri: 'https://cdn.example.net/l.png',
+        },
       })
     );
 

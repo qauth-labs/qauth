@@ -22,7 +22,11 @@ export interface PasskeyAddedEmailProps {
 }
 
 /** "A passkey was added to your account". */
-export function PasskeyAddedEmail({ brand, baseUrl, by }: PasskeyAddedEmailProps) {
+export function PasskeyAddedEmail({
+  brand,
+  baseUrl,
+  by,
+}: PasskeyAddedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -33,24 +37,26 @@ export function PasskeyAddedEmail({ brand, baseUrl, by }: PasskeyAddedEmailProps
       {by === 'link' ? (
         <>
           <Paragraph brand={brand}>
-            A passkey was just added to the account that uses this email address, through a one-time
-            link that an administrator of this service made. It signs in to the account from now on.
+            A passkey was just added to the account that uses this email
+            address, through a one-time link that an administrator of this
+            service made. It signs in to the account from now on.
           </Paragraph>
           <Paragraph brand={brand}>
-            If this was not you, someone else opened the link: tell the administrator of this
-            service at once, who can remove the passkey.
+            If this was not you, someone else opened the link: tell the
+            administrator of this service at once, who can remove the passkey.
           </Paragraph>
         </>
       ) : (
         <>
           <Paragraph brand={brand}>
-            A passkey was just added to the account that uses this email address. From now on,
-            signing in to the account takes the passkey, and the password alone no longer does.
+            A passkey was just added to the account that uses this email
+            address. From now on, signing in to the account takes the passkey,
+            and the password alone no longer does.
           </Paragraph>
           <Paragraph brand={brand}>
-            If this was not you, someone knows your password and can read the mail sent to this
-            address: secure your email account, and tell the administrator of this service at once,
-            who can remove the passkey.
+            If this was not you, someone knows your password and can read the
+            mail sent to this address: secure your email account, and tell the
+            administrator of this service at once, who can remove the passkey.
           </Paragraph>
         </>
       )}

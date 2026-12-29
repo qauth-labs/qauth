@@ -25,7 +25,9 @@ export const listResourceServersFn = createServerFn({ method: 'GET' }).handler(
 export const getResourceServerFn = createServerFn({ method: 'GET' })
   .validator((data: unknown): { id: string } => {
     const id =
-      typeof data === 'object' && data !== null ? (data as { id?: unknown }).id : undefined;
+      typeof data === 'object' && data !== null
+        ? (data as { id?: unknown }).id
+        : undefined;
     if (typeof id !== 'string' || id.length === 0 || id.length > 64) {
       throw new Error('Invalid input: expected { id: string }');
     }
@@ -34,7 +36,14 @@ export const getResourceServerFn = createServerFn({ method: 'GET' })
   .handler(getResourceServerHandler);
 
 export const createResourceServerFn = createServerFn({ method: 'POST' })
-  .validator((data: unknown): CreateResourceServerInput => resourceServerInputOf(data))
+  .validator((data: unknown): CreateResourceServerInput =>
+    resourceServerInputOf(data)
+  )
   .handler(createResourceServerHandler);
 
-export type { CreateResourceServerInput, ResourceServer, ResourceServerListData, Result };
+export type {
+  CreateResourceServerInput,
+  ResourceServer,
+  ResourceServerListData,
+  Result,
+};

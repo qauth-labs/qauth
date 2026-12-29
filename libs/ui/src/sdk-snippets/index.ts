@@ -34,7 +34,10 @@ export interface SdkSnippet {
   /** A stable id, for a React key and a test. */
   readonly id: 'sign-in' | 'protect-api' | 'create-client' | 'require-upstream';
   /** The SDK the code uses. */
-  readonly packageName: '@qauth-labs/node' | '@qauth-labs/resource-guard' | '@qauth-labs/admin';
+  readonly packageName:
+    | '@qauth-labs/node'
+    | '@qauth-labs/resource-guard'
+    | '@qauth-labs/admin';
   /** The command that installs it. */
   readonly install: string;
   /** The code, ready to paste. */
@@ -59,7 +62,11 @@ export interface SnippetValues {
   /** An upstream provider's type, such as `oidc_corp`. */
   readonly providerType?: string;
   /** How the client authenticates (the add-app wizard's last step, #603); `client_secret_basic` when absent. */
-  readonly authMethod?: 'none' | 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt';
+  readonly authMethod?:
+    | 'none'
+    | 'client_secret_basic'
+    | 'client_secret_post'
+    | 'private_key_jwt';
   /** The client's first redirect URI, once it has one. */
   readonly redirectUri?: string;
   /**
@@ -110,15 +117,27 @@ function scopeList(scopes: readonly string[]): string {
 function serverRedirect(values: SnippetValues, placeholder: string) {
   let url: URL | undefined;
   try {
-    url = values.redirectUri === undefined ? undefined : new URL(values.redirectUri);
+    url =
+      values.redirectUri === undefined
+        ? undefined
+        : new URL(values.redirectUri);
   } catch {
     url = undefined;
   }
-  if (url === undefined || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
-    return { origin: literal(placeholder), redirectUri: '`${ORIGIN}/callback`' };
+  if (
+    url === undefined ||
+    (url.protocol !== 'https:' && url.protocol !== 'http:')
+  ) {
+    return {
+      origin: literal(placeholder),
+      redirectUri: '`${ORIGIN}/callback`',
+    };
   }
   // The URI as registered, character for character: the server compares it exactly.
-  return { origin: literal(url.origin), redirectUri: literal(values.redirectUri as string) };
+  return {
+    origin: literal(url.origin),
+    redirectUri: literal(values.redirectUri as string),
+  };
 }
 
 /**
@@ -156,7 +175,9 @@ export function signInSnippet(values: SnippetValues = {}): SdkSnippet {
   const v = filled(values);
   const redirect = serverRedirect(values, 'https://app.example.com');
   const auth = clientAuthentication(values.authMethod);
-  const scopes = scopeList(values.scopes ?? ['openid', 'email', 'offline_access']);
+  const scopes = scopeList(
+    values.scopes ?? ['openid', 'email', 'offline_access']
+  );
   return {
     id: 'sign-in',
     packageName: '@qauth-labs/node',
@@ -201,7 +222,9 @@ const EXAMPLE_API_SCOPES: readonly string[] = ['notes:read', 'notes:write'];
 export function protectApiSnippet(values: SnippetValues = {}): SdkSnippet {
   const v = filled(values);
   const scopes =
-    values.scopes !== undefined && values.scopes.length > 0 ? values.scopes : EXAMPLE_API_SCOPES;
+    values.scopes !== undefined && values.scopes.length > 0
+      ? values.scopes
+      : EXAMPLE_API_SCOPES;
   const [required = 'notes:read'] = scopes;
   return {
     id: 'protect-api',
@@ -281,7 +304,8 @@ export function requireUpstreamSnippet(values: SnippetValues = {}): SdkSnippet {
     id: 'require-upstream',
     packageName: '@qauth-labs/node',
     install: 'npm install @qauth-labs/node',
-    guide: 'https://docs.qauth.dev/integrate/oauth-flow/#routing-to-an-upstream-provider',
+    guide:
+      'https://docs.qauth.dev/integrate/oauth-flow/#routing-to-an-upstream-provider',
     code: `import { qauthLogin, toWebRequest } from '@qauth-labs/node/fastify';
 
 // QAuth's sign-in page offers the provider. To start there, the authorization
@@ -303,7 +327,10 @@ await app.register(qauthLogin, {
 }
 
 /** The snippets each screen shows, in order. */
-export function snippetsFor(screen: SnippetScreen, values: SnippetValues = {}): SdkSnippet[] {
+export function snippetsFor(
+  screen: SnippetScreen,
+  values: SnippetValues = {}
+): SdkSnippet[] {
   switch (screen) {
     case 'DEV-01':
       return [signInSnippet(values), protectApiSnippet(values)];
@@ -398,8 +425,13 @@ export function agentSnippet(values: SnippetValues = {}): AppSnippet {
   // The exchange narrows the sign-in token and never widens it: QAuth refuses a scope or a
   // resource that token does not hold. It asks for the API's scopes the agent signs in with, or
   // for nothing, which keeps them all.
-  const apiScopes = (values.scopes ?? []).filter((scope) => !SIGN_IN_SCOPES.has(scope));
-  const exchange = apiScopes.length === 0 ? '' : `, {\n    scope: ${scopeList(apiScopes)},\n  }`;
+  const apiScopes = (values.scopes ?? []).filter(
+    (scope) => !SIGN_IN_SCOPES.has(scope)
+  );
+  const exchange =
+    apiScopes.length === 0
+      ? ''
+      : `, {\n    scope: ${scopeList(apiScopes)},\n  }`;
   return {
     id: 'agent-delegation',
     packageName: '@qauth-labs/node',
@@ -539,7 +571,10 @@ const { access_token } = await response.json();
  * the client just made. An MCP server gets the resource server's snippet: it accepts tokens,
  * it asks for none.
  */
-export function snippetsForApp(type: AppType, values: SnippetValues = {}): AppSnippet[] {
+export function snippetsForApp(
+  type: AppType,
+  values: SnippetValues = {}
+): AppSnippet[] {
   switch (type) {
     case 'web':
       return [signInSnippet(values)];

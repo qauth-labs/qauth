@@ -1,4 +1,7 @@
-import { CommandPalette, type CommandPaletteGroup } from '@qauth-labs/ui/interactive';
+import {
+  CommandPalette,
+  type CommandPaletteGroup,
+} from '@qauth-labs/ui/interactive';
 import { useRouter } from '@tanstack/react-router';
 
 import { searchFn } from '../server/actions/search';
@@ -15,7 +18,10 @@ import { searchGroupsOf } from './search-groups';
 export function PortalSearch() {
   const router = useRouter();
 
-  async function search(query: string, signal: AbortSignal): Promise<CommandPaletteGroup[]> {
+  async function search(
+    query: string,
+    signal: AbortSignal
+  ): Promise<CommandPaletteGroup[]> {
     const result = await searchFn({ data: { q: query }, signal });
     if (!result.ok) {
       if (result.error.code === 'UNAUTHENTICATED') {

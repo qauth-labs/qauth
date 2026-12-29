@@ -23,7 +23,11 @@ import { loadBinding, type Pkcs11Binding } from './binding';
 import { describePkcs11Failure, toKeyCustodyError } from './errors';
 import { createHsmSession } from './hsm';
 import { parseKekRef } from './kek-ref';
-import { PKCS11_KEK_PROVIDER, type Pkcs11Settings, readPkcs11Settings } from './settings';
+import {
+  PKCS11_KEK_PROVIDER,
+  type Pkcs11Settings,
+  readPkcs11Settings,
+} from './settings';
 import { formatOf, unwrapDataKey, wrapDataKey } from './wrapping';
 
 /**
@@ -56,7 +60,9 @@ async function custody<T>(run: () => Promise<T>): Promise<T> {
 function healthReason(error: unknown): string {
   const custodyError = toKeyCustodyError(error);
   const detail = describePkcs11Failure(custodyError.cause);
-  return detail === undefined ? custodyError.code : `${custodyError.code}: ${detail}`;
+  return detail === undefined
+    ? custodyError.code
+    : `${custodyError.code}: ${detail}`;
 }
 
 export interface Pkcs11KekProviderOptions {
@@ -71,7 +77,9 @@ export interface Pkcs11KekProviderOptions {
  * vendor's PKCS#11 library (ADR-019 Decision 9, #579). The key never leaves
  * the HSM: it wraps and unwraps the data keys there.
  */
-export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekProvider {
+export function createPkcs11KekProvider(
+  options: Pkcs11KekProviderOptions
+): KekProvider {
   const { settings } = options;
   const session = createHsmSession({
     binding: options.binding,
@@ -83,7 +91,10 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
     ...(options.now !== undefined ? { now: options.now } : {}),
   });
 
-  async function wrap(dataKey: Uint8Array, aad: KeyAad): Promise<WrappedDataKey> {
+  async function wrap(
+    dataKey: Uint8Array,
+    aad: KeyAad
+  ): Promise<WrappedDataKey> {
     if (!(dataKey instanceof Uint8Array) || dataKey.length !== DATA_KEY_BYTES) {
       throw new TypeError(`A data key is ${DATA_KEY_BYTES} bytes`);
     }
@@ -91,7 +102,13 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
     return custody(() =>
       session.run(async (context) => {
         const key = context.wrappingKey();
-        const wrapped = await wrapDataKey(context, key, settings.mechanism, dataKey, encodedAad);
+        const wrapped = await wrapDataKey(
+          context,
+          key,
+          settings.mechanism,
+          dataKey,
+          encodedAad
+        );
         // Open it once before it is stored: a row the HSM cannot open again
         // would lose its key.
         let opened: Uint8Array;
@@ -106,7 +123,9 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
         try {
           if (!sameBytes(opened, dataKey)) {
             throw new KekUnavailableError({
-              cause: new Error('The HSM opened the wrapped data key to other bytes'),
+              cause: new Error(
+                'The HSM opened the wrapped data key to other bytes'
+              ),
             });
           }
         } finally {
@@ -122,7 +141,11 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
 
     wrap,
 
-    async unwrap(wrapped: Uint8Array, aad: KeyAad, kekRef: string): Promise<Uint8Array> {
+    async unwrap(
+      wrapped: Uint8Array,
+      aad: KeyAad,
+      kekRef: string
+    ): Promise<Uint8Array> {
       const parsed = parseKekRef(kekRef);
       if (parsed === undefined || parsed.label !== settings.keyLabel) {
         throw new UnknownKekRefError(kekRef);
@@ -131,7 +154,10 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
       try {
         encodedAad = encodeKeyAad(aad);
       } catch (error) {
-        throw new KeyDecryptionError({ detail: 'unusable associated data', cause: error });
+        throw new KeyDecryptionError({
+          detail: 'unusable associated data',
+          cause: error,
+        });
       }
       if (!(wrapped instanceof Uint8Array) || formatOf(wrapped) === undefined) {
         throw new KeyDecryptionError({ detail: 'malformed wrapped data key' });
@@ -149,7 +175,11 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
       const probe = randomBytes(DATA_KEY_BYTES);
       try {
         const { kekRef } = await wrap(probe, HEALTH_AAD);
-        return Object.freeze({ ok: true, provider: PKCS11_KEK_PROVIDER, kekRef });
+        return Object.freeze({
+          ok: true,
+          provider: PKCS11_KEK_PROVIDER,
+          kekRef,
+        });
       } catch (error) {
         return Object.freeze({
           ok: false,
@@ -187,5 +217,9 @@ export const createKekProvider: KekProviderModule['createKekProvider'] = (
   context: KekProviderContext
 ) => {
   const settings = readPkcs11Settings(context.env, context.warn);
-  return createPkcs11KekProvider({ settings, binding: loadBinding(), warn: context.warn });
+  return createPkcs11KekProvider({
+    settings,
+    binding: loadBinding(),
+    warn: context.warn,
+  });
 };

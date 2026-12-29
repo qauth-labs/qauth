@@ -10,7 +10,11 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { type CookieKey, type CookieKeyHolder, cookieKeyRing } from './cookie-keys';
+import {
+  type CookieKey,
+  type CookieKeyHolder,
+  cookieKeyRing,
+} from './cookie-keys';
 
 /**
  * The auth server's signed cookies (ADR-019 Decision 3 and Decision 9, issue
@@ -50,7 +54,12 @@ export { COOKIE_MAC_LABEL };
 
 const SEPARATOR = '.';
 
-function mac(key: CookieKey, cookieName: string, realmId: string, payload: string): Buffer {
+function mac(
+  key: CookieKey,
+  cookieName: string,
+  realmId: string,
+  payload: string
+): Buffer {
   return createHmac('sha256', key.key)
     .update(cookieMacInput({ cookieName, realmId, kid: key.kid, payload }))
     .digest();
@@ -68,7 +77,9 @@ interface CookieValueParts {
  * empty or not of that shape: a `kid` of the format, a payload no longer than
  * a cookie can be, and a MAC of 43 base64url characters.
  */
-function splitCookieValue(cookieValue: string | undefined | null): CookieValueParts | null {
+function splitCookieValue(
+  cookieValue: string | undefined | null
+): CookieValueParts | null {
   if (!cookieValue) return null;
   const parts = cookieValue.split(SEPARATOR);
   const [kid, payload, provided] = parts;
@@ -106,9 +117,13 @@ async function signCookieValue(
   }
   const { current } = await cookieKeyRing(fastify).keys(realmId);
   if (!COOKIE_KID_PATTERN.test(current.kid)) {
-    throw new Error("The realm's cookie key has a kid the cookie format cannot carry");
+    throw new Error(
+      "The realm's cookie key has a kid the cookie format cannot carry"
+    );
   }
-  const signature = mac(current, cookieName, realmId, payload).toString('base64url');
+  const signature = mac(current, cookieName, realmId, payload).toString(
+    'base64url'
+  );
   return [current.kid, payload, signature].join(SEPARATOR);
 }
 
@@ -160,7 +175,9 @@ async function checkCookieValue(
   if (presented.toString('base64url') !== provided) return INVALID;
   // Both are 32 bytes here: the pattern above fixes the presented length.
   if (presented.length !== expected.length) return INVALID;
-  return timingSafeEqual(presented, expected) ? { status: 'valid', payload } : INVALID;
+  return timingSafeEqual(presented, expected)
+    ? { status: 'valid', payload }
+    : INVALID;
 }
 
 /** {@link checkCookieValue}'s payload when it is valid, else `null`. */
@@ -170,7 +187,12 @@ async function verifyCookieValue(
   realmId: string,
   cookieValue: string | undefined | null
 ): Promise<string | null> {
-  const check = await checkCookieValue(fastify, cookieName, realmId, cookieValue);
+  const check = await checkCookieValue(
+    fastify,
+    cookieName,
+    realmId,
+    cookieValue
+  );
   return check.status === 'valid' ? check.payload : null;
 }
 
@@ -244,17 +266,30 @@ function decodeSessionPayload(payload: string): SessionCookieContents | null {
   } catch {
     return null;
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    return null;
   const { s, a, ...rest } = parsed as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return null;
-  if (!Array.isArray(s) || s.length === 0 || s.length > SESSION_COOKIE_MAX_SESSIONS) return null;
+  if (
+    !Array.isArray(s) ||
+    s.length === 0 ||
+    s.length > SESSION_COOKIE_MAX_SESSIONS
+  )
+    return null;
   if (!s.every(isSessionId) || new Set(s).size !== s.length) return null;
   if (typeof a !== 'string' || !s.includes(a)) return null;
-  return Object.freeze({ sessionIds: Object.freeze([...s]), activeSessionId: a });
+  return Object.freeze({
+    sessionIds: Object.freeze([...s]),
+    activeSessionId: a,
+  });
 }
 
 function isSessionId(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= MAX_SESSION_ID_LENGTH;
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_SESSION_ID_LENGTH
+  );
 }
 
 /** What {@link inspectSessionCookie} found. */
@@ -280,10 +315,17 @@ export async function inspectSessionCookie(
   realmId: string,
   cookieValue: string | undefined | null
 ): Promise<SessionCookieInspection> {
-  if (cookieValue === undefined || cookieValue === null) return { contents: null, clear: false };
-  const check = await checkCookieValue(fastify, SESSION_COOKIE_NAME, realmId, cookieValue);
+  if (cookieValue === undefined || cookieValue === null)
+    return { contents: null, clear: false };
+  const check = await checkCookieValue(
+    fastify,
+    SESSION_COOKIE_NAME,
+    realmId,
+    cookieValue
+  );
   if (check.status === 'unchecked') return { contents: null, clear: false };
-  const contents = check.status === 'valid' ? decodeSessionPayload(check.payload) : null;
+  const contents =
+    check.status === 'valid' ? decodeSessionPayload(check.payload) : null;
   return { contents, clear: contents === null };
 }
 
@@ -312,7 +354,10 @@ export async function verifySessionCookie(
   realmId: string,
   cookieValue: string | undefined | null
 ): Promise<string | null> {
-  return (await readSessionCookie(fastify, realmId, cookieValue))?.activeSessionId ?? null;
+  return (
+    (await readSessionCookie(fastify, realmId, cookieValue))?.activeSessionId ??
+    null
+  );
 }
 
 /**
@@ -356,7 +401,12 @@ export async function signSessionCookieContents(
       'A session cookie lists one to five distinct sessions, the active among them'
     );
   }
-  return signCookieValue(fastify, SESSION_COOKIE_NAME, realmId, encodeSessionPayload(contents));
+  return signCookieValue(
+    fastify,
+    SESSION_COOKIE_NAME,
+    realmId,
+    encodeSessionPayload(contents)
+  );
 }
 
 /**
@@ -375,8 +425,10 @@ export async function signSessionCookieContents(
 function stripCookieWhitespace(pair: string): string {
   let start = 0;
   let end = pair.length;
-  while (start < end && (pair[start] === ' ' || pair[start] === '\t')) start += 1;
-  while (end > start && (pair[end - 1] === ' ' || pair[end - 1] === '\t')) end -= 1;
+  while (start < end && (pair[start] === ' ' || pair[start] === '\t'))
+    start += 1;
+  while (end > start && (pair[end - 1] === ' ' || pair[end - 1] === '\t'))
+    end -= 1;
   return pair.slice(start, end);
 }
 
@@ -384,7 +436,10 @@ function stripCookieWhitespace(pair: string): string {
  * Parse the `Cookie` header and return the raw value of the given cookie
  * name, or undefined. Avoids adding @fastify/cookie just for read access.
  */
-export function readCookie(request: FastifyRequest, name: string): string | undefined {
+export function readCookie(
+  request: FastifyRequest,
+  name: string
+): string | undefined {
   const header = request.headers.cookie;
   if (!header) return undefined;
   for (const part of header.split(';')) {
@@ -422,7 +477,12 @@ function resolveCookieSecure(secureOverride?: boolean): boolean {
 }
 
 /** The attributes every cookie of this module carries, `Max-Age` and `Secure` aside. */
-function cookieHeader(name: string, value: string, maxAgeSeconds: number, secure: boolean): string {
+function cookieHeader(
+  name: string,
+  value: string,
+  maxAgeSeconds: number,
+  secure: boolean
+): string {
   const attrs = [
     `${name}=${value}`,
     'Path=/',
@@ -506,7 +566,9 @@ export async function browserSessionsCookieHeader(
     sessionIds: cookie.sessions.map((session) => session.sid),
     activeSessionId: cookie.activeSessionId,
   });
-  const latestEnd = Math.max(...cookie.sessions.map((session) => session.expiresAt));
+  const latestEnd = Math.max(
+    ...cookie.sessions.map((session) => session.expiresAt)
+  );
   return cookieHeader(
     SESSION_COOKIE_NAME,
     value,
@@ -526,7 +588,10 @@ export async function setSessionCookie(
   session: SessionCookieSession,
   secureOverride?: boolean
 ): Promise<void> {
-  reply.header('Set-Cookie', await sessionCookieHeader(fastify, session, secureOverride));
+  reply.header(
+    'Set-Cookie',
+    await sessionCookieHeader(fastify, session, secureOverride)
+  );
 }
 
 /**
@@ -534,14 +599,20 @@ export async function setSessionCookie(
  * or names no live session (a stale cookie).
  */
 export function clearSessionCookie(reply: FastifyReply): void {
-  reply.header('Set-Cookie', cookieHeader(SESSION_COOKIE_NAME, '', 0, env.SESSION_COOKIE_SECURE));
+  reply.header(
+    'Set-Cookie',
+    cookieHeader(SESSION_COOKIE_NAME, '', 0, env.SESSION_COOKIE_SECURE)
+  );
 }
 
 /**
  * Timing-safe comparison of CSRF tokens. Returns false for any
  * length-mismatched or missing input without short-circuiting.
  */
-export function csrfTokensEqual(a: string | undefined, b: string | undefined): boolean {
+export function csrfTokensEqual(
+  a: string | undefined,
+  b: string | undefined
+): boolean {
   if (!a || !b) return false;
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
@@ -602,7 +673,12 @@ export async function readDeviceCookie(
     if (error instanceof URIError) return null;
     throw error;
   }
-  const payload = await verifyCookieValue(fastify, DEVICE_COOKIE_NAME, realmId, presented);
+  const payload = await verifyCookieValue(
+    fastify,
+    DEVICE_COOKIE_NAME,
+    realmId,
+    presented
+  );
   return payload !== null && DEVICE_ID_PATTERN.test(payload) ? payload : null;
 }
 
@@ -620,7 +696,12 @@ export async function setDeviceCookie(
   deviceId: string
 ): Promise<void> {
   if (!DEVICE_ID_PATTERN.test(deviceId)) throw new Error('Not a device id');
-  const value = await signCookieValue(fastify, DEVICE_COOKIE_NAME, realmId, deviceId);
+  const value = await signCookieValue(
+    fastify,
+    DEVICE_COOKIE_NAME,
+    realmId,
+    deviceId
+  );
   reply.header(
     'Set-Cookie',
     cookieHeader(
@@ -692,7 +773,9 @@ const WALLET_FLOW_FIELD_SEPARATOR = ':';
  * longest-lived. Every flow is minted with the same lifetime, so "longest-lived"
  * is "most recently started" — the eviction order a user expects.
  */
-function pruneWalletFlowBindings(bindings: readonly WalletFlowBinding[]): WalletFlowBinding[] {
+function pruneWalletFlowBindings(
+  bindings: readonly WalletFlowBinding[]
+): WalletFlowBinding[] {
   const now = Date.now();
   return bindings
     .filter((binding) => binding.expiresAt > now)
@@ -723,14 +806,29 @@ export async function setWalletFlowCookie(
   }
   const payload = live
     .map((binding) =>
-      [binding.handle, binding.binder, binding.expiresAt].join(WALLET_FLOW_FIELD_SEPARATOR)
+      [binding.handle, binding.binder, binding.expiresAt].join(
+        WALLET_FLOW_FIELD_SEPARATOR
+      )
     )
     .join(WALLET_FLOW_BINDING_SEPARATOR);
-  const maxAgeSeconds = Math.max(1, Math.ceil((latest.expiresAt - Date.now()) / 1000));
-  const value = await signCookieValue(fastify, WALLET_FLOW_COOKIE_NAME, realmId, payload);
+  const maxAgeSeconds = Math.max(
+    1,
+    Math.ceil((latest.expiresAt - Date.now()) / 1000)
+  );
+  const value = await signCookieValue(
+    fastify,
+    WALLET_FLOW_COOKIE_NAME,
+    realmId,
+    payload
+  );
   reply.header(
     'Set-Cookie',
-    cookieHeader(WALLET_FLOW_COOKIE_NAME, value, maxAgeSeconds, env.SESSION_COOKIE_SECURE)
+    cookieHeader(
+      WALLET_FLOW_COOKIE_NAME,
+      value,
+      maxAgeSeconds,
+      env.SESSION_COOKIE_SECURE
+    )
   );
 }
 
@@ -759,11 +857,18 @@ export async function readWalletFlowBindings(
   realmId: string,
   cookieValue: string | undefined | null
 ): Promise<WalletFlowBinding[]> {
-  const payload = await verifyCookieValue(fastify, WALLET_FLOW_COOKIE_NAME, realmId, cookieValue);
+  const payload = await verifyCookieValue(
+    fastify,
+    WALLET_FLOW_COOKIE_NAME,
+    realmId,
+    cookieValue
+  );
   if (payload === null) return [];
   const bindings: WalletFlowBinding[] = [];
   for (const entry of payload.split(WALLET_FLOW_BINDING_SEPARATOR)) {
-    const [handle, binder, expiresAt] = entry.split(WALLET_FLOW_FIELD_SEPARATOR);
+    const [handle, binder, expiresAt] = entry.split(
+      WALLET_FLOW_FIELD_SEPARATOR
+    );
     if (!handle || !binder || !expiresAt) continue;
     const deadline = Number(expiresAt);
     if (!Number.isFinite(deadline)) continue;
@@ -785,8 +890,8 @@ export async function findWalletFlowBinder(
   cookieValue: string | undefined | null,
   handle: string
 ): Promise<string | null> {
-  const match = (await readWalletFlowBindings(fastify, realmId, cookieValue)).find(
-    (binding) => binding.handle === handle
-  );
+  const match = (
+    await readWalletFlowBindings(fastify, realmId, cookieValue)
+  ).find((binding) => binding.handle === handle);
   return match ? match.binder : null;
 }

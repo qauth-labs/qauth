@@ -79,7 +79,10 @@ export class MissingTokenError extends ResourceGuardError {
    */
   readonly requiredScopes: string[];
 
-  constructor(requiredScopes: string[] = [], message = 'No bearer token presented') {
+  constructor(
+    requiredScopes: string[] = [],
+    message = 'No bearer token presented'
+  ) {
     super(message);
     this.requiredScopes = requiredScopes;
   }
@@ -142,7 +145,10 @@ export class InsufficientScopeError extends ResourceGuardError {
     missingScopes: string[],
     options: { scheme?: 'Bearer' | 'DPoP' } = {}
   ) {
-    super(`Insufficient scope; missing: ${missingScopes.join(' ')}`, options.scheme);
+    super(
+      `Insufficient scope; missing: ${missingScopes.join(' ')}`,
+      options.scheme
+    );
     this.requiredScopes = requiredScopes;
     this.missingScopes = missingScopes;
   }
@@ -240,7 +246,9 @@ export class DpopProofError extends ResourceGuardError {
   readonly nonce: string | undefined;
 
   constructor(reason: DpopRejectionReason, nonce?: string) {
-    const code = NONCE_REASONS.has(reason) ? 'use_dpop_nonce' : 'invalid_dpop_proof';
+    const code = NONCE_REASONS.has(reason)
+      ? 'use_dpop_nonce'
+      : 'invalid_dpop_proof';
     super(
       code === 'use_dpop_nonce'
         ? 'Resource server requires nonce in DPoP proof'

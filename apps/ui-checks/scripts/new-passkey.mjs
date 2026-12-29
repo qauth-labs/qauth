@@ -24,7 +24,9 @@ writeFileSync(
   file,
   JSON.stringify({
     credentialId: randomBytes(16).toString('base64url'),
-    privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
+    privateKey: privateKey
+      .export({ format: 'der', type: 'pkcs8' })
+      .toString('base64url'),
     userHandle: randomBytes(32).toString('base64url'),
   }),
   { mode: 0o600 }

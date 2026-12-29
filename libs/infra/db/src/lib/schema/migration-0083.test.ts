@@ -45,9 +45,13 @@ describe('migration 0083 (the webhook subscriptions of a realm)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0082', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0082_admin_act_sessions');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0082_admin_act_sessions'
+    );
   });
 
   it('creates one new table, its two foreign keys and two indexes, and touches no other table', () => {
@@ -59,21 +63,31 @@ describe('migration 0083 (the webhook subscriptions of a realm)', () => {
     expect(statements[2]).toMatch(
       /^ALTER TABLE "webhook_subscriptions" ADD CONSTRAINT "webhook_subscriptions_created_by_users_id_fk" FOREIGN KEY \("created_by"\) REFERENCES "public"\."users"\("id"\) ON DELETE set null/
     );
-    expect(statements[3]).toMatch(/^CREATE INDEX "idx_webhook_subscriptions_realm_created"/);
-    expect(statements[4]).toMatch(/^CREATE INDEX "idx_webhook_subscriptions_overlap"/);
+    expect(statements[3]).toMatch(
+      /^CREATE INDEX "idx_webhook_subscriptions_realm_created"/
+    );
+    expect(statements[4]).toMatch(
+      /^CREATE INDEX "idx_webhook_subscriptions_overlap"/
+    );
     expect(statements.join('\n')).not.toMatch(
       /\b(DROP|DELETE FROM|INSERT INTO|RENAME)\b|^UPDATE\b/m
     );
   });
 
   it('holds no secret: the signing secret is a realm key the column only names', () => {
-    const columns = getTableConfig(webhookSubscriptions).columns.map((column) => column.name);
+    const columns = getTableConfig(webhookSubscriptions).columns.map(
+      (column) => column.name
+    );
     expect(columns).toContain('secret_ref');
     expect(columns.filter((name) => /secret/.test(name))).toEqual([
       'secret_ref',
       'previous_secret_expires_at',
     ]);
-    expect(statements[0]).toContain('CONSTRAINT "webhook_subscriptions_url_https"');
-    expect(statements[0]).toContain('CONSTRAINT "webhook_subscriptions_disabled_reason"');
+    expect(statements[0]).toContain(
+      'CONSTRAINT "webhook_subscriptions_url_https"'
+    );
+    expect(statements[0]).toContain(
+      'CONSTRAINT "webhook_subscriptions_disabled_reason"'
+    );
   });
 });

@@ -1,8 +1,21 @@
 import http from 'node:http';
 import https from 'node:https';
-import { type AddressInfo, createServer as createTcpServer, type Server } from 'node:net';
+import {
+  type AddressInfo,
+  createServer as createTcpServer,
+  type Server,
+} from 'node:net';
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   createFixtureNetwork,
@@ -29,7 +42,9 @@ import type { EgressTransport } from './transport';
  * processes that runs them outside tests has its own suite.
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 vi.mock('./transport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./transport')>();
@@ -42,7 +57,8 @@ vi.mock('./transport', async (importOriginal) => {
     NODE_TRANSPORT: {
       resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
         current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
+      exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+        current().exchange(...args),
     },
   };
 });
@@ -72,7 +88,9 @@ beforeAll(async () => {
   serverA = await net.serve(PUBLIC_A, ok);
   serverB = await net.serve(PUBLIC_B, ok);
   serverV6 = await net.serve(PUBLIC_V6, ok);
-  internal = await net.serve(PRIVATE, (_req, _body, res) => res.end('internal secret'));
+  internal = await net.serve(PRIVATE, (_req, _body, res) =>
+    res.end('internal secret')
+  );
   for (const address of [LOOPBACK, METADATA]) {
     await net.serve(address, (_req, _body, res) => res.end('internal secret'));
   }
@@ -99,9 +117,14 @@ beforeEach(() => {
   network.current = net.transport;
 });
 
-const client = (options: EgressClientOptions = {}): EgressClient => createEgressClient(options);
+const client = (options: EgressClientOptions = {}): EgressClient =>
+  createEgressClient(options);
 
-const get = (url: string, extra: Partial<EgressRequest> = {}, egress = client()) =>
+const get = (
+  url: string,
+  extra: Partial<EgressRequest> = {},
+  egress = client()
+) =>
   egress.request({
     method: 'GET',
     url,
@@ -159,12 +182,15 @@ describe('URL checks', () => {
     'https://0177.0.0.1/',
     'https://100.64.0.1/',
     'https://192.0.2.1/',
-  ])('refuses the IP literal in %s with address, without dialling', async (url) => {
-    const err = await refusal(get(url));
-    expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
-    expect(net.lookups).toEqual([]);
-    expect(net.dialled).toEqual([]);
-  });
+  ])(
+    'refuses the IP literal in %s with address, without dialling',
+    async (url) => {
+      const err = await refusal(get(url));
+      expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
+      expect(net.lookups).toEqual([]);
+      expect(net.dialled).toEqual([]);
+    }
+  );
 
   it('dials a public IP literal directly, without a lookup', async () => {
     // The certificate names egress.test, not the address, so TLS refuses it;
@@ -186,7 +212,10 @@ describe('address checks (local test servers)', () => {
     });
     expect(res.body.toString()).toBe('ok');
     expect(serverA.requests).toHaveLength(1);
-    expect(serverA.requests[0]).toMatchObject({ method: 'GET', url: '/doc?x=1' });
+    expect(serverA.requests[0]).toMatchObject({
+      method: 'GET',
+      url: '/doc?x=1',
+    });
     expect(serverA.requests[0]?.headers.host).toBe('api.egress.test');
   });
 
@@ -199,7 +228,11 @@ describe('address checks (local test servers)', () => {
   it('refuses a name that resolves to one public and one private address', async () => {
     net.dns.set('mixed.egress.test', [PUBLIC_A, PRIVATE]);
     const err = await refusal(get('https://mixed.egress.test/'));
-    expect(err).toMatchObject({ reason: 'address', outcome: 'blocked', host: 'mixed.egress.test' });
+    expect(err).toMatchObject({
+      reason: 'address',
+      outcome: 'blocked',
+      host: 'mixed.egress.test',
+    });
     expect(net.dialled).toEqual([]);
     expect(serverA.connections).toBe(0);
     expect(internal.connections).toBe(0);
@@ -237,7 +270,9 @@ describe('address checks (local test servers)', () => {
   // address it checked.
   it('connects to the checked address when the name rebinds to a private one', async () => {
     let answers = 0;
-    net.dns.set('rebind.egress.test', () => (answers++ === 0 ? [PUBLIC_A] : [PRIVATE]));
+    net.dns.set('rebind.egress.test', () =>
+      answers++ === 0 ? [PUBLIC_A] : [PRIVATE]
+    );
     const res = await get('https://rebind.egress.test/');
     expect(res.status).toBe(200);
     expect(net.lookups).toEqual(['rebind.egress.test']);
@@ -248,9 +283,13 @@ describe('address checks (local test servers)', () => {
 
   it('looks the name up again at the next request and refuses the private answer', async () => {
     let answers = 0;
-    net.dns.set('rebind.egress.test', () => (answers++ === 0 ? [PUBLIC_A] : [PRIVATE]));
+    net.dns.set('rebind.egress.test', () =>
+      answers++ === 0 ? [PUBLIC_A] : [PRIVATE]
+    );
     const egress = client();
-    await expect(get('https://rebind.egress.test/', {}, egress)).resolves.toMatchObject({
+    await expect(
+      get('https://rebind.egress.test/', {}, egress)
+    ).resolves.toMatchObject({
       status: 200,
     });
     const err = await refusal(get('https://rebind.egress.test/', {}, egress));
@@ -263,7 +302,11 @@ describe('redirects (local test servers)', () => {
   it('follows a redirect to a public host and re-resolves it', async () => {
     serverA.handler = redirect('https://other.egress.test/next');
     const res = await get('https://api.egress.test/start');
-    expect(res).toMatchObject({ status: 200, redirects: 1, url: 'https://other.egress.test/next' });
+    expect(res).toMatchObject({
+      status: 200,
+      redirects: 1,
+      url: 'https://other.egress.test/next',
+    });
     expect(net.lookups).toEqual(['api.egress.test', 'other.egress.test']);
     expect(serverB.requests[0]?.url).toBe('/next');
   });
@@ -285,10 +328,18 @@ describe('redirects (local test servers)', () => {
   it.each([
     ['a private address', 'https://internal.egress.test/', 'address'],
     ['a private IP literal', 'https://10.0.0.7/', 'address'],
-    ['the metadata address', 'https://169.254.169.254/latest/meta-data/', 'address'],
+    [
+      'the metadata address',
+      'https://169.254.169.254/latest/meta-data/',
+      'address',
+    ],
     ['loopback over IPv6', 'https://[::1]/', 'address'],
     ['http', 'http://other.egress.test/', 'scheme'],
-    ['a URL with credentials', 'https://user:secret@other.egress.test/', 'credentials'],
+    [
+      'a URL with credentials',
+      'https://user:secret@other.egress.test/',
+      'credentials',
+    ],
   ])('refuses a redirect to %s', async (_label, location, reason) => {
     serverA.handler = redirect(location);
     const err = await refusal(get('https://api.egress.test/'));
@@ -308,7 +359,12 @@ describe('redirects (local test servers)', () => {
     const err = await refusal(get('https://api.egress.test/hop0'));
     expect(err).toMatchObject({ reason: 'redirect', outcome: 'blocked' });
     // The first request and three redirects followed; the fourth is not.
-    expect(serverA.requests.map((r) => r.url)).toEqual(['/hop0', '/hop1', '/hop2', '/hop3']);
+    expect(serverA.requests.map((r) => r.url)).toEqual([
+      '/hop0',
+      '/hop1',
+      '/hop2',
+      '/hop3',
+    ]);
   });
 
   it('reaches the target of the third redirect', async () => {
@@ -328,7 +384,9 @@ describe('redirects (local test servers)', () => {
 
   it('follows none when the caller sets 0', async () => {
     serverA.handler = redirect('https://other.egress.test/');
-    const err = await refusal(get('https://api.egress.test/', { limits: { maxRedirects: 0 } }));
+    const err = await refusal(
+      get('https://api.egress.test/', { limits: { maxRedirects: 0 } })
+    );
     expect(err.reason).toBe('redirect');
     expect(serverA.requests).toHaveLength(1);
     expect(serverB.connections).toBe(0);
@@ -339,13 +397,19 @@ describe('redirects (local test servers)', () => {
       res.writeHead(304);
       res.end();
     };
-    await expect(get('https://api.egress.test/')).resolves.toMatchObject({ status: 304 });
+    await expect(get('https://api.egress.test/')).resolves.toMatchObject({
+      status: 304,
+    });
   });
 
   it('never forwards Authorization or Cookie to another origin', async () => {
     serverA.handler = redirect('https://other.egress.test/');
     await get('https://api.egress.test/', {
-      headers: { Authorization: 'Bearer secret', Cookie: 'sid=1', 'X-Trace': 't' },
+      headers: {
+        Authorization: 'Bearer secret',
+        Cookie: 'sid=1',
+        'X-Trace': 't',
+      },
     });
     expect(serverA.requests[0]?.headers.authorization).toBe('Bearer secret');
     expect(serverB.requests[0]?.headers).not.toHaveProperty('authorization');
@@ -363,7 +427,9 @@ describe('redirects (local test servers)', () => {
       }
       res.end();
     };
-    await get('https://api.egress.test/', { headers: { authorization: 'Bearer secret' } });
+    await get('https://api.egress.test/', {
+      headers: { authorization: 'Bearer secret' },
+    });
     // The fixture routes by address, so the second hop lands on server A too.
     expect(serverA.requests).toHaveLength(2);
     expect(serverA.requests[1]?.headers.host).toBe('api.egress.test:8443');
@@ -380,7 +446,9 @@ describe('redirects (local test servers)', () => {
       }
       res.end();
     };
-    await get('https://api.egress.test/', { headers: { authorization: 'Bearer secret' } });
+    await get('https://api.egress.test/', {
+      headers: { authorization: 'Bearer secret' },
+    });
     expect(serverA.requests[1]?.headers.authorization).toBe('Bearer secret');
   });
 
@@ -481,7 +549,11 @@ describe('methods and bodies (local test servers)', () => {
         limits: { maxRequestBytes: 64 },
       })
     );
-    expect(err).toMatchObject({ reason: 'size', outcome: 'blocked', host: 'api.egress.test' });
+    expect(err).toMatchObject({
+      reason: 'size',
+      outcome: 'blocked',
+      host: 'api.egress.test',
+    });
     expect(net.lookups).toEqual([]);
     expect(serverA.connections).toBe(0);
   });
@@ -539,7 +611,9 @@ describe('methods and bodies (local test servers)', () => {
 describe('response size (local test servers)', () => {
   it('returns a body at the cap', async () => {
     serverA.handler = (_req, _body, res) => res.end('x'.repeat(100));
-    const res = await get('https://api.egress.test/', { limits: { maxResponseBytes: 100 } });
+    const res = await get('https://api.egress.test/', {
+      limits: { maxResponseBytes: 100 },
+    });
     expect(res.body.length).toBe(100);
   });
 
@@ -621,7 +695,9 @@ describe('response size (local test servers)', () => {
       pump();
     };
     const err = await refusal(
-      get('https://api.egress.test/', { limits: { maxResponseBytes: 32 * 1024 } })
+      get('https://api.egress.test/', {
+        limits: { maxResponseBytes: 32 * 1024 },
+      })
     );
     expect(err).toMatchObject({ reason: 'size', outcome: 'failed' });
     await vi.waitFor(() => expect(closed).toBe(true));
@@ -653,8 +729,12 @@ describe('timeouts (local test servers)', () => {
   beforeAll(async () => {
     // Reads the ClientHello and never answers. Reading is what lets it see
     // the client close the connection.
-    silent = createTcpServer((socket) => socket.on('error', () => undefined).resume());
-    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    silent = createTcpServer((socket) =>
+      socket.on('error', () => undefined).resume()
+    );
+    await new Promise<void>((resolve) =>
+      silent.listen(0, '127.0.0.1', resolve)
+    );
     net.route(SILENT, (silent.address() as AddressInfo).port);
   });
 
@@ -682,14 +762,21 @@ describe('timeouts (local test servers)', () => {
       res.on('close', () => clearInterval(timer));
     };
     const started = performance.now();
-    const err = await refusal(get('https://api.egress.test/', { limits: { totalTimeoutMs: 400 } }));
+    const err = await refusal(
+      get('https://api.egress.test/', { limits: { totalTimeoutMs: 400 } })
+    );
     expect(err).toMatchObject({ reason: 'timeout', outcome: 'failed' });
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it('gives up on a name server that never answers at the total timeout', async () => {
-    network.current = { ...net.transport, resolveHost: () => new Promise(() => undefined) };
-    const err = await refusal(get('https://api.egress.test/', { limits: { totalTimeoutMs: 200 } }));
+    network.current = {
+      ...net.transport,
+      resolveHost: () => new Promise(() => undefined),
+    };
+    const err = await refusal(
+      get('https://api.egress.test/', { limits: { totalTimeoutMs: 200 } })
+    );
     expect(err).toMatchObject({ reason: 'timeout', outcome: 'failed' });
   });
 });
@@ -722,9 +809,16 @@ describe('validateDestination', () => {
     ['https://[::1]:8443/', 'address'],
   ])('refuses %s with %s', async (url, reason) => {
     const err = await refusal(
-      client().validateDestination(url, { purpose: 'webhook', source: 'client' })
+      client().validateDestination(url, {
+        purpose: 'webhook',
+        source: 'client',
+      })
     );
-    expect(err).toMatchObject({ reason, outcome: 'blocked', purpose: 'webhook' });
+    expect(err).toMatchObject({
+      reason,
+      outcome: 'blocked',
+      purpose: 'webhook',
+    });
     expect(net.dialled).toEqual([]);
   });
 });
@@ -757,7 +851,11 @@ describe('the deployment allowlist', () => {
   it.each(['operator', 'admin'] as const)(
     'lets a %s destination reach a listed range for a realm the entry names',
     async (source) => {
-      const res = await get('https://internal.egress.test/', { source, realm: 'acme' }, listed());
+      const res = await get(
+        'https://internal.egress.test/',
+        { source, realm: 'acme' },
+        listed()
+      );
       expect(res.status).toBe(200);
       expect(res.body.toString()).toBe('internal secret');
       expect(net.dialled).toEqual([[PRIVATE]]);
@@ -766,7 +864,11 @@ describe('the deployment allowlist', () => {
 
   it('refuses the same destination for a realm no entry names', async () => {
     const err = await refusal(
-      get('https://alias.egress.test/', { source: 'operator', realm: 'other' }, listed())
+      get(
+        'https://alias.egress.test/',
+        { source: 'operator', realm: 'other' },
+        listed()
+      )
     );
     expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
     expect(internal.connections).toBe(0);
@@ -803,14 +905,22 @@ describe('the deployment allowlist', () => {
     expect(res.status).toBe(200);
 
     const err = await refusal(
-      get('https://alias.egress.test/', { source: 'admin', realm: 'beta' }, listed())
+      get(
+        'https://alias.egress.test/',
+        { source: 'admin', realm: 'beta' },
+        listed()
+      )
     );
     expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
   });
 
   it('refuses a name when one of its addresses lies outside every listed range', async () => {
     const err = await refusal(
-      get('https://mixed.egress.test/', { source: 'operator', realm: 'acme' }, listed())
+      get(
+        'https://mixed.egress.test/',
+        { source: 'operator', realm: 'acme' },
+        listed()
+      )
     );
     expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
     expect(net.dialled).toEqual([]);
@@ -818,21 +928,36 @@ describe('the deployment allowlist', () => {
 
   it('never opens the cloud metadata address, even inside a listed range', async () => {
     const err = await refusal(
-      get('https://metadata.egress.test/', { source: 'operator', realm: 'acme' }, listed())
+      get(
+        'https://metadata.egress.test/',
+        { source: 'operator', realm: 'acme' },
+        listed()
+      )
     );
     expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
     expect(net.dialled).toEqual([]);
 
     const literal = await refusal(
-      get('https://169.254.169.254/', { source: 'operator', realm: 'acme' }, listed())
+      get(
+        'https://169.254.169.254/',
+        { source: 'operator', realm: 'acme' },
+        listed()
+      )
     );
     expect(literal).toMatchObject({ reason: 'address', outcome: 'blocked' });
 
     // The container credential range sits inside the listed 169.254.0.0/16 too.
     const credentials = await refusal(
-      get('https://169.254.170.2/', { source: 'operator', realm: 'acme' }, listed())
+      get(
+        'https://169.254.170.2/',
+        { source: 'operator', realm: 'acme' },
+        listed()
+      )
     );
-    expect(credentials).toMatchObject({ reason: 'address', outcome: 'blocked' });
+    expect(credentials).toMatchObject({
+      reason: 'address',
+      outcome: 'blocked',
+    });
     expect(net.dialled).toEqual([]);
   });
 
@@ -844,7 +969,11 @@ describe('the deployment allowlist', () => {
     );
     expect(res.status).toBe(200);
     const err = await refusal(
-      get('https://loopback.egress.test/', { source: 'operator', realm: 'beta' }, listed())
+      get(
+        'https://loopback.egress.test/',
+        { source: 'operator', realm: 'beta' },
+        listed()
+      )
     );
     expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
   });
@@ -853,13 +982,21 @@ describe('the deployment allowlist', () => {
     // The fixture certificate names egress.test hosts only, so a literal that
     // passes the address check then fails the certificate check.
     const opened = await refusal(
-      get(`https://${PRIVATE}/`, { source: 'operator', realm: 'acme' }, listed())
+      get(
+        `https://${PRIVATE}/`,
+        { source: 'operator', realm: 'acme' },
+        listed()
+      )
     );
     expect(opened).toMatchObject({ reason: 'network', outcome: 'failed' });
     expect(net.dialled).toEqual([[PRIVATE]]);
 
     const refused = await refusal(
-      get(`https://${PRIVATE}/`, { source: 'operator', realm: 'beta' }, listed())
+      get(
+        `https://${PRIVATE}/`,
+        { source: 'operator', realm: 'beta' },
+        listed()
+      )
     );
     expect(refused).toMatchObject({ reason: 'address', outcome: 'blocked' });
     expect(net.dialled).toEqual([[PRIVATE]]);
@@ -868,7 +1005,11 @@ describe('the deployment allowlist', () => {
   it('does not follow a redirect to another host onto a listed range', async () => {
     serverA.handler = redirect('https://internal.egress.test/');
     const err = await refusal(
-      get('https://api.egress.test/', { source: 'operator', realm: 'acme' }, listed())
+      get(
+        'https://api.egress.test/',
+        { source: 'operator', realm: 'acme' },
+        listed()
+      )
     );
     expect(err).toMatchObject({ reason: 'address', outcome: 'blocked' });
     expect(internal.connections).toBe(0);
@@ -902,7 +1043,10 @@ describe('the deployment allowlist', () => {
         source: 'admin',
         realm: 'acme',
       })
-    ).resolves.toMatchObject({ host: 'internal.egress.test', addresses: [PRIVATE] });
+    ).resolves.toMatchObject({
+      host: 'internal.egress.test',
+      addresses: [PRIVATE],
+    });
     for (const options of [
       { source: 'admin', realm: 'other' },
       { source: 'client', realm: 'acme' },
@@ -950,7 +1094,13 @@ describe('the deployment allowlist', () => {
 });
 
 describe('proxy settings', () => {
-  const PROXY_VARIABLES = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY'];
+  const PROXY_VARIABLES = [
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'ALL_PROXY',
+  ];
   let proxy: Server;
   let proxyConnections = 0;
   const savedEnv: Record<string, string | undefined> = {};
@@ -1014,10 +1164,18 @@ describe('counting and logging', () => {
     const egress = client({ logger: { warn }, counter: { inc } });
 
     await refusal(
-      get('https://internal.egress.test/path?secret=1', { purpose: 'webhook' }, egress)
+      get(
+        'https://internal.egress.test/path?secret=1',
+        { purpose: 'webhook' },
+        egress
+      )
     );
-    await refusal(get('http://api.egress.test/?secret=1', { purpose: 'webhook' }, egress));
-    await refusal(get('https://nowhere.egress.test/', { purpose: 'cimd' }, egress));
+    await refusal(
+      get('http://api.egress.test/?secret=1', { purpose: 'webhook' }, egress)
+    );
+    await refusal(
+      get('https://nowhere.egress.test/', { purpose: 'cimd' }, egress)
+    );
     await get('https://api.egress.test/', { purpose: 'cimd' }, egress);
 
     expect(egress.counts()).toEqual({
@@ -1064,9 +1222,19 @@ describe('counting and logging', () => {
         message: `egress to ${job.hostname} failed: too many calls in progress`,
       }),
     };
-    const err = await refusal(get('https://api.egress.test/', {}, client({ counter: { inc } })));
-    expect(err).toMatchObject({ reason: 'busy', outcome: 'failed', host: 'api.egress.test' });
-    expect(inc).toHaveBeenCalledWith({ purpose: 'test', outcome: 'failed', reason: 'busy' });
+    const err = await refusal(
+      get('https://api.egress.test/', {}, client({ counter: { inc } }))
+    );
+    expect(err).toMatchObject({
+      reason: 'busy',
+      outcome: 'failed',
+      host: 'api.egress.test',
+    });
+    expect(inc).toHaveBeenCalledWith({
+      purpose: 'test',
+      outcome: 'failed',
+      reason: 'busy',
+    });
     expect(serverA.connections).toBe(0);
   });
 
@@ -1101,7 +1269,9 @@ describe('counting and logging', () => {
   it('keeps headers and query strings out of error messages', async () => {
     serverA.handler = redirect('https://10.0.0.7/x?secret=1');
     const err = await refusal(
-      get('https://api.egress.test/a?secret=2', { headers: { authorization: 'Bearer secret' } })
+      get('https://api.egress.test/a?secret=2', {
+        headers: { authorization: 'Bearer secret' },
+      })
     );
     expect(err.message).not.toContain('secret');
     expect(err.message).not.toContain('/x');

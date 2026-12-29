@@ -22,7 +22,10 @@ import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
-import { createRealmsRepository, type RealmsRepository } from './realms.repository';
+import {
+  createRealmsRepository,
+  type RealmsRepository,
+} from './realms.repository';
 
 /** A whole policy document, as `defaultsFromEnv` gives one, with a development ceiling. */
 const DEVELOPMENT_SEED_DOCUMENT = {
@@ -32,7 +35,10 @@ const DEVELOPMENT_SEED_DOCUMENT = {
     refreshTokenLifespanSeconds: 604800,
     adminAccessTokenLifespanSeconds: 600,
   },
-  registration: { dynamicRegistrationAllowedScopes: ['openid'], cimd: { enabled: true } },
+  registration: {
+    dynamicRegistrationAllowedScopes: ['openid'],
+    cimd: { enabled: true },
+  },
   posture: { maxEnvironmentLaxity: 'development' },
   password: { minScore: 2 },
   sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
@@ -99,9 +105,19 @@ describe('paired sandbox realm integration (real Postgres)', () => {
     } catch (error) {
       let current: unknown = error;
       while (current && typeof current === 'object') {
-        const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
-        if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
-          return { code: candidate.code, constraint: candidate.constraint as string | undefined };
+        const candidate = current as {
+          code?: unknown;
+          constraint?: unknown;
+          cause?: unknown;
+        };
+        if (
+          typeof candidate.code === 'string' &&
+          /^[0-9A-Z]{5}$/.test(candidate.code)
+        ) {
+          return {
+            code: candidate.code,
+            constraint: candidate.constraint as string | undefined,
+          };
         }
         current = candidate.cause;
       }
@@ -132,16 +148,26 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       isOperator: false,
       webauthnRpId: null,
     });
-    expect(host).toMatchObject({ host: 'sandbox.auth.example.com', kind: 'primary' });
+    expect(host).toMatchObject({
+      host: 'sandbox.auth.example.com',
+      kind: 'primary',
+    });
     expect((await repo.findSandboxOf(live))?.id).toBe(realm.id);
     expect(await repo.findSandboxOf(realm.id)).toBeUndefined();
-    expect((await repo.findByHost('sandbox.auth.example.com'))?.realm.id).toBe(realm.id);
+    expect((await repo.findByHost('sandbox.auth.example.com'))?.realm.id).toBe(
+      realm.id
+    );
   });
 
   it('gives a sandbox the staging ceiling whatever the policy seed says', async () => {
     if (!ctx) throw new Error('no ctx');
     const seeded = createRealmsRepository(ctx.database.db, {
-      seeds: { policies: { document: DEVELOPMENT_SEED_DOCUMENT, schemaVersion: '1-rc.0' } },
+      seeds: {
+        policies: {
+          document: DEVELOPMENT_SEED_DOCUMENT,
+          schemaVersion: '1-rc.0',
+        },
+      },
     });
     const live = (
       await seeded.createWithPrimaryHost(
@@ -153,7 +179,10 @@ describe('paired sandbox realm integration (real Postgres)', () => {
 
     const { realm } = await sandboxOn(live.id, 'sandbox.example.com', seeded);
 
-    expect(realm).toMatchObject({ maxEnvironmentLaxity: 'staging', policiesVersion: 1 });
+    expect(realm).toMatchObject({
+      maxEnvironmentLaxity: 'staging',
+      policiesVersion: 1,
+    });
   });
 
   describe('a live realm has one sandbox', () => {
@@ -164,10 +193,12 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       const second = sandboxOn(live, 'sandbox-2.example.com');
       await expect(second).rejects.toBeInstanceOf(SandboxPairingError);
       await expect(second).rejects.toMatchObject({ rule: 'one_sandbox' });
-      expect(await pgError(insertRealm({ sandbox_of_realm_id: live }))).toEqual({
-        code: '23505',
-        constraint: 'idx_realms_sandbox_of_realm_id',
-      });
+      expect(await pgError(insertRealm({ sandbox_of_realm_id: live }))).toEqual(
+        {
+          code: '23505',
+          constraint: 'idx_realms_sandbox_of_realm_id',
+        }
+      );
       // Rolled back whole: the second sandbox left no host behind.
       expect(await repo.findByHost('sandbox-2.example.com')).toBeUndefined();
     });
@@ -186,7 +217,9 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       ]) {
         const taken = sandboxOn(live, host);
         await expect(taken).rejects.toBeInstanceOf(UniqueConstraintError);
-        await expect(taken).rejects.toMatchObject({ constraint: 'realm_hosts_pkey' });
+        await expect(taken).rejects.toMatchObject({
+          constraint: 'realm_hosts_pkey',
+        });
       }
       expect(await repo.findSandboxOf(live)).toBeUndefined();
 
@@ -208,8 +241,12 @@ describe('paired sandbox realm integration (real Postgres)', () => {
 
       const nested = sandboxOn(sandbox.id, 'nested.example.com');
       await expect(nested).rejects.toBeInstanceOf(SandboxPairingError);
-      await expect(nested).rejects.toMatchObject({ rule: 'sandbox_of_sandbox' });
-      expect(await pgError(insertRealm({ sandbox_of_realm_id: sandbox.id }))).toEqual({
+      await expect(nested).rejects.toMatchObject({
+        rule: 'sandbox_of_sandbox',
+      });
+      expect(
+        await pgError(insertRealm({ sandbox_of_realm_id: sandbox.id }))
+      ).toEqual({
         code: '23514',
         constraint: 'realms_sandbox_of_sandbox',
       });
@@ -217,7 +254,9 @@ describe('paired sandbox realm integration (real Postgres)', () => {
 
     it('refuses a realm paired with itself', async () => {
       const id = '0190a000-0000-7000-8000-000000000001';
-      expect(await pgError(insertRealm({ id, sandbox_of_realm_id: id }))).toEqual({
+      expect(
+        await pgError(insertRealm({ id, sandbox_of_realm_id: id }))
+      ).toEqual({
         code: '23514',
         constraint: 'realms_sandbox_not_self',
       });
@@ -230,7 +269,9 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       const paired = sandboxOn(operator, 'sandbox.example.com');
       await expect(paired).rejects.toBeInstanceOf(SandboxPairingError);
       await expect(paired).rejects.toMatchObject({ rule: 'operator' });
-      expect(await pgError(insertRealm({ sandbox_of_realm_id: operator }))).toEqual({
+      expect(
+        await pgError(insertRealm({ sandbox_of_realm_id: operator }))
+      ).toEqual({
         code: '23514',
         constraint: 'realms_sandbox_of_operator',
       });
@@ -243,17 +284,27 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       await expect(repo.setOperator(sandbox.id, true)).rejects.toMatchObject({
         rule: 'operator',
       });
-      await expect(repo.setOperator(live, true)).rejects.toMatchObject({ rule: 'operator' });
+      await expect(repo.setOperator(live, true)).rejects.toMatchObject({
+        rule: 'operator',
+      });
       expect(
-        await pgError(pool().query('UPDATE realms SET is_operator = true WHERE id = $1', [live]))
+        await pgError(
+          pool().query('UPDATE realms SET is_operator = true WHERE id = $1', [
+            live,
+          ])
+        )
       ).toEqual({ code: '23514', constraint: 'realms_sandbox_of_operator' });
       expect(await repo.findOperator()).toBeUndefined();
     });
 
     it('refuses a live realm that does not exist', async () => {
       const missing = '0190a000-0000-7000-8000-0000000000ff';
-      await expect(sandboxOn(missing, 'sandbox.example.com')).rejects.toBeInstanceOf(NotFoundError);
-      expect(await pgError(insertRealm({ sandbox_of_realm_id: missing }))).toEqual({
+      await expect(
+        sandboxOn(missing, 'sandbox.example.com')
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(
+        await pgError(insertRealm({ sandbox_of_realm_id: missing }))
+      ).toEqual({
         code: '23503',
         constraint: 'realms_sandbox_of_realm_id_realms_id_fk',
       });
@@ -265,7 +316,9 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       const live = await liveRealmOn('auth.example.com');
       const first = '0190a000-0000-7000-8000-0000000000a1';
       const second = '0190a000-0000-7000-8000-0000000000a2';
-      const twoRows = (rows: readonly (readonly [string, string | null, boolean])[]) =>
+      const twoRows = (
+        rows: readonly (readonly [string, string | null, boolean])[]
+      ) =>
         pool().query(
           `INSERT INTO realms (id, name, sandbox_of_realm_id, is_operator)
            VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)`,
@@ -285,7 +338,10 @@ describe('paired sandbox realm integration (real Postgres)', () => {
             [first, live, false],
           ])
         )
-      ).toEqual({ code: '23503', constraint: 'realms_sandbox_of_realm_id_realms_id_fk' });
+      ).toEqual({
+        code: '23503',
+        constraint: 'realms_sandbox_of_realm_id_realms_id_fk',
+      });
       // A sandbox of the operator realm, the operator realm written second.
       expect(
         await pgError(
@@ -294,7 +350,10 @@ describe('paired sandbox realm integration (real Postgres)', () => {
             [first, null, true],
           ])
         )
-      ).toEqual({ code: '23503', constraint: 'realms_sandbox_of_realm_id_realms_id_fk' });
+      ).toEqual({
+        code: '23503',
+        constraint: 'realms_sandbox_of_realm_id_realms_id_fk',
+      });
       // Written first, the operator realm is read, and refused as one.
       expect(
         await pgError(
@@ -329,9 +388,15 @@ describe('paired sandbox realm integration (real Postgres)', () => {
     ] as const) {
       expect(
         await pgError(
-          pool().query('UPDATE realms SET sandbox_of_realm_id = $2 WHERE id = $1', [id, value])
+          pool().query(
+            'UPDATE realms SET sandbox_of_realm_id = $2 WHERE id = $1',
+            [id, value]
+          )
         )
-      ).toEqual({ code: '23514', constraint: 'realms_sandbox_pairing_permanent' });
+      ).toEqual({
+        code: '23514',
+        constraint: 'realms_sandbox_pairing_permanent',
+      });
     }
 
     // The repository's update drops the pairing, even from an untyped caller.
@@ -341,7 +406,10 @@ describe('paired sandbox realm integration (real Postgres)', () => {
     } as never);
     expect(updated).toMatchObject({ name: 'renamed', sandboxOfRealmId: live });
     // Its create does too: a sandbox is made by createSandboxWithPrimaryHost alone.
-    const created = await repo.create({ name: unique('plain'), sandboxOfRealmId: live } as never);
+    const created = await repo.create({
+      name: unique('plain'),
+      sandboxOfRealmId: live,
+    } as never);
     expect(created.sandboxOfRealmId).toBeNull();
   });
 
@@ -363,21 +431,26 @@ describe('paired sandbox realm integration (real Postgres)', () => {
       await expect(written).rejects.toMatchObject({ rule: 'ceiling' });
       expect(
         await pgError(
-          pool().query(`UPDATE realms SET max_environment_laxity = 'development' WHERE id = $1`, [
-            sandbox.id,
-          ])
+          pool().query(
+            `UPDATE realms SET max_environment_laxity = 'development' WHERE id = $1`,
+            [sandbox.id]
+          )
         )
       ).toEqual({ code: '23514', constraint: 'realms_sandbox_ceiling' });
       expect(
         await pgError(
-          insertRealm({ sandbox_of_realm_id: live, max_environment_laxity: 'development' })
+          insertRealm({
+            sandbox_of_realm_id: live,
+            max_environment_laxity: 'development',
+          })
         )
       ).toEqual({ code: '23514', constraint: 'realms_sandbox_ceiling' });
 
       // Staging and production stay allowed, and a live realm may be development.
-      await pool().query(`UPDATE realms SET max_environment_laxity = 'production' WHERE id = $1`, [
-        sandbox.id,
-      ]);
+      await pool().query(
+        `UPDATE realms SET max_environment_laxity = 'production' WHERE id = $1`,
+        [sandbox.id]
+      );
       const liveWrite = await repo.writePolicies(live, {
         document,
         schemaVersion: '1-rc.0',
@@ -394,9 +467,13 @@ describe('paired sandbox realm integration (real Postgres)', () => {
 
       const deleted = repo.delete(live);
       await expect(deleted).rejects.toBeInstanceOf(SandboxPairingError);
-      await expect(deleted).rejects.toMatchObject({ rule: 'live_realm_has_sandbox' });
+      await expect(deleted).rejects.toMatchObject({
+        rule: 'live_realm_has_sandbox',
+      });
       // ON DELETE RESTRICT answers with restrict_violation, not foreign_key_violation.
-      expect(await pgError(pool().query('DELETE FROM realms WHERE id = $1', [live]))).toEqual({
+      expect(
+        await pgError(pool().query('DELETE FROM realms WHERE id = $1', [live]))
+      ).toEqual({
         code: '23001',
         constraint: 'realms_sandbox_of_realm_id_realms_id_fk',
       });

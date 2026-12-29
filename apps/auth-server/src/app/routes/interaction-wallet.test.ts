@@ -14,9 +14,23 @@ import {
   WALLET_LINK_START_PATH,
   WALLET_RETURN_PATH,
 } from '@qauth-labs/shared-interaction-contract';
-import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import Fastify, {
+  type FastifyInstance,
+  type LightMyRequestResponse,
+} from 'fastify';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 /**
  * WALLET SIGN-IN AND WALLET LINK AS STEPS OF AN INTERACTION (#620; #238, #239,
@@ -65,9 +79,13 @@ const { envMock } = vi.hoisted(() => ({
 vi.mock('../../config/env', () => ({ env: envMock }));
 
 vi.mock('../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 // Device recognition has its own tests (helpers/sign-in-device.test.ts);
@@ -88,14 +106,22 @@ vi.mock('../helpers/wallet-presentation', () => ({
  * runs it, and a wallet's proof, which completes the sign-in unless a test
  * says otherwise.
  */
-const engine = vi.hoisted(() => ({ advance: vi.fn(), completeWallet: vi.fn() }));
-
-vi.mock('@qauth-labs/fastify-plugin-sign-in-engine', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@qauth-labs/fastify-plugin-sign-in-engine')>()),
-  createCheckedSignInEngine: vi.fn(() => engine),
-  createRepositoryAccountDirectory: vi.fn(() => ({})),
-  createArgon2PasswordVerifier: vi.fn(() => ({})),
+const engine = vi.hoisted(() => ({
+  advance: vi.fn(),
+  completeWallet: vi.fn(),
 }));
+
+vi.mock(
+  '@qauth-labs/fastify-plugin-sign-in-engine',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@qauth-labs/fastify-plugin-sign-in-engine')
+    >()),
+    createCheckedSignInEngine: vi.fn(() => engine),
+    createRepositoryAccountDirectory: vi.fn(() => ({})),
+    createArgon2PasswordVerifier: vi.fn(() => ({})),
+  })
+);
 
 vi.mock('../helpers/password-attempts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../helpers/password-attempts')>()),
@@ -111,11 +137,14 @@ vi.mock('../helpers/account-policies', () => ({
   accountPoliciesOf: vi.fn(() => ({ requireVerifiedAccount: true })),
 }));
 
-const CODE_LOCATION = 'https://notes.example.com/callback?code=c0de&state=af0ifjsldkj';
+const CODE_LOCATION =
+  'https://notes.example.com/callback?code=c0de&state=af0ifjsldkj';
 const finishAuthorization = vi.hoisted(() => vi.fn());
 
 vi.mock('../helpers/authorization-interaction', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../helpers/authorization-interaction')>()),
+  ...(await importOriginal<
+    typeof import('../helpers/authorization-interaction')
+  >()),
   finishAuthorization,
 }));
 
@@ -168,7 +197,10 @@ import interactionApi, { carriesCredential } from './interaction-api';
 import interactionWallet from './interaction-wallet';
 
 const REALM = testRealm({ id: '22222222-2222-4222-8222-222222222222' });
-const OTHER_REALM = testRealm({ id: '33333333-3333-4333-8333-333333333333', name: 'other' });
+const OTHER_REALM = testRealm({
+  id: '33333333-3333-4333-8333-333333333333',
+  name: 'other',
+});
 const ORIGIN = 'https://auth.example.com';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER_ID = '55555555-5555-4555-8555-555555555555';
@@ -237,8 +269,14 @@ const PRESENTED: PresentedWalletLink = {
   accountIdentifier: IDENTIFIER_VALUE,
 };
 
-const NONCES = { cspNonce: 'test-style-nonce', scriptNonce: 'test-script-nonce' };
-const REFUSAL_PAGE = walletReturnRefusalPage({ ...NONCES, returnPath: WALLET_RETURN_PATH });
+const NONCES = {
+  cspNonce: 'test-style-nonce',
+  scriptNonce: 'test-script-nonce',
+};
+const REFUSAL_PAGE = walletReturnRefusalPage({
+  ...NONCES,
+  returnPath: WALLET_RETURN_PATH,
+});
 
 let app: FastifyInstance;
 let sessions: BrowserSessionFixture;
@@ -262,7 +300,10 @@ interface StartOptions {
   readonly step?: InteractionStep;
 }
 
-async function buildApp(realm = REALM, start: StartOptions = {}): Promise<FastifyInstance> {
+async function buildApp(
+  realm = REALM,
+  start: StartOptions = {}
+): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
   instance.setValidatorCompiler(validatorCompiler);
   instance.setSerializerCompiler(serializerCompiler);
@@ -293,7 +334,10 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
     'policyStore',
     testStepReadPolicyStore(REALM) as unknown as FastifyInstance['policyStore']
   );
-  instance.decorate('signer', sessions.signer as unknown as FastifyInstance['signer']);
+  instance.decorate(
+    'signer',
+    sessions.signer as unknown as FastifyInstance['signer']
+  );
   instance.decorate('providerRegistry', {
     has: () => true,
     resolve: vi.fn(),
@@ -311,7 +355,9 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
     sessions: {
       findById: vi.fn(async (realmId: string, sid: string) => {
         const live = await sessions.service.get({ realmId, sid });
-        return live === null ? undefined : { ...live, amr: signedInBy, newCredentialIds: [] };
+        return live === null
+          ? undefined
+          : { ...live, amr: signedInBy, newCredentialIds: [] };
       }),
     },
     realmUpstreamProviders: { listByRealm: vi.fn(async () => []) },
@@ -321,7 +367,8 @@ async function buildApp(realm = REALM, start: StartOptions = {}): Promise<Fastif
       // unknown, expired and replayed are one answer.
       redeemResponseCode: vi.fn(async (_realmId: string, digest: string) => {
         const entry = codes.get(digest);
-        if (entry === undefined || entry.expiresAt <= Date.now()) return undefined;
+        if (entry === undefined || entry.expiresAt <= Date.now())
+          return undefined;
         codes.delete(digest);
         return { stateHash: entry.stateHash };
       }),
@@ -377,7 +424,9 @@ class Browser {
   }
 
   get headers(): Record<string, string> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     return cookie.length === 0 ? {} : { cookie };
   }
 
@@ -406,7 +455,8 @@ class Browser {
 
   /** A navigation a wallet app makes: no page of this origin started it. */
   async follow(code: string | undefined): Promise<LightMyRequestResponse> {
-    const query = code === undefined ? '' : `?response_code=${encodeURIComponent(code)}`;
+    const query =
+      code === undefined ? '' : `?response_code=${encodeURIComponent(code)}`;
     return this.absorb(
       await app.inject({
         method: 'GET',
@@ -424,7 +474,10 @@ class Browser {
   ): Promise<LightMyRequestResponse> {
     const token = /name="token" value="([^"]+)"/.exec(page.body)?.[1];
     assert.isDefined(token, page.body);
-    return this.postConfirmation(new URLSearchParams({ token, decision }).toString(), headers);
+    return this.postConfirmation(
+      new URLSearchParams({ token, decision }).toString(),
+      headers
+    );
   }
 
   async postConfirmation(
@@ -460,12 +513,18 @@ class Browser {
   }
 
   /** Answer the step `id` stands at, as the page's script does. */
-  async answer(id: string, body: Record<string, unknown>): Promise<LightMyRequestResponse> {
+  async answer(
+    id: string,
+    body: Record<string, unknown>
+  ): Promise<LightMyRequestResponse> {
     const { csrf } = await this.read(id);
     return this.send(id, { csrf, ...body });
   }
 
-  async send(id: string, body: Record<string, unknown>): Promise<LightMyRequestResponse> {
+  async send(
+    id: string,
+    body: Record<string, unknown>
+  ): Promise<LightMyRequestResponse> {
     return this.absorb(
       await app.inject({
         method: 'POST',
@@ -484,7 +543,10 @@ class Browser {
   async personal(id: string): Promise<unknown> {
     const response = await this.get(`${INTERACTION_API_PREFIX}/${id}/personal`);
     expect(response.statusCode, response.body).toBe(200);
-    const { step, data } = response.json() as { step: string; data: Record<string, unknown> };
+    const { step, data } = response.json() as {
+      step: string;
+      data: Record<string, unknown>;
+    };
     return data[step];
   }
 
@@ -500,14 +562,24 @@ function setCookies(response: LightMyRequestResponse): string[] {
 
 /** Whether `response` signed the browser in. */
 function signsIn(response: LightMyRequestResponse): boolean {
-  return setCookies(response).some((line) => line.startsWith(`${SESSION_COOKIE_NAME}=`));
+  return setCookies(response).some((line) =>
+    line.startsWith(`${SESSION_COOKIE_NAME}=`)
+  );
 }
 
 /** The one flow record stored since `known`, with its handle. */
-function newFlow(known: ReadonlySet<string>): { handle: string; flow: WalletLoginFlow } {
-  const entry = [...store].find(([key]) => key.startsWith('wallet-login:') && !known.has(key));
+function newFlow(known: ReadonlySet<string>): {
+  handle: string;
+  flow: WalletLoginFlow;
+} {
+  const entry = [...store].find(
+    ([key]) => key.startsWith('wallet-login:') && !known.has(key)
+  );
   if (entry === undefined) throw new Error('no wallet flow was stored');
-  return { handle: entry[0].slice('wallet-login:'.length), flow: entry[1] as WalletLoginFlow };
+  return {
+    handle: entry[0].slice('wallet-login:'.length),
+    flow: entry[1] as WalletLoginFlow,
+  };
 }
 
 interface Presentation {
@@ -536,13 +608,19 @@ async function startSignIn(
 }
 
 /** Open the link's start signed in, confirm, and stand at `wallet_presentation`. */
-async function startLink(browser = new Browser(), userId = USER_ID): Promise<Presentation> {
+async function startLink(
+  browser = new Browser(),
+  userId = USER_ID
+): Promise<Presentation> {
   await browser.signIn(userId);
   const opened = await browser.get(WALLET_LINK_START_PATH);
   expect(opened.statusCode, opened.body).toBe(303);
   const id = String(opened.headers['location']).split('/').at(-1) as string;
   const known = new Set(store.keys());
-  const response = await browser.answer(id, { type: WALLET_LINK, device: 'this' });
+  const response = await browser.answer(id, {
+    type: WALLET_LINK,
+    device: 'this',
+  });
   expect(response.statusCode, response.body).toBe(200);
   return { browser, id, ...newFlow(known) };
 }
@@ -566,23 +644,30 @@ function responseCode(
   expiresAt = Date.now() + WALLET_RETURN_CODE_TTL_MS
 ): string {
   const code = generateOid4vpResponseCode();
-  codes.set(hashOid4vpResponseCode(code), { stateHash: flow.stateHash, expiresAt });
+  codes.set(hashOid4vpResponseCode(code), {
+    stateHash: flow.stateHash,
+    expiresAt,
+  });
   return code;
 }
 
 /** Stub the link as `linkWalletPresentation` completes one: its event joins the transaction. */
 function linkAs(resolution: WalletLinked): void {
-  vi.mocked(linkWalletPresentation).mockImplementation(async (_fastify, input) => {
-    await input.onLinked?.({} as WalletLinkTransaction, resolution);
-    return resolution;
-  });
+  vi.mocked(linkWalletPresentation).mockImplementation(
+    async (_fastify, input) => {
+      await input.onLinked?.({} as WalletLinkTransaction, resolution);
+      return resolution;
+    }
+  );
 }
 
 /** The recorded events but the interaction's own (`interaction.*`), in order. */
 function events(): Parameters<typeof emitUserEvent>[] {
   return vi
     .mocked(emitUserEvent)
-    .mock.calls.filter(([, type]) => !type.startsWith('urn:qauth:event:interaction.'));
+    .mock.calls.filter(
+      ([, type]) => !type.startsWith('urn:qauth:event:interaction.')
+    );
 }
 
 function eventTypes(): string[] {
@@ -607,24 +692,34 @@ beforeEach(async () => {
   warnings = [];
   sessions = createBrowserSessionFixture();
   redis = createMemoryInteractionRedis(sessions.redis);
-  findById = vi.fn(async (realmId: string, id: string) => ({ id, realmId, enabled: true }));
+  findById = vi.fn(async (realmId: string, id: string) => ({
+    id,
+    realmId,
+    enabled: true,
+  }));
   createRow = vi.fn(async (row: unknown) => row);
   updateLastLogin = vi.fn(async () => undefined);
   findCredential = vi.fn(async () => undefined);
   held = [{ providerType: 'password', realmId: REALM.id, createdAt: 0 }];
   signedInBy = ['pwd'];
   engine.advance.mockReset().mockResolvedValue(FIRST_ROUND);
-  engine.completeWallet.mockReset().mockImplementation(async (proof: WalletProof) => {
-    const { userId, ...wallet } = proof;
-    return {
-      kind: 'complete',
-      transaction: null,
-      signIn: { subject: userId, amr: [], authTime: Date.now(), wallet },
-    };
-  });
+  engine.completeWallet
+    .mockReset()
+    .mockImplementation(async (proof: WalletProof) => {
+      const { userId, ...wallet } = proof;
+      return {
+        kind: 'complete',
+        transaction: null,
+        signIn: { subject: userId, amr: [], authTime: Date.now(), wallet },
+      };
+    });
   finishAuthorization.mockReset().mockResolvedValue(CODE_LOCATION);
-  vi.mocked(resolveWalletPresentation).mockReset().mockResolvedValue({ status: 'rejected' });
-  vi.mocked(linkWalletPresentation).mockReset().mockResolvedValue({ status: 'rejected' });
+  vi.mocked(resolveWalletPresentation)
+    .mockReset()
+    .mockResolvedValue({ status: 'rejected' });
+  vi.mocked(linkWalletPresentation)
+    .mockReset()
+    .mockResolvedValue({ status: 'rejected' });
   vi.mocked(previewWalletLink).mockReset().mockResolvedValue(PRESENTED);
   app = await buildApp();
 });
@@ -654,25 +749,30 @@ describe('wallet sign-in: the capability check (#296, #299, #620)', () => {
     ['wallet federation is off', { WALLET_FEDERATION_ENABLED: false }],
     ['no verifier profile is selected', { OID4VP_VERIFIER_PROFILE: undefined }],
     ['no credential type is set', { OID4VP_REQUESTED_VCT: undefined }],
-  ])('offers no wallet, and takes no answer for one, when %s', async (_label, change) => {
-    Object.assign(envMock, change);
-    await rebuild();
-    const browser = new Browser();
-    const id = await browser.start();
-    const view = await browser.read(id);
-    expect(view.alternatives).not.toContain(WALLET);
+  ])(
+    'offers no wallet, and takes no answer for one, when %s',
+    async (_label, change) => {
+      Object.assign(envMock, change);
+      await rebuild();
+      const browser = new Browser();
+      const id = await browser.start();
+      const view = await browser.read(id);
+      expect(view.alternatives).not.toContain(WALLET);
 
-    const refused = await browser.send(id, { type: WALLET, csrf: view.csrf });
-    expect(refused.statusCode).toBe(400);
-    expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
-    expect(createRow).not.toHaveBeenCalled();
-  });
+      const refused = await browser.send(id, { type: WALLET, csrf: view.csrf });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
+      expect(createRow).not.toHaveBeenCalled();
+    }
+  );
 
   it('registers neither route when wallet federation is off', async () => {
     Object.assign(envMock, { WALLET_FEDERATION_ENABLED: false });
     await rebuild();
     const browser = new Browser();
-    expect((await browser.follow(generateOid4vpResponseCode())).statusCode).toBe(404);
+    expect(
+      (await browser.follow(generateOid4vpResponseCode())).statusCode
+    ).toBe(404);
     expect((await browser.get(WALLET_LINK_START_PATH)).statusCode).toBe(404);
   });
 
@@ -681,7 +781,11 @@ describe('wallet sign-in: the capability check (#296, #299, #620)', () => {
     const id = await browser.start();
     await browser.answer(id, { type: WALLET });
     envMock.OID4VP_REQUESTED_VCT = undefined;
-    await browser.answer(id, { type: WALLET, login_hint: IDENTIFIER_VALUE, device: 'other' });
+    await browser.answer(id, {
+      type: WALLET,
+      login_hint: IDENTIFIER_VALUE,
+      device: 'other',
+    });
     expect(outcomeOf(await browser.read(id))).toBe('unavailable');
     expect(createRow).not.toHaveBeenCalled();
     // And going on is the way back to the sign-in's first step.
@@ -692,7 +796,9 @@ describe('wallet sign-in: the capability check (#296, #299, #620)', () => {
   it('offers no wallet where it would drop what the interaction is for: a registration', async () => {
     await rebuild(REALM, { request: { prompt: 'create' } });
     const browser = new Browser();
-    expect((await browser.read(await browser.start())).alternatives).not.toContain(WALLET);
+    expect(
+      (await browser.read(await browser.start())).alternatives
+    ).not.toContain(WALLET);
   });
 });
 
@@ -712,18 +818,23 @@ describe('wallet sign-in: the asserted identifier (ADR-009 §1)', () => {
     ['an empty identifier', { login_hint: '', device: 'other' }],
     ['no device', { login_hint: IDENTIFIER_VALUE }],
     ['an unknown device', { login_hint: IDENTIFIER_VALUE, device: 'phone' }],
-  ])('refuses a start with %s: there is no usernameless wallet sign-in', async (_label, fields) => {
-    const browser = new Browser();
-    const id = await browser.start();
-    await browser.answer(id, { type: WALLET });
-    const response = await browser.answer(id, { type: WALLET, ...fields });
-    expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 'invalid_answer' });
-    expect(createRow).not.toHaveBeenCalled();
-  });
+  ])(
+    'refuses a start with %s: there is no usernameless wallet sign-in',
+    async (_label, fields) => {
+      const browser = new Browser();
+      const id = await browser.start();
+      await browser.answer(id, { type: WALLET });
+      const response = await browser.answer(id, { type: WALLET, ...fields });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: 'invalid_answer' });
+      expect(createRow).not.toHaveBeenCalled();
+    }
+  );
 
   it('normalizes the asserted identifier the way the password provider does', async () => {
-    const { flow } = await startSignIn('other', { loginHint: '  Alice@Example.COM ' });
+    const { flow } = await startSignIn('other', {
+      loginHint: '  Alice@Example.COM ',
+    });
     expect(flow.assertedIdentifier).toBe(IDENTIFIER_VALUE);
   });
 
@@ -731,8 +842,12 @@ describe('wallet sign-in: the asserted identifier (ADR-009 §1)', () => {
     const { browser, id } = await startSignIn('other');
     expect(findCredential).not.toHaveBeenCalled();
     expect(findById).not.toHaveBeenCalled();
-    expect(JSON.stringify(await browser.personal(id))).not.toContain(IDENTIFIER_VALUE);
-    expect(JSON.stringify(await browser.read(id))).not.toContain(IDENTIFIER_VALUE);
+    expect(JSON.stringify(await browser.personal(id))).not.toContain(
+      IDENTIFIER_VALUE
+    );
+    expect(JSON.stringify(await browser.read(id))).not.toContain(
+      IDENTIFIER_VALUE
+    );
   });
 });
 
@@ -759,19 +874,27 @@ describe('wallet sign-in: the request the page shows', () => {
 
   it('gives the link of the request for a wallet on this device, and draws no QR code', async () => {
     const { browser, id, flow } = await startSignIn('this');
-    expect(await browser.personal(id)).toEqual({ invocation_uri: flow.invocationUri });
+    expect(await browser.personal(id)).toEqual({
+      invocation_uri: flow.invocationUri,
+    });
     expect(flow.invocationUri).toMatch(/^openid4vp:\/\//);
-    expect((await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`)).statusCode).toBe(410);
+    expect(
+      (await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`)).statusCode
+    ).toBe(410);
   });
 
   it('shows neither to another browser, nor in the step read', async () => {
     const { browser, id, flow } = await startSignIn('this');
     const stranger = new Browser();
     for (const path of ['personal', 'qr-code', 'wallet-status']) {
-      const response = await stranger.get(`${INTERACTION_API_PREFIX}/${id}/${path}`);
+      const response = await stranger.get(
+        `${INTERACTION_API_PREFIX}/${id}/${path}`
+      );
       expect(response.statusCode, path).toBe(410);
     }
-    const state = new URL(flow.invocationUri).searchParams.get('state') as string;
+    const state = new URL(flow.invocationUri).searchParams.get(
+      'state'
+    ) as string;
     expect(JSON.stringify(await browser.read(id))).not.toContain(state);
   });
 
@@ -781,23 +904,35 @@ describe('wallet sign-in: the request the page shows', () => {
   ])('says a request that is %s cannot be shown', async (_label, endpoint) => {
     envMock.OID4VP_WALLET_INVOCATION_ENDPOINT = endpoint;
     const { browser, id } = await startSignIn('this');
-    expect((await browser.read(id)).params[PRESENTATION]).toMatchObject({ presentable: false });
+    expect((await browser.read(id)).params[PRESENTATION]).toMatchObject({
+      presentable: false,
+    });
     expect(await browser.personal(id)).toEqual({});
   });
 
   it.each([
     ['any QR code', 4000],
     ['the largest QR code the contract holds', 1060],
-  ])('says a request too large for %s cannot be shown', async (_label, length) => {
-    envMock.OID4VP_WALLET_INVOCATION_ENDPOINT = `openid4vp://${'a'.repeat(length)}`;
-    const { browser, id } = await startSignIn('other');
-    expect((await browser.read(id)).params[PRESENTATION]).toMatchObject({ presentable: false });
-    expect((await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`)).statusCode).toBe(410);
-  });
+  ])(
+    'says a request too large for %s cannot be shown',
+    async (_label, length) => {
+      envMock.OID4VP_WALLET_INVOCATION_ENDPOINT = `openid4vp://${'a'.repeat(length)}`;
+      const { browser, id } = await startSignIn('other');
+      expect((await browser.read(id)).params[PRESENTATION]).toMatchObject({
+        presentable: false,
+      });
+      expect(
+        (await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`))
+          .statusCode
+      ).toBe(410);
+    }
+  );
 
   it('(HAIP 1.0 §5.1) stores the state hashed, with the realm, the profile, the query and the device', async () => {
     const { flow, id } = await startSignIn('this');
-    const state = new URL(flow.invocationUri).searchParams.get('state') as string;
+    const state = new URL(flow.invocationUri).searchParams.get(
+      'state'
+    ) as string;
     const row = createRow.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(row).toMatchObject({
       realmId: REALM.id,
@@ -808,7 +943,11 @@ describe('wallet sign-in: the request the page shows', () => {
       dcqlQuery: flow.dcqlQuery,
     });
     expect(JSON.stringify(row)).not.toContain(state);
-    expect(flow).toMatchObject({ realmId: REALM.id, sameDevice: true, interactionId: id });
+    expect(flow).toMatchObject({
+      realmId: REALM.id,
+      sameDevice: true,
+      interactionId: id,
+    });
   });
 
   it('refuses the start, and keeps the step, while the signer is away', async () => {
@@ -830,12 +969,20 @@ describe('wallet sign-in: the request the page shows', () => {
     const id = await browser.start();
     await browser.answer(id, { type: WALLET });
     createRow.mockRejectedValueOnce(new Error('no such column'));
-    await browser.answer(id, { type: WALLET, login_hint: IDENTIFIER_VALUE, device: 'other' });
+    await browser.answer(id, {
+      type: WALLET,
+      login_hint: IDENTIFIER_VALUE,
+      device: 'other',
+    });
     expect(outcomeOf(await browser.read(id))).toBe('unavailable');
   });
 
   it('counts the start of a presentation as a credential round, for the sign-in rate limit', () => {
-    const start = { type: WALLET, login_hint: IDENTIFIER_VALUE, device: 'other' };
+    const start = {
+      type: WALLET,
+      login_hint: IDENTIFIER_VALUE,
+      device: 'other',
+    };
     expect(carriesCredential(start)).toBe(true);
     expect(carriesCredential({ type: WALLET })).toBe(false);
     expect(carriesCredential({ type: PRESENTATION })).toBe(false);
@@ -865,7 +1012,9 @@ describe('wallet sign-in: a wallet on another device', () => {
     expect((await browser.read(id)).step).toBe(PRESENTATION);
     expect(store.has(`wallet-login:${handle}`)).toBe(true);
     // And the request is still the one on the screen.
-    expect((await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`)).statusCode).toBe(200);
+    expect(
+      (await browser.get(`${INTERACTION_API_PREFIX}/${id}/qr-code`)).statusCode
+    ).toBe(200);
   });
 
   it('completes the sign-in, and the request, once the credential proves the account', async () => {
@@ -875,17 +1024,23 @@ describe('wallet sign-in: a wallet on another device', () => {
     const before = Date.now();
     const response = await browser.answer(id, { type: PRESENTATION });
 
-    expect(response.json()).toEqual({ result: 'redirect', location: CODE_LOCATION });
+    expect(response.json()).toEqual({
+      result: 'redirect',
+      location: CODE_LOCATION,
+    });
     expect(signsIn(response)).toBe(true);
     // Every input the presentation is checked against is this server's.
-    expect(resolveWalletPresentation).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
-      realmId: REALM.id,
-      stateHash: flow.stateHash,
-      assertedIdentifier: IDENTIFIER_VALUE,
-      nonce: flow.nonce,
-      clientId: flow.clientId,
-      dcqlQuery: flow.dcqlQuery,
-    });
+    expect(resolveWalletPresentation).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      {
+        realmId: REALM.id,
+        stateHash: flow.stateHash,
+        assertedIdentifier: IDENTIFIER_VALUE,
+        nonce: flow.nonce,
+        clientId: flow.clientId,
+        dcqlQuery: flow.dcqlQuery,
+      }
+    );
     // One new session through the session service (#488), in the realm.
     expect(sessions.service.create).toHaveBeenCalledOnce();
     const input = defined(sessions.service.create.mock.calls[0])[0];
@@ -914,7 +1069,12 @@ describe('wallet sign-in: a wallet on another device', () => {
           sid,
           authenticatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
         },
-        { realmId: REALM.id, userId: USER_ID, clientId: 'notes-app', actor: 'user' },
+        {
+          realmId: REALM.id,
+          userId: USER_ID,
+          clientId: 'notes-app',
+          actor: 'user',
+        },
       ],
     ]);
     expect(updateLastLogin).toHaveBeenCalledExactlyOnceWith(REALM.id, USER_ID);
@@ -944,7 +1104,8 @@ describe('wallet sign-in: a wallet on another device', () => {
     wallet(flow);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     await browser.answer(id, { type: PRESENTATION });
-    const created = await defined(sessions.service.create.mock.results[0]).value;
+    const created = await defined(sessions.service.create.mock.results[0])
+      .value;
     expect(created.sid).not.toBe(fixed);
     // The credential's `external_sub` is kept for the consent screen.
     await expect(sessions.sideRecord(created)).resolves.toMatchObject({
@@ -960,16 +1121,25 @@ describe('wallet sign-in: a wallet on another device', () => {
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     vi.useFakeTimers({ toFake: ['Date'] });
     const beforeRead = Date.now();
-    engine.completeWallet.mockImplementation(async ({ userId, ...proved }: WalletProof) => {
-      vi.setSystemTime(Date.now() + 5_000);
-      return {
-        kind: 'complete',
-        transaction: null,
-        signIn: { subject: userId, amr: [], authTime: Date.now(), wallet: proved },
-      };
-    });
+    engine.completeWallet.mockImplementation(
+      async ({ userId, ...proved }: WalletProof) => {
+        vi.setSystemTime(Date.now() + 5_000);
+        return {
+          kind: 'complete',
+          transaction: null,
+          signIn: {
+            subject: userId,
+            amr: [],
+            authTime: Date.now(),
+            wallet: proved,
+          },
+        };
+      }
+    );
     await browser.answer(id, { type: PRESENTATION });
-    expect(sessions.service.create.mock.calls[0]?.[0].issuedAt).toBe(beforeRead);
+    expect(sessions.service.create.mock.calls[0]?.[0].issuedAt).toBe(
+      beforeRead
+    );
   });
 
   it('fails with the flow still there, and signs nobody in, when the cookie keys cannot be read (#493)', async () => {
@@ -980,7 +1150,9 @@ describe('wallet sign-in: a wallet on another device', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     // The keys this process read are due for a refresh, and the signer is down.
     vi.setSystemTime(Date.now() + 61_000);
-    sessions.signer.getCookieSecrets.mockRejectedValue(new TemporarilyUnavailableError(60));
+    sessions.signer.getCookieSecrets.mockRejectedValue(
+      new TemporarilyUnavailableError(60)
+    );
     const response = await browser.send(id, { type: PRESENTATION, csrf });
     expect(response.statusCode).toBe(503);
     expect(store.has(`wallet-login:${handle}`)).toBe(true);
@@ -1005,7 +1177,9 @@ describe('wallet sign-in: a wallet on another device', () => {
         ...(resolved === undefined ? {} : { assuranceLevel: resolved }),
       } as never);
       await browser.answer(id, { type: PRESENTATION });
-      expect(sessions.service.create.mock.calls[0]?.[0].assuranceLevel).toBe(expected);
+      expect(sessions.service.create.mock.calls[0]?.[0].assuranceLevel).toBe(
+        expected
+      );
     }
   );
 
@@ -1017,7 +1191,9 @@ describe('wallet sign-in: a wallet on another device', () => {
       () => new Promise((resolve) => held.push(resolve))
     );
     const { csrf } = await browser.read(id);
-    const answers = Array.from({ length: 5 }, () => browser.send(id, { type: PRESENTATION, csrf }));
+    const answers = Array.from({ length: 5 }, () =>
+      browser.send(id, { type: PRESENTATION, csrf })
+    );
     await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
     await new Promise((resolve) => setTimeout(resolve, 20));
     for (const release of held) release({ status: 'rejected' });
@@ -1031,8 +1207,16 @@ describe('wallet sign-in: refusals neither enumerate nor leak (#236)', () => {
   it('gives an unresolvable presentation, a disabled or missing user and a wallet error one answer', async () => {
     const views: StepView[] = [];
     const cases: (() => void)[] = [
-      () => vi.mocked(resolveWalletPresentation).mockResolvedValue({ status: 'rejected' }),
-      () => findById.mockResolvedValue({ id: USER_ID, realmId: REALM.id, enabled: false }),
+      () =>
+        vi
+          .mocked(resolveWalletPresentation)
+          .mockResolvedValue({ status: 'rejected' }),
+      () =>
+        findById.mockResolvedValue({
+          id: USER_ID,
+          realmId: REALM.id,
+          enabled: false,
+        }),
       () => findById.mockResolvedValue(undefined),
       () => undefined,
     ];
@@ -1060,36 +1244,53 @@ describe('wallet sign-in: refusals neither enumerate nor leak (#236)', () => {
       SIGN_IN_FAILED_EVENT,
       SIGN_IN_FAILED_EVENT,
     ]);
-    expect(JSON.stringify(events().map(([, , data]) => data))).not.toContain(IDENTIFIER_VALUE);
+    expect(JSON.stringify(events().map(([, , data]) => data))).not.toContain(
+      IDENTIFIER_VALUE
+    );
   });
 
   it.each([
-    ['its flow is gone', ({ handle }: Presentation) => void store.delete(`wallet-login:${handle}`)],
+    [
+      'its flow is gone',
+      ({ handle }: Presentation) => void store.delete(`wallet-login:${handle}`),
+    ],
     [
       'its flow is over',
       ({ handle, flow }: Presentation) =>
-        void store.set(`wallet-login:${handle}`, { ...flow, expiresAt: Date.now() - 1 }),
+        void store.set(`wallet-login:${handle}`, {
+          ...flow,
+          expiresAt: Date.now() - 1,
+        }),
     ],
     [
       'its flow is another realm’s (#489)',
       ({ handle, flow }: Presentation) =>
-        void store.set(`wallet-login:${handle}`, { ...flow, realmId: OTHER_REALM.id }),
+        void store.set(`wallet-login:${handle}`, {
+          ...flow,
+          realmId: OTHER_REALM.id,
+        }),
     ],
     [
       'its flow is another interaction’s',
       ({ handle, flow }: Presentation) =>
-        void store.set(`wallet-login:${handle}`, { ...flow, interactionId: 'A'.repeat(43) }),
+        void store.set(`wallet-login:${handle}`, {
+          ...flow,
+          interactionId: 'A'.repeat(43),
+        }),
     ],
     [
       'the browser lost the binder',
-      ({ browser }: Presentation) => void browser.cookies.delete(WALLET_FLOW_COOKIE_NAME),
+      ({ browser }: Presentation) =>
+        void browser.cookies.delete(WALLET_FLOW_COOKIE_NAME),
     ],
   ])('says the request expired when %s', async (_label, change) => {
     const started = await startSignIn('other');
     wallet(started.flow);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     change(started);
-    const response = await started.browser.answer(started.id, { type: PRESENTATION });
+    const response = await started.browser.answer(started.id, {
+      type: PRESENTATION,
+    });
     expect(signsIn(response)).toBe(false);
     expect(outcomeOf(await started.browser.read(started.id))).toBe('expired');
     expect(resolveWalletPresentation).not.toHaveBeenCalled();
@@ -1123,17 +1324,25 @@ describe('wallet sign-in: refusals neither enumerate nor leak (#236)', () => {
     expect(response.statusCode).toBe(410);
     expect(resolveWalletPresentation).not.toHaveBeenCalled();
     // The browser that started it still completes it.
-    expect(signsIn(await browser.answer(id, { type: PRESENTATION }))).toBe(true);
+    expect(signsIn(await browser.answer(id, { type: PRESENTATION }))).toBe(
+      true
+    );
   });
 
   it('never completes a LINK flow as a sign-in (#238)', async () => {
     const { browser, id, handle, flow } = await startSignIn('other');
-    store.set(`wallet-login:${handle}`, { ...flow, mode: 'link', linkUserId: USER_ID });
+    store.set(`wallet-login:${handle}`, {
+      ...flow,
+      mode: 'link',
+      linkUserId: USER_ID,
+    });
     wallet(flow);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     await browser.answer(id, { type: PRESENTATION });
     expect(outcomeOf(await browser.read(id))).toBe('rejected');
-    expect(warnings).toContain('a wallet LINK flow was submitted to the login path');
+    expect(warnings).toContain(
+      'a wallet LINK flow was submitted to the login path'
+    );
     expect(sessions.service.create).not.toHaveBeenCalled();
   });
 });
@@ -1160,15 +1369,18 @@ describe('wallet sign-in: leaving a presentation', () => {
     expect(store.has(`wallet-login:${handle}`)).toBe(false);
   });
 
-  it.each(['rejected', 'expired'])('starts again after a presentation that was %s', async (how) => {
-    const { browser, id, handle, flow } = await startSignIn('other');
-    if (how === 'rejected') wallet(flow, 'wallet_error');
-    else store.delete(`wallet-login:${handle}`);
-    await browser.answer(id, { type: PRESENTATION });
-    expect(outcomeOf(await browser.read(id))).toBe(how);
-    await browser.answer(id, { type: RESULT });
-    expect((await browser.read(id)).step).toBe(WALLET);
-  });
+  it.each(['rejected', 'expired'])(
+    'starts again after a presentation that was %s',
+    async (how) => {
+      const { browser, id, handle, flow } = await startSignIn('other');
+      if (how === 'rejected') wallet(flow, 'wallet_error');
+      else store.delete(`wallet-login:${handle}`);
+      await browser.answer(id, { type: PRESENTATION });
+      expect(outcomeOf(await browser.read(id))).toBe(how);
+      await browser.answer(id, { type: RESULT });
+      expect((await browser.read(id)).step).toBe(WALLET);
+    }
+  );
 });
 
 describe('wallet sign-in: concurrent flows in one browser', () => {
@@ -1181,8 +1393,12 @@ describe('wallet sign-in: concurrent flows in one browser', () => {
       expect((await browser.status(id)).json()).toEqual({ status: 'pending' });
     }
     wallet(first.flow);
-    expect(signsIn(await browser.answer(first.id, { type: PRESENTATION }))).toBe(true);
-    expect((await browser.status(second.id)).json()).toEqual({ status: 'pending' });
+    expect(
+      signsIn(await browser.answer(first.id, { type: PRESENTATION }))
+    ).toBe(true);
+    expect((await browser.status(second.id)).json()).toEqual({
+      status: 'pending',
+    });
     wallet(second.flow);
     const done = await browser.answer(second.id, { type: PRESENTATION });
     expect(done.json()).toMatchObject({ result: 'redirect' });
@@ -1262,7 +1478,11 @@ describe('the return leg (#405, ADR-013)', () => {
     );
     expect(landed.body).toContain('history.replaceState');
     // The binding is not dropped, and the flow is terminal.
-    expect(setCookies(landed).some((line) => line.startsWith(WALLET_FLOW_COOKIE_NAME))).toBe(false);
+    expect(
+      setCookies(landed).some((line) =>
+        line.startsWith(WALLET_FLOW_COOKIE_NAME)
+      )
+    ).toBe(false);
     expect(store.has(`wallet-login:${handle}`)).toBe(false);
     expect(store.has(`wallet-login-signal:${flow.stateHash}`)).toBe(false);
 
@@ -1271,8 +1491,16 @@ describe('the return leg (#405, ADR-013)', () => {
       [
         expect.anything(),
         SIGNED_IN_EVENT,
-        expect.objectContaining({ method: 'wallet', verifierProfile: 'oid4vp-1.0-base' }),
-        { realmId: REALM.id, userId: USER_ID, clientId: 'notes-app', actor: 'user' },
+        expect.objectContaining({
+          method: 'wallet',
+          verifierProfile: 'oid4vp-1.0-base',
+        }),
+        {
+          realmId: REALM.id,
+          userId: USER_ID,
+          clientId: 'notes-app',
+          actor: 'user',
+        },
       ],
     ]);
     expect(updateLastLogin).toHaveBeenCalledOnce();
@@ -1283,7 +1511,10 @@ describe('the return leg (#405, ADR-013)', () => {
     expect((await browser.status(id)).json()).toEqual({ status: 'moved' });
     expect(outcomeOf(await browser.read(id))).toBe('signed_in');
     const done = await browser.answer(id, { type: RESULT });
-    expect(done.json()).toEqual({ result: 'redirect', location: CODE_LOCATION });
+    expect(done.json()).toEqual({
+      result: 'redirect',
+      location: CODE_LOCATION,
+    });
     expect(eventTypes()).toEqual([SIGNED_IN_EVENT]);
     expect(updateLastLogin).toHaveBeenCalledOnce();
     expect(recognizeSignInDevice).toHaveBeenCalledOnce();
@@ -1314,8 +1545,16 @@ describe('the return leg (#405, ADR-013)', () => {
   it('refuses a malformed, unknown, expired or replayed Response Code with one identical page', async () => {
     const landings: LightMyRequestResponse[] = [];
     const { browser, flow } = await startSignIn('this');
-    const redeem = vi.mocked(app.repositories.oid4vpRequestStates.redeemResponseCode);
-    for (const junk of [undefined, '', 'not-a-code', 'A'.repeat(42), 'A'.repeat(44)]) {
+    const redeem = vi.mocked(
+      app.repositories.oid4vpRequestStates.redeemResponseCode
+    );
+    for (const junk of [
+      undefined,
+      '',
+      'not-a-code',
+      'A'.repeat(42),
+      'A'.repeat(44),
+    ]) {
       landings.push(await browser.follow(junk));
     }
     // Nothing was looked up for a value this server never minted.
@@ -1347,7 +1586,9 @@ describe('the return leg (#405, ADR-013)', () => {
     const landed = await new Browser().follow(code);
     expect(landed.body).toBe(REFUSAL_PAGE);
     expect(setCookies(landed)).toEqual([]);
-    expect(warnings).toContain('same-device return arrived in a foreign session');
+    expect(warnings).toContain(
+      'same-device return arrived in a foreign session'
+    );
     // Spent: the same code in the right browser is refused too.
     expect((await browser.follow(code)).body).toBe(REFUSAL_PAGE);
     expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
@@ -1410,7 +1651,9 @@ describe('the return leg (#405, ADR-013)', () => {
       expect.objectContaining({ stateHash: second.flow.stateHash })
     );
     expect(outcomeOf(await browser.read(second.id))).toBe('signed_in');
-    expect((await browser.status(first.id)).json()).toEqual({ status: 'pending' });
+    expect((await browser.status(first.id)).json()).toEqual({
+      status: 'pending',
+    });
     expect(store.has(`wallet-login:${first.handle}`)).toBe(true);
   });
 });
@@ -1433,7 +1676,11 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     // A sign-in with a wallet there comes back to the link's start.
     await browser.answer(id, { type: WALLET });
     const known = new Set(store.keys());
-    await browser.answer(id, { type: WALLET, login_hint: IDENTIFIER_VALUE, device: 'other' });
+    await browser.answer(id, {
+      type: WALLET,
+      login_hint: IDENTIFIER_VALUE,
+      device: 'other',
+    });
     wallet(newFlow(known).flow);
     vi.mocked(resolveWalletPresentation).mockResolvedValue(AUTHENTICATED);
     const done = await browser.answer(id, { type: PRESENTATION });
@@ -1458,7 +1705,10 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
       },
       payload: JSON.stringify({ csrf }),
     });
-    expect(cancelled.json()).toEqual({ result: 'redirect', location: CANCELLED_PAGE });
+    expect(cancelled.json()).toEqual({
+      result: 'redirect',
+      location: CANCELLED_PAGE,
+    });
   });
 
   it('asks a signed-in person to confirm, for a wallet on this device, with no identifier', async () => {
@@ -1477,8 +1727,14 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     expect(createRow).not.toHaveBeenCalled();
     expect((await browser.status(id)).json()).toEqual({ status: 'moved' });
 
-    for (const fields of [{ device: 'other' }, { device: 'this', login_hint: IDENTIFIER_VALUE }]) {
-      const refused = await browser.answer(id, { type: WALLET_LINK, ...fields });
+    for (const fields of [
+      { device: 'other' },
+      { device: 'this', login_hint: IDENTIFIER_VALUE },
+    ]) {
+      const refused = await browser.answer(id, {
+        type: WALLET_LINK,
+        ...fields,
+      });
       expect(refused.statusCode, JSON.stringify(fields)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'invalid_answer' });
     }
@@ -1505,8 +1761,11 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     await browser.signIn();
     const stepAt = async () => {
       const opened = await browser.get(WALLET_LINK_START_PATH);
-      return (await browser.read(String(opened.headers['location']).split('/').at(-1) as string))
-        .step;
+      return (
+        await browser.read(
+          String(opened.headers['location']).split('/').at(-1) as string
+        )
+      ).step;
     };
     expect(await stepAt()).toBe(IDENTIFIER);
     signedInBy = ['pop', 'user', 'mfa'];
@@ -1552,11 +1811,18 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
       interactionId: id,
       realmId: REALM.id,
     });
-    expect(createRow.mock.calls[0]?.[0]).toMatchObject({ realmId: REALM.id, sameDevice: true });
+    expect(createRow.mock.calls[0]?.[0]).toMatchObject({
+      realmId: REALM.id,
+      sameDevice: true,
+    });
   });
 
   it.each([
-    ['ended', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
+    [
+      'ended',
+      async (browser: Browser) =>
+        void browser.cookies.delete(SESSION_COOKIE_NAME),
+    ],
     [
       'became another person’s',
       async (browser: Browser) => {
@@ -1569,7 +1835,10 @@ describe('wallet link: signed in, or nothing (ADR-009 §5)', () => {
     const opened = await browser.get(WALLET_LINK_START_PATH);
     const id = String(opened.headers['location']).split('/').at(-1) as string;
     await change(browser);
-    const refused = await browser.answer(id, { type: WALLET_LINK, device: 'this' });
+    const refused = await browser.answer(id, {
+      type: WALLET_LINK,
+      device: 'this',
+    });
     expect(refused.statusCode).toBe(410);
     expect(createRow).not.toHaveBeenCalled();
   });
@@ -1587,20 +1856,31 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     expect(linkWalletPresentation).not.toHaveBeenCalled();
 
     // The return is a navigation: it shows what was presented, and links nothing.
-    const scrub = { scriptNonce: NONCES.scriptNonce, returnPath: WALLET_RETURN_PATH };
+    const scrub = {
+      scriptNonce: NONCES.scriptNonce,
+      returnPath: WALLET_RETURN_PATH,
+    };
     const asked = await browser.follow(responseCode(flow));
     expect(asked.statusCode).toBe(200);
-    const token = (store.get(`wallet-login:${handle}`) as WalletLoginFlow).linkConfirmToken;
+    const token = (store.get(`wallet-login:${handle}`) as WalletLoginFlow)
+      .linkConfirmToken;
     assert.isDefined(token);
     expect(asked.body).toBe(
-      walletLinkConfirmPage({ cspNonce: NONCES.cspNonce, presented: PRESENTED, token, scrub })
+      walletLinkConfirmPage({
+        cspNonce: NONCES.cspNonce,
+        presented: PRESENTED,
+        token,
+        scrub,
+      })
     );
     expect(asked.headers['cache-control']).toBe('no-store');
     expect(asked.headers['referrer-policy']).toBe('no-referrer');
     expect(linkWalletPresentation).not.toHaveBeenCalled();
     // The page that waits still waits, and its answer changes nothing.
     expect((await browser.status(id)).json()).toEqual({ status: 'pending' });
-    expect((await browser.answer(id, { type: PRESENTATION })).statusCode).toBe(200);
+    expect((await browser.answer(id, { type: PRESENTATION })).statusCode).toBe(
+      200
+    );
     expect((await browser.read(id)).step).toBe(PRESENTATION);
     expect(linkWalletPresentation).not.toHaveBeenCalled();
 
@@ -1663,15 +1943,22 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
       const { browser, id, flow } = await startLink();
       wallet(flow);
       vi.mocked(linkWalletPresentation).mockResolvedValue({ status });
-      const landed = await browser.confirm(await browser.follow(responseCode(flow)));
+      const landed = await browser.confirm(
+        await browser.follow(responseCode(flow))
+      );
       expect(landed.statusCode).toBe(303);
-      expect(landed.headers['location']).toBe(`${ORIGIN}${ceremonyPagePath(id)}`);
+      expect(landed.headers['location']).toBe(
+        `${ORIGIN}${ceremonyPagePath(id)}`
+      );
       expect(outcomeOf(await browser.read(id))).toBe(status);
       expect(eventTypes()).toEqual([WALLET_LINK_FAILED_EVENT]);
       const next = await browser.answer(id, { type: RESULT });
       // A conflict ends the link; a refusal can be tried again.
       if (status === 'conflict') {
-        expect(next.json()).toEqual({ result: 'redirect', location: CLOSED_PAGE });
+        expect(next.json()).toEqual({
+          result: 'redirect',
+          location: CLOSED_PAGE,
+        });
       } else {
         expect((await browser.read(id)).step).toBe(WALLET_LINK);
       }
@@ -1679,7 +1966,11 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
   );
 
   it.each([
-    ['no session', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
+    [
+      'no session',
+      async (browser: Browser) =>
+        void browser.cookies.delete(SESSION_COOKIE_NAME),
+    ],
     [
       'another user’s session',
       async (browser: Browser) => {
@@ -1705,7 +1996,9 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
       // The tab that waits is told to go on, and its answer ends the wait:
       // refused, the page would come back to this step and ask for ever.
       expect((await browser.status(id)).json()).toEqual({ status: 'ready' });
-      expect((await browser.answer(id, { type: PRESENTATION })).statusCode).toBe(200);
+      expect(
+        (await browser.answer(id, { type: PRESENTATION })).statusCode
+      ).toBe(200);
       expect(outcomeOf(await browser.read(id))).toBe('expired');
       expect((await browser.status(id)).json()).toEqual({ status: 'moved' });
       expect(store.has(`wallet-login:${handle}`)).toBe(false);
@@ -1725,7 +2018,10 @@ describe('wallet link: the return leg (#405, ADR-013)', () => {
     expect((await browser.follow(responseCode(flow))).body).toBe(REFUSAL_PAGE);
     await browser.answer(id, { type: RESULT });
     expect((await browser.read(id)).step).toBe(WALLET_LINK);
-    expect((await browser.answer(id, { type: WALLET_LINK, device: 'this' })).statusCode).toBe(410);
+    expect(
+      (await browser.answer(id, { type: WALLET_LINK, device: 'this' }))
+        .statusCode
+    ).toBe(410);
     expect(linkWalletPresentation).not.toHaveBeenCalled();
   });
 
@@ -1767,7 +2063,10 @@ describe('wallet link: the answer to the page its return leg shows (ADR-013 as a
     const link = await startLink();
     wallet(link.flow);
     linkAs(LINKED);
-    return { ...link, page: await link.browser.follow(responseCode(link.flow)) };
+    return {
+      ...link,
+      page: await link.browser.follow(responseCode(link.flow)),
+    };
   }
 
   it('drops the credential on a cancel, and the interaction says the link was not completed', async () => {
@@ -1789,14 +2088,19 @@ describe('wallet link: the answer to the page its return leg shows (ADR-013 as a
     ['a bookmark', { 'sec-fetch-site': 'none' }],
     ['another origin, by Origin alone', { origin: 'https://evil.example' }],
     ['nowhere it says', {}],
-  ])('refuses a post from %s, and the page still works after it', async (_label, headers) => {
-    const { browser, page } = await asked();
-    const refused = await browser.confirm(page, 'link', headers);
-    expect(refused.statusCode).toBe(200);
-    expect(refused.body).toBe(REFUSAL_PAGE);
-    expect(linkWalletPresentation).not.toHaveBeenCalled();
-    expect((await browser.confirm(page)).body).toContain('Wallet credential linked');
-  });
+  ])(
+    'refuses a post from %s, and the page still works after it',
+    async (_label, headers) => {
+      const { browser, page } = await asked();
+      const refused = await browser.confirm(page, 'link', headers);
+      expect(refused.statusCode).toBe(200);
+      expect(refused.body).toBe(REFUSAL_PAGE);
+      expect(linkWalletPresentation).not.toHaveBeenCalled();
+      expect((await browser.confirm(page)).body).toContain(
+        'Wallet credential linked'
+      );
+    }
+  );
 
   it.each([
     ['no body', ''],
@@ -1826,20 +2130,27 @@ describe('wallet link: the answer to the page its return leg shows (ADR-013 as a
   });
 
   it.each([
-    ['no session', async (browser: Browser) => void browser.cookies.delete(SESSION_COOKIE_NAME)],
+    [
+      'no session',
+      async (browser: Browser) =>
+        void browser.cookies.delete(SESSION_COOKIE_NAME),
+    ],
     [
       'another user’s session',
       async (browser: Browser) => {
         await browser.signIn(OTHER_USER_ID);
       },
     ],
-  ])('refuses an answer with %s, and discards the presentation', async (_label, change) => {
-    const { browser, flow, page } = await asked();
-    await change(browser);
-    expect((await browser.confirm(page)).body).toBe(REFUSAL_PAGE);
-    expect(linkWalletPresentation).not.toHaveBeenCalled();
-    expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
-  });
+  ])(
+    'refuses an answer with %s, and discards the presentation',
+    async (_label, change) => {
+      const { browser, flow, page } = await asked();
+      await change(browser);
+      expect((await browser.confirm(page)).body).toBe(REFUSAL_PAGE);
+      expect(linkWalletPresentation).not.toHaveBeenCalled();
+      expect(store.has(`wallet-presentation:${flow.stateHash}`)).toBe(false);
+    }
+  );
 
   it('shows no page for a presentation that does not validate', async () => {
     vi.mocked(previewWalletLink).mockResolvedValue(undefined);

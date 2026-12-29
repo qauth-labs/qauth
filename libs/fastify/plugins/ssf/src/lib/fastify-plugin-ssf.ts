@@ -1,5 +1,9 @@
 import { DATABASE_PLUGIN_NAME } from '@qauth-labs/fastify-plugin-db';
-import { createEgressClient, type EgressClient, isEgressError } from '@qauth-labs/server-egress';
+import {
+  createEgressClient,
+  type EgressClient,
+  isEgressError,
+} from '@qauth-labs/server-egress';
 import type { DeliveryRoute } from '@qauth-labs/server-event-delivery';
 import {
   createSsfDeliveryRoute,
@@ -67,7 +71,8 @@ export const ssfPlugin = fp<SsfPluginOptions>(
       fastify.decorate('ssf', null);
       return;
     }
-    const egress = options.egress ?? createEgressClient({ logger: fastify.log });
+    const egress =
+      options.egress ?? createEgressClient({ logger: fastify.log });
     const streams = fastify.repositories.ssfStreams;
     const transmitter: SsfTransmitter = Object.freeze({
       deliveryRoute: createSsfDeliveryRoute({ streams, egress }),
@@ -75,7 +80,10 @@ export const ssfPlugin = fp<SsfPluginOptions>(
       async checkEndpoint(url: string) {
         try {
           // The receiver set it, so the deployment allowlist never applies.
-          await egress.validateDestination(url, { purpose: SSF_EGRESS_PURPOSE, source: 'client' });
+          await egress.validateDestination(url, {
+            purpose: SSF_EGRESS_PURPOSE,
+            source: 'client',
+          });
         } catch (error) {
           if (!isEgressError(error)) throw error;
           // The reason stays in the server's log (the egress client logs it):

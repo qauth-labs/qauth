@@ -57,9 +57,13 @@ export const userDevices = pgTable(
     /** SHA-256 of the device id the browser's cookie holds, bound to the account; 64 lowercase hex digits. */
     deviceHash: varchar('device_hash', { length: 64 }).notNull(),
     /** When the browser first signed in to the account, in epoch ms. */
-    firstSeenAt: bigint('first_seen_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    firstSeenAt: bigint('first_seen_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When it last signed in to the account, in epoch ms. */
-    lastSeenAt: bigint('last_seen_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    lastSeenAt: bigint('last_seen_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     foreignKey({
@@ -69,18 +73,30 @@ export const userDevices = pgTable(
     }).onDelete('cascade'),
     // One row per account and device; also serves the user foreign key's
     // cascade and an account's lookup.
-    uniqueIndex('idx_user_devices_user_device_unique').on(t.userId, t.deviceHash),
+    uniqueIndex('idx_user_devices_user_device_unique').on(
+      t.userId,
+      t.deviceHash
+    ),
     // The account's records by when they were last seen: which to forget
     // past the cap.
     index('idx_user_devices_user_last_seen').on(t.userId, t.lastSeenAt),
     // Serves the realm foreign key's cascade.
     index('idx_user_devices_realm_id').on(t.realmId),
-    check('user_devices_device_hash_sha256', sql`${t.deviceHash} ~ '^[0-9a-f]{64}$'`),
-    check('user_devices_seen_in_order', sql`${t.lastSeenAt} >= ${t.firstSeenAt}`),
+    check(
+      'user_devices_device_hash_sha256',
+      sql`${t.deviceHash} ~ '^[0-9a-f]{64}$'`
+    ),
+    check(
+      'user_devices_seen_in_order',
+      sql`${t.lastSeenAt} >= ${t.firstSeenAt}`
+    ),
   ]
 );
 
 export const userDevicesRelations = relations(userDevices, ({ one }) => ({
   user: one(users, { fields: [userDevices.userId], references: [users.id] }),
-  realm: one(realms, { fields: [userDevices.realmId], references: [realms.id] }),
+  realm: one(realms, {
+    fields: [userDevices.realmId],
+    references: [realms.id],
+  }),
 }));

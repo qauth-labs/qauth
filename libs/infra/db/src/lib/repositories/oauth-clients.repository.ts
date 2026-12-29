@@ -71,12 +71,21 @@ function randomBase64(bytes: number): string {
  * keeps the secrets, and so does a write that names a hash of its own.
  */
 function withRetiredSecrets<
-  T extends { tokenEndpointAuthMethod?: string | undefined; clientSecretHash?: string | undefined },
->(columns: T): Omit<T, 'clientSecretHash'> & { clientSecretHash?: string | SQL } {
+  T extends {
+    tokenEndpointAuthMethod?: string | undefined;
+    clientSecretHash?: string | undefined;
+  },
+>(
+  columns: T
+): Omit<T, 'clientSecretHash'> & { clientSecretHash?: string | SQL } {
   const { tokenEndpointAuthMethod: method, clientSecretHash } = columns;
   if (method === undefined || clientSecretHash !== undefined) return columns;
-  const hadSecret = inArray(oauthClients.tokenEndpointAuthMethod, [...SECRET_METHODS]);
-  const takesSecret = SECRET_METHODS.some((secretMethod) => secretMethod === method);
+  const hadSecret = inArray(oauthClients.tokenEndpointAuthMethod, [
+    ...SECRET_METHODS,
+  ]);
+  const takesSecret = SECRET_METHODS.some(
+    (secretMethod) => secretMethod === method
+  );
   const kept = takesSecret ? hadSecret : sql`NOT (${hadSecret})`;
   const unmatchable = `$argon2id$v=19$m=65536,t=3,p=4$${randomBase64(16)}$${randomBase64(32)}`;
   return {
@@ -119,7 +128,10 @@ function unusedCimdClient(unusedBefore: number): SQL | undefined {
 
 /** The clients of `realmId` a developer owns. */
 function ownedBy(realmId: string, developerId: string) {
-  return and(eq(oauthClients.realmId, realmId), eq(oauthClients.developerId, developerId));
+  return and(
+    eq(oauthClients.realmId, realmId),
+    eq(oauthClients.developerId, developerId)
+  );
 }
 
 /**
@@ -158,7 +170,9 @@ function withoutFirstPartyColumns<T extends object>(data: T): T {
 }
 
 /** The columns {@link AdminUpdateOAuthClient} names, which `updateByAdmin` writes and no other. */
-const ADMIN_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof AdminUpdateOAuthClient>([
+const ADMIN_UPDATE_COLUMNS: ReadonlySet<string> = new Set<
+  keyof AdminUpdateOAuthClient
+>([
   'name',
   'description',
   'redirectUris',
@@ -204,7 +218,9 @@ function adminColumnsOf(data: AdminUpdateOAuthClient): AdminUpdateOAuthClient {
 }
 
 /** The columns {@link ImportUpdateOAuthClient} names, which `updateByImport` writes and no other. */
-const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof ImportUpdateOAuthClient>([
+const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<
+  keyof ImportUpdateOAuthClient
+>([
   'name',
   'description',
   'redirectUris',
@@ -243,7 +259,9 @@ const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof ImportUpdateOAu
  * leaves the others out at compile time only, and a caller that spreads a
  * wider object would otherwise rewrite a client's secret, owner or suspension.
  */
-function importColumnsOf(data: ImportUpdateOAuthClient): ImportUpdateOAuthClient {
+function importColumnsOf(
+  data: ImportUpdateOAuthClient
+): ImportUpdateOAuthClient {
   return Object.fromEntries(
     Object.entries(data).filter(([key]) => IMPORT_UPDATE_COLUMNS.has(key))
   ) as ImportUpdateOAuthClient;
@@ -263,7 +281,8 @@ function cimdBackchannelLogout(data: NewOAuthClient) {
   return {
     backchannelLogoutUri: uri,
     backchannelLogoutUriSource: uri === null ? null : ('client' as const),
-    backchannelLogoutSessionRequired: data.backchannelLogoutSessionRequired ?? false,
+    backchannelLogoutSessionRequired:
+      data.backchannelLogoutSessionRequired ?? false,
   };
 }
 
@@ -302,7 +321,9 @@ function nativeBackendClients(
  * @param defaultDb - Database client to use for queries
  * @returns Repository object with realm-scoped CRUD methods (#489)
  */
-export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsRepository {
+export function createOAuthClientsRepository(
+  defaultDb: DbClient
+): OAuthClientsRepository {
   return {
     /**
      * Create a new OAuth client
@@ -329,7 +350,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
-            extractConstraintName(error) || 'idx_oauth_clients_realm_client_id_unique';
+            extractConstraintName(error) ||
+            'idx_oauth_clients_realm_client_id_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -345,7 +367,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * @returns OAuth client if found, undefined otherwise — including for a
      * client of another realm
      */
-    async findById(realmId: string, id: string, tx?: DbClient): Promise<OAuthClient | undefined> {
+    async findById(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<OAuthClient | undefined> {
       const invoker = tx ?? defaultDb;
       const [client] = await invoker
         .select()
@@ -364,7 +390,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * @returns OAuth client
      * @throws NotFoundError if the realm has no such OAuth client
      */
-    async findByIdOrThrow(realmId: string, id: string, tx?: DbClient): Promise<OAuthClient> {
+    async findByIdOrThrow(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<OAuthClient> {
       const client = await this.findById(realmId, id, tx);
       if (!client) {
         throw new NotFoundError('OAuthClient', id);
@@ -389,7 +419,12 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const [client] = await invoker
         .select()
         .from(oauthClients)
-        .where(and(eq(oauthClients.realmId, realmId), eq(oauthClients.clientId, clientId)))
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            eq(oauthClients.clientId, clientId)
+          )
+        )
         .limit(1);
       return client;
     },
@@ -449,7 +484,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
               ? undefined
               : or(
                   lt(oauthClients.createdAt, after.at),
-                  and(eq(oauthClients.createdAt, after.at), lt(oauthClients.id, after.id))
+                  and(
+                    eq(oauthClients.createdAt, after.at),
+                    lt(oauthClients.id, after.id)
+                  )
                 )
           )
         )
@@ -537,7 +575,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
               ? undefined
               : or(
                   lt(oauthClients.createdAt, after.at),
-                  and(eq(oauthClients.createdAt, after.at), lt(oauthClients.id, after.id))
+                  and(
+                    eq(oauthClients.createdAt, after.at),
+                    lt(oauthClients.id, after.id)
+                  )
                 )
           )
         )
@@ -552,15 +593,22 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      *
      * @throws UniqueConstraintError if the realm already has the `client_id`
      */
-    async createByAdmin(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
+    async createByAdmin(
+      data: NewOAuthClient,
+      tx?: DbClient
+    ): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       try {
-        const rows = await invoker.insert(oauthClients).values(data).returning();
+        const rows = await invoker
+          .insert(oauthClients)
+          .values(data)
+          .returning();
         return returnedRow(rows, 'oauthClients.createByAdmin');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
-            extractConstraintName(error) || 'idx_oauth_clients_realm_client_id_unique';
+            extractConstraintName(error) ||
+            'idx_oauth_clients_realm_client_id_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -667,7 +715,11 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * @param tx - Optional transaction client
      * @returns Number of OAuth clients of the realm the developer owns
      */
-    async countByDeveloper(realmId: string, developerId: string, tx?: DbClient): Promise<number> {
+    async countByDeveloper(
+      realmId: string,
+      developerId: string,
+      tx?: DbClient
+    ): Promise<number> {
       const invoker = tx ?? defaultDb;
       const [row] = await invoker
         .select({ value: count() })
@@ -742,7 +794,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * is never named on conflict, and `client_credentials_scopes` is written
      * NULL on insert (#956): only the seed's `cimd_clients` grant sets it.
      */
-    async upsertCimdClient(data: NewOAuthClient, tx?: DbClient): Promise<OAuthClient> {
+    async upsertCimdClient(
+      data: NewOAuthClient,
+      tx?: DbClient
+    ): Promise<OAuthClient> {
       const invoker = tx ?? defaultDb;
       const rows = await invoker
         .insert(oauthClients)
@@ -854,7 +909,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           const constraint =
-            extractConstraintName(error) || 'idx_oauth_clients_realm_client_id_unique';
+            extractConstraintName(error) ||
+            'idx_oauth_clients_realm_client_id_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -872,7 +928,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     async delete(realmId: string, id: string, tx?: DbClient): Promise<boolean> {
       // The delete cascades to every token, code and consent of the client.
       const [client] = await withLongStatement(defaultDb, tx, (invoker) =>
-        invoker.delete(oauthClients).where(clientOfRealm(realmId, id)).returning()
+        invoker
+          .delete(oauthClients)
+          .where(clientOfRealm(realmId, id))
+          .returning()
       );
       return !!client;
     },
@@ -889,7 +948,9 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       await invoker
         .update(oauthClients)
         .set({ unusedSince: null })
-        .where(and(eq(oauthClients.id, id), isNotNull(oauthClients.unusedSince)));
+        .where(
+          and(eq(oauthClients.id, id), isNotNull(oauthClients.unusedSince))
+        );
     },
 
     /**
@@ -951,7 +1012,9 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
     ): Promise<UnshowableRedirectUriScan> {
       const invoker = tx ?? defaultDb;
       return scanUnshowableRedirectUris({
-        ...(options.deadline === undefined ? {} : { deadline: options.deadline }),
+        ...(options.deadline === undefined
+          ? {}
+          : { deadline: options.deadline }),
         page: (after, limit) =>
           invoker
             .select({
@@ -985,7 +1048,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * boot warning names each. The JSON boolean `false` only; a policy that
      * says anything else keeps PKCE, as `firstPartyPolicySchema` reads it.
      */
-    async findPkceWaivingClients(limit: number, tx?: DbClient): Promise<NativeBackendClient[]> {
+    async findPkceWaivingClients(
+      limit: number,
+      tx?: DbClient
+    ): Promise<NativeBackendClient[]> {
       return nativeBackendClients(
         tx ?? defaultDb,
         sql`${oauthClients.firstPartyPolicy} -> 'pkce_required' = 'false'::jsonb`,
@@ -999,7 +1065,10 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
      * switched DPoP off for, or every one while `DPOP_ENABLED` is off.
      */
     async findBearerNativeBackendClients(
-      { dpopEnabled, limit }: { readonly dpopEnabled: boolean; readonly limit: number },
+      {
+        dpopEnabled,
+        limit,
+      }: { readonly dpopEnabled: boolean; readonly limit: number },
       tx?: DbClient
     ): Promise<NativeBackendClient[]> {
       return nativeBackendClients(

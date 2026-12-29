@@ -23,16 +23,23 @@ library).
 | `lib/fixtures.ts`  | Entries for this library's tests; not exported                                                         |
 
 ```ts
-import { enabledExperimentalItems, experimentalBootWarning } from '@qauth-labs/shared-stability';
+import {
+  enabledExperimentalItems,
+  experimentalBootWarning,
+} from '@qauth-labs/shared-stability';
 
 // The auth server says, per built item, how its parsed configuration turns it on.
 const items = enabledExperimentalItems(env, {
   'oid4vp-1.0-base': (config) =>
-    config.WALLET_FEDERATION_ENABLED && config.OID4VP_VERIFIER_PROFILE === 'oid4vp-1.0-base',
+    config.WALLET_FEDERATION_ENABLED &&
+    config.OID4VP_VERIFIER_PROFILE === 'oid4vp-1.0-base',
 });
 for (const item of items) {
   const warning = experimentalBootWarning(item);
-  log.warn({ experimentalFeature: warning.id, docs: warning.docs }, warning.message);
+  log.warn(
+    { experimentalFeature: warning.id, docs: warning.docs },
+    warning.message
+  );
 }
 ```
 

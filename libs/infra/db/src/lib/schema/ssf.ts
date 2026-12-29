@@ -76,22 +76,34 @@ export const ssfStreams = pgTable(
       .notNull()
       .default(JSONB_EMPTY_ARRAY),
     /** `delivery.method`. */
-    deliveryMethod: varchar('delivery_method', { length: 64 }).$type<SsfDeliveryMethod>().notNull(),
+    deliveryMethod: varchar('delivery_method', { length: 64 })
+      .$type<SsfDeliveryMethod>()
+      .notNull(),
     /** `delivery.endpoint_url`: where push delivery POSTs each SET. */
     endpointUrl: varchar('endpoint_url', { length: 2048 }).notNull(),
     /** `delivery.authorization_header`, encrypted; `null` when the receiver set none. */
     authorizationHeader: text('authorization_header'),
     /** `description`, cut to 1024 characters. */
     description: varchar('description', { length: 1024 }),
-    status: varchar('status', { length: 16 }).$type<SsfStreamStatus>().notNull().default('enabled'),
+    status: varchar('status', { length: 16 })
+      .$type<SsfStreamStatus>()
+      .notNull()
+      .default('enabled'),
     /** The `reason` given with the last status change, if any. */
     statusReason: varchar('status_reason', { length: 255 }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     unique('ssf_streams_receiver_unique').on(t.realmId, t.receiverClientId),
-    check('ssf_streams_status_known', sql`${t.status} in (${inList(SSF_STREAM_STATUSES)})`),
+    check(
+      'ssf_streams_status_known',
+      sql`${t.status} in (${inList(SSF_STREAM_STATUSES)})`
+    ),
     check(
       'ssf_streams_delivery_method_known',
       sql`${t.deliveryMethod} in (${inList(SSF_DELIVERY_METHODS)})`
@@ -140,14 +152,22 @@ export const ssfStreamSubjects = pgTable(
     verified: boolean('verified').notNull().default(true),
     /** When the sweep saw the relation end, epoch ms; `null` while events may be queued for it. */
     endedAt: bigint('ended_at', { mode: 'number' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ columns: [t.streamId, t.subjectKey], name: 'ssf_stream_subjects_pk' }),
+    primaryKey({
+      columns: [t.streamId, t.subjectKey],
+      name: 'ssf_stream_subjects_pk',
+    }),
     check(
       'ssf_stream_subjects_event_subject_complete',
       sql`(${t.eventSubjectType} is null) = (${t.eventSubjectId} is null)`
     ),
-    check('ssf_stream_subjects_subject_is_object', sql`jsonb_typeof(${t.subject}) = 'object'`),
+    check(
+      'ssf_stream_subjects_subject_is_object',
+      sql`jsonb_typeof(${t.subject}) = 'object'`
+    ),
   ]
 );

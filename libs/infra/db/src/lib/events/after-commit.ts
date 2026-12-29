@@ -32,13 +32,19 @@ const scopes = new WeakMap<DbTransaction, CommitScope>();
 const tracked = new WeakSet<Database>();
 
 /** Give `tx` its scope, and make its savepoints report to it. */
-function enter<T>(tx: DbTransaction, scope: CommitScope, work: TransactionWork<T>): Promise<T> {
+function enter<T>(
+  tx: DbTransaction,
+  scope: CommitScope,
+  work: TransactionWork<T>
+): Promise<T> {
   scopes.set(tx, scope);
   const savepoint = tx.transaction.bind(tx);
   tx.transaction = (async <U>(nested: TransactionWork<U>) => {
     const inner: CommitScope = { callbacks: [], open: true };
     try {
-      const result = await savepoint((innerTx) => enter(innerTx, inner, nested));
+      const result = await savepoint((innerTx) =>
+        enter(innerTx, inner, nested)
+      );
       // Released: the savepoint's changes are now the parent's, and so is the work.
       if (scope.open) scope.callbacks.push(...inner.callbacks);
       return result;
@@ -60,7 +66,8 @@ function watchCommit(tx: DbTransaction, scope: CommitScope): void {
   const execute = tx.execute.bind(tx);
   tx.execute = (async (query: Parameters<DbTransaction['execute']>[0]) => {
     const result = await execute(query);
-    if ((result as { command?: unknown }).command === 'ROLLBACK') scope.rolledBack = true;
+    if ((result as { command?: unknown }).command === 'ROLLBACK')
+      scope.rolledBack = true;
     return result;
   }) as unknown as DbTransaction['execute'];
 }
@@ -77,7 +84,10 @@ export function trackCommits(db: Database): void {
   if (tracked.has(db)) return;
   tracked.add(db);
   const begin = db.transaction.bind(db);
-  db.transaction = (async <T>(work: TransactionWork<T>, config?: PgTransactionConfig) => {
+  db.transaction = (async <T>(
+    work: TransactionWork<T>,
+    config?: PgTransactionConfig
+  ) => {
     const scope: CommitScope = { callbacks: [], open: true };
     let result: T;
     try {

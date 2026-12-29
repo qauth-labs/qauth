@@ -30,11 +30,18 @@ export const REDIRECT_URI = 'https://client.example.com/callback';
 export const STATE = 'upstream-walk';
 
 /** A person at the provider whom no walk had before. */
-export const newPerson = (claims: Readonly<Record<string, unknown>> = {}): FakeSignIn => {
+export const newPerson = (
+  claims: Readonly<Record<string, unknown>> = {}
+): FakeSignIn => {
   const sub = `walk-${randomUUID()}`;
   return {
     sub,
-    claims: { email: `${sub}@example.test`, email_verified: true, name: 'Ada', ...claims },
+    claims: {
+      email: `${sub}@example.test`,
+      email_verified: true,
+      name: 'Ada',
+      ...claims,
+    },
   };
 };
 
@@ -93,7 +100,10 @@ export function upstreamWalks(
         {
           issuer,
           clientId: type,
-          clientAuthentication: { method: 'client_secret_basic', clientSecret: SECRET },
+          clientAuthentication: {
+            method: 'client_secret_basic',
+            clientSecret: SECRET,
+          },
         }
       ),
     });
@@ -101,7 +111,10 @@ export function upstreamWalks(
   }
 
   /** The parameters `person` comes back from the provider with. */
-  function signedInAt({ request }: AtProvider, person: FakeSignIn): Record<string, string> {
+  function signedInAt(
+    { request }: AtProvider,
+    person: FakeSignIn
+  ): Record<string, string> {
     const answered = provider.authorize(request, person);
     expect(answered['error']).toBeUndefined();
     return answered;
@@ -110,7 +123,11 @@ export function upstreamWalks(
     at: Pick<AtProvider, 'type'>,
     jar: CookieJar,
     answered: Readonly<Record<string, string>>
-  ) => browser.get(jar, `/upstream/${at.type}/callback?${new URLSearchParams(answered)}`);
+  ) =>
+    browser.get(
+      jar,
+      `/upstream/${at.type}/callback?${new URLSearchParams(answered)}`
+    );
 
   return {
     newProvider,
@@ -122,7 +139,11 @@ export function upstreamWalks(
       );
     },
 
-    authorize: (jar: CookieJar, clientId: string, extra: Readonly<Record<string, string>> = {}) =>
+    authorize: (
+      jar: CookieJar,
+      clientId: string,
+      extra: Readonly<Record<string, string>> = {}
+    ) =>
       browser.get(
         jar,
         `/oauth/authorize?${new URLSearchParams({
@@ -144,7 +165,9 @@ export function upstreamWalks(
       routed: LightMyRequestResponse
     ): Promise<AtProvider> {
       const start = new URL(String(routed.headers['location']), origin);
-      expect(start.pathname, routed.body).toBe(`/interaction/v1-rc.0/upstream/${type}/start`);
+      expect(start.pathname, routed.body).toBe(
+        `/interaction/v1-rc.0/upstream/${type}/start`
+      );
       const page = await browser.get(jar, `${start.pathname}${start.search}`);
       const link = /<a class="alt-action" href="([^"]+)"/.exec(page.body)?.[1];
       return {
@@ -157,8 +180,15 @@ export function upstreamWalks(
 
     /** Presses the provider's button on the sign-in's page. */
     async pick(at: AtPage, type: string): Promise<AtProvider> {
-      const picked = await browser.answerAs(at, stepUrn('upstream'), { provider: type });
-      return { jar: at.jar, type, id: at.id, request: new URL(leavePageTarget(picked)) };
+      const picked = await browser.answerAs(at, stepUrn('upstream'), {
+        provider: type,
+      });
+      return {
+        jar: at.jar,
+        type,
+        id: at.id,
+        request: new URL(leavePageTarget(picked)),
+      };
     },
 
     signedInAt,
@@ -176,7 +206,11 @@ export function upstreamWalks(
 
     /** The credential that holds a person's identity at the provider. */
     credentialOf: (type: string, { sub }: FakeSignIn) =>
-      app.repositories.userCredentials.findByRealmProviderSub(realmId, type, sub),
+      app.repositories.userCredentials.findByRealmProviderSub(
+        realmId,
+        type,
+        sub
+      ),
 
     /** Gives an account, a new one unless named, the person's identity at the provider. */
     async hold(
@@ -196,7 +230,11 @@ export function upstreamWalks(
       if (userId === undefined) {
         return (await app.repositories.users.create({ realmId }, identity)).id;
       }
-      await app.repositories.userCredentials.create({ userId, realmId, ...identity });
+      await app.repositories.userCredentials.create({
+        userId,
+        realmId,
+        ...identity,
+      });
       return userId;
     },
   };

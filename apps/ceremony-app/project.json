@@ -12,9 +12,18 @@
       "inputs": [
         "default",
         "^default",
-        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
         "{workspaceRoot}/apps/ui-checks/pages.json",
-        { "externalDependencies": ["vitest", "@vitest/browser-playwright", "playwright"] },
+        {
+          "externalDependencies": [
+            "vitest",
+            "@vitest/browser-playwright",
+            "playwright"
+          ]
+        },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true }
       ],

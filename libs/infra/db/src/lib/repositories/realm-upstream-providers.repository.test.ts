@@ -19,12 +19,21 @@ interface CapturedQuery {
 }
 
 /** A `pg` client that records its queries and answers each with `rows`. */
-function createRecordingDb(rows: unknown[][] = []): { db: DbClient; queries: CapturedQuery[] } {
+function createRecordingDb(rows: unknown[][] = []): {
+  db: DbClient;
+  queries: CapturedQuery[];
+} {
   const queries: CapturedQuery[] = [];
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
       const answer = rows.shift() ?? [];
       return Promise.resolve({
@@ -36,7 +45,10 @@ function createRecordingDb(rows: unknown[][] = []): { db: DbClient; queries: Cap
       });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 const REALM_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b';
@@ -66,7 +78,9 @@ describe('realmUpstreamProviders (#639)', () => {
       expect(text).toMatch(/"realm_id" = \$1/);
       const read = [...text.matchAll(/"([a-z_]+)"/g)].map(([, name]) => name);
       expect(COLUMN_GRANTS['realm_upstream_providers']?.api).toEqual(
-        expect.arrayContaining(read.filter((name) => name !== 'realm_upstream_providers'))
+        expect.arrayContaining(
+          read.filter((name) => name !== 'realm_upstream_providers')
+        )
       );
     }
     expect(queries[0]?.text).toMatch(
@@ -77,11 +91,17 @@ describe('realmUpstreamProviders (#639)', () => {
   it('stamps updated_at on an update, and filters it on the realm and the type', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createRealmUpstreamProvidersRepository(db).update(REALM_ID, 'oidc_corp', {
-      enabled: false,
-    });
+    await createRealmUpstreamProvidersRepository(db).update(
+      REALM_ID,
+      'oidc_corp',
+      {
+        enabled: false,
+      }
+    );
 
-    expect(queries[0]?.text).toMatch(/^update "realm_upstream_providers" set .*"updated_at" = /i);
+    expect(queries[0]?.text).toMatch(
+      /^update "realm_upstream_providers" set .*"updated_at" = /i
+    );
     expect(queries[0]?.text).toMatch(
       /"realm_id" = \$\d+ and "realm_upstream_providers"\."type" = /i
     );
@@ -96,8 +116,12 @@ describe('realmUpstreamProviders (#639)', () => {
     await expect(repo.listByRealm('nope')).resolves.toEqual([]);
     await expect(repo.find('nope', 'oidc_corp')).resolves.toBeUndefined();
     await expect(repo.listSummaries('nope')).resolves.toEqual([]);
-    await expect(repo.findSummary('nope', 'oidc_corp')).resolves.toBeUndefined();
-    await expect(repo.update('nope', 'oidc_corp', { enabled: false })).resolves.toBeUndefined();
+    await expect(
+      repo.findSummary('nope', 'oidc_corp')
+    ).resolves.toBeUndefined();
+    await expect(
+      repo.update('nope', 'oidc_corp', { enabled: false })
+    ).resolves.toBeUndefined();
     await expect(repo.delete('nope', 'oidc_corp')).resolves.toBe(false);
     await expect(repo.countLinks('nope', 'oidc_corp')).resolves.toBe(0);
     await expect(repo.endLinks('nope', 'oidc_corp', db)).resolves.toEqual([]);
@@ -110,14 +134,25 @@ describe('realmUpstreamProviders (#639)', () => {
     const repo = createRealmUpstreamProvidersRepository(db);
 
     await repo.update(REALM_ID, 'oidc_corp', { hidden: true });
-    await repo.update(REALM_ID, 'oidc_corp', { hidden: true }, { expectedVersion: 7 });
+    await repo.update(
+      REALM_ID,
+      'oidc_corp',
+      { hidden: true },
+      { expectedVersion: 7 }
+    );
     await repo.delete(REALM_ID, 'oidc_corp', { expectedVersion: 8 });
 
-    expect(queries[0]?.text).toMatch(/"version" = "realm_upstream_providers"\."version" \+ 1/);
+    expect(queries[0]?.text).toMatch(
+      /"version" = "realm_upstream_providers"\."version" \+ 1/
+    );
     expect(defined(queries[0]).text).not.toMatch(/where .*"version" = \$/);
-    expect(queries[1]?.text).toMatch(/where .*"realm_upstream_providers"\."version" = \$\d+/);
+    expect(queries[1]?.text).toMatch(
+      /where .*"realm_upstream_providers"\."version" = \$\d+/
+    );
     expect(queries[1]?.values).toContain(7);
-    expect(queries[2]?.text).toMatch(/^delete .*"realm_upstream_providers"\."version" = \$\d+/);
+    expect(queries[2]?.text).toMatch(
+      /^delete .*"realm_upstream_providers"\."version" = \$\d+/
+    );
     expect(queries[2]?.values).toContain(8);
   });
 
@@ -141,15 +176,23 @@ describe('realmUpstreamProviders (#639)', () => {
   it('ends a provider’s links through the definer function, and answers them (#714)', async () => {
     const { db, queries } = createRecordingDb([
       [],
-      [{ credential_id: 'credential', user_id: 'user' }] as unknown as unknown[][],
+      [
+        { credential_id: 'credential', user_id: 'user' },
+      ] as unknown as unknown[][],
     ]);
 
     await expect(
-      createRealmUpstreamProvidersRepository(db).endLinks(REALM_ID, 'oidc_corp', db)
+      createRealmUpstreamProvidersRepository(db).endLinks(
+        REALM_ID,
+        'oidc_corp',
+        db
+      )
     ).resolves.toEqual([{ credentialId: 'credential', userId: 'user' }]);
     // Every account's link at once, so its time limits are raised first (#1548).
     expect(queries[0]?.text).toContain('set_config(name');
-    expect(queries[1]?.text).toContain('"upstream_provider_end_links"($1::uuid, $2::text)');
+    expect(queries[1]?.text).toContain(
+      '"upstream_provider_end_links"($1::uuid, $2::text)'
+    );
     expect(queries[1]?.values).toEqual([REALM_ID, 'oidc_corp']);
   });
 

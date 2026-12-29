@@ -58,15 +58,24 @@ export function ServiceAccountRolesSection({
   );
   if (data.held.kind !== 'shown') {
     return (
-      <section aria-labelledby="service-roles-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="service-roles-heading"
+        className="flex flex-col gap-3"
+      >
         {heading}
-        <ListFailureNotice failure={data.held} refused={t('admin.clients.service-roles.refused')} />
+        <ListFailureNotice
+          failure={data.held}
+          refused={t('admin.clients.service-roles.refused')}
+        />
       </section>
     );
   }
   const held = [...data.held.roles].sort(byRoleOrder);
   const labels = held.map(roleLabel);
-  const review = (role: AdminSchemas.AdminRealmRoleReference, assign: boolean) =>
+  const review = (
+    role: AdminSchemas.AdminRealmRoleReference,
+    assign: boolean
+  ) =>
     onReview(
       {
         heading: assign
@@ -76,8 +85,13 @@ export function ServiceAccountRolesSection({
           ? t('admin.clients.service-roles.assign-effect')
           : t('admin.clients.service-roles.remove-effect'),
         change: describedChange(
-          assign ? 'clients.serviceAccountRoles.assign' : 'clients.serviceAccountRoles.remove',
-          { path: { realmId, clientId: client.id, roleId: role.id }, headers: { 'if-match': '*' } },
+          assign
+            ? 'clients.serviceAccountRoles.assign'
+            : 'clients.serviceAccountRoles.remove',
+          {
+            path: { realmId, clientId: client.id, roleId: role.id },
+            headers: { 'if-match': '*' },
+          },
           security,
           [
             {
@@ -98,12 +112,18 @@ export function ServiceAccountRolesSection({
     .filter((role) => !held.some((entry) => entry.id === role.id))
     .sort(byRoleOrder);
   return (
-    <section aria-labelledby="service-roles-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="service-roles-heading"
+      className="flex flex-col gap-3"
+    >
       {heading}
       {held.length === 0 ? (
         <Text>{t('admin.clients.service-roles.none')}</Text>
       ) : (
-        <ul className="flex flex-col gap-2" aria-labelledby="service-roles-heading">
+        <ul
+          className="flex flex-col gap-2"
+          aria-labelledby="service-roles-heading"
+        >
           {held.map((role) => (
             <li
               key={role.id}
@@ -121,7 +141,9 @@ export function ServiceAccountRolesSection({
                 variant="outline"
                 disabled={locked}
                 onClick={() => review(role, false)}
-                aria-label={t('admin.users.roles.remove-label', { role: roleLabel(role) })}
+                aria-label={t('admin.users.roles.remove-label', {
+                  role: roleLabel(role),
+                })}
               >
                 {t('admin.users.roles.remove')}
               </Button>
@@ -147,7 +169,10 @@ export function ServiceAccountRolesSection({
         <PickForm
           label={t('admin.clients.service-roles.assign')}
           help={t('admin.clients.service-roles.assign-help')}
-          options={offered.map((role) => ({ value: role.id, label: roleLabel(role) }))}
+          options={offered.map((role) => ({
+            value: role.id,
+            label: roleLabel(role),
+          }))}
           locked={locked}
           onReview={(roleId) => {
             const role = offered.find((entry) => entry.id === roleId);

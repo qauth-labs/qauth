@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import { PasswordCheckBusyError, type PasswordVerifier } from '@qauth-labs/server-sign-in-engine';
+import {
+  PasswordCheckBusyError,
+  type PasswordVerifier,
+} from '@qauth-labs/server-sign-in-engine';
 
 /** The Argon2id hasher of `@qauth-labs/server-password`, by shape. */
 export interface Argon2Hasher {

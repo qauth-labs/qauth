@@ -46,7 +46,10 @@ const GRACE = '0190f0a0-0000-7000-8000-000000000002';
 const LINK = '0190f0a0-0000-7000-8000-000000000003';
 const IDP = 'https://idp.example.com';
 
-const stateOf = (userId: string, overrides: Partial<AccountState> = {}): AccountState => ({
+const stateOf = (
+  userId: string,
+  overrides: Partial<AccountState> = {}
+): AccountState => ({
   userId,
   createdAt: Date.UTC(2026, 0, 2),
   enabled: true,
@@ -57,7 +60,13 @@ const stateOf = (userId: string, overrides: Partial<AccountState> = {}): Account
   operatorVerifiedAt: null,
   notValidBefore: null,
   credentials: [
-    { id: 'pw', type: 'password', primary: true, disabled: false, identifier: 'ada@example.com' },
+    {
+      id: 'pw',
+      type: 'password',
+      primary: true,
+      disabled: false,
+      identifier: 'ada@example.com',
+    },
   ],
   invitation: null,
   recoveryCodes: null,
@@ -66,13 +75,27 @@ const stateOf = (userId: string, overrides: Partial<AccountState> = {}): Account
 
 const ADA_STATE = stateOf(ADA, {
   credentials: [
-    { id: 'pw', type: 'password', primary: true, disabled: false, identifier: 'ada@example.com' },
-    { id: LINK, type: `oidc_${IDP}`, primary: false, disabled: false, identifier: 'employee-1' },
+    {
+      id: 'pw',
+      type: 'password',
+      primary: true,
+      disabled: false,
+      identifier: 'ada@example.com',
+    },
+    {
+      id: LINK,
+      type: `oidc_${IDP}`,
+      primary: false,
+      disabled: false,
+      identifier: 'employee-1',
+    },
   ],
 });
 
 const definition = (id: string): AdminOperationDefinition => {
-  const found = ID_JAG_SUBJECT_OPERATION_DEFINITIONS.find((operation) => operation.id === id);
+  const found = ID_JAG_SUBJECT_OPERATION_DEFINITIONS.find(
+    (operation) => operation.id === id
+  );
   if (found === undefined) throw new Error(`no ${id}`);
   return found;
 };
@@ -82,22 +105,33 @@ const fieldsOf = (fields: readonly RenderedField[]) =>
 
 /** A server whose realm holds `links`, by `(provider type, sub)`. */
 function serverWith(
-  links: readonly { id: string; userId: string; providerType: string; externalSub: string }[]
+  links: readonly {
+    id: string;
+    userId: string;
+    providerType: string;
+    externalSub: string;
+  }[]
 ) {
   const findIdJagSubjectLinks = vi.fn(
-    async (_realmId: string, pairs: readonly { providerType: string; externalSub: string }[]) =>
+    async (
+      _realmId: string,
+      pairs: readonly { providerType: string; externalSub: string }[]
+    ) =>
       links
         .filter((link) =>
           pairs.some(
             (pair) =>
-              pair.providerType === link.providerType && pair.externalSub === link.externalSub
+              pair.providerType === link.providerType &&
+              pair.externalSub === link.externalSub
           )
         )
         .map((link) => ({ ...link, createdAt: 0 }))
   );
   return {
     server: {
-      repositories: { userCredentials: { findIdJagSubjectLinks, findProofsByUserId } },
+      repositories: {
+        userCredentials: { findIdJagSubjectLinks, findProofsByUserId },
+      },
     } as never,
     findIdJagSubjectLinks,
   };
@@ -120,18 +154,20 @@ beforeEach(() => {
   ENV.ID_JAG_ENABLED = false;
   ENV.ID_JAG_TRUSTED_ISSUERS = [IDP];
   readAccount.mockReset();
-  readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => {
-    if (userId === ADA) return { state: ADA_STATE, user: {} };
-    if (userId === GRACE) return { state: stateOf(GRACE), user: {} };
-    throw new NotFoundError('User', userId);
-  });
+  readAccount.mockImplementation(
+    async (_server: unknown, _realm: string, userId: string) => {
+      if (userId === ADA) return { state: ADA_STATE, user: {} };
+      if (userId === GRACE) return { state: stateOf(GRACE), user: {} };
+      throw new NotFoundError('User', userId);
+    }
+  );
 });
 
 describe('the enterprise subject operations (#432)', () => {
   it('makes every one but the dry run a security operation on the credential path, as reserved', () => {
-    expect(ID_JAG_SUBJECT_OPERATION_DEFINITIONS.map((operation) => operation.id)).toEqual(
-      Object.values(ID_JAG_SUBJECT_OPERATION_IDS)
-    );
+    expect(
+      ID_JAG_SUBJECT_OPERATION_DEFINITIONS.map((operation) => operation.id)
+    ).toEqual(Object.values(ID_JAG_SUBJECT_OPERATION_IDS));
     expect(definition(ID_JAG_SUBJECT_OPERATION_IDS.planImport)).toMatchObject({
       class: 'read',
       effects: [],
@@ -144,14 +180,18 @@ describe('the enterprise subject operations (#432)', () => {
     ]) {
       const operation = definition(id);
       // qauth:admin:write reaches none: users.security is a security permission.
-      expect(operation, id).toMatchObject({ class: 'security', effects: ['credential-path'] });
+      expect(operation, id).toMatchObject({
+        class: 'security',
+        effects: ['credential-path'],
+      });
       expect(operation.permissions, id).toContain('users.security');
       expect(operation.permissions, id).not.toContain('users.write');
       expect(operation.loadState, id).toBeTypeOf('function');
       expect(operation.render, id).toBeTypeOf('function');
-      expect(RESERVED_OPERATIONS.find((entry) => entry.id === id)?.effects, id).toEqual([
-        'credential-path',
-      ]);
+      expect(
+        RESERVED_OPERATIONS.find((entry) => entry.id === id)?.effects,
+        id
+      ).toEqual(['credential-path']);
     }
   });
 });
@@ -164,12 +204,16 @@ describe('the issuer a link may name (#432)', () => {
       refusal: 'not_listed',
     });
     ENV.ID_JAG_TRUSTED_ISSUERS = [];
-    await expect(linkableIssuer(IDP)).resolves.toEqual({ refusal: 'not_listed' });
+    await expect(linkableIssuer(IDP)).resolves.toEqual({
+      refusal: 'not_listed',
+    });
   });
 
   it('is an http or https URL: a listed entry that is none is refused', async () => {
     ENV.ID_JAG_TRUSTED_ISSUERS = ['idp.example.com'];
-    await expect(linkableIssuer('idp.example.com')).resolves.toEqual({ refusal: 'not_a_url' });
+    await expect(linkableIssuer('idp.example.com')).resolves.toEqual({
+      refusal: 'not_a_url',
+    });
   });
 
   it('gives the link the type the jwt-bearer grant looks the subject up by', async () => {
@@ -181,7 +225,10 @@ describe('the issuer a link may name (#432)', () => {
       { userId: ADA, issuer: `${IDP}/`, subject: 'employee-9' },
     ]);
     expect(findIdJagSubjectLinks.mock.calls[0]?.[1]).toEqual([
-      { providerType: idJagCredentialProviderType(linkable.issuer), externalSub: 'employee-9' },
+      {
+        providerType: idJagCredentialProviderType(linkable.issuer),
+        externalSub: 'employee-9',
+      },
     ]);
   });
 });
@@ -189,7 +236,12 @@ describe('the issuer a link may name (#432)', () => {
 describe('the plan of an import of enterprise subjects (#432)', () => {
   it('links what is new, keeps what is in place, and digests the realm, the links and each account', async () => {
     const { server } = serverWith([
-      { id: LINK, userId: ADA, providerType: `oidc_${IDP}`, externalSub: 'employee-1' },
+      {
+        id: LINK,
+        userId: ADA,
+        providerType: `oidc_${IDP}`,
+        externalSub: 'employee-1',
+      },
     ]);
     const { plan, accounts } = await planIdJagSubjectImport(server, REALM, [
       { userId: GRACE, issuer: IDP, subject: 'employee-2' },
@@ -214,10 +266,13 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
       { userId: ADA, issuer: IDP, subject: 'employee-1' },
     ]);
     expect(again.plan.digest).toBe(plan.digest);
-    readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => ({
-      state: userId === ADA ? { ...ADA_STATE, enabled: false } : stateOf(GRACE),
-      user: {},
-    }));
+    readAccount.mockImplementation(
+      async (_server: unknown, _realm: string, userId: string) => ({
+        state:
+          userId === ADA ? { ...ADA_STATE, enabled: false } : stateOf(GRACE),
+        user: {},
+      })
+    );
     const moved = await planIdJagSubjectImport(server, REALM, [
       { userId: ADA, issuer: IDP, subject: 'employee-3' },
       { userId: GRACE, issuer: IDP, subject: 'employee-2' },
@@ -229,13 +284,21 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
   });
 
   it('refuses each link at fault by its pointer, and reads no address or assertion', async () => {
-    readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => {
-      if (userId === ADA) return { state: ADA_STATE, user: {} };
-      if (userId === GRACE) return { state: stateOf(GRACE, { administrator: true }), user: {} };
-      throw new NotFoundError('User', userId);
-    });
+    readAccount.mockImplementation(
+      async (_server: unknown, _realm: string, userId: string) => {
+        if (userId === ADA) return { state: ADA_STATE, user: {} };
+        if (userId === GRACE)
+          return { state: stateOf(GRACE, { administrator: true }), user: {} };
+        throw new NotFoundError('User', userId);
+      }
+    );
     const { server } = serverWith([
-      { id: LINK, userId: ADA, providerType: `oidc_${IDP}`, externalSub: 'employee-1' },
+      {
+        id: LINK,
+        userId: ADA,
+        providerType: `oidc_${IDP}`,
+        externalSub: 'employee-1',
+      },
     ]);
     const service = '0190f0a0-0000-7000-8000-000000000009';
     const refused = planIdJagSubjectImport(server, REALM, [
@@ -249,44 +312,75 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
     await expect(refused).rejects.toMatchObject({
       statusCode: 422,
       fields: [
-        { pointer: '/links/0/issuer', message: expect.stringContaining('ID_JAG_TRUSTED_ISSUERS') },
-        { pointer: '/links/2', message: expect.stringContaining('as /links/1') },
-        { pointer: '/links/3/userId', message: expect.stringContaining('admin grant') },
-        { pointer: '/links/4/userId', message: 'names no account of the realm' },
-        { pointer: '/links/5/userId', message: 'names no account of the realm' },
+        {
+          pointer: '/links/0/issuer',
+          message: expect.stringContaining('ID_JAG_TRUSTED_ISSUERS'),
+        },
+        {
+          pointer: '/links/2',
+          message: expect.stringContaining('as /links/1'),
+        },
+        {
+          pointer: '/links/3/userId',
+          message: expect.stringContaining('admin grant'),
+        },
+        {
+          pointer: '/links/4/userId',
+          message: 'names no account of the realm',
+        },
+        {
+          pointer: '/links/5/userId',
+          message: 'names no account of the realm',
+        },
       ],
     });
   });
 
   it('refuses a subject another account holds', async () => {
     const { server } = serverWith([
-      { id: LINK, userId: ADA, providerType: `oidc_${IDP}`, externalSub: 'employee-1' },
+      {
+        id: LINK,
+        userId: ADA,
+        providerType: `oidc_${IDP}`,
+        externalSub: 'employee-1',
+      },
     ]);
     await expect(
-      planIdJagSubjectImport(server, REALM, [{ userId: GRACE, issuer: IDP, subject: 'employee-1' }])
+      planIdJagSubjectImport(server, REALM, [
+        { userId: GRACE, issuer: IDP, subject: 'employee-1' },
+      ])
     ).rejects.toMatchObject({
       statusCode: 422,
-      fields: [{ pointer: '/links/0', message: expect.stringContaining(`account ${ADA}`) }],
+      fields: [
+        {
+          pointer: '/links/0',
+          message: expect.stringContaining(`account ${ADA}`),
+        },
+      ],
     });
   });
 
   it('refuses an unclaimed account, and one whose mailed invitation is open', async () => {
-    readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => {
-      if (userId === ADA) return { state: ADA_STATE, user: {} };
-      return {
-        state: stateOf(GRACE, {
-          credentials: [],
-          invitation: {
-            address: 'grace@example.com',
-            delivery: 'mail',
-            expiresAt: Date.now() + 60_000,
-            usedAt: null,
-          },
-        }),
-        user: {},
-      };
-    });
-    findProofsByUserId.mockResolvedValue([{ ...PROVED[0], proofData: { email_verified: false } }]);
+    readAccount.mockImplementation(
+      async (_server: unknown, _realm: string, userId: string) => {
+        if (userId === ADA) return { state: ADA_STATE, user: {} };
+        return {
+          state: stateOf(GRACE, {
+            credentials: [],
+            invitation: {
+              address: 'grace@example.com',
+              delivery: 'mail',
+              expiresAt: Date.now() + 60_000,
+              usedAt: null,
+            },
+          }),
+          user: {},
+        };
+      }
+    );
+    findProofsByUserId.mockResolvedValue([
+      { ...PROVED[0], proofData: { email_verified: false } },
+    ]);
     const { server } = serverWith([]);
     await expect(
       planIdJagSubjectImport(server, REALM, [
@@ -296,29 +390,39 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
     ).rejects.toMatchObject({
       statusCode: 422,
       fields: [
-        { pointer: '/links/0/userId', message: expect.stringContaining('users.verify') },
-        { pointer: '/links/1/userId', message: expect.stringContaining('invitation') },
+        {
+          pointer: '/links/0/userId',
+          message: expect.stringContaining('users.verify'),
+        },
+        {
+          pointer: '/links/1/userId',
+          message: expect.stringContaining('invitation'),
+        },
       ],
     });
   });
 
   it('links an unproved account an operator verified, and one whose invitation was copied', async () => {
-    readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => ({
-      state:
-        userId === ADA
-          ? { ...ADA_STATE, operatorVerifiedAt: Date.UTC(2026, 0, 3) }
-          : stateOf(GRACE, {
-              credentials: [],
-              invitation: {
-                address: null,
-                delivery: 'copy',
-                expiresAt: Date.now() + 60_000,
-                usedAt: null,
-              },
-            }),
-      user: {},
-    }));
-    findProofsByUserId.mockResolvedValue([{ ...PROVED[0], proofData: { email_verified: false } }]);
+    readAccount.mockImplementation(
+      async (_server: unknown, _realm: string, userId: string) => ({
+        state:
+          userId === ADA
+            ? { ...ADA_STATE, operatorVerifiedAt: Date.UTC(2026, 0, 3) }
+            : stateOf(GRACE, {
+                credentials: [],
+                invitation: {
+                  address: null,
+                  delivery: 'copy',
+                  expiresAt: Date.now() + 60_000,
+                  usedAt: null,
+                },
+              }),
+        user: {},
+      })
+    );
+    findProofsByUserId.mockResolvedValue([
+      { ...PROVED[0], proofData: { email_verified: false } },
+    ]);
     const { server } = serverWith([]);
     const { plan } = await planIdJagSubjectImport(server, REALM, [
       { userId: ADA, issuer: IDP, subject: 'employee-5' },
@@ -338,19 +442,26 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
     const { plan } = await planIdJagSubjectImport(server, REALM, links);
     const fields = importApprovalFields(plan);
     expect(fields.length).toBeLessThanOrEqual(50);
-    const shown = fields.filter((field) => field.label === 'link').map((field) => field.value);
+    const shown = fields
+      .filter((field) => field.label === 'link')
+      .map((field) => field.value);
     expect(shown).toHaveLength(MAX_IMPORT_LINKS);
     expect(shown).toContain(
       linkLine({ userId: ADA, issuer: IDP, subject: 'employee-000 "quoted"' })
     );
-    expect(shown[0]).toBe(`account ${ADA}: issuer "${IDP}", subject "employee-000 \\"quoted\\""`);
+    expect(shown[0]).toBe(
+      `account ${ADA}: issuer "${IDP}", subject "employee-000 \\"quoted\\""`
+    );
   });
 });
 
 describe('what the approver sees of a single link or unlink (#432)', () => {
   const request = {
     server: { repositories: { userCredentials: { findProofsByUserId } } },
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: undefined },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: undefined,
+    },
   } as unknown as FastifyRequest;
 
   it('files a link against the account, its issuer canonical, and refuses an issuer not listed', async () => {
@@ -381,11 +492,16 @@ describe('what the approver sees of a single link or unlink (#432)', () => {
         query: {},
         body: { issuer: 'https://evil.example.com', subject: 'employee-4' },
       })
-    ).rejects.toMatchObject({ statusCode: 422, fields: [{ pointer: '/issuer' }] });
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      fields: [{ pointer: '/issuer' }],
+    });
   });
 
   it('refuses an unclaimed account before an approval can be filed for it', async () => {
-    findProofsByUserId.mockResolvedValue([{ ...PROVED[0], proofData: { email_verified: false } }]);
+    findProofsByUserId.mockResolvedValue([
+      { ...PROVED[0], proofData: { email_verified: false } },
+    ]);
     await expect(
       definition(ID_JAG_SUBJECT_OPERATION_IDS.create).loadState?.(request, {
         method: 'POST',
@@ -397,7 +513,10 @@ describe('what the approver sees of a single link or unlink (#432)', () => {
   });
 
   it("refuses an admin's account before an approval can be filed for it", async () => {
-    readAccount.mockResolvedValue({ state: { ...ADA_STATE, administrator: true }, user: {} });
+    readAccount.mockResolvedValue({
+      state: { ...ADA_STATE, administrator: true },
+      user: {},
+    });
     await expect(
       definition(ID_JAG_SUBJECT_OPERATION_IDS.create).loadState?.(request, {
         method: 'POST',
@@ -435,7 +554,11 @@ describe('what the approver sees of a single link or unlink (#432)', () => {
 });
 
 describe('the apply of an import refuses a caller that lacks a permission (#432)', () => {
-  const requestWith = (permissions: string[], rolePermissions: string[], scope: string) =>
+  const requestWith = (
+    permissions: string[],
+    rolePermissions: string[],
+    scope: string
+  ) =>
     ({
       server: {},
       jwtPayload: { scope },
@@ -466,16 +589,26 @@ describe('the apply of an import refuses a caller that lacks a permission (#432)
         ),
         input
       )
-    ).rejects.toMatchObject({ statusCode: 403, requiredScope: 'qauth:admin:security' });
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      requiredScope: 'qauth:admin:security',
+    });
   });
 
   it('names no scope when no role holds the permission, and reads no account', async () => {
     const apply = definition(ID_JAG_SUBJECT_OPERATION_IDS.applyImport);
     const refused = apply.loadState?.(
-      requestWith(['users.read'], ['users.read'], 'qauth:admin:read qauth:admin:security'),
+      requestWith(
+        ['users.read'],
+        ['users.read'],
+        'qauth:admin:read qauth:admin:security'
+      ),
       input
     );
-    await expect(refused).rejects.toMatchObject({ statusCode: 403, requiredScope: undefined });
+    await expect(refused).rejects.toMatchObject({
+      statusCode: 403,
+      requiredScope: undefined,
+    });
     expect(readAccount).not.toHaveBeenCalled();
   });
 });

@@ -104,7 +104,10 @@ export function inRange(
   return ((bytes[whole] ?? 0) & mask) === ((prefix[whole] ?? 0) & mask);
 }
 
-function startsWith(bytes: readonly number[], prefix: readonly number[]): boolean {
+function startsWith(
+  bytes: readonly number[],
+  prefix: readonly number[]
+): boolean {
   return inRange(bytes, prefix, prefix.length * 8);
 }
 
@@ -129,22 +132,35 @@ export function parseIpv6(text: string): number[] | null {
   const last = body.slice(lastColon + 1);
   if (last.includes('.')) {
     const [a, b, c, d] = parseIpv4(last) ?? [];
-    if (a === undefined || b === undefined || c === undefined || d === undefined) return null;
+    if (
+      a === undefined ||
+      b === undefined ||
+      c === undefined ||
+      d === undefined
+    )
+      return null;
     tail.push((a << 8) | b, (c << 8) | d);
     // Keep the colon when it is half of a `::` right before the dotted quad.
-    body = body.slice(0, body[lastColon - 1] === ':' ? lastColon + 1 : lastColon);
+    body = body.slice(
+      0,
+      body[lastColon - 1] === ':' ? lastColon + 1 : lastColon
+    );
   }
 
   const groups = (part: string): number[] =>
-    part === '' ? [] : part.split(':').map((group) => Number.parseInt(group, 16));
+    part === ''
+      ? []
+      : part.split(':').map((group) => Number.parseInt(group, 16));
   const halves = body.split('::');
   const [front = '', rear = ''] = halves;
   const head = groups(front);
   const back = groups(rear);
   const fill = 8 - tail.length - head.length - back.length;
-  if (halves.length > 2 || fill < 0 || (halves.length === 1 && fill !== 0)) return null;
+  if (halves.length > 2 || fill < 0 || (halves.length === 1 && fill !== 0))
+    return null;
   const hextets = [...head, ...Array<number>(fill).fill(0), ...back, ...tail];
-  if (hextets.length !== 8 || hextets.some((h) => !(h >= 0 && h <= 0xffff))) return null;
+  if (hextets.length !== 8 || hextets.some((h) => !(h >= 0 && h <= 0xffff)))
+    return null;
 
   return hextets.flatMap((h) => [h >> 8, h & 0xff]);
 }
@@ -162,7 +178,10 @@ function ipv4Kind(bytes: readonly number[]): AddressKind {
  * the embedded one, so each of them reaches that IPv4 address.
  */
 function embeddedIpv4(bytes: readonly number[]): readonly number[] | null {
-  if (startsWith(bytes, IPV4_MAPPED_PREFIX) || startsWith(bytes, NAT64_PREFIX)) {
+  if (
+    startsWith(bytes, IPV4_MAPPED_PREFIX) ||
+    startsWith(bytes, NAT64_PREFIX)
+  ) {
     return bytes.slice(12, 16);
   }
   if (startsWith(bytes, SIX_TO_FOUR_PREFIX)) return bytes.slice(2, 6);
@@ -179,7 +198,8 @@ export function mappedIpv4(bytes: readonly number[]): readonly number[] | null {
 
 function ipv6Kind(bytes: readonly number[]): AddressKind {
   if (bytes.every((b) => b === 0)) return 'unspecified';
-  if (bytes.slice(0, 15).every((b) => b === 0) && bytes[15] === 1) return 'loopback';
+  if (bytes.slice(0, 15).every((b) => b === 0) && bytes[15] === 1)
+    return 'loopback';
 
   // Judge an IPv6 form that carries an IPv4 address by that address, so
   // `::ffff:169.254.169.254` and `64:ff9b::a9fe:a9fe` are the metadata address
@@ -236,10 +256,15 @@ const METADATA_IPV4: readonly MetadataRange[] = [
   { prefix: [100, 100, 100, 200], bits: 32 },
 ];
 /** The cloud metadata endpoints over IPv6: `fd00:ec2::/32`, `fd00:ec2::254` among them. */
-const METADATA_IPV6: readonly MetadataRange[] = [{ prefix: [0xfd, 0, 0x0e, 0xc2], bits: 32 }];
+const METADATA_IPV6: readonly MetadataRange[] = [
+  { prefix: [0xfd, 0, 0x0e, 0xc2], bits: 32 },
+];
 
 /** True when `bytes` falls in one of `ranges`. */
-function inMetadataRange(bytes: readonly number[], ranges: readonly MetadataRange[]): boolean {
+function inMetadataRange(
+  bytes: readonly number[],
+  ranges: readonly MetadataRange[]
+): boolean {
   return ranges.some((range) => inRange(bytes, range.prefix, range.bits));
 }
 

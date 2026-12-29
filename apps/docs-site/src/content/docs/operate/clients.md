@@ -171,7 +171,9 @@ client leaves it to the realm:
 | `stepUp.freshSignInSeconds` | How long a sign-in counts as fresh, 60 to 3600 seconds | lower                |
 
 ```json
-{ "signInPolicy": { "mfa": "required", "stepUp": { "freshSignInSeconds": 60 } } }
+{
+  "signInPolicy": { "mfa": "required", "stepUp": { "freshSignInSeconds": 60 } }
+}
 ```
 
 A patch changes only the members it names, and `"signInPolicy": null` gives

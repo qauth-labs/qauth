@@ -34,7 +34,9 @@ async function main() {
           clientId: f.default({ defaultValue: 'dev-client' }),
           clientSecretHash: f.default({ defaultValue: clientSecretHash }),
           name: f.default({ defaultValue: 'Development Client' }),
-          description: f.default({ defaultValue: 'Client for local development' }),
+          description: f.default({
+            defaultValue: 'Client for local development',
+          }),
           redirectUris: f.default({
             defaultValue: [
               'http://localhost:4200/api/auth/callback/qauth',
@@ -42,10 +44,16 @@ async function main() {
             ],
           }),
           grantTypes: f.default({
-            defaultValue: ['authorization_code', 'refresh_token', 'client_credentials'],
+            defaultValue: [
+              'authorization_code',
+              'refresh_token',
+              'client_credentials',
+            ],
           }),
           responseTypes: f.default({ defaultValue: ['code'] }),
-          tokenEndpointAuthMethod: f.default({ defaultValue: 'client_secret_post' }),
+          tokenEndpointAuthMethod: f.default({
+            defaultValue: 'client_secret_post',
+          }),
           requirePkce: f.default({ defaultValue: true }),
           // A dev fixture the operator seeds: it keeps the automatic error
           // redirects (ANT-2026-O8U3P920).

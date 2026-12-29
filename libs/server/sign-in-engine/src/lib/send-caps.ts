@@ -277,14 +277,21 @@ export function checkSendCapPolicy(policy: SendCapPolicy): SendCapPolicy {
     throw new Error('send cap policy: addressIpShort outlasts addressIpLong');
   }
   if (policy.addressIpShort.limit > policy.addressIpLong.limit) {
-    throw new Error('send cap policy: addressIpShort admits more than addressIpLong');
+    throw new Error(
+      'send cap policy: addressIpShort admits more than addressIpLong'
+    );
   }
   // The quiet tier must fill before the loud one, or an owner who asks from
   // one IP would meet the ceiling, never the quiet cap.
   if (policy.addressIpLong.limit > policy.ceiling.limit) {
-    throw new Error('send cap policy: addressIpLong admits more than the ceiling');
+    throw new Error(
+      'send cap policy: addressIpLong admits more than the ceiling'
+    );
   }
-  if (!Number.isSafeInteger(policy.noticeIntervalMs) || policy.noticeIntervalMs < 60_000) {
+  if (
+    !Number.isSafeInteger(policy.noticeIntervalMs) ||
+    policy.noticeIntervalMs < 60_000
+  ) {
     throw new Error('send cap policy: noticeIntervalMs below a minute');
   }
   if (!Number.isSafeInteger(policy.passTtlMs) || policy.passTtlMs < 60_000) {

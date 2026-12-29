@@ -9,7 +9,9 @@ describe('portalIssuerHandler', () => {
   beforeEach(() => portalAuth.mockReset());
 
   it('answers the issuer of the realm the portal signs developers in to', async () => {
-    portalAuth.mockReturnValue({ settings: { issuer: 'https://auth.example.org/realms/dev' } });
+    portalAuth.mockReturnValue({
+      settings: { issuer: 'https://auth.example.org/realms/dev' },
+    });
     await expect(portalIssuerHandler()).resolves.toEqual({
       issuer: 'https://auth.example.org/realms/dev',
     });

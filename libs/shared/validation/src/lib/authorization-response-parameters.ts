@@ -30,11 +30,16 @@ export const AUTHORIZATION_RESPONSE_PARAMETERS = [
 ] as const;
 
 /** One of {@link AUTHORIZATION_RESPONSE_PARAMETERS}. */
-export type AuthorizationResponseParameter = (typeof AUTHORIZATION_RESPONSE_PARAMETERS)[number];
+export type AuthorizationResponseParameter =
+  (typeof AUTHORIZATION_RESPONSE_PARAMETERS)[number];
 
-const RESPONSE_PARAMETERS: ReadonlySet<string> = new Set(AUTHORIZATION_RESPONSE_PARAMETERS);
+const RESPONSE_PARAMETERS: ReadonlySet<string> = new Set(
+  AUTHORIZATION_RESPONSE_PARAMETERS
+);
 
-function isResponseParameter(name: string): name is AuthorizationResponseParameter {
+function isResponseParameter(
+  name: string
+): name is AuthorizationResponseParameter {
   return RESPONSE_PARAMETERS.has(name);
 }
 

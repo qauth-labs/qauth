@@ -4,7 +4,10 @@
  */
 import { test } from 'node:test';
 
-import { AUTH_METHOD_PLUGIN_EXPORT, authMethodPluginManifest } from '@qauth-labs/plugin-sdk';
+import {
+  AUTH_METHOD_PLUGIN_EXPORT,
+  authMethodPluginManifest,
+} from '@qauth-labs/plugin-sdk';
 import { checkAuthMethod } from '@qauth-labs/plugin-sdk/testing';
 
 import { scenario } from './fake-provider.js';

@@ -17,9 +17,12 @@ import {
 
 /** `rule`, for a setting that says nothing while it is empty. */
 const whenNamed = (rule: MemberRule): MemberRule =>
-  Object.assign((value: unknown) => (value === null || value === '' ? OFF : rule(value)), {
-    ...(rule.same === undefined ? {} : { same: rule.same }),
-  });
+  Object.assign(
+    (value: unknown) => (value === null || value === '' ? OFF : rule(value)),
+    {
+      ...(rule.same === undefined ? {} : { same: rule.same }),
+    }
+  );
 
 const noTokens = whenSet({
   status: 'unsupported',
@@ -29,7 +32,8 @@ const noTokens = whenSet({
 const partOfTokens = dropped('QAuth keeps no token of a provider.');
 const organizations = whenSet({
   status: 'unsupported',
-  detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
+  detail:
+    'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
 });
 
 /** The settings of the provider itself. */
@@ -60,15 +64,20 @@ export const PROVIDER_RULES: RuleTable = Object.freeze({
 
 const noLogout = whenSet({
   status: 'unsupported',
-  detail: 'QAuth does not sign people out at a provider, and is not told when the provider does.',
+  detail:
+    'QAuth does not sign people out at a provider, and is not told when the provider does.',
 });
-const partOfLogout = dropped('Part of the sign-out at the provider, which QAuth does not do.');
+const partOfLogout = dropped(
+  'Part of the sign-out at the provider, which QAuth does not do.'
+);
 const addresses = whenSet({
   status: 'changed',
   detail:
     'QAuth reads the provider’s addresses from its discovery document, `/.well-known/openid-configuration` under the issuer. If the provider has none, or its host has a private address, write its addresses in `endpoints` before the import. The server refuses an import with an address that does not resolve, or a private one that the deployment’s egress allowlist does not open (`EGRESS_ALLOWLIST_PATH`).',
 });
-const ownKey = whenNamed(dropped('QAuth takes the provider’s keys from its key set alone.'));
+const ownKey = whenNamed(
+  dropped('QAuth takes the provider’s keys from its key set alone.')
+);
 const asTokenIssuer = whenSet({
   status: 'unsupported',
   detail:
@@ -115,7 +124,9 @@ export const PROVIDER_CONFIG_RULES: RuleTable = Object.freeze({
     detail:
       'QAuth always sends a `nonce`, and refuses an ID token without it. Check that the provider puts it there: if not, nobody can sign in through it.',
   }),
-  disableTypeClaimCheck: dropped('QAuth does not check the `typ` of a provider’s token.'),
+  disableTypeClaimCheck: dropped(
+    'QAuth does not check the `typ` of a provider’s token.'
+  ),
   requiresShortStateParameter: whenSet({
     status: 'needs-operator',
     detail:
@@ -157,7 +168,8 @@ export const PROVIDER_CONFIG_RULES: RuleTable = Object.freeze({
   }),
   loginHint: whenSet({
     status: 'dropped',
-    detail: 'QAuth sends the provider no `login_hint`, so people may type their name there again.',
+    detail:
+      'QAuth sends the provider no `login_hint`, so people may type their name there again.',
   }),
   uiLocales: whenSet({
     status: 'dropped',
@@ -201,7 +213,9 @@ export const PROVIDER_CONFIG_RULES: RuleTable = Object.freeze({
     detail: 'QAuth keeps an account for everyone who signs in.',
   }),
   caseSensitiveOriginalUsername: dropped('QAuth has no user names.'),
-  allowAdminRoleMapping: dropped('No mapper of a provider gives a role in QAuth.'),
+  allowAdminRoleMapping: dropped(
+    'No mapper of a provider gives a role in QAuth.'
+  ),
   storeTokenInSession: partOfTokens,
   minValidityToken: partOfTokens,
   showInAccountConsole: whenSet({
@@ -235,4 +249,5 @@ export const providerRule = (member: string): MemberRule | undefined =>
 
 /** The rule for a setting in a provider's `config`. */
 export const providerConfigRule = (name: string): MemberRule | undefined =>
-  ruleIn(PROVIDER_CONFIG_RULES, name) ?? ruleByPattern(PROVIDER_CONFIG_PATTERN_RULES, name);
+  ruleIn(PROVIDER_CONFIG_RULES, name) ??
+  ruleByPattern(PROVIDER_CONFIG_PATTERN_RULES, name);

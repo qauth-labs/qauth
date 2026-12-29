@@ -63,7 +63,11 @@ const SIGNED_IN: EventEnvelope = {
   data: { method: 'password' },
 };
 
-const ON = { enabled: true, serviceName: 'qauth-test', exporterTimeoutMillis: 1000 };
+const ON = {
+  enabled: true,
+  serviceName: 'qauth-test',
+  exporterTimeoutMillis: 1000,
+};
 const OFF = { ...ON, enabled: false };
 
 function fakeLog() {
@@ -81,14 +85,18 @@ afterEach(() => {
 
 describe('eventTelemetrySettings', () => {
   it('is off unless the switch is on, and takes the logs timeout over the general one', () => {
-    const base = { OTEL_EVENTS_ENABLED: false, OTEL_SERVICE_NAME: 'qauth-auth-server' };
+    const base = {
+      OTEL_EVENTS_ENABLED: false,
+      OTEL_SERVICE_NAME: 'qauth-auth-server',
+    };
     expect(eventTelemetrySettings(base)).toEqual({
       enabled: false,
       serviceName: 'qauth-auth-server',
       exporterTimeoutMillis: OTLP_DEFAULT_TIMEOUT_MILLIS,
     });
     expect(
-      eventTelemetrySettings({ ...base, OTEL_EXPORTER_OTLP_TIMEOUT: '2000' }).exporterTimeoutMillis
+      eventTelemetrySettings({ ...base, OTEL_EXPORTER_OTLP_TIMEOUT: '2000' })
+        .exporterTimeoutMillis
     ).toBe(2000);
     expect(
       eventTelemetrySettings({
@@ -106,7 +114,9 @@ describe('createEventTelemetry', () => {
     const httpsRequest = vi.spyOn(https, 'request');
     const fetchCall = vi.spyOn(globalThis, 'fetch');
 
-    expect(createEventTelemetry(OFF, { log: fakeLog().asLogger })).toBeUndefined();
+    expect(
+      createEventTelemetry(OFF, { log: fakeLog().asLogger })
+    ).toBeUndefined();
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(exporters.created).toBe(0);
@@ -123,7 +133,10 @@ describe('createEventTelemetry', () => {
 
   it('exports one record per event, with the service name and the events scope', async () => {
     const exporter = new InMemoryLogRecordExporter();
-    const telemetry = createEventTelemetry(ON, { log: fakeLog().asLogger, exporter });
+    const telemetry = createEventTelemetry(ON, {
+      log: fakeLog().asLogger,
+      exporter,
+    });
     if (telemetry === undefined) throw new Error('telemetry is on');
 
     telemetry.record(SIGNED_IN);
@@ -155,10 +168,14 @@ describe('createEventTelemetry', () => {
     const { log, asLogger } = fakeLog();
     const telemetry = createEventTelemetry(ON, { log: asLogger, exporter });
     if (telemetry === undefined) throw new Error('telemetry is on');
-    const token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl';
+    const token =
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl';
 
     expect(() =>
-      telemetry.record({ ...SIGNED_IN, request: { traceId: 'req-42', userAgent: token } })
+      telemetry.record({
+        ...SIGNED_IN,
+        request: { traceId: 'req-42', userAgent: token },
+      })
     ).not.toThrow();
     await telemetry.forceFlush();
 
@@ -184,11 +201,18 @@ describe('createEventTelemetry', () => {
     registry.registerMetric(telemetry.droppedRecords);
 
     telemetry.record(SIGNED_IN);
-    telemetry.record({ ...SIGNED_IN, id: '0192f1c4-5555-7000-8000-000000000006' });
+    telemetry.record({
+      ...SIGNED_IN,
+      id: '0192f1c4-5555-7000-8000-000000000006',
+    });
 
     const text = await registry.metrics();
-    expect(text).toContain('qauth_events_telemetry_dropped_total{reason="queue_full"} 1');
-    expect(text).toContain('qauth_events_telemetry_dropped_total{reason="export_failed"} 0');
+    expect(text).toContain(
+      'qauth_events_telemetry_dropped_total{reason="queue_full"} 1'
+    );
+    expect(text).toContain(
+      'qauth_events_telemetry_dropped_total{reason="export_failed"} 0'
+    );
     expect(telemetry.queueLength).toBe(1);
     expect(telemetry.maxQueueSize).toBe(1);
     await telemetry.shutdown();

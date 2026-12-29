@@ -18,7 +18,8 @@
  * Where the problem types are documented: a document's `type` is this base
  * followed by the type's slug (RFC 9457 §3.1.1).
  */
-export const PROBLEM_TYPE_BASE = 'https://docs.qauth.dev/reference/problem-types/#';
+export const PROBLEM_TYPE_BASE =
+  'https://docs.qauth.dev/reference/problem-types/#';
 
 /**
  * One code: the status it is sent with, its problem type's slug and title (the
@@ -152,7 +153,8 @@ export const ACCOUNT_PROBLEM_CODES = {
     status: 412,
     type: 'precondition-failed',
     title: 'Precondition failed',
-    description: 'The `If-Match` value does not match the current `ETag` of the resource.',
+    description:
+      'The `If-Match` value does not match the current `ETag` of the resource.',
   },
   content_too_large: {
     status: 413,
@@ -164,7 +166,8 @@ export const ACCOUNT_PROBLEM_CODES = {
     status: 415,
     type: 'unsupported-media-type',
     title: 'Unsupported media type',
-    description: 'The media type of the request body is not one the operation accepts.',
+    description:
+      'The media type of the request body is not one the operation accepts.',
   },
   misdirected_request: {
     status: 421,
@@ -183,7 +186,8 @@ export const ACCOUNT_PROBLEM_CODES = {
     status: 422,
     type: 'weak-password',
     title: 'Weak password',
-    description: 'The new password does not meet the realm’s password policy. `reasons` lists why.',
+    description:
+      'The new password does not meet the realm’s password policy. `reasons` lists why.',
   },
   precondition_required: {
     status: 428,
@@ -201,7 +205,8 @@ export const ACCOUNT_PROBLEM_CODES = {
     status: 500,
     type: 'internal-error',
     title: 'Internal error',
-    description: 'The server failed. `trace_id` finds the failure in the server log.',
+    description:
+      'The server failed. `trace_id` finds the failure in the server log.',
   },
   service_unavailable: {
     status: 503,

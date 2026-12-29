@@ -9,7 +9,10 @@ import {
   type RealmPolicySeedReport,
   type SetSeedKey,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import {
   InvalidRealmHostError,
   normaliseRealmHost,
@@ -122,7 +125,8 @@ export function emailBaseUrlWarning(
   jwtIssuer: string
 ): string | undefined {
   if (emailBaseUrl === undefined) return undefined;
-  return resolveIssuerIdentifier(emailBaseUrl) === resolveIssuerIdentifier(jwtIssuer)
+  return resolveIssuerIdentifier(emailBaseUrl) ===
+    resolveIssuerIdentifier(jwtIssuer)
     ? undefined
     : EMAIL_BASE_URL_IGNORED_WARNING;
 }
@@ -155,7 +159,9 @@ export function defaultRealmIssuerFrom(jwtIssuer: string): DefaultRealmIssuer {
   try {
     url = new URL(jwtIssuer);
   } catch (error) {
-    throw new DefaultRealmBootError(`JWT_ISSUER "${jwtIssuer}" is not a URL`, { cause: error });
+    throw new DefaultRealmBootError(`JWT_ISSUER "${jwtIssuer}" is not a URL`, {
+      cause: error,
+    });
   }
 
   let host: string;
@@ -182,7 +188,11 @@ export function defaultRealmIssuerFrom(jwtIssuer: string): DefaultRealmIssuer {
  * key's policy from the realm row (#516): the row owns the value, and the key
  * only seeds a realm created from then on.
  */
-export function seedKeyIgnoredWarning(key: string, realmName: string, path: string): string {
+export function seedKeyIgnoredWarning(
+  key: string,
+  realmName: string,
+  path: string
+): string {
   return `${key} only seeds new realms and is ignored: the realm "${realmName}" already has its policies, and its ${path} stays as stored`;
 }
 
@@ -196,7 +206,11 @@ export function seedKeyIgnoredWarning(key: string, realmName: string, path: stri
  * the meantime would loosen again then, so the line says to change the
  * stored policy along with it.
  */
-export function seedKeyStillAppliedNote(key: string, realmName: string, path: string): string {
+export function seedKeyStillAppliedNote(
+  key: string,
+  realmName: string,
+  path: string
+): string {
   return `${key} only seeds new realms and is ignored by the stored policies of the realm "${realmName}", whose ${path} stays as stored: a change of ${key} never reaches it. The server still applies ${key} to every realm until it reads that policy from the realm row, so keep it set; once it does, the stored ${path} applies and ${key} is ignored, so change the stored policy along with ${key}`;
 }
 
@@ -206,7 +220,11 @@ export function seedKeyStillAppliedNote(key: string, realmName: string, path: st
  * value applies: an operator who then stored a stricter one would count on a
  * protection that is not there.
  */
-export function seedKeyWithoutEffectWarning(key: string, realmName: string, path: string): string {
+export function seedKeyWithoutEffectWarning(
+  key: string,
+  realmName: string,
+  path: string
+): string {
   return `${key} has no effect and can be unset: the server no longer reads ${path}, from the environment or from the policies of the realm "${realmName}"`;
 }
 
@@ -218,7 +236,11 @@ export function seedKeyWithoutEffectWarning(key: string, realmName: string, path
  * server still read it from the environment gets the stored value back when
  * the area moves to the row, so the line says so.
  */
-export function seedKeyStricterWarning(key: string, realmName: string, path: string): string {
+export function seedKeyStricterWarning(
+  key: string,
+  realmName: string,
+  path: string
+): string {
   return `${key} is stricter than the stored ${path} of the realm "${realmName}", and the stored value applies: the environment only seeds. To keep ${key}'s value, store it through the realm's policies`;
 }
 
@@ -228,7 +250,11 @@ export function seedKeyStricterWarning(key: string, realmName: string, path: str
  * order (such as the mail transport's host), where the server reads it from
  * the realm row (#529): the stored value applies.
  */
-export function seedKeyDiffersWarning(key: string, realmName: string, path: string): string {
+export function seedKeyDiffersWarning(
+  key: string,
+  realmName: string,
+  path: string
+): string {
   return `${key} differs from the stored ${path} of the realm "${realmName}", and the stored value applies: the environment only seeds. To use ${key}'s value, store it through the realm's policies`;
 }
 
@@ -325,38 +351,56 @@ export async function bootDefaultRealm(
 ): Promise<DefaultRealmBootResult> {
   const identity = defaultRealmIssuerFrom(settings.jwtIssuer);
   for (const warning of identity.warnings) {
-    deps.log.warn({ variable: 'JWT_ISSUER', issuer: settings.jwtIssuer }, warning);
+    deps.log.warn(
+      { variable: 'JWT_ISSUER', issuer: settings.jwtIssuer },
+      warning
+    );
   }
   const relyingParty = defaultRealmRelyingParty(identity.host, settings);
   if (relyingParty.warning !== undefined) {
-    deps.log.warn({ variable: 'WEBAUTHN_RP_ID', rpId: relyingParty.rpId }, relyingParty.warning);
+    deps.log.warn(
+      { variable: 'WEBAUTHN_RP_ID', rpId: relyingParty.rpId },
+      relyingParty.warning
+    );
   }
 
-  const result = await deps.db.transaction(async (tx: ProvisioningTransaction) => {
-    await deps.realms.lockProvisioning(tx);
-    const provisioned = await provisionIssuer(deps.realms, tx, settings, identity);
-    let realm = provisioned.realm;
+  const result = await deps.db.transaction(
+    async (tx: ProvisioningTransaction) => {
+      await deps.realms.lockProvisioning(tx);
+      const provisioned = await provisionIssuer(
+        deps.realms,
+        tx,
+        settings,
+        identity
+      );
+      let realm = provisioned.realm;
 
-    const policySeeding = await seedRealmPolicies(deps.policies, tx);
-    if (wrotePoliciesOf(policySeeding, realm.id)) {
-      realm = (await deps.realms.findById(realm.id, tx)) ?? realm;
+      const policySeeding = await seedRealmPolicies(deps.policies, tx);
+      if (wrotePoliciesOf(policySeeding, realm.id)) {
+        realm = (await deps.realms.findById(realm.id, tx)) ?? realm;
+      }
+
+      if (!realm.isOperator && !(await deps.realms.findOperator(tx))) {
+        realm = await deps.realms.setOperator(realm.id, true, tx);
+      }
+
+      const endpointHostsAdded = await addEndpointHosts(
+        deps.realms,
+        tx,
+        realm,
+        settings
+      );
+      realm = await storePasskeyRpId(deps.realms, tx, realm, relyingParty);
+      return {
+        realm,
+        host: identity.host,
+        endpointHostsAdded,
+        relyingParty,
+        created: provisioned.created,
+        policySeeding,
+      };
     }
-
-    if (!realm.isOperator && !(await deps.realms.findOperator(tx))) {
-      realm = await deps.realms.setOperator(realm.id, true, tx);
-    }
-
-    const endpointHostsAdded = await addEndpointHosts(deps.realms, tx, realm, settings);
-    realm = await storePasskeyRpId(deps.realms, tx, realm, relyingParty);
-    return {
-      realm,
-      host: identity.host,
-      endpointHostsAdded,
-      relyingParty,
-      created: provisioned.created,
-      policySeeding,
-    };
-  });
+  );
 
   for (const filled of result.policySeeding.filled) {
     deps.log.info(
@@ -367,7 +411,9 @@ export async function bootDefaultRealm(
       },
       'realm policies filled from the environment: the realm row owns them from now on'
     );
-    for (const { path } of filled.keptFromRow.filter((kept) => kept.differsFromSeed)) {
+    for (const { path } of filled.keptFromRow.filter(
+      (kept) => kept.differsFromSeed
+    )) {
       const key = settings.seedKeysSet?.find((set) => set.path === path)?.key;
       deps.log.warn(
         {
@@ -382,7 +428,11 @@ export async function bootDefaultRealm(
   }
   for (const completed of result.policySeeding.completed) {
     deps.log.info(
-      { realm: completed.realmName, realmId: completed.realmId, policies: completed.paths },
+      {
+        realm: completed.realmName,
+        realmId: completed.realmId,
+        policies: completed.paths,
+      },
       'realm policies of this release filled from the environment'
     );
   }
@@ -399,7 +449,11 @@ export async function bootDefaultRealm(
   }
   for (const skipped of result.policySeeding.skipped) {
     deps.log.warn(
-      { realm: skipped.realmName, realmId: skipped.realmId, schemaVersion: skipped.schemaVersion },
+      {
+        realm: skipped.realmName,
+        realmId: skipped.realmId,
+        schemaVersion: skipped.schemaVersion,
+      },
       skipped.reason === 'newer'
         ? 'realm policies of another schema version left as they are: a node of this release does not complete them'
         : 'realm policies of an earlier schema version that no upgrade of this release reaches left as they are: every read of them through the policy store is refused'
@@ -411,9 +465,15 @@ export async function bootDefaultRealm(
   )) {
     const fields = { variable: key, realm: result.realm.name, policy: path };
     if (withoutEffect) {
-      deps.log.warn(fields, seedKeyWithoutEffectWarning(key, result.realm.name, path));
+      deps.log.warn(
+        fields,
+        seedKeyWithoutEffectWarning(key, result.realm.name, path)
+      );
     } else if (readFromRealmRow) {
-      deps.log.warn(fields, seedKeyIgnoredWarning(key, result.realm.name, path));
+      deps.log.warn(
+        fields,
+        seedKeyIgnoredWarning(key, result.realm.name, path)
+      );
       const comparison = storedComparison(deps, settings, result.realm, path);
       if (comparison === 'stricter') {
         deps.log.warn(
@@ -427,7 +487,10 @@ export async function bootDefaultRealm(
         );
       }
     } else {
-      deps.log.info(fields, seedKeyStillAppliedNote(key, result.realm.name, path));
+      deps.log.info(
+        fields,
+        seedKeyStillAppliedNote(key, result.realm.name, path)
+      );
     }
   }
 
@@ -451,7 +514,11 @@ export async function bootDefaultRealm(
 function policyValueAt(document: unknown, path: string): unknown {
   let node: unknown = document;
   for (const segment of path.split('.')) {
-    if (typeof node !== 'object' || node === null || !Object.hasOwn(node, segment)) {
+    if (
+      typeof node !== 'object' ||
+      node === null ||
+      !Object.hasOwn(node, segment)
+    ) {
       return undefined;
     }
     node = (node as Record<string, unknown>)[segment];
@@ -471,7 +538,10 @@ function storedComparison(
   realm: RealmRow,
   path: string
 ) {
-  if (settings.environmentSeeds === undefined || deps.policies.ofRealm === undefined) {
+  if (
+    settings.environmentSeeds === undefined ||
+    deps.policies.ofRealm === undefined
+  ) {
     return undefined;
   }
   let stored: unknown;
@@ -480,11 +550,18 @@ function storedComparison(
   } catch {
     return undefined;
   }
-  return compareSeedWithStored(path, policyValueAt(settings.environmentSeeds, path), stored);
+  return compareSeedWithStored(
+    path,
+    policyValueAt(settings.environmentSeeds, path),
+    stored
+  );
 }
 
 /** Whether step 3 wrote the policies of the realm `realmId`. */
-function wrotePoliciesOf(report: RealmPolicySeedReport, realmId: string): boolean {
+function wrotePoliciesOf(
+  report: RealmPolicySeedReport,
+  realmId: string
+): boolean {
   return [...report.filled, ...report.completed, ...report.upgraded].some(
     (realm) => realm.realmId === realmId
   );
@@ -521,7 +598,10 @@ function ignoredSeedKeys(
   seedKeysSet: readonly SeedKeyInEnvironment[]
 ): SeedKeyInEnvironment[] {
   const realmId = result.realm.id;
-  if (result.created || result.policySeeding.filled.some((realm) => realm.realmId === realmId)) {
+  if (
+    result.created ||
+    result.policySeeding.filled.some((realm) => realm.realmId === realmId)
+  ) {
     return [];
   }
   const completed = new Set(
@@ -541,14 +621,21 @@ async function provisionIssuer(
 ): Promise<{ realm: RealmRow; created: boolean }> {
   const existing = await realms.findByName(settings.realmName, tx);
 
-  if (existing && existing.issuer !== null && existing.issuer !== identity.issuer) {
+  if (
+    existing &&
+    existing.issuer !== null &&
+    existing.issuer !== identity.issuer
+  ) {
     throw new DefaultRealmBootError(
       `The default realm "${settings.realmName}" has the issuer "${existing.issuer}", but JWT_ISSUER is "${settings.jwtIssuer}". A realm's issuer and its host are permanent: set JWT_ISSUER to "${existing.issuer}".`
     );
   }
 
   const owner = await realms.findByHost(identity.host, tx);
-  if (owner && !(owner.realm.id === existing?.id && owner.host.kind === 'primary')) {
+  if (
+    owner &&
+    !(owner.realm.id === existing?.id && owner.host.kind === 'primary')
+  ) {
     throw new DefaultRealmBootError(
       `The host "${identity.host}" of JWT_ISSUER "${settings.jwtIssuer}" is already ${hostKindPhrase(owner.host.kind)} of the realm "${owner.realm.name}". A host belongs to one realm, as one kind.`
     );
@@ -556,7 +643,12 @@ async function provisionIssuer(
 
   try {
     const provisioned = existing
-      ? await realms.assignIssuer(existing.id, identity.issuer, identity.host, tx)
+      ? await realms.assignIssuer(
+          existing.id,
+          identity.issuer,
+          identity.host,
+          tx
+        )
       : await realms.createWithPrimaryHost(
           { name: settings.realmName, enabled: true, issuer: identity.issuer },
           identity.host,
@@ -591,7 +683,9 @@ async function addEndpointHosts(
   for (const endpointHost of settings.endpointHosts) {
     const owner = await realms.findByHost(endpointHost, tx);
     if (!owner) {
-      added.push((await realms.addEndpointHost(realm.id, endpointHost, tx)).host);
+      added.push(
+        (await realms.addEndpointHost(realm.id, endpointHost, tx)).host
+      );
       continue;
     }
     if (owner.realm.id === realm.id && owner.host.kind === 'endpoint') continue;
@@ -611,7 +705,10 @@ function defaultRealmRelyingParty(
   settings: DefaultRealmBootSettings
 ): RealmRelyingParty {
   try {
-    return resolveRealmRelyingParty(realmHost, settings.passkeys ?? REALM_HOST_RELYING_PARTY);
+    return resolveRealmRelyingParty(
+      realmHost,
+      settings.passkeys ?? REALM_HOST_RELYING_PARTY
+    );
   } catch (error) {
     if (!(error instanceof PasskeyRelyingPartyError)) throw error;
     throw new DefaultRealmBootError(error.message, { cause: error });
@@ -634,7 +731,8 @@ async function storePasskeyRpId(
     assertPasskeyRpIdLock(realm, relyingParty);
     return realm;
   }
-  const stored = relyingParty.scope === 'parent-domain' ? relyingParty.rpId : null;
+  const stored =
+    relyingParty.scope === 'parent-domain' ? relyingParty.rpId : null;
   if (realm.webauthnRpId === stored) return realm;
   try {
     return await realms.setWebAuthnRpId(realm.id, stored, tx);
@@ -653,7 +751,10 @@ async function storePasskeyRpId(
  * enrolled under. Another RP ID would orphan every passkey, so the boot stops
  * and says which value keeps them working.
  */
-function assertPasskeyRpIdLock(realm: RealmRow, relyingParty: RealmRelyingParty): void {
+function assertPasskeyRpIdLock(
+  realm: RealmRow,
+  relyingParty: RealmRelyingParty
+): void {
   try {
     assertRelyingPartyIdUnlockedOrSame(
       realm.webauthnRpIdLockedAt === null ? null : resolveRpId(realm),

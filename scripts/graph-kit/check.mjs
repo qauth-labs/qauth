@@ -33,7 +33,10 @@ const PAGES = 4;
 
 /** Every folder under graphs/ that holds a ui.yaml, sorted. */
 function uiGraphs() {
-  return readdirSync(join(ROOT, 'graphs'), { recursive: true, withFileTypes: true })
+  return readdirSync(join(ROOT, 'graphs'), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile() && entry.name === 'ui.yaml')
     .map((entry) => entry.parentPath)
     .sort();
@@ -46,7 +49,10 @@ async function checkGraph(browser, folder) {
   const kit = resolveKit(folder, graph.ui.kit, undefined);
   if (kit === null || resolve(kit.file) !== KIT) {
     // Drawn with delurio's plain components, it would pass and say nothing about libs/ui.
-    findings.push({ rule: 'kit-missing', message: 'the graph does not name graphs/kits/libs-ui' });
+    findings.push({
+      rule: 'kit-missing',
+      message: 'the graph does not name graphs/kits/libs-ui',
+    });
     return { held: 0, findings };
   }
   const { html, expected } = renderCheckScreens(graph, kit, (message) =>
@@ -59,11 +65,23 @@ async function checkGraph(browser, folder) {
     );
     const session = await page.context().newCDPSession(page);
     await session.send('DOM.enable');
-    const { nodes: domNodes } = await session.send('DOM.getFlattenedDocument', { depth: -1 });
-    const { nodes: axNodes } = await session.send('Accessibility.getFullAXTree');
+    const { nodes: domNodes } = await session.send('DOM.getFlattenedDocument', {
+      depth: -1,
+    });
+    const { nodes: axNodes } = await session.send(
+      'Accessibility.getFullAXTree'
+    );
     // What it warns of, such as a missing sample, `graphs:check` reports.
     const textsOf = (id) => nodeTexts(graph, id, () => undefined);
-    findings.push(...mismatches({ expected, nodes: graph.ui.nodes, textsOf, domNodes, axNodes }));
+    findings.push(
+      ...mismatches({
+        expected,
+        nodes: graph.ui.nodes,
+        textsOf,
+        domNodes,
+        axNodes,
+      })
+    );
   } finally {
     await page.close();
   }
@@ -75,7 +93,9 @@ async function main() {
   const folders = named.length > 0 ? named : uiGraphs();
   if (folders.length === 0) throw new Error('no ui.yaml under graphs/');
   // Playwright is apps/ui-checks' dependency, not the root's.
-  const { chromium } = createRequire(join(ROOT, 'apps/ui-checks/package.json'))('@playwright/test');
+  const { chromium } = createRequire(join(ROOT, 'apps/ui-checks/package.json'))(
+    '@playwright/test'
+  );
   const browser = await chromium.launch();
   const results = new Array(folders.length);
   try {
@@ -103,11 +123,15 @@ async function main() {
     errors += lines.length;
     for (const line of lines) console.log(line);
   });
-  console.log(`graphs:kit-check: ${folders.length} graphs, ${held} nodes held, ${errors} errors`);
+  console.log(
+    `graphs:kit-check: ${folders.length} graphs, ${held} nodes held, ${errors} errors`
+  );
   process.exitCode = errors > 0 ? 2 : 0;
 }
 
 main().catch((error) => {
-  console.error(`graphs:kit-check: ${error instanceof Error ? error.message : error}`);
+  console.error(
+    `graphs:kit-check: ${error instanceof Error ? error.message : error}`
+  );
   process.exitCode = 1;
 });

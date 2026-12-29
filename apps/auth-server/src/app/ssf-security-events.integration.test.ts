@@ -20,7 +20,16 @@ import {
   type JWTPayload,
   jwtVerify,
 } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -42,7 +51,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER } from '../testing/service-role-env';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import type { ServiceRole } from './service-roles';
 
 /**
@@ -84,23 +96,29 @@ import type { ServiceRole } from './service-roles';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ISSUER = 'https://auth.example.com';
 const PUSH = 'urn:ietf:rfc:8935';
@@ -110,12 +128,20 @@ const SESSION_REVOKED = `${CAEP}session-revoked`;
 const CREDENTIAL_CHANGE = `${CAEP}credential-change`;
 const TOKEN_CLAIMS_CHANGE = `${CAEP}token-claims-change`;
 const TOKEN_REVOKED = 'urn:qauth:secevent:token-revoked:v1-rc.0';
-const ACCOUNT_DISABLED = 'https://schemas.openid.net/secevent/risc/event-type/account-disabled';
-const ALL_EVENTS = [SESSION_REVOKED, CREDENTIAL_CHANGE, TOKEN_CLAIMS_CHANGE, TOKEN_REVOKED];
+const ACCOUNT_DISABLED =
+  'https://schemas.openid.net/secevent/risc/event-type/account-disabled';
+const ALL_EVENTS = [
+  SESSION_REVOKED,
+  CREDENTIAL_CHANGE,
+  TOKEN_CLAIMS_CHANGE,
+  TOKEN_REVOKED,
+];
 
 /** The operator tools' library, and the `tsx` that runs one as an operator does. */
 const DB_LIB = path.resolve(process.cwd(), 'libs/infra/db');
-const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve(
+  'tsx/cli'
+);
 
 /** Public addresses the fixture DNS hands out; each is served by a local server. */
 const RECEIVER_ADDRESS = '93.184.215.14';
@@ -188,16 +214,23 @@ describe.each<Deployment>(['one process', 'split roles'])(
       infra = await startE2eInfrastructure();
       jwt = await generateJwtPem();
       net = await createFixtureNetwork();
-      const accept = (_req: IncomingMessage, _body: Buffer, res: ServerResponse) => {
+      const accept = (
+        _req: IncomingMessage,
+        _body: Buffer,
+        res: ServerResponse
+      ) => {
         res.writeHead(202);
         res.end();
       };
       receiver = await net.serve(RECEIVER_ADDRESS, accept);
       otherReceiver = await net.serve(OTHER_RECEIVER_ADDRESS, accept);
-      flakyReceiver = await net.serve(FLAKY_RECEIVER_ADDRESS, (_req, _body, res) => {
-        res.writeHead(flakyStatus);
-        res.end();
-      });
+      flakyReceiver = await net.serve(
+        FLAKY_RECEIVER_ADDRESS,
+        (_req, _body, res) => {
+          res.writeHead(flakyStatus);
+          res.end();
+        }
+      );
       if (deployment === 'split roles') {
         // The owner's deployment, as the migration runner's user: the signer
         // alone, so it creates the default realm and its keys and delivers
@@ -245,7 +278,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
       net.dns.set('receiver.egress.test', [RECEIVER_ADDRESS]);
       net.dns.set('other.egress.test', [OTHER_RECEIVER_ADDRESS]);
       net.dns.set('flaky.egress.test', [FLAKY_RECEIVER_ADDRESS]);
-      for (const server of [receiver, otherReceiver, flakyReceiver]) server.requests.length = 0;
+      for (const server of [receiver, otherReceiver, flakyReceiver])
+        server.requests.length = 0;
       flakyStatus = 202;
       network.current = net.transport;
     });
@@ -333,11 +367,17 @@ describe.each<Deployment>(['one process', 'split roles'])(
         name: 'SSF receiver',
         redirectUris: ['https://receiver.example.com/callback'],
         scopes: ['openid', 'ssf:stream'],
-        grantTypes: ['authorization_code', 'refresh_token', 'client_credentials'],
+        grantTypes: [
+          'authorization_code',
+          'refresh_token',
+          'client_credentials',
+        ],
         audience: options.audience ?? [ISSUER],
         enabled: true,
         requirePkce: true,
-        ...(options.developerId === undefined ? {} : { developerId: options.developerId }),
+        ...(options.developerId === undefined
+          ? {}
+          : { developerId: options.developerId }),
       });
       const response = await app.inject({
         method: 'POST',
@@ -359,7 +399,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
       };
     }
 
-    function call(app: FastifyInstance, who: Receiver, url: string, payload: unknown) {
+    function call(
+      app: FastifyInstance,
+      who: Receiver,
+      url: string,
+      payload: unknown
+    ) {
       return app.inject({
         method: 'POST',
         url,
@@ -379,7 +424,10 @@ describe.each<Deployment>(['one process', 'split roles'])(
         delivery: { method: PUSH, endpoint_url: endpoint },
       });
       expect(response.statusCode, response.body).toBe(201);
-      const created = response.json<{ stream_id: string; events_delivered: string[] }>();
+      const created = response.json<{
+        stream_id: string;
+        events_delivered: string[];
+      }>();
       expect([...created.events_delivered].sort()).toEqual([...events].sort());
       return created.stream_id;
     }
@@ -390,10 +438,17 @@ describe.each<Deployment>(['one process', 'split roles'])(
       streamId: string,
       subject: Record<string, string>
     ): Promise<LightMyRequestResponse> {
-      return call(app, who, '/ssf/subjects/add', { stream_id: streamId, subject });
+      return call(app, who, '/ssf/subjects/add', {
+        stream_id: streamId,
+        subject,
+      });
     }
 
-    const userSubject = (userId: string) => ({ format: 'iss_sub', iss: ISSUER, sub: userId });
+    const userSubject = (userId: string) => ({
+      format: 'iss_sub',
+      iss: ISSUER,
+      sub: userId,
+    });
 
     /**
      * Wait until the fan-out has a position in the realm. The first fan-out
@@ -415,16 +470,27 @@ describe.each<Deployment>(['one process', 'split roles'])(
     }
 
     /** A verified user, consented to `clientRowId` when given, and the token the developer portal holds for them. */
-    async function newUser(app: FastifyInstance, realmId: string, consentTo?: string) {
+    async function newUser(
+      app: FastifyInstance,
+      realmId: string,
+      consentTo?: string
+    ) {
       const email = `ssf-${randomUUID()}@example.test`;
       const userId = await registerPasswordAccount(app, email);
       const consent =
         consentTo === undefined
           ? undefined
-          : await app.repositories.oauthConsents.upsertGrant(realmId, userId, consentTo, [
-              'openid',
-            ]);
-      return { userId, consent, token: await developerPortalToken(app, userId) };
+          : await app.repositories.oauthConsents.upsertGrant(
+              realmId,
+              userId,
+              consentTo,
+              ['openid']
+            );
+      return {
+        userId,
+        consent,
+        token: await developerPortalToken(app, userId),
+      };
     }
 
     /** A write token for the account API, as the account console's backend holds it. */
@@ -446,15 +512,26 @@ describe.each<Deployment>(['one process', 'split roles'])(
     }
 
     /** The SETs a receiver server got, verified with the keys at the metadata's `jwks_uri`. */
-    async function deliveredSets(app: FastifyInstance, server: FixtureServer, audience: string) {
-      const metadata = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
+    async function deliveredSets(
+      app: FastifyInstance,
+      server: FixtureServer,
+      audience: string
+    ) {
+      const metadata = await app.inject({
+        method: 'GET',
+        url: '/.well-known/ssf-configuration',
+      });
       const jwksUri = new URL(metadata.json<{ jwks_uri: string }>().jwks_uri);
       const keys = createLocalJWKSet(
-        (await app.inject({ method: 'GET', url: jwksUri.pathname })).json<JSONWebKeySet>()
+        (
+          await app.inject({ method: 'GET', url: jwksUri.pathname })
+        ).json<JSONWebKeySet>()
       );
       const sets: DeliveredSet[] = [];
       for (const request of server.requests) {
-        expect(request.headers['content-type']).toBe('application/secevent+jwt');
+        expect(request.headers['content-type']).toBe(
+          'application/secevent+jwt'
+        );
         const token = request.body.toString('utf8');
         const { payload } = await jwtVerify(token, keys, {
           issuer: ISSUER,
@@ -480,7 +557,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
       await vi.waitFor(
         async () => {
           const sets = await deliveredSets(app, server, audience);
-          found = sets.find((set) => Object.hasOwn(set.claims['events'] as object, eventUri));
+          found = sets.find((set) =>
+            Object.hasOwn(set.claims['events'] as object, eventUri)
+          );
           expect(found, `no ${eventUri} SET yet`).toBeDefined();
         },
         { timeout: 20_000, interval: 200 }
@@ -503,7 +582,10 @@ describe.each<Deployment>(['one process', 'split roles'])(
      * explicit typing.
      */
     function expectRfc8417Claims(set: DeliveredSet): void {
-      expect(set.header).toMatchObject({ typ: 'secevent+jwt', kid: expect.any(String) });
+      expect(set.header).toMatchObject({
+        typ: 'secevent+jwt',
+        kid: expect.any(String),
+      });
       expect(set.claims['iss']).toBe(ISSUER);
       expect(set.claims['iat']).toEqual(expect.any(Number));
       expect(set.claims['jti']).toEqual(expect.any(String));
@@ -519,7 +601,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const who = await newReceiver(app, realmId);
       const streamId = await createStream(app, who);
       const user = await newUser(app, realmId, who.id);
-      const added = await addSubject(app, who, streamId, userSubject(user.userId));
+      const added = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(user.userId)
+      );
       expect(added.statusCode, added.body).toBe(200);
       await fanOutStarted(realmId);
 
@@ -527,22 +614,35 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const signedOut = await app.inject({
         method: 'POST',
         url: '/account/v1-rc.1/sessions/end-all',
-        headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+        headers: {
+          authorization: `Bearer ${await accountToken(app, realmId, user.userId)}`,
+        },
       });
       expect(signedOut.statusCode, signedOut.body).toBe(204);
 
-      const set = await waitForSet(app, receiver, who.clientId, SESSION_REVOKED);
+      const set = await waitForSet(
+        app,
+        receiver,
+        who.clientId,
+        SESSION_REVOKED
+      );
       expectRfc8417Claims(set);
-      const eventId = await eventIdOf('urn:qauth:event:user.signed_out:v1-rc.0', user.userId);
+      const eventId = await eventIdOf(
+        'urn:qauth:event:user.signed_out:v1-rc.0',
+        user.userId
+      );
       expect(set.claims).toMatchObject({
         jti: eventId,
         aud: who.clientId,
         sub_id: { format: 'iss_sub', iss: ISSUER, sub: user.userId },
       });
-      const members = (set.claims['events'] as Record<string, Record<string, unknown>>)[
-        SESSION_REVOKED
-      ];
-      expect(members).toEqual({ event_timestamp: set.claims['iat'], initiating_entity: 'user' });
+      const members = (
+        set.claims['events'] as Record<string, Record<string, unknown>>
+      )[SESSION_REVOKED];
+      expect(members).toEqual({
+        event_timestamp: set.claims['iat'],
+        initiating_entity: 'user',
+      });
     });
 
     /**
@@ -563,14 +663,23 @@ describe.each<Deployment>(['one process', 'split roles'])(
         ],
         {
           cwd: DB_LIB,
-          env: { PATH: process.env['PATH'] ?? '', DATABASE_URL: infra.postgres.connectionString },
+          env: {
+            PATH: process.env['PATH'] ?? '',
+            DATABASE_URL: infra.postgres.connectionString,
+          },
           stdio: ['ignore', 'pipe', 'pipe'],
         }
       );
       let stdout = '';
       let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      child.stdout.on(
+        'data',
+        (chunk: Buffer) => (stdout += chunk.toString('utf8'))
+      );
+      child.stderr.on(
+        'data',
+        (chunk: Buffer) => (stderr += chunk.toString('utf8'))
+      );
       const code = await new Promise<number | null>((resolve, reject) => {
         child.on('error', reject);
         child.on('close', resolve);
@@ -581,10 +690,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
     it('ends a disabled account’s sessions and refresh tokens at once, and delivers account-disabled and a session-revoked naming each session (#893)', async () => {
       const { app, realmId } = await boot();
       const who = await newReceiver(app, realmId);
-      const streamId = await createStream(app, who, 'https://receiver.egress.test/events', [
-        SESSION_REVOKED,
-        ACCOUNT_DISABLED,
-      ]);
+      const streamId = await createStream(
+        app,
+        who,
+        'https://receiver.egress.test/events',
+        [SESSION_REVOKED, ACCOUNT_DISABLED]
+      );
       const user = await newUser(app, realmId, who.id);
       // Two browser sessions and a refresh token the receiver's client holds,
       // written as the sign-in and the code exchange write them.
@@ -609,7 +720,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
         upstream: null,
         expiresAt: Date.now() + 3_600_000,
       });
-      const added = await addSubject(app, who, streamId, userSubject(user.userId));
+      const added = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(user.userId)
+      );
       expect(added.statusCode, added.body).toBe(200);
       await fanOutStarted(realmId);
 
@@ -618,43 +734,70 @@ describe.each<Deployment>(['one process', 'split roles'])(
       expect(run.stdout).toContain('Ended 2 browser sessions');
 
       // Ended in the disabling transaction, not at their next use.
-      const sessions = await ownerPool().query<{ id: string; revoked_reason: string | null }>(
+      const sessions = await ownerPool().query<{
+        id: string;
+        revoked_reason: string | null;
+      }>(
         `SELECT id::text AS id, revoked_reason FROM sessions WHERE user_id = $1 ORDER BY id`,
         [user.userId]
       );
       expect(sessions.rows).toEqual(
-        [...sids].sort().map((id) => ({ id, revoked_reason: 'account_disabled' }))
+        [...sids]
+          .sort()
+          .map((id) => ({ id, revoked_reason: 'account_disabled' }))
       );
-      const revoked = await ownerPool().query<{ revoked: boolean; revoked_reason: string | null }>(
-        'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1',
-        [token.id]
-      );
-      expect(revoked.rows).toEqual([{ revoked: true, revoked_reason: 'account_disabled' }]);
+      const revoked = await ownerPool().query<{
+        revoked: boolean;
+        revoked_reason: string | null;
+      }>('SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1', [
+        token.id,
+      ]);
+      expect(revoked.rows).toEqual([
+        { revoked: true, revoked_reason: 'account_disabled' },
+      ]);
 
       // RISC account-disabled for the account, as before (#892).
-      const disabled = await waitForSet(app, receiver, who.clientId, ACCOUNT_DISABLED);
+      const disabled = await waitForSet(
+        app,
+        receiver,
+        who.clientId,
+        ACCOUNT_DISABLED
+      );
       expectRfc8417Claims(disabled);
       expect(disabled.claims).toMatchObject({
-        jti: await eventIdOf('urn:qauth:event:user.disabled:v1-rc.0', user.userId),
+        jti: await eventIdOf(
+          'urn:qauth:event:user.disabled:v1-rc.0',
+          user.userId
+        ),
         sub_id: { format: 'iss_sub', iss: ISSUER, sub: user.userId },
       });
       expect(
-        (disabled.claims['events'] as Record<string, Record<string, unknown>>)[ACCOUNT_DISABLED]
-      ).toEqual({ event_timestamp: disabled.claims['iat'], initiating_entity: 'admin' });
+        (disabled.claims['events'] as Record<string, Record<string, unknown>>)[
+          ACCOUNT_DISABLED
+        ]
+      ).toEqual({
+        event_timestamp: disabled.claims['iat'],
+        initiating_entity: 'admin',
+      });
 
       // And one CAEP session-revoked per ended session, naming it, so a
       // receiver that acts per session ends each.
       let revokedSets: DeliveredSet[] = [];
       await vi.waitFor(
         async () => {
-          revokedSets = (await deliveredSets(app, receiver, who.clientId)).filter((set) =>
+          revokedSets = (
+            await deliveredSets(app, receiver, who.clientId)
+          ).filter((set) =>
             Object.hasOwn(set.claims['events'] as object, SESSION_REVOKED)
           );
           expect(revokedSets).toHaveLength(2);
         },
         { timeout: 20_000, interval: 200 }
       );
-      const { rows: recorded } = await ownerPool().query<{ id: string; sid: string }>(
+      const { rows: recorded } = await ownerPool().query<{
+        id: string;
+        sid: string;
+      }>(
         `SELECT id::text AS id, data->>'sid' AS sid FROM events
          WHERE type = 'urn:qauth:event:user.session_revoked:v1-rc.0' AND subject_id = $1`,
         [user.userId]
@@ -674,11 +817,15 @@ describe.each<Deployment>(['one process', 'split roles'])(
           },
         });
         expect(
-          (set.claims['events'] as Record<string, Record<string, unknown>>)[SESSION_REVOKED]
+          (set.claims['events'] as Record<string, Record<string, unknown>>)[
+            SESSION_REVOKED
+          ]
         ).toEqual({
           event_timestamp: set.claims['iat'],
           initiating_entity: 'admin',
-          reason_admin: { en: 'The account was disabled; every session it held was revoked.' },
+          reason_admin: {
+            en: 'The account was disabled; every session it held was revoked.',
+          },
         });
         return subject.session.id;
       });
@@ -688,10 +835,16 @@ describe.each<Deployment>(['one process', 'split roles'])(
     it('delivers a revoked API key as credential-change to its own client’s stream, and to no other receiver', async () => {
       const { app, realmId } = await boot();
       const developer = await newUser(app, realmId);
-      const who = await newReceiver(app, realmId, { developerId: developer.userId });
+      const who = await newReceiver(app, realmId, {
+        developerId: developer.userId,
+      });
       const other = await newReceiver(app, realmId);
       const streamId = await createStream(app, who);
-      const otherStream = await createStream(app, other, 'https://other.egress.test/events');
+      const otherStream = await createStream(
+        app,
+        other,
+        'https://other.egress.test/events'
+      );
       const key = await app.repositories.apiKeys.create({
         realmId,
         clientId: who.id,
@@ -721,7 +874,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
       });
       expect(revoked.statusCode, revoked.body).toBe(200);
 
-      const set = await waitForSet(app, receiver, who.clientId, CREDENTIAL_CHANGE);
+      const set = await waitForSet(
+        app,
+        receiver,
+        who.clientId,
+        CREDENTIAL_CHANGE
+      );
       expectRfc8417Claims(set);
       expect(set.claims).toMatchObject({
         jti: await eventIdOf('urn:qauth:event:api_key.revoked:v1-rc.0', key.id),
@@ -749,15 +907,29 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const who = await newReceiver(app, realmId);
       const other = await newReceiver(app, realmId);
       const streamId = await createStream(app, who);
-      const otherStream = await createStream(app, other, 'https://other.egress.test/events');
+      const otherStream = await createStream(
+        app,
+        other,
+        'https://other.egress.test/events'
+      );
       const user = await newUser(app, realmId, who.id);
       // Related to the other receiver too, through its own consent.
-      await app.repositories.oauthConsents.upsertGrant(realmId, user.userId, other.id, ['openid']);
+      await app.repositories.oauthConsents.upsertGrant(
+        realmId,
+        user.userId,
+        other.id,
+        ['openid']
+      );
       for (const [receiverOf, stream] of [
         [who, streamId],
         [other, otherStream],
       ] as const) {
-        const added = await addSubject(app, receiverOf, stream, userSubject(user.userId));
+        const added = await addSubject(
+          app,
+          receiverOf,
+          stream,
+          userSubject(user.userId)
+        );
         expect(added.statusCode, added.body).toBe(200);
       }
       await fanOutStarted(realmId);
@@ -765,14 +937,24 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const withdrawn = await app.inject({
         method: 'DELETE',
         url: `/account/v1-rc.1/consents/${user.consent?.id}`,
-        headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+        headers: {
+          authorization: `Bearer ${await accountToken(app, realmId, user.userId)}`,
+        },
       });
       expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
 
-      const set = await waitForSet(app, receiver, who.clientId, TOKEN_CLAIMS_CHANGE);
+      const set = await waitForSet(
+        app,
+        receiver,
+        who.clientId,
+        TOKEN_CLAIMS_CHANGE
+      );
       expectRfc8417Claims(set);
       expect(set.claims).toMatchObject({
-        jti: await eventIdOf('urn:qauth:event:consent.revoked:v1-rc.0', user.userId),
+        jti: await eventIdOf(
+          'urn:qauth:event:consent.revoked:v1-rc.0',
+          user.userId
+        ),
         sub_id: { format: 'iss_sub', iss: ISSUER, sub: user.userId },
         events: {
           [TOKEN_CLAIMS_CHANGE]: {
@@ -813,7 +995,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
         upstream: null,
         expiresAt: Date.now() + 3_600_000,
       });
-      const added = await addSubject(app, who, streamId, userSubject(user.userId));
+      const added = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(user.userId)
+      );
       expect(added.statusCode, added.body).toBe(200);
       await fanOutStarted(realmId);
 
@@ -833,9 +1020,14 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const set = await waitForSet(app, receiver, who.clientId, TOKEN_REVOKED);
       expectRfc8417Claims(set);
       // A versioned QAuth identifier, a release candidate until 1.0.0.
-      expect(TOKEN_REVOKED).toMatch(/^urn:qauth:[a-z:-]+:v[1-9][0-9]*(-rc\.(0|[1-9][0-9]*))?$/);
+      expect(TOKEN_REVOKED).toMatch(
+        /^urn:qauth:[a-z:-]+:v[1-9][0-9]*(-rc\.(0|[1-9][0-9]*))?$/
+      );
       expect(set.claims).toMatchObject({
-        jti: await eventIdOf('urn:qauth:event:token.revoked:v1-rc.0', user.userId),
+        jti: await eventIdOf(
+          'urn:qauth:event:token.revoked:v1-rc.0',
+          user.userId
+        ),
         sub_id: { format: 'iss_sub', iss: ISSUER, sub: user.userId },
         events: {
           [TOKEN_REVOKED]: {
@@ -857,14 +1049,34 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const otherwise = await newUser(app, realmId, elsewhere.id);
 
       for (const userId of [stranger.userId, otherwise.userId, randomUUID()]) {
-        const refused = await addSubject(app, who, streamId, userSubject(userId));
+        const refused = await addSubject(
+          app,
+          who,
+          streamId,
+          userSubject(userId)
+        );
         expect(refused.statusCode, refused.body).toBe(403);
-        expect(refused.headers['content-type']).toMatch(/^application\/problem\+json/);
-        expect(refused.json()).toMatchObject({ status: 403, code: 'forbidden' });
+        expect(refused.headers['content-type']).toMatch(
+          /^application\/problem\+json/
+        );
+        expect(refused.json()).toMatchObject({
+          status: 403,
+          code: 'forbidden',
+        });
       }
       // An unknown user and an unrelated one get the same answer.
-      const unknown = await addSubject(app, who, streamId, userSubject(randomUUID()));
-      const unrelated = await addSubject(app, who, streamId, userSubject(stranger.userId));
+      const unknown = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(randomUUID())
+      );
+      const unrelated = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(stranger.userId)
+      );
       const comparable = (response: LightMyRequestResponse) =>
         Object.fromEntries(
           Object.entries(response.json<Record<string, unknown>>()).filter(
@@ -873,13 +1085,20 @@ describe.each<Deployment>(['one process', 'split roles'])(
         );
       expect(comparable(unknown)).toEqual(comparable(unrelated));
 
-      const added = await addSubject(app, who, streamId, userSubject(consented.userId));
+      const added = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(consented.userId)
+      );
       expect(added.statusCode, added.body).toBe(200);
       const { rows } = await ownerPool().query<{ event_subject_id: string }>(
         'SELECT event_subject_id FROM ssf_stream_subjects WHERE stream_id = $1',
         [streamId]
       );
-      expect(rows.map((row) => row.event_subject_id)).toEqual([consented.userId]);
+      expect(rows.map((row) => row.event_subject_id)).toEqual([
+        consented.userId,
+      ]);
     });
     /** The event subjects of a stream's subjects. */
     async function subjectsOf(streamId: string): Promise<string[]> {
@@ -909,12 +1128,22 @@ describe.each<Deployment>(['one process', 'split roles'])(
     it('ends a user subject by the sweep once the consent is withdrawn and its SET delivered (#540)', async () => {
       const { app, realmId } = await boot();
       const who = await newReceiver(app, realmId);
-      const streamId = await createStream(app, who, 'https://flaky.egress.test/events');
+      const streamId = await createStream(
+        app,
+        who,
+        'https://flaky.egress.test/events'
+      );
       const user = await newUser(app, realmId, who.id);
-      const added = await addSubject(app, who, streamId, userSubject(user.userId));
+      const added = await addSubject(
+        app,
+        who,
+        streamId,
+        userSubject(user.userId)
+      );
       expect(added.statusCode, added.body).toBe(200);
       await fanOutStarted(realmId);
-      const sweep = () => app.repositories.ssfStreams.sweepUserSubjects(Date.now());
+      const sweep = () =>
+        app.repositories.ssfStreams.sweepUserSubjects(Date.now());
 
       // Related through the consent: the sweep keeps the subject.
       await sweep();
@@ -925,10 +1154,15 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const withdrawn = await app.inject({
         method: 'DELETE',
         url: `/account/v1-rc.1/consents/${user.consent?.id}`,
-        headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+        headers: {
+          authorization: `Bearer ${await accountToken(app, realmId, user.userId)}`,
+        },
       });
       expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
-      const eventId = await eventIdOf('urn:qauth:event:consent.revoked:v1-rc.0', user.userId);
+      const eventId = await eventIdOf(
+        'urn:qauth:event:consent.revoked:v1-rc.0',
+        user.userId
+      );
       expect(eventId).toBeDefined();
       await vi.waitFor(
         async () => {
@@ -943,7 +1177,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
       // The relation has ended, but the SET about it has not gone out: the
       // sweep keeps the subject.
       expect(
-        await app.repositories.ssfStreams.isRelatedUser(realmId, who.id, user.userId, Date.now())
+        await app.repositories.ssfStreams.isRelatedUser(
+          realmId,
+          who.id,
+          user.userId,
+          Date.now()
+        )
       ).toBe(false);
       await sweep();
       expect(await subjectsOf(streamId)).toEqual([user.userId]);
@@ -951,7 +1190,12 @@ describe.each<Deployment>(['one process', 'split roles'])(
       // The receiver accepts it now: the SET is delivered, and the next sweep
       // ends the subject.
       flakyStatus = 202;
-      const set = await waitForSet(app, flakyReceiver, who.clientId, TOKEN_CLAIMS_CHANGE);
+      const set = await waitForSet(
+        app,
+        flakyReceiver,
+        who.clientId,
+        TOKEN_CLAIMS_CHANGE
+      );
       expect(set.claims).toMatchObject({
         jti: eventId,
         sub_id: { format: 'iss_sub', iss: ISSUER, sub: user.userId },
@@ -975,11 +1219,19 @@ describe.each<Deployment>(['one process', 'split roles'])(
         const who = await newReceiver(app, realmId);
         const streamId = await createStream(app, who);
         const user = await newUser(app, realmId, who.id);
-        const added = await addSubject(app, who, streamId, userSubject(user.userId));
+        const added = await addSubject(
+          app,
+          who,
+          streamId,
+          userSubject(user.userId)
+        );
         expect(added.statusCode, added.body).toBe(200);
         await fanOutStarted(realmId);
         const setStatus = async (next: 'enabled' | 'paused') => {
-          const set = await call(app, who, '/ssf/status', { stream_id: streamId, status: next });
+          const set = await call(app, who, '/ssf/status', {
+            stream_id: streamId,
+            status: next,
+          });
           expect(set.statusCode, set.body).toBe(200);
         };
         const fannedOut = async (eventId: string) => {
@@ -1003,7 +1255,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
         const withdrawn = await app.inject({
           method: 'DELETE',
           url: `/account/v1-rc.1/consents/${user.consent?.id}`,
-          headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+          headers: {
+            authorization: `Bearer ${await accountToken(app, realmId, user.userId)}`,
+          },
         });
         expect(withdrawn.statusCode, withdrawn.body).toBeLessThan(300);
         const withdrawal = (await eventIdOf(
@@ -1014,12 +1268,19 @@ describe.each<Deployment>(['one process', 'split roles'])(
         if (status === 'enabled') {
           await vi.waitFor(
             async () =>
-              expect(await deliveryOf(streamId, withdrawal)).toMatchObject({ status: 'delivered' }),
+              expect(await deliveryOf(streamId, withdrawal)).toMatchObject({
+                status: 'delivered',
+              }),
             { timeout: 20_000, interval: 100 }
           );
         }
         expect(
-          await app.repositories.ssfStreams.isRelatedUser(realmId, who.id, user.userId, Date.now())
+          await app.repositories.ssfStreams.isRelatedUser(
+            realmId,
+            who.id,
+            user.userId,
+            Date.now()
+          )
         ).toBe(false);
         // The hourly job runs.
         await app.repositories.ssfStreams.sweepUserSubjects(Date.now());
@@ -1037,12 +1298,19 @@ describe.each<Deployment>(['one process', 'split roles'])(
         const ended = await app.inject({
           method: 'POST',
           url: '/account/v1-rc.1/sessions/end-all',
-          headers: { authorization: `Bearer ${await accountToken(app, realmId, user.userId)}` },
+          headers: {
+            authorization: `Bearer ${await accountToken(app, realmId, user.userId)}`,
+          },
           payload: {},
         });
         expect(ended.statusCode, ended.body).toBeLessThan(300);
-        expect(await app.sessionService.get({ realmId, sid: session.sid })).toBeNull();
-        const { rows: later } = await ownerPool().query<{ id: string; type: string }>(
+        expect(
+          await app.sessionService.get({ realmId, sid: session.sid })
+        ).toBeNull();
+        const { rows: later } = await ownerPool().query<{
+          id: string;
+          type: string;
+        }>(
           `SELECT id::text AS id, type FROM events
             WHERE subject_id = $1 AND seq > (SELECT seq FROM events WHERE id = $2) ORDER BY seq`,
           [user.userId, withdrawal]
@@ -1051,7 +1319,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
         for (const event of later) await fannedOut(event.id);
         const queuedLater: string[] = [];
         for (const event of later) {
-          if ((await deliveryOf(streamId, event.id)) !== undefined) queuedLater.push(event.type);
+          if ((await deliveryOf(streamId, event.id)) !== undefined)
+            queuedLater.push(event.type);
         }
 
         // The receiver enables the stream; the held rows' next look is brought
@@ -1074,10 +1343,14 @@ describe.each<Deployment>(['one process', 'split roles'])(
           },
           { timeout: 20_000, interval: 100 }
         );
-        const received = (await deliveredSets(app, receiver, who.clientId)).map((set) =>
-          Object.keys(set.claims['events'] as object).join()
+        const received = (await deliveredSets(app, receiver, who.clientId)).map(
+          (set) => Object.keys(set.claims['events'] as object).join()
         );
-        expect({ subjectsAfterSweep, queuedLater, received: received.sort() }).toEqual({
+        expect({
+          subjectsAfterSweep,
+          queuedLater,
+          received: received.sort(),
+        }).toEqual({
           subjectsAfterSweep: status === 'enabled' ? 0 : expect.any(Number),
           queuedLater: [],
           received: [TOKEN_CLAIMS_CHANGE],
@@ -1093,7 +1366,9 @@ describe.each<Deployment>(['one process', 'split roles'])(
       const API = `https://api-${randomUUID()}.example.com`;
       // The resource server: it manages its stream under the issuer, and serves
       // the API.
-      const server = await newReceiver(app, realmId, { audience: [ISSUER, API] });
+      const server = await newReceiver(app, realmId, {
+        audience: [ISSUER, API],
+      });
       const streamId = await createStream(app, server);
       // The client users sign in through, a client of its own.
       const signIn = await newReceiver(app, realmId);
@@ -1122,10 +1397,20 @@ describe.each<Deployment>(['one process', 'split roles'])(
       await tokenFor(issuerOnly.userId, []);
 
       for (const userId of [elsewhere.userId, issuerOnly.userId]) {
-        const refused = await addSubject(app, server, streamId, userSubject(userId));
+        const refused = await addSubject(
+          app,
+          server,
+          streamId,
+          userSubject(userId)
+        );
         expect(refused.statusCode, refused.body).toBe(403);
       }
-      const added = await addSubject(app, server, streamId, userSubject(holder.userId));
+      const added = await addSubject(
+        app,
+        server,
+        streamId,
+        userSubject(holder.userId)
+      );
       expect(added.statusCode, added.body).toBe(200);
       expect(await subjectsOf(streamId)).toEqual([holder.userId]);
     });

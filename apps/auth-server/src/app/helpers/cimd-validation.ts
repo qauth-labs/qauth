@@ -75,7 +75,8 @@ async function ruleFindings(
 
   const policy = cimdPolicyOf(fastify, realm);
   if (!policy.enabled) return [cimdDisabledFinding()];
-  if (await isReservedCimdClientId(fastify, realm, url)) return [cimdReservedClientIdFinding()];
+  if (await isReservedCimdClientId(fastify, realm, url))
+    return [cimdReservedClientIdFinding()];
   const policyFindings = cimdTrustPolicyFindings(new URL(url).hostname, policy);
   if (policyFindings.length > 0) return policyFindings;
 
@@ -101,7 +102,11 @@ async function ruleFindings(
     return [cimdFetchFinding({ kind: 'not_json' })];
   }
 
-  const { findings, document } = cimdDocumentFindings(url, json, cimdRuleOptions());
+  const { findings, document } = cimdDocumentFindings(
+    url,
+    json,
+    cimdRuleOptions()
+  );
   // The address of the back-channel logout URI (#624), as authorization
   // checks it before it caches the document: a refusal costs the client the
   // URI, never the document. Its form is one of the document's rules.
@@ -109,7 +114,11 @@ async function ruleFindings(
   if (
     backchannel !== undefined &&
     backchannelLogoutUriProblem(backchannel) === undefined &&
-    (await checkBackchannelLogoutDestination(fastify, backchannel, realm.name)) === 'blocked'
+    (await checkBackchannelLogoutDestination(
+      fastify,
+      backchannel,
+      realm.name
+    )) === 'blocked'
   ) {
     findings.push(
       backchannelLogoutUriIgnoredFinding(
@@ -137,7 +146,9 @@ function fetchProblemOf(error: unknown): CimdFetchProblem {
     case 'timeout':
     case 'network':
     case 'busy':
-      return error.outcome === 'failed' ? { kind: error.reason } : { kind: 'refused' };
+      return error.outcome === 'failed'
+        ? { kind: error.reason }
+        : { kind: 'refused' };
     default:
       return { kind: 'refused' };
   }

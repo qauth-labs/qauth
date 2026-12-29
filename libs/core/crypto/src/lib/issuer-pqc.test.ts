@@ -6,7 +6,12 @@ import { issuerPqcRequirementOf, pqcAlgsOf } from './issuer-pqc';
 describe('issuerPqcRequirementOf', () => {
   const ed = { kty: 'OKP', crv: 'Ed25519', kid: 'ed-1', alg: 'EdDSA', x: 'x' };
   const mlDsa = { kty: 'AKP', kid: 'ml-1', alg: 'ML-DSA-87', pub: 'p' };
-  const slhDsa = { kty: 'AKP', kid: 'slh-1', alg: 'SLH-DSA-SHA2-128f', pub: 'q' };
+  const slhDsa = {
+    kty: 'AKP',
+    kid: 'slh-1',
+    alg: 'SLH-DSA-SHA2-128f',
+    pub: 'q',
+  };
 
   it('requires nothing of an issuer that publishes no post-quantum key', () => {
     expect(issuerPqcRequirementOf([ed], ed)).toEqual({
@@ -35,17 +40,23 @@ describe('issuerPqcRequirementOf', () => {
         pqc_algs: ['ML-DSA-87'],
       })
     ).toMatchObject({ requiresMlDsa: true, requiresHashBased: false });
-    expect(issuerPqcRequirementOf(keys, { ...ed, pqc_algs: [] })).toMatchObject({
-      requiresMlDsa: false,
-      requiresHashBased: false,
-    });
+    expect(issuerPqcRequirementOf(keys, { ...ed, pqc_algs: [] })).toMatchObject(
+      {
+        requiresMlDsa: false,
+        requiresHashBased: false,
+      }
+    );
   });
 
   it('reads a pqc_algs it cannot read as absent, so the stricter rule applies', () => {
     expect(pqcAlgsOf('ML-DSA-87')).toBeUndefined();
     expect(pqcAlgsOf([1])).toBeUndefined();
-    expect(pqcAlgsOf(Array.from({ length: 9 }, () => 'ML-DSA-87'))).toBeUndefined();
-    expect(issuerPqcRequirementOf([mlDsa], { ...ed, pqc_algs: 'none' })).toMatchObject({
+    expect(
+      pqcAlgsOf(Array.from({ length: 9 }, () => 'ML-DSA-87'))
+    ).toBeUndefined();
+    expect(
+      issuerPqcRequirementOf([mlDsa], { ...ed, pqc_algs: 'none' })
+    ).toMatchObject({
       requiresMlDsa: true,
     });
   });
@@ -53,7 +64,9 @@ describe('issuerPqcRequirementOf', () => {
   it('counts an ML-DSA or SLH-DSA key whose pub it cannot read, with no key to verify with (#1235)', () => {
     const { pub: _ml, ...unreadableMlDsa } = mlDsa;
     const { pub: _slh, ...unreadableSlhDsa } = slhDsa;
-    expect(issuerPqcRequirementOf([ed, unreadableMlDsa, unreadableSlhDsa], ed)).toEqual({
+    expect(
+      issuerPqcRequirementOf([ed, unreadableMlDsa, unreadableSlhDsa], ed)
+    ).toEqual({
       requiresMlDsa: true,
       requiresHashBased: true,
       keys: [],

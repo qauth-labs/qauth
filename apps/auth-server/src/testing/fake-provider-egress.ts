@@ -5,7 +5,9 @@ import type { FakeProvider } from '@qauth-labs/fastify-plugin-federation/src/tes
  * TEST SUPPORT — an egress client that answers every call from the fake provider whose
  * issuer the URL is under, and refuses any other.
  */
-export function fakeProviderEgress(providers: readonly FakeProvider[]): () => EgressClient {
+export function fakeProviderEgress(
+  providers: readonly FakeProvider[]
+): () => EgressClient {
   const owner = (url: URL) =>
     providers.find((provider) => url.href.startsWith(`${provider.issuer}/`));
   return () => ({
@@ -13,7 +15,9 @@ export function fakeProviderEgress(providers: readonly FakeProvider[]): () => Eg
       const url = new URL(String(call.url));
       const provider = owner(url);
       if (provider === undefined) {
-        throw new Error(`no fake provider answers ${url.origin}${url.pathname}`);
+        throw new Error(
+          `no fake provider answers ${url.origin}${url.pathname}`
+        );
       }
       const answer = await provider.answer({
         method: call.method,
@@ -32,9 +36,16 @@ export function fakeProviderEgress(providers: readonly FakeProvider[]): () => Eg
     async validateDestination(url) {
       const parsed = new URL(String(url));
       if (owner(parsed) === undefined) {
-        throw new Error(`no fake provider answers ${parsed.origin}${parsed.pathname}`);
+        throw new Error(
+          `no fake provider answers ${parsed.origin}${parsed.pathname}`
+        );
       }
-      return { url: parsed.href, host: parsed.hostname, port: 443, addresses: ['192.0.2.10'] };
+      return {
+        url: parsed.href,
+        host: parsed.hostname,
+        port: 443,
+        addresses: ['192.0.2.10'],
+      };
     },
     counts: () => ({}),
     keyExchanges: () => ({}),

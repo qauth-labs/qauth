@@ -29,7 +29,9 @@ describe('[POST /oauth/device_authorization] RFC 8628 §3.1 — the device autho
     });
     const text = await response.text();
     expect(response.status, text).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      /^application\/json\b/i
+    );
     expect(response.headers.get('cache-control') ?? '').toMatch(/no-store/i);
 
     const body = JSON.parse(text) as Record<string, unknown>;
@@ -45,7 +47,9 @@ describe('[POST /oauth/device_authorization] RFC 8628 §3.1 — the device autho
 
   it('draws the user code from the base-20 consonant set, in two groups of four (§6.1)', async () => {
     const body = await startDeviceAuthorization();
-    expect(body['user_code']).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
+    expect(body['user_code']).toMatch(
+      /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/
+    );
   });
 
   it('ignores a parameter it does not know (§3.1)', async () => {
@@ -68,7 +72,11 @@ describe('[POST /oauth/device_authorization] RFC 8628 §3.1 — the device autho
     const client = confidentialClient();
     await expectOAuthError(
       await call('POST /oauth/device_authorization', {
-        form: { client_id: client.id, client_secret: `${client.secret}-wrong`, scope: 'openid' },
+        form: {
+          client_id: client.id,
+          client_secret: `${client.secret}-wrong`,
+          scope: 'openid',
+        },
       }),
       { status: 401, error: 'invalid_client' }
     );
@@ -83,13 +91,19 @@ describe('[POST /oauth/token] RFC 8628 §3.4 — the device access token request
         grant_type: DEVICE_CODE_GRANT_TYPE,
         device_code: String(started['device_code']),
       });
-    await expectOAuthError(await poll(), { status: 400, error: 'authorization_pending' });
+    await expectOAuthError(await poll(), {
+      status: 400,
+      error: 'authorization_pending',
+    });
     await expectOAuthError(await poll(), { status: 400, error: 'slow_down' });
   });
 
   it('refuses a device code the server never issued with invalid_grant (§3.5)', async () => {
     await expectOAuthError(
-      await tokenRequest({ grant_type: DEVICE_CODE_GRANT_TYPE, device_code: 'A'.repeat(43) }),
+      await tokenRequest({
+        grant_type: DEVICE_CODE_GRANT_TYPE,
+        device_code: 'A'.repeat(43),
+      }),
       { status: 400, error: 'invalid_grant' }
     );
   });

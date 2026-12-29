@@ -17,40 +17,42 @@ const URI_SCHEME_NAME = /^[a-z][a-z0-9+.-]*$/;
  * The authorization server refuses these at boot and again on every redirect
  * URI it judges, so a list that somehow holds one still widens nothing.
  */
-export const REFUSED_CUSTOM_REDIRECT_URI_SCHEMES: ReadonlySet<string> = new Set([
-  // Web schemes with rules of their own.
-  'http',
-  'https',
-  'ws',
-  'wss',
-  'ftp',
-  // Schemes a browser executes or resolves locally.
-  'javascript',
-  'vbscript',
-  'data',
-  'file',
-  'blob',
-  'about',
-  'filesystem',
-  'view-source',
-  'jar',
-  'resource',
-  // Schemes the operating system hands to another application.
-  'intent',
-  'mailto',
-  'tel',
-  'sms',
-  // Browser-internal schemes.
-  'chrome',
-  'chrome-extension',
-  'chrome-untrusted',
-  'devtools',
-  'edge',
-  'opera',
-  'moz-extension',
-  'safari-extension',
-  'ms-browser-extension',
-]);
+export const REFUSED_CUSTOM_REDIRECT_URI_SCHEMES: ReadonlySet<string> = new Set(
+  [
+    // Web schemes with rules of their own.
+    'http',
+    'https',
+    'ws',
+    'wss',
+    'ftp',
+    // Schemes a browser executes or resolves locally.
+    'javascript',
+    'vbscript',
+    'data',
+    'file',
+    'blob',
+    'about',
+    'filesystem',
+    'view-source',
+    'jar',
+    'resource',
+    // Schemes the operating system hands to another application.
+    'intent',
+    'mailto',
+    'tel',
+    'sms',
+    // Browser-internal schemes.
+    'chrome',
+    'chrome-extension',
+    'chrome-untrusted',
+    'devtools',
+    'edge',
+    'opera',
+    'moz-extension',
+    'safari-extension',
+    'ms-browser-extension',
+  ]
+);
 
 /**
  * Parse `REDIRECT_URI_CUSTOM_SCHEMES` (#774): scheme names, separated by

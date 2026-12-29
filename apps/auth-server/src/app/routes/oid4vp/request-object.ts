@@ -111,12 +111,15 @@ export default async function (fastify: FastifyInstance) {
       // the shape itself, so this is a cheap outer bound rather than the
       // validation.
       const candidate =
-        typeof handle === 'string' && handle.length <= MAX_REQUEST_OBJECT_HANDLE_LENGTH
+        typeof handle === 'string' &&
+        handle.length <= MAX_REQUEST_OBJECT_HANDLE_LENGTH
           ? handle
           : undefined;
 
       const requestObject =
-        candidate === undefined ? null : await readWalletRequestObject(fastify, candidate);
+        candidate === undefined
+          ? null
+          : await readWalletRequestObject(fastify, candidate);
 
       if (requestObject === null) {
         fastify.log.warn(

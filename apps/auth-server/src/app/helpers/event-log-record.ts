@@ -1,6 +1,14 @@
 import { type Context, isSpanContextValid, trace } from '@opentelemetry/api';
-import { type LogAttributes, type LogRecord, SeverityNumber } from '@opentelemetry/api-logs';
-import { type EventSeverity, getEventType, parseEvent } from '@qauth-labs/shared-events';
+import {
+  type LogAttributes,
+  type LogRecord,
+  SeverityNumber,
+} from '@opentelemetry/api-logs';
+import {
+  type EventSeverity,
+  getEventType,
+  parseEvent,
+} from '@qauth-labs/shared-events';
 
 /**
  * How an event becomes an OpenTelemetry log record (ADR-018 §3, issue #541).
@@ -25,7 +33,9 @@ export const EVENT_LOG_ATTRIBUTES = {
  * security incident or an operator's emergency action, takes ERROR2: the
  * number the OpenTelemetry log data model gives syslog's Critical.
  */
-export const EVENT_SEVERITY_NUMBERS: Readonly<Record<EventSeverity, SeverityNumber>> = {
+export const EVENT_SEVERITY_NUMBERS: Readonly<
+  Record<EventSeverity, SeverityNumber>
+> = {
   info: SeverityNumber.INFO,
   warning: SeverityNumber.WARN,
   critical: SeverityNumber.ERROR2,
@@ -63,8 +73,10 @@ export function eventLogRecord(input: unknown, context: Context): LogRecord {
     [EVENT_LOG_ATTRIBUTES.category]: event.category,
     [EVENT_LOG_ATTRIBUTES.realm]: event.realm,
   };
-  if (event.subject !== undefined) attributes[EVENT_LOG_ATTRIBUTES.subjectId] = event.subject.id;
-  if (event.client !== undefined) attributes[EVENT_LOG_ATTRIBUTES.clientId] = event.client.id;
+  if (event.subject !== undefined)
+    attributes[EVENT_LOG_ATTRIBUTES.subjectId] = event.subject.id;
+  if (event.client !== undefined)
+    attributes[EVENT_LOG_ATTRIBUTES.clientId] = event.client.id;
   const span = trace.getSpanContext(context);
   const spanActive = span !== undefined && isSpanContextValid(span);
   if (!spanActive && event.request?.traceId !== undefined) {

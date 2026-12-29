@@ -36,13 +36,20 @@ import { CAPTCHA_STEP } from './steps';
  * provider host. Any other hosted provider shows the error state, so nobody
  * passes it here either.
  */
-export function ChallengeScreen({ interactionId, interaction, challengeFrame }: ScreenProps) {
+export function ChallengeScreen({
+  interactionId,
+  interaction,
+  challengeFrame,
+}: ScreenProps) {
   const { t } = useTranslator();
   const params = interaction.params[CAPTCHA_STEP];
   // The registry shows no screen for a read without the step's params.
   if (params === undefined) return null;
   const pow = params.provider === 'pow' ? params : undefined;
-  const hosted = params.provider === 'hosted' && challengeFrame !== undefined ? params : undefined;
+  const hosted =
+    params.provider === 'hosted' && challengeFrame !== undefined
+      ? params
+      : undefined;
   const runs = pow !== undefined || hosted !== undefined;
   return (
     <div className="flex flex-col gap-6">
@@ -68,7 +75,9 @@ export function ChallengeScreen({ interactionId, interaction, challengeFrame }: 
       />
       {runs ? (
         <noscript>
-          <Alert variant="warning">{t('ceremony.challenge.needs-script')}</Alert>
+          <Alert variant="warning">
+            {t('ceremony.challenge.needs-script')}
+          </Alert>
         </noscript>
       ) : null}
       <Alert variant="error" data-challenge-broken="" hidden={runs}>

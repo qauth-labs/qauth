@@ -4,9 +4,21 @@ import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { createTestEgressClient } from '@qauth-labs/fastify-plugin-egress';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signInInBrowser } from '../testing/browser-sign-in';
 import {
@@ -29,7 +41,11 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
-import { type AtPage, type FlowBrowser, flowBrowser } from '../testing/flow-browser';
+import {
+  type AtPage,
+  type FlowBrowser,
+  flowBrowser,
+} from '../testing/flow-browser';
 import { before, failOnce, failTransactionWith } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { leavePageTarget } from '../testing/leave-page';
@@ -62,7 +78,9 @@ const PASSKEYS_ONLY = `sign_in_policy = '${JSON.stringify({
 
 type Given = Readonly<Record<string, string | boolean>>;
 type Query = Readonly<Record<string, string | readonly string[]>>;
-type NewClient = Partial<Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]>;
+type NewClient = Partial<
+  Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]
+>;
 type Fault = () => { readonly failed: () => boolean };
 
 const AT_STEP: WalkEvent[] = ['START', 'DONE', 'READ'];
@@ -101,7 +119,11 @@ describe(`${flowId}, on the real server`, () => {
     if (!(await requireDockerOrSkip())) return;
     const certificates = createCimdDocumentCertificates('localhost');
     setDefaultCACertificates([...trusted, certificates.ca]);
-    documents = await startCimdDocumentServer({ address: '127.0.0.1', port: 0, certificates });
+    documents = await startCimdDocumentServer({
+      address: '127.0.0.1',
+      port: 0,
+      certificates,
+    });
     infra = await startE2eInfrastructure();
     const environment = {
       ...baseEnvironment(infra, await generateJwtPem()),
@@ -110,12 +132,20 @@ describe(`${flowId}, on the real server`, () => {
       CONFIG_DIGEST_ROLLOUT: 'true',
     };
     const options = { egressClientFactory: createTestEgressClient };
-    server = await bootAuthServer({ ...environment, DPOP_ENABLED: 'true' }, options);
-    other = await bootAuthServer({ ...environment, DPOP_ENABLED: 'false' }, options);
+    server = await bootAuthServer(
+      { ...environment, DPOP_ENABLED: 'true' },
+      options
+    );
+    other = await bootAuthServer(
+      { ...environment, DPOP_ENABLED: 'false' },
+      options
+    );
     app = server.app;
     browser = flowBrowser(app, ORIGIN);
     await withoutProfileFields(app);
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
     somebody = await newPerson();
   }, 240_000);
 
@@ -176,16 +206,28 @@ describe(`${flowId}, on the real server`, () => {
     );
     const actor = { type: 'user', id: userId } as const;
     for (const { id: sid } of rows) {
-      await app.sessionService.revoke({ realmId, sid, userId, reason: 'sign_out', actor });
+      await app.sessionService.revoke({
+        realmId,
+        sid,
+        userId,
+        reason: 'sign_out',
+        actor,
+      });
     }
   }
 
   const newResource = () => `https://${randomUUID()}.example.com/mcp`;
   const largeResources = (count: number, length: number) =>
-    Array.from({ length: count }, (_, n) => `https://api.example/${n}/${'a'.repeat(length)}`);
+    Array.from(
+      { length: count },
+      (_, n) => `https://api.example/${n}/${'a'.repeat(length)}`
+    );
   async function registerResource(
     resource: string,
-    { status, algorithm }: { status?: 'pending'; algorithm?: 'RS256' | 'ML-DSA-65' }
+    {
+      status,
+      algorithm,
+    }: { status?: 'pending'; algorithm?: 'RS256' | 'ML-DSA-65' }
   ): Promise<void> {
     await app.repositories.protectedResources.create(realmId, resource, {
       scopes: [],
@@ -198,7 +240,11 @@ describe(`${flowId}, on the real server`, () => {
 
   /** What the person allowed the client before. */
   const grantOf = (person: Person, client: Client) =>
-    app.repositories.oauthConsents.findActive(realmId, person.userId, client.rowId);
+    app.repositories.oauthConsents.findActive(
+      realmId,
+      person.userId,
+      client.rowId
+    );
 
   // --- The request, and the step -------------------------------------------------------------------
 
@@ -257,13 +303,28 @@ describe(`${flowId}, on the real server`, () => {
     const { jar, response } = await authorize(clientId, query, new CookieJar());
     const at = await browser.expectAt(jar, response, 'identifier');
     await browser.answer(at, { login_hint: somebody.email });
-    return { jar, response: await browser.answer(at, { password: E2E_PASSWORD }, { meanwhile }) };
+    return {
+      jar,
+      response: await browser.answer(
+        at,
+        { password: E2E_PASSWORD },
+        { meanwhile }
+      ),
+    };
   }
 
   /** Changes what the interaction holds, which no request can. */
-  async function rewrite({ id }: AtPage, edit: (record: InteractionJson) => void): Promise<void> {
-    const key = REDIS_KEYS.INTERACTION(realmId, createHash('sha256').update(id).digest('hex'));
-    const record = JSON.parse((await app.redis.get(key)) ?? '') as InteractionJson;
+  async function rewrite(
+    { id }: AtPage,
+    edit: (record: InteractionJson) => void
+  ): Promise<void> {
+    const key = REDIS_KEYS.INTERACTION(
+      realmId,
+      createHash('sha256').update(id).digest('hex')
+    );
+    const record = JSON.parse(
+      (await app.redis.get(key)) ?? ''
+    ) as InteractionJson;
     edit(record);
     await app.redis.set(key, JSON.stringify(record), 'KEEPTTL');
   }
@@ -280,7 +341,8 @@ describe(`${flowId}, on the real server`, () => {
     state: string,
     run: () => Promise<LightMyRequestResponse>,
     events: readonly WalkEvent[] = ['START']
-  ) => walk({ given, events, ends: state }, async () => httpAnswer(await run()));
+  ) =>
+    walk({ given, events, ends: state }, async () => httpAnswer(await run()));
 
   /** The parameters the browser takes to the client. */
   function toldClient(target: string): Record<string, string> {
@@ -292,7 +354,11 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   /** The client is told the error its state is named after, with these words. */
-  function expectTold(response: LightMyRequestResponse, state: string, words: string) {
+  function expectTold(
+    response: LightMyRequestResponse,
+    state: string,
+    words: string
+  ) {
     expect(toldClient(leavePageTarget(response))).toMatchObject({
       error: state.split('.')[0],
       error_description: words,
@@ -355,7 +421,11 @@ describe(`${flowId}, on the real server`, () => {
     const settingsOf = (settings: object) => settings as NewClient;
 
     it('sends a signed-in browser to the step, and one that just signed in', async () => {
-      await ends({}, 'atConsentCeremony', async () => (await ask(await newClient())).response);
+      await ends(
+        {},
+        'atConsentCeremony',
+        async () => (await ask(await newClient())).response
+      );
       await ends(AT_FINISH, 'atConsentCeremony', async () => {
         const { jar, response } = await signInFor(await newClient());
         await browser.expectAt(jar, response, 'consent');
@@ -373,10 +443,17 @@ describe(`${flowId}, on the real server`, () => {
           expectShown(response, words);
           return response;
         });
-        await ends({ ...AT_FINISH, startGate }, `${state}_at_finish`, async () => {
-          const { response } = await signInFor(await newClient(settingsOf(settings)), query);
-          return expectTold(response, state, words);
-        });
+        await ends(
+          { ...AT_FINISH, startGate },
+          `${state}_at_finish`,
+          async () => {
+            const { response } = await signInFor(
+              await newClient(settingsOf(settings)),
+              query
+            );
+            return expectTold(response, state, words);
+          }
+        );
         await ends(
           { ...AT_FINISH, startGate, provisioning: 'selfService' },
           `${state}_at_finish_shown`,
@@ -387,7 +464,10 @@ describe(`${flowId}, on the real server`, () => {
             });
             const { response } = await signInFor(client, query);
             const { pathname } = new URL(String(response.headers['location']));
-            expectShown(await app.inject({ method: 'GET', url: pathname }), words);
+            expectShown(
+              await app.inject({ method: 'GET', url: pathname }),
+              words
+            );
             return response;
           }
         );
@@ -398,9 +478,13 @@ describe(`${flowId}, on the real server`, () => {
       const startGate = 'undescribableRedirect';
       const query = { redirect_uri: UNDESCRIBABLE };
       const client = () => newClient({ redirectUris: [UNDESCRIBABLE] });
-      await ends({ startGate }, 'invalid_request.redirect_uri_not_shown', async () => {
-        return (await authorize((await client()).clientId, query)).response;
-      });
+      await ends(
+        { startGate },
+        'invalid_request.redirect_uri_not_shown',
+        async () => {
+          return (await authorize((await client()).clientId, query)).response;
+        }
+      );
       await ends(
         { ...AT_FINISH, startGate },
         'invalid_request.redirect_uri_not_shown_at_finish',
@@ -416,7 +500,8 @@ describe(`${flowId}, on the real server`, () => {
         async () => {
           // More than an interaction keeps of a request: 16 KiB.
           const resource = largeResources(9, 1_950);
-          return (await authorize((await newClient()).clientId, { resource })).response;
+          return (await authorize((await newClient()).clientId, { resource }))
+            .response;
         },
         FAILS
       );
@@ -425,8 +510,14 @@ describe(`${flowId}, on the real server`, () => {
         'invalid_request.authorization_too_large_at_finish',
         async () => {
           // The request alone is within that. The consent step names each resource and scope again.
-          const scopes = Array.from({ length: 60 }, (_, n) => `${n}-${'n'.repeat(20)}:read`);
-          const query = { resource: largeResources(7, 1_850), scope: scopes.join(' ') };
+          const scopes = Array.from(
+            { length: 60 },
+            (_, n) => `${n}-${'n'.repeat(20)}:read`
+          );
+          const query = {
+            resource: largeResources(7, 1_850),
+            scope: scopes.join(' '),
+          };
           return (await signInFor(await newClient({ scopes }), query)).response;
         },
         FAILS
@@ -435,7 +526,8 @@ describe(`${flowId}, on the real server`, () => {
 
     it('fails while the interaction store does', async () => {
       const FAILS: WalkEvent[] = ['START', 'FAIL.server'];
-      const fault = () => failTransactionWith(app.redis, 'zadd', INTERACTION_INDEX);
+      const fault = () =>
+        failTransactionWith(app.redis, 'zadd', INTERACTION_INDEX);
       await ends(
         {},
         'server_error.interaction_store',
@@ -489,7 +581,10 @@ describe(`${flowId}, on the real server`, () => {
         },
         [...AT_STEP, 'READ_PERSONAL']
       );
-      await walk({ given, events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: shown }, step);
+      await walk(
+        { given, events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: shown },
+        step
+      );
     }
   });
 
@@ -509,8 +604,12 @@ describe(`${flowId}, on the real server`, () => {
           async () => {
             const client = await newClient(settings);
             const response = await browser.answer(await ask(client), answer);
-            expect(toldClient(leavePageTarget(response))).toMatchObject({ code });
-            expect((await grantOf(somebody, client)) !== undefined).toBe(remembered);
+            expect(toldClient(leavePageTarget(response))).toMatchObject({
+              code,
+            });
+            expect((await grantOf(somebody, client)) !== undefined).toBe(
+              remembered
+            );
             return response;
           },
           events
@@ -534,8 +633,15 @@ describe(`${flowId}, on the real server`, () => {
         { answer: 'deny' },
         state,
         async () => {
-          const response = await browser.answer(await ask(await newClient()), DENY);
-          return expectTold(response, state, 'User denied the authorization request.');
+          const response = await browser.answer(
+            await ask(await newClient()),
+            DENY
+          );
+          return expectTold(
+            response,
+            state,
+            'User denied the authorization request.'
+          );
         },
         ANSWERED
       );
@@ -587,27 +693,50 @@ describe(`${flowId}, on the real server`, () => {
           'invalid_request.client_changed',
           `redirect_uris = '["https://moved.example/"]'`,
         ],
-        ['clientUnusable', 'unauthorized_client.client_changed', 'enabled = false'],
+        [
+          'clientUnusable',
+          'unauthorized_client.client_changed',
+          'enabled = false',
+        ],
       ] as const) {
         await allows({ recheck }, state, async () => {
           const client = await newClient();
-          return { at: await ask(client), meanwhile: () => change(client, set) };
-        });
-      }
-      const query = { redirect_uri: CIMD_DOCUMENT_REDIRECT_URI, scope: 'openid' };
-      for (const [recheck, state, kind] of [
-        ['documentRefused', 'invalid_request.client_document_refused', 'not-found'],
-        ['documentUnavailable', 'service_unavailable.client_document', 'unavailable'],
-      ] as const) {
-        await allows({ recheck, provisioning: 'selfService' }, state, async () => {
-          const { port } = defined(documents);
-          const clientId = `https://localhost:${port}/then/${kind}/${randomUUID()}.json`;
           return {
-            at: await ask({ clientId }, query),
-            // While the server keeps a copy, a document that cannot be fetched is served from it.
-            meanwhile: async () => app.redis.del(...(await app.redis.keys('cimd:*:*'))),
+            at: await ask(client),
+            meanwhile: () => change(client, set),
           };
         });
+      }
+      const query = {
+        redirect_uri: CIMD_DOCUMENT_REDIRECT_URI,
+        scope: 'openid',
+      };
+      for (const [recheck, state, kind] of [
+        [
+          'documentRefused',
+          'invalid_request.client_document_refused',
+          'not-found',
+        ],
+        [
+          'documentUnavailable',
+          'service_unavailable.client_document',
+          'unavailable',
+        ],
+      ] as const) {
+        await allows(
+          { recheck, provisioning: 'selfService' },
+          state,
+          async () => {
+            const { port } = defined(documents);
+            const clientId = `https://localhost:${port}/then/${kind}/${randomUUID()}.json`;
+            return {
+              at: await ask({ clientId }, query),
+              // While the server keeps a copy, a document that cannot be fetched is served from it.
+              meanwhile: async () =>
+                app.redis.del(...(await app.redis.keys('cimd:*:*'))),
+            };
+          }
+        );
       }
     });
 
@@ -618,7 +747,14 @@ describe(`${flowId}, on the real server`, () => {
         state,
         async () => {
           const query = { dpop_jkt: 'not-a-thumbprint' };
-          return { at: await ask(await newClient(), query, somebody, defined(other).app) };
+          return {
+            at: await ask(
+              await newClient(),
+              query,
+              somebody,
+              defined(other).app
+            ),
+          };
         },
         (response) =>
           expectTold(
@@ -660,7 +796,9 @@ describe(`${flowId}, on the real server`, () => {
               at: await ask(await newClient({ audience }), { resource }),
               meanwhile: () =>
                 Promise.all(
-                  registered.map((how, n) => registerResource(defined(resource[n]), how))
+                  registered.map((how, n) =>
+                    registerResource(defined(resource[n]), how)
+                  )
                 ),
             };
           },
@@ -709,13 +847,24 @@ describe(`${flowId}, on the real server`, () => {
           `scopes = '["openid"]'`,
         ],
       ];
-      for (const [allowGate, given, state, words, settings, query, set] of refusals) {
+      for (const [
+        allowGate,
+        given,
+        state,
+        words,
+        settings,
+        query,
+        set,
+      ] of refusals) {
         await allows(
           { ...given, allowGate },
           state,
           async () => {
             const client = await newClient(settings);
-            return { at: await ask(client, query), meanwhile: () => change(client, set) };
+            return {
+              at: await ask(client, query),
+              meanwhile: () => change(client, set),
+            };
           },
           (response) => expectTold(response, state, words)
         );
@@ -755,7 +904,10 @@ describe(`${flowId}, on the real server`, () => {
           async () => {
             const client = await newClient(settings);
             const at = await ask(client);
-            return { at, meanwhile: () => change(client, `is_agent = ${isAgent}`) };
+            return {
+              at,
+              meanwhile: () => change(client, `is_agent = ${isAgent}`),
+            };
           },
           async (response) => {
             next = await browser.expectAt(new CookieJar(), response, 'consent');
@@ -771,7 +923,10 @@ describe(`${flowId}, on the real server`, () => {
       await browser.expectAt(new CookieJar(), response, 'identifier');
     };
     const later = (minutes: number) => () =>
-      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + minutes * MINUTE });
+      vi.useFakeTimers({
+        toFake: ['Date'],
+        now: Date.now() + minutes * MINUTE,
+      });
 
     it('asks for a fresh sign-in', async () => {
       const FRESH = 'sign_in_continues.fresh_login';
@@ -787,7 +942,11 @@ describe(`${flowId}, on the real server`, () => {
       await asksAfresh('dangerousScope', async () => {
         const scopes = ['openid', 'write:notes'];
         const person = await newPerson();
-        const at = await ask(await newClient({ scopes }), { scope: scopes.join(' ') }, person);
+        const at = await ask(
+          await newClient({ scopes }),
+          { scope: scopes.join(' ') },
+          person
+        );
         return { at, meanwhile: later(3) };
       });
       vi.useRealTimers();
@@ -816,16 +975,27 @@ describe(`${flowId}, on the real server`, () => {
           atSignIn,
           events
         );
-      await overtaken({ allowGate: 'accountDisabled' }, 'account_disabled', ({ userId }) =>
-        app.dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [userId])
+      await overtaken(
+        { allowGate: 'accountDisabled' },
+        'account_disabled',
+        ({ userId }) =>
+          app.dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [
+            userId,
+          ])
       );
-      await overtaken({ allowGate: 'passwordReset' }, 'password_reset', ({ userId }) =>
-        app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() })
+      await overtaken(
+        { allowGate: 'passwordReset' },
+        'password_reset',
+        ({ userId }) =>
+          app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() })
       );
       await overtaken(
         {},
         'session_ended',
-        (person) => before(app.repositories.sessions, 'recordClient', () => signOut(person)),
+        (person) =>
+          before(app.repositories.sessions, 'recordClient', () =>
+            signOut(person)
+          ),
         [...ANSWERED, 'FAIL.sessionEnded']
       );
     });
@@ -860,7 +1030,10 @@ describe(`${flowId}, on the real server`, () => {
         },
         [...AT_STEP, 'ANSWER', ...outcome]
       );
-    const { FINISHED, FAILS } = { FINISHED: 'DONE', FAILS: 'FAIL.server' } as const;
+    const { FINISHED, FAILS } = {
+      FINISHED: 'DONE',
+      FAILS: 'FAIL.server',
+    } as const;
 
     it('answers an error, and leaves no code and no grant', async () => {
       const mint = 'store_at_finish';
@@ -879,7 +1052,8 @@ describe(`${flowId}, on the real server`, () => {
       );
       const events: Fault = () =>
         failOnce(app.repositories.events, 'emit', {
-          when: (...args) => JSON.stringify(args[1]).includes('consent.granted'),
+          when: (...args) =>
+            JSON.stringify(args[1]).includes('consent.granted'),
         });
       await fails({}, mint, [FINISHED, FINISHED, FAILS], events);
       await fails(

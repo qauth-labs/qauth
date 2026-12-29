@@ -1,5 +1,10 @@
 import { AppShell, Button, Text } from '@qauth-labs/ui';
-import { SOURCE_LOCALE, type Translator, translatorFor, useTranslator } from '@qauth-labs/ui/i18n';
+import {
+  SOURCE_LOCALE,
+  type Translator,
+  translatorFor,
+  useTranslator,
+} from '@qauth-labs/ui/i18n';
 import { rootRouteId } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
@@ -17,7 +22,10 @@ export type ConsoleSection =
   | 'connected-apps';
 
 /** Each section's page. The Authority Tree section joins them in its beta (ADR-020 §1). */
-export const SECTIONS: ReadonlyArray<{ readonly id: ConsoleSection; readonly path: string }> = [
+export const SECTIONS: ReadonlyArray<{
+  readonly id: ConsoleSection;
+  readonly path: string;
+}> = [
   { id: 'overview', path: '/' },
   { id: 'profile', path: '/profile' },
   { id: 'security', path: '/security' },
@@ -30,12 +38,16 @@ export const SECTIONS: ReadonlyArray<{ readonly id: ConsoleSection; readonly pat
 export function sectionOf(pathname: string): ConsoleSection | undefined {
   return SECTIONS.find(
     (section) =>
-      section.path === pathname || (section.path !== '/' && pathname.startsWith(`${section.path}/`))
+      section.path === pathname ||
+      (section.path !== '/' && pathname.startsWith(`${section.path}/`))
   )?.id;
 }
 
 /** A section's name, in the navigation and as its page's heading. */
-export function sectionName(t: Translator['t'], section: ConsoleSection): string {
+export function sectionName(
+  t: Translator['t'],
+  section: ConsoleSection
+): string {
   switch (section) {
     case 'overview':
       return t('account.nav.overview');
@@ -105,7 +117,10 @@ export function ConsoleShell({
           <ul>
             {SECTIONS.map((section) => (
               <li key={section.id}>
-                <a href={section.path} aria-current={section.id === current ? 'page' : undefined}>
+                <a
+                  href={section.path}
+                  aria-current={section.id === current ? 'page' : undefined}
+                >
                   {sectionName(t, section.id)}
                 </a>
               </li>
@@ -127,7 +142,11 @@ export function ConsoleShell({
 function SignOut({ view }: { readonly view: ConsoleView }) {
   const { t } = useTranslator();
   return (
-    <form method="post" action="/auth/logout" className="flex flex-wrap items-center gap-2">
+    <form
+      method="post"
+      action="/auth/logout"
+      className="flex flex-wrap items-center gap-2"
+    >
       {view.displayName === null ? null : (
         <Text as="span" className="text-body text-sm">
           {t('account.shell.signed-in-as', { person: view.displayName })}
@@ -143,7 +162,10 @@ function SignOut({ view }: { readonly view: ConsoleView }) {
 
 /** A page's title: the page, then the console. */
 export function pageTitle(translator: Translator, page: string): string {
-  return translator.t('account.page-title', { page, console: translator.t('account.name') });
+  return translator.t('account.page-title', {
+    page,
+    console: translator.t('account.name'),
+  });
 }
 
 /** What a route's `head` sees of each matched route. */
@@ -158,7 +180,12 @@ interface HeadMatch {
  * request (`server/pages.ts`), QAuth's English while it has loaded none.
  */
 export function headTranslator(matches: readonly HeadMatch[]): Translator {
-  const root = matches.find((match) => match.routeId === rootRouteId)?.loaderData;
+  const root = matches.find(
+    (match) => match.routeId === rootRouteId
+  )?.loaderData;
   const { locale, overrides } = (root ?? {}) as Partial<RootData>;
-  return translatorFor(typeof locale === 'string' ? locale : SOURCE_LOCALE, overrides);
+  return translatorFor(
+    typeof locale === 'string' ? locale : SOURCE_LOCALE,
+    overrides
+  );
 }

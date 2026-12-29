@@ -47,7 +47,9 @@ export function operationTagPattern() {
  * @returns {string[]}
  */
 export function operationTags(title) {
-  return [...title.matchAll(operationTagPattern())].map((match) => `${match[1]} ${match[2]}`);
+  return [...title.matchAll(operationTagPattern())].map(
+    (match) => `${match[1]} ${match[2]}`
+  );
 }
 
 /**

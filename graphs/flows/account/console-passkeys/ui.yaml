@@ -74,7 +74,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:636
+    source: apps/account-console/src/components/passkeys.tsx:747
   heading:
     type: text
     component: Heading
@@ -108,7 +108,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/sign-in-methods.tsx:516
+    source: apps/account-console/src/components/sign-in-methods.tsx:602
   intro:
     type: text
     component: Text
@@ -141,7 +141,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/sign-in-methods.tsx:517
+    source: apps/account-console/src/components/sign-in-methods.tsx:603
   addedStatus:
     type: status
     component: Status
@@ -149,13 +149,13 @@ nodes:
     tone: success
     text: { key: Passkeys.added, params: { passkey: passkey } }
     in: [passkeyAdded]
-    source: apps/account-console/src/components/passkeys.tsx:117
+    source: apps/account-console/src/components/passkeys.tsx:147
   recoveryCodesNote:
     type: text
     component: Text
     text: { key: Passkeys.recoveryCodes }
     in: [passkeyAdded]
-    source: apps/account-console/src/components/passkeys.tsx:119
+    source: apps/account-console/src/components/passkeys.tsx:153
   noneAddedStatus:
     type: status
     component: Status
@@ -163,7 +163,7 @@ nodes:
     tone: info
     text: { key: Passkeys.noneAdded }
     in: [noPasskeyAdded]
-    source: apps/account-console/src/components/passkeys.tsx:123
+    source: apps/account-console/src/components/passkeys.tsx:159
   setUpGoneAlert:
     type: alert
     component: Alert
@@ -171,7 +171,7 @@ nodes:
     tone: warning
     text: { key: Passkeys.resultGone }
     in: [setUpResultGone]
-    source: apps/account-console/src/components/account-action.tsx:508
+    source: apps/account-console/src/components/account-action.tsx:549
   renamedStatus:
     type: status
     component: Status
@@ -179,7 +179,7 @@ nodes:
     tone: success
     text: { key: Passkeys.renamed, params: { passkey: passkey } }
     in: [passkeyRenamed]
-    source: apps/account-console/src/components/passkeys.tsx:127
+    source: apps/account-console/src/components/passkeys.tsx:163
   removedStatus:
     type: status
     component: Status
@@ -187,7 +187,7 @@ nodes:
     tone: success
     text: { key: Passkeys.removed, params: { passkey: passkey } }
     in: [passkeyRemoved]
-    source: apps/account-console/src/components/passkeys.tsx:133
+    source: apps/account-console/src/components/passkeys.tsx:169
   alreadyRemovedStatus:
     type: status
     component: Status
@@ -195,7 +195,7 @@ nodes:
     tone: info
     text: { key: Passkeys.alreadyRemoved }
     in: [alreadyRemoved]
-    source: apps/account-console/src/components/passkeys.tsx:97
+    source: apps/account-console/src/components/passkeys.tsx:123
   listHeading:
     type: text
     component: Heading
@@ -229,7 +229,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:561
+    source: apps/account-console/src/components/passkeys.tsx:666
   passkeyList:
     type: list
     component: List
@@ -262,7 +262,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:566
+    source: apps/account-console/src/components/passkeys.tsx:671
   passkeyName:
     type: text
     component: Heading
@@ -296,7 +296,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:229
+    source: apps/account-console/src/components/passkeys.tsx:277
   syncingLabel:
     type: text
     component: Text
@@ -329,7 +329,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:236
+    source: apps/account-console/src/components/passkeys.tsx:284
   syncingValue:
     type: text
     component: Text
@@ -362,7 +362,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:238
+    source: apps/account-console/src/components/passkeys.tsx:286
   providerLabel:
     type: text
     component: Text
@@ -395,7 +395,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:246
+    source: apps/account-console/src/components/passkeys.tsx:294
   createdLabel:
     type: text
     component: Text
@@ -428,7 +428,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:252
+    source: apps/account-console/src/components/passkeys.tsx:300
   lastUsedLabel:
     type: text
     component: Text
@@ -461,7 +461,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:257
+    source: apps/account-console/src/components/passkeys.tsx:305
   neverUsed:
     type: text
     component: Text
@@ -494,7 +494,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:260
+    source: apps/account-console/src/components/passkeys.tsx:308
   onlyWayNote:
     type: text
     component: Text
@@ -527,7 +527,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:269
+    source: apps/account-console/src/components/passkeys.tsx:317
   renameButton:
     type: action
     component: Button
@@ -564,7 +564,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:278
+    source: apps/account-console/src/components/passkeys.tsx:326
   removeButton:
     type: action
     component: Button
@@ -601,7 +601,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:287
+    source: apps/account-console/src/components/passkeys.tsx:335
   addHeading:
     type: text
     component: Heading
@@ -635,7 +635,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:466
+    source: apps/account-console/src/components/passkeys.tsx:556
   addLead:
     type: text
     component: Text
@@ -668,7 +668,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:470
+    source: apps/account-console/src/components/passkeys.tsx:560
   addButton:
     type: action
     component: Button
@@ -705,7 +705,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:479
+    source: apps/account-console/src/components/passkeys.tsx:569
   addRefusedAlert:
     type: alert
     component: Alert
@@ -713,7 +713,7 @@ nodes:
     tone: danger
     text: { oneOf: [Passkeys.unavailable, Passkeys.refused] }
     in: [addRefused]
-    source: apps/account-console/src/components/passkeys.tsx:101
+    source: apps/account-console/src/components/passkeys.tsx:129
   addSignedOutAlert:
     type: alert
     component: Alert
@@ -721,7 +721,7 @@ nodes:
     tone: warning
     text: { key: Passkeys.signedOut }
     in: [addSignedOut]
-    source: apps/account-console/src/components/passkeys.tsx:106
+    source: apps/account-console/src/components/passkeys.tsx:136
   renameDialog:
     type: page
     component: Page
@@ -736,7 +736,7 @@ nodes:
       - renameRefused
       - renameUndecided
       - renameSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:345
+    source: apps/account-console/src/components/passkeys.tsx:401
   renameTitle:
     type: text
     component: Heading
@@ -751,7 +751,7 @@ nodes:
       - renameRefused
       - renameUndecided
       - renameSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:345
+    source: apps/account-console/src/components/passkeys.tsx:401
   nameField:
     type: field
     component: TextField
@@ -769,7 +769,7 @@ nodes:
       - renameUndecided
       - renameSignsInAgain
     disabledIn: [renamingPasskey, renameSignsInAgain]
-    source: apps/account-console/src/components/passkeys.tsx:369
+    source: apps/account-console/src/components/passkeys.tsx:432
   nameHelp:
     type: text
     component: Text
@@ -783,13 +783,13 @@ nodes:
       - renameRefused
       - renameUndecided
       - renameSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:383
+    source: apps/account-console/src/components/passkeys.tsx:448
   nameError:
     type: text
     component: Text
     text: { key: Passkeys.renameDialog.invalid }
     in: [nameRefused]
-    source: apps/account-console/src/components/passkeys.tsx:387
+    source: apps/account-console/src/components/passkeys.tsx:456
   renameCancel:
     type: action
     component: Button
@@ -808,7 +808,7 @@ nodes:
       - renameUndecided
       - renameSignsInAgain
     disabledIn: [renamingPasskey, renameSignsInAgain]
-    source: apps/account-console/src/components/passkeys.tsx:351
+    source: apps/account-console/src/components/passkeys.tsx:412
   renameSave:
     type: action
     component: Button
@@ -827,7 +827,7 @@ nodes:
       - renameUndecided
       - renameSignsInAgain
     disabledIn: [renamingPasskey, renameSignsInAgain]
-    source: apps/account-console/src/components/passkeys.tsx:354
+    source: apps/account-console/src/components/passkeys.tsx:415
   renameChangedAlert:
     type: alert
     component: Alert
@@ -835,7 +835,7 @@ nodes:
     tone: warning
     text: { key: Passkeys.changed }
     in: [renameChanged]
-    source: apps/account-console/src/components/passkeys.tsx:99
+    source: apps/account-console/src/components/passkeys.tsx:127
   renameSignedOutAlert:
     type: alert
     component: Alert
@@ -843,7 +843,7 @@ nodes:
     tone: warning
     text: { key: Passkeys.signedOut }
     in: [renameSignedOut, removalSignedOut]
-    source: apps/account-console/src/components/passkeys.tsx:106
+    source: apps/account-console/src/components/passkeys.tsx:136
   renameRefusedAlert:
     type: alert
     component: Alert
@@ -851,7 +851,7 @@ nodes:
     tone: danger
     text: { key: Passkeys.refused, params: { errorCode: errorCode } }
     in: [renameRefused, removalRefused]
-    source: apps/account-console/src/components/passkeys.tsx:106
+    source: apps/account-console/src/components/passkeys.tsx:136
   renameUndecidedAlert:
     type: alert
     component: Alert
@@ -859,7 +859,7 @@ nodes:
     tone: warning
     text: { key: Passkeys.undecided, params: { errorCode: errorCode } }
     in: [renameUndecided, removalUndecided]
-    source: apps/account-console/src/components/passkeys.tsx:106
+    source: apps/account-console/src/components/passkeys.tsx:136
   signingInStatus:
     type: status
     component: Status
@@ -867,7 +867,7 @@ nodes:
     tone: info
     text: { key: Passkeys.signingIn }
     in: [renameSignsInAgain, removalSignsInAgain]
-    source: apps/account-console/src/components/passkeys.tsx:106
+    source: apps/account-console/src/components/passkeys.tsx:136
   removeDialog:
     type: page
     component: Page
@@ -882,7 +882,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:431
+    source: apps/account-console/src/components/passkeys.tsx:503
   removeTitle:
     type: text
     component: Heading
@@ -897,7 +897,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:432
+    source: apps/account-console/src/components/passkeys.tsx:504
   removeBody:
     type: text
     component: Text
@@ -911,7 +911,7 @@ nodes:
       - removalRefused
       - removalUndecided
       - removalSignsInAgain
-    source: apps/account-console/src/components/passkeys.tsx:446
+    source: apps/account-console/src/components/passkeys.tsx:528
   keepButton:
     type: action
     component: Button
@@ -930,7 +930,7 @@ nodes:
       - removalUndecided
       - removalSignsInAgain
     disabledIn: [removingPasskey, removalSignsInAgain]
-    source: apps/account-console/src/components/passkeys.tsx:438
+    source: apps/account-console/src/components/passkeys.tsx:515
   confirmRemove:
     type: action
     component: Button
@@ -950,7 +950,7 @@ nodes:
       - removalUndecided
       - removalSignsInAgain
     disabledIn: [removingPasskey, removalSignsInAgain]
-    source: apps/account-console/src/components/passkeys.tsx:441
+    source: apps/account-console/src/components/passkeys.tsx:523
   lastCredentialAlert:
     type: alert
     component: Alert
@@ -958,7 +958,7 @@ nodes:
     tone: danger
     text: { key: Passkeys.lastCredential }
     in: [lastCredentialRefused]
-    source: apps/account-console/src/components/passkeys.tsx:93
+    source: apps/account-console/src/components/passkeys.tsx:113
   secondFactorAlert:
     type: alert
     component: Alert
@@ -966,7 +966,7 @@ nodes:
     tone: danger
     text: { key: Passkeys.secondFactor }
     in: [secondFactorRefused]
-    source: apps/account-console/src/components/passkeys.tsx:95
+    source: apps/account-console/src/components/passkeys.tsx:117
 
 edges:
   - { labelledBy: [renameDialog, renameTitle] }

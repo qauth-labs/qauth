@@ -45,7 +45,8 @@ export const CLIENT_ID_PREFIX_SEPARATOR = ':';
  * `assertRequestSigningAllowed` refuses outright: OID4VP 1.0 §5.9.3 makes a
  * request under this prefix unverifiable, so signing it asserts nothing.
  */
-export const UNSIGNED_CLIENT_ID_PREFIX = 'redirect_uri' satisfies ClientIdPrefix;
+export const UNSIGNED_CLIENT_ID_PREFIX =
+  'redirect_uri' satisfies ClientIdPrefix;
 
 /**
  * The only prefix HAIP 1.0 mandates, and the only SIGNED prefix QAuth renders.

@@ -8,7 +8,11 @@ import {
 import type { AuthMethod, AuthMethodContext } from './auth-method';
 import { createAuthMethodContext } from './context';
 import { MAX_UPSTREAM_TRANSACTION_BYTES } from './contract';
-import { completeUpstreamStep, startUpstreamStep, upstreamBindingMatches } from './engine';
+import {
+  completeUpstreamStep,
+  startUpstreamStep,
+  upstreamBindingMatches,
+} from './engine';
 import { AuthMethodFaultError } from './errors';
 
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -16,7 +20,9 @@ const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 /** A binding: 22 base64url characters and more. */
 const BINDING = 'b1nd1ng-0f-th1s-st4rt_xyz';
 
-function contextOf<TConfig>(method: AuthMethod<TConfig>): AuthMethodContext<TConfig> {
+function contextOf<TConfig>(
+  method: AuthMethod<TConfig>
+): AuthMethodContext<TConfig> {
   return createAuthMethodContext(method, {
     config: SAMPLE_CONFIG,
     origin: 'https://auth.example.com',
@@ -34,21 +40,29 @@ function contextOf<TConfig>(method: AuthMethod<TConfig>): AuthMethodContext<TCon
 }
 
 /** The sample method with `start` or `verify`/`extractAttributes` replaced. */
-function withMembers(members: Partial<Record<'start' | 'verify' | 'extractAttributes', unknown>>) {
+function withMembers(
+  members: Partial<Record<'start' | 'verify' | 'extractAttributes', unknown>>
+) {
   return { ...createSampleAuthMethod(), ...members } as unknown as AuthMethod;
 }
 
 describe('startUpstreamStep', () => {
   it("answers the method's redirect and a frozen copy of its transaction", async () => {
     const method = createSampleAuthMethod();
-    const start = await startUpstreamStep(method, { uiLocales: [] }, contextOf(method));
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      contextOf(method)
+    );
 
     const url = new URL(start.redirectTo);
     expect(url.origin + url.pathname).toBe(SAMPLE_CONFIG.authorizationEndpoint);
     expect(url.searchParams.get('redirect_uri')).toBe(
       'https://auth.example.com/upstream/oidc_sample/callback'
     );
-    expect(url.searchParams.get('state')).toBe((start.transaction as { state: string }).state);
+    expect(url.searchParams.get('state')).toBe(
+      (start.transaction as { state: string }).state
+    );
     expect(start.binding).toBe(url.searchParams.get('state'));
     expect(Object.isFrozen(start)).toBe(true);
     expect(Object.isFrozen(start.transaction)).toBe(true);
@@ -62,21 +76,38 @@ describe('startUpstreamStep', () => {
         binding: BINDING,
       }),
     });
-    const start = await startUpstreamStep(method, { uiLocales: [] }, contextOf(method));
+    const start = await startUpstreamStep(
+      method,
+      { uiLocales: [] },
+      contextOf(method)
+    );
     expect(start.redirectTo).toBe('https://provider.example/authorize?q=a%20b');
   });
 
   it.each([
     ['http://provider.example/authorize', 'a redirect that is not https'],
-    ['https://user:pass@provider.example/authorize', 'a redirect with credentials'],
-    ['https://provider.example/authorize#state=x', 'a redirect with a fragment'],
+    [
+      'https://user:pass@provider.example/authorize',
+      'a redirect with credentials',
+    ],
+    [
+      'https://provider.example/authorize#state=x',
+      'a redirect with a fragment',
+    ],
     ['/authorize', 'a redirect that is not an absolute URL'],
     ['javascript:alert(1)', 'a redirect that is not https'],
-    [`https://provider.example/?q=${'a'.repeat(8192)}`, 'a redirect longer than 8192 characters'],
+    [
+      `https://provider.example/?q=${'a'.repeat(8192)}`,
+      'a redirect longer than 8192 characters',
+    ],
     [42, 'a redirect that is not a string'],
   ])('refuses the redirect %j', async (redirectTo, problem) => {
-    const method = withMembers({ start: async () => ({ redirectTo, transaction: {} }) });
-    await expect(startUpstreamStep(method, { uiLocales: [] }, contextOf(method))).rejects.toThrow(
+    const method = withMembers({
+      start: async () => ({ redirectTo, transaction: {} }),
+    });
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, contextOf(method))
+    ).rejects.toThrow(
       new AuthMethodFaultError('oidc_sample', `start() answered ${problem}`)
     );
   });
@@ -92,14 +123,20 @@ describe('startUpstreamStep', () => {
     ['a list', ['state-value']],
     ['a symbol key', { [Symbol('k')]: 1 }],
     ['a nesting deeper than 16', JSON.parse('['.repeat(20) + ']'.repeat(20))],
-    ['more than the cap', { state: 'x'.repeat(MAX_UPSTREAM_TRANSACTION_BYTES) }],
+    [
+      'more than the cap',
+      { state: 'x'.repeat(MAX_UPSTREAM_TRANSACTION_BYTES) },
+    ],
   ])('refuses a transaction holding %s', async (_label, transaction) => {
     const method = withMembers({
-      start: async () => ({ redirectTo: 'https://provider.example/authorize', transaction }),
+      start: async () => ({
+        redirectTo: 'https://provider.example/authorize',
+        transaction,
+      }),
     });
-    await expect(startUpstreamStep(method, { uiLocales: [] }, contextOf(method))).rejects.toThrow(
-      AuthMethodFaultError
-    );
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, contextOf(method))
+    ).rejects.toThrow(AuthMethodFaultError);
   });
 
   it('checks the cap again on the redirect as parsed, which percent-encodes', async () => {
@@ -109,7 +146,9 @@ describe('startUpstreamStep', () => {
         transaction: {},
       }),
     });
-    await expect(startUpstreamStep(method, { uiLocales: [] }, contextOf(method))).rejects.toThrow(
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, contextOf(method))
+    ).rejects.toThrow(
       'start() answered a redirect longer than 8192 characters'
     );
   });
@@ -128,7 +167,9 @@ describe('startUpstreamStep', () => {
         binding,
       }),
     });
-    await expect(startUpstreamStep(method, { uiLocales: [] }, contextOf(method))).rejects.toThrow(
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, contextOf(method))
+    ).rejects.toThrow(
       'start() answered a binding that is not 22 to 512 base64url characters'
     );
   });
@@ -136,16 +177,22 @@ describe('startUpstreamStep', () => {
   it("lets start()'s own rejection through unchanged", async () => {
     const failure = new Error('discovery failed');
     const method = withMembers({ start: async () => Promise.reject(failure) });
-    await expect(startUpstreamStep(method, { uiLocales: [] }, contextOf(method))).rejects.toBe(
-      failure
-    );
+    await expect(
+      startUpstreamStep(method, { uiLocales: [] }, contextOf(method))
+    ).rejects.toBe(failure);
   });
 });
 
 describe('upstreamBindingMatches', () => {
   it('matches only the same binding, as one string', () => {
     expect(upstreamBindingMatches(BINDING, BINDING)).toBe(true);
-    for (const presented of [undefined, '', BINDING.toUpperCase(), `${BINDING}x`, [BINDING]]) {
+    for (const presented of [
+      undefined,
+      '',
+      BINDING.toUpperCase(),
+      `${BINDING}x`,
+      [BINDING],
+    ]) {
       expect(upstreamBindingMatches(BINDING, presented)).toBe(false);
     }
     // An expected value that is no binding never matches, not even itself.
@@ -175,7 +222,10 @@ describe('completeUpstreamStep', () => {
 
   it('turns a result into a checked identity and its attributes', async () => {
     const method = createSampleAuthMethod();
-    const completion = await completeUpstreamStep(method, await signedIn(method));
+    const completion = await completeUpstreamStep(
+      method,
+      await signedIn(method)
+    );
 
     expect(completion).toEqual({
       kind: 'identity',
@@ -199,7 +249,8 @@ describe('completeUpstreamStep', () => {
       ],
     });
     expect(Object.isFrozen(completion)).toBe(true);
-    const identity = (completion as { identity: { rawClaims: object } }).identity;
+    const identity = (completion as { identity: { rawClaims: object } })
+      .identity;
     expect(Object.isFrozen(identity.rawClaims)).toBe(true);
   });
 
@@ -209,9 +260,14 @@ describe('completeUpstreamStep', () => {
     const lenient = withMembers({
       verify: method.verify.bind(method),
       extractAttributes: (identity: Parameters<typeof extract>[0]) =>
-        extract(identity).map((attribute) => ({ ...attribute, attrValue: 'Street 1\r\n\tCity' })),
+        extract(identity).map((attribute) => ({
+          ...attribute,
+          attrValue: 'Street 1\r\n\tCity',
+        })),
     });
-    await expect(completeUpstreamStep(lenient, await signedIn(method))).resolves.toMatchObject({
+    await expect(
+      completeUpstreamStep(lenient, await signedIn(method))
+    ).resolves.toMatchObject({
       kind: 'identity',
     });
   });
@@ -256,11 +312,16 @@ describe('completeUpstreamStep', () => {
 
   it('passes declined and failed outcomes through', async () => {
     const method = createSampleAuthMethod();
-    await expect(completeUpstreamStep(method, { kind: 'declined' })).resolves.toEqual({
+    await expect(
+      completeUpstreamStep(method, { kind: 'declined' })
+    ).resolves.toEqual({
       kind: 'declined',
     });
     await expect(
-      completeUpstreamStep(method, { kind: 'failed', reason: 'transaction_mismatch' })
+      completeUpstreamStep(method, {
+        kind: 'failed',
+        reason: 'transaction_mismatch',
+      })
     ).resolves.toEqual({ kind: 'failed', reason: 'transaction_mismatch' });
   });
 
@@ -270,19 +331,26 @@ describe('completeUpstreamStep', () => {
     ['a reason outside the closed set', { kind: 'failed', reason: 'because' }],
     ['a result kind with no result', { kind: 'result' }],
   ])('treats %s as a fault of the method', async (_label, outcome) => {
-    await expect(completeUpstreamStep(createSampleAuthMethod(), outcome)).rejects.toThrow(
-      AuthMethodFaultError
-    );
+    await expect(
+      completeUpstreamStep(createSampleAuthMethod(), outcome)
+    ).rejects.toThrow(AuthMethodFaultError);
   });
 
   it('ends a step whose outcome is a fault the route mount caught with that fault', async () => {
     const method = createSampleAuthMethod();
-    const own = new AuthMethodFaultError('oidc_sample', 'the callback route threw', {
-      cause: new Error('boom'),
-    });
+    const own = new AuthMethodFaultError(
+      'oidc_sample',
+      'the callback route threw',
+      {
+        cause: new Error('boom'),
+      }
+    );
     await expect(completeUpstreamStep(method, own)).rejects.toBe(own);
     // A fault naming another method is still a fault, of this one.
-    const other = new AuthMethodFaultError('oidc_other', 'the callback route threw');
+    const other = new AuthMethodFaultError(
+      'oidc_other',
+      'the callback route threw'
+    );
     await expect(completeUpstreamStep(method, other)).rejects.toThrow(
       'AuthMethod oidc_sample: the callback answered a fault of another method'
     );
@@ -295,16 +363,34 @@ describe('completeUpstreamStep', () => {
       kind: 'result',
       result: { sub: 'forged', email: 'x@example.com', emailVerified: true },
     });
-    expect(completion).toMatchObject({ kind: 'failed', reason: 'verification_refused' });
+    expect(completion).toMatchObject({
+      kind: 'failed',
+      reason: 'verification_refused',
+    });
     expect((completion as { cause?: unknown }).cause).toBeInstanceOf(Error);
   });
 
   it.each([
-    ['an empty externalSub', { externalSub: '', assuranceLevel: 'low', rawClaims: {} }],
-    ['a long externalSub', { externalSub: 's'.repeat(256), assuranceLevel: 'low', rawClaims: {} }],
-    ['a control character', { externalSub: 'a\u0000b', assuranceLevel: 'low', rawClaims: {} }],
-    ['an unknown level', { externalSub: 's', assuranceLevel: 'maximal', rawClaims: {} }],
-    ['claims that are a list', { externalSub: 's', assuranceLevel: 'low', rawClaims: [] }],
+    [
+      'an empty externalSub',
+      { externalSub: '', assuranceLevel: 'low', rawClaims: {} },
+    ],
+    [
+      'a long externalSub',
+      { externalSub: 's'.repeat(256), assuranceLevel: 'low', rawClaims: {} },
+    ],
+    [
+      'a control character',
+      { externalSub: 'a\u0000b', assuranceLevel: 'low', rawClaims: {} },
+    ],
+    [
+      'an unknown level',
+      { externalSub: 's', assuranceLevel: 'maximal', rawClaims: {} },
+    ],
+    [
+      'claims that are a list',
+      { externalSub: 's', assuranceLevel: 'low', rawClaims: [] },
+    ],
     [
       'claims holding a function',
       { externalSub: 's', assuranceLevel: 'low', rawClaims: { f: () => 1 } },
@@ -315,14 +401,18 @@ describe('completeUpstreamStep', () => {
     ],
     [
       'claims over the cap',
-      { externalSub: 's', assuranceLevel: 'low', rawClaims: { big: 'x'.repeat(64 * 1024) } },
+      {
+        externalSub: 's',
+        assuranceLevel: 'low',
+        rawClaims: { big: 'x'.repeat(64 * 1024) },
+      },
     ],
     ['no object', 'person'],
   ])('refuses an identity with %s', async (_label, identity) => {
     const method = withMembers({ verify: async () => identity });
-    await expect(completeUpstreamStep(method, { kind: 'result', result: {} })).rejects.toThrow(
-      AuthMethodFaultError
-    );
+    await expect(
+      completeUpstreamStep(method, { kind: 'result', result: {} })
+    ).rejects.toThrow(AuthMethodFaultError);
   });
 
   it.each([
@@ -332,7 +422,10 @@ describe('completeUpstreamStep', () => {
     ['a value that is not a string', { attrValue: 1 }],
     ['a long value', { attrValue: 'v'.repeat(8193) }],
     ['a NUL in its value', { attrValue: `a${String.fromCharCode(0)}b` }],
-    ['an escape in its value', { attrValue: `a${String.fromCharCode(0x1b)}[31m` }],
+    [
+      'an escape in its value',
+      { attrValue: `a${String.fromCharCode(0x1b)}[31m` },
+    ],
     ['a verified flag that is not a boolean', { verified: 'yes' }],
     ['an invalid expiry', { expiresAt: new Date(Number.NaN) }],
   ])('refuses an attribute with %s', async (_label, change) => {
@@ -343,9 +436,9 @@ describe('completeUpstreamStep', () => {
       extractAttributes: (identity: Parameters<typeof extract>[0]) =>
         extract(identity).map((attribute) => ({ ...attribute, ...change })),
     });
-    await expect(completeUpstreamStep(broken, await signedIn(method))).rejects.toThrow(
-      AuthMethodFaultError
-    );
+    await expect(
+      completeUpstreamStep(broken, await signedIn(method))
+    ).rejects.toThrow(AuthMethodFaultError);
   });
 
   it('builds the checked list itself, so a species cannot add unchecked attributes', async () => {
@@ -370,15 +463,29 @@ describe('completeUpstreamStep', () => {
       verify: method.verify.bind(method),
       extractAttributes: () =>
         Smuggling.from([
-          { source: 'oidc_sample', attrKey: 'email', attrValue: 'p@example.com', verified: true },
+          {
+            source: 'oidc_sample',
+            attrKey: 'email',
+            attrValue: 'p@example.com',
+            verified: true,
+          },
         ]),
     });
-    const completion = await completeUpstreamStep(broken, await signedIn(method));
-    const attributes = (completion as { attributes: readonly unknown[] }).attributes;
+    const completion = await completeUpstreamStep(
+      broken,
+      await signedIn(method)
+    );
+    const attributes = (completion as { attributes: readonly unknown[] })
+      .attributes;
     expect(Object.getPrototypeOf(attributes)).toBe(Array.prototype);
     expect(Object.isFrozen(attributes)).toBe(true);
     expect(attributes).toEqual([
-      { source: 'oidc_sample', attrKey: 'email', attrValue: 'p@example.com', verified: true },
+      {
+        source: 'oidc_sample',
+        attrKey: 'email',
+        attrValue: 'p@example.com',
+        verified: true,
+      },
     ]);
   });
 
@@ -391,8 +498,13 @@ describe('completeUpstreamStep', () => {
       extractAttributes: (identity: Parameters<typeof extract>[0]) =>
         extract(identity).map((attribute) => ({ ...attribute, expiresAt })),
     });
-    const completion = await completeUpstreamStep(dated, await signedIn(method));
-    const [attribute] = (completion as { attributes: readonly { expiresAt?: Date }[] }).attributes;
+    const completion = await completeUpstreamStep(
+      dated,
+      await signedIn(method)
+    );
+    const [attribute] = (
+      completion as { attributes: readonly { expiresAt?: Date }[] }
+    ).attributes;
     assert.isDefined(attribute);
     expect(attribute.expiresAt).not.toBe(expiresAt);
     expiresAt.setUTCFullYear(2100);
@@ -400,15 +512,21 @@ describe('completeUpstreamStep', () => {
   });
 
   it.each([
-    ['an externalSub', { externalSub: 'sub-\uD800', assuranceLevel: 'low', rawClaims: {} }],
-    ['an externalSub', { externalSub: '\uDC00-sub', assuranceLevel: 'low', rawClaims: {} }],
+    [
+      'an externalSub',
+      { externalSub: 'sub-\uD800', assuranceLevel: 'low', rawClaims: {} },
+    ],
+    [
+      'an externalSub',
+      { externalSub: '\uDC00-sub', assuranceLevel: 'low', rawClaims: {} },
+    ],
   ])(
     'refuses %s with a lone surrogate, which Postgres would store as U+FFFD',
     async (_l, identity) => {
       const method = withMembers({ verify: async () => identity });
-      await expect(completeUpstreamStep(method, { kind: 'result', result: {} })).rejects.toThrow(
-        AuthMethodFaultError
-      );
+      await expect(
+        completeUpstreamStep(method, { kind: 'result', result: {} })
+      ).rejects.toThrow(AuthMethodFaultError);
     }
   );
 
@@ -425,13 +543,19 @@ describe('completeUpstreamStep', () => {
       completeUpstreamStep(withValue('Name \uD83D'), await signedIn(method))
     ).rejects.toThrow(AuthMethodFaultError);
     await expect(
-      completeUpstreamStep(withValue('Name \uD83D\uDE00'), await signedIn(method))
+      completeUpstreamStep(
+        withValue('Name \uD83D\uDE00'),
+        await signedIn(method)
+      )
     ).resolves.toMatchObject({ kind: 'identity' });
   });
 
   describe('the assurance ceiling', () => {
     /** The sample, with verify() resolving `level` for its own results. */
-    function claiming(sample: ReturnType<typeof createSampleAuthMethod>, level: string) {
+    function claiming(
+      sample: ReturnType<typeof createSampleAuthMethod>,
+      level: string
+    ) {
       return withMembers({
         verify: async (input: unknown) => ({
           ...(await sample.verify(input)),
@@ -441,7 +565,8 @@ describe('completeUpstreamStep', () => {
       });
     }
     const levelOf = (completion: unknown) =>
-      (completion as { identity: { assuranceLevel: string } }).identity.assuranceLevel;
+      (completion as { identity: { assuranceLevel: string } }).identity
+        .assuranceLevel;
 
     it('lowers a method that claims high to low when the caller names no ceiling', async () => {
       const sample = createSampleAuthMethod();
@@ -491,8 +616,8 @@ describe('completeUpstreamStep', () => {
         throw new Error('boom');
       },
     });
-    await expect(completeUpstreamStep(broken, await signedIn(method))).rejects.toThrow(
-      'AuthMethod oidc_sample: extractAttributes() threw'
-    );
+    await expect(
+      completeUpstreamStep(broken, await signedIn(method))
+    ).rejects.toThrow('AuthMethod oidc_sample: extractAttributes() threw');
   });
 });

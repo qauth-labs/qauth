@@ -12,7 +12,12 @@ vi.mock('../../../config/env', () => ({
     DEFAULT_REALM_NAME: 'master',
     REGISTER_CLIENT_RATE_LIMIT: 30,
     REGISTER_CLIENT_RATE_WINDOW: 60,
-    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: ['openid', 'profile', 'email', 'offline_access'],
+    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+    ],
   },
 }));
 
@@ -24,14 +29,20 @@ const { managementGuards } = vi.hoisted(() => ({
   managementGuards: { read: vi.fn(), write: vi.fn() },
 }));
 vi.mock('../../helpers/management-token', () => ({
-  createRequireManagementJwt: (_fastify: unknown, operationClass: 'read' | 'write') =>
-    managementGuards[operationClass],
+  createRequireManagementJwt: (
+    _fastify: unknown,
+    operationClass: 'read' | 'write'
+  ) => managementGuards[operationClass],
 }));
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 import { defined } from '@qauth-labs/shared-testing/defined';
@@ -46,7 +57,10 @@ beforeEach(() => {
   emitUserEventMock.mockClear();
 });
 
-type RouteHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+type RouteHandler = (
+  request: FastifyRequest,
+  reply: FastifyReply
+) => Promise<unknown>;
 interface RouteOptions {
   preHandler?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 }
@@ -70,7 +84,11 @@ const CLIENT_ID = '0190a000-0000-7000-8000-0000000000c1';
 const REALM = testRealm({ id: 'realm-1' });
 
 function createReply() {
-  const state: { statusCode?: number; body?: unknown; headers: Record<string, string> } = {
+  const state: {
+    statusCode?: number;
+    body?: unknown;
+    headers: Record<string, string>;
+  } = {
     headers: {},
   };
   const reply: FastifyReply = {
@@ -96,7 +114,11 @@ function createReply() {
  * (the helper is NOT mocked — we exercise the genuine gate).
  */
 function makeFastify(
-  opts: { clientEnvironment?: string; realmLaxity?: string; clientOwner?: string } = {}
+  opts: {
+    clientEnvironment?: string;
+    realmLaxity?: string;
+    clientOwner?: string;
+  } = {}
 ) {
   const ctx: TestContext = { routes: new Map() };
   const register =
@@ -120,7 +142,10 @@ function makeFastify(
     developerId: opts.clientOwner ?? DEV_A,
     environment: opts.clientEnvironment ?? 'development',
   };
-  const realmRow = { id: 'realm-1', maxEnvironmentLaxity: opts.realmLaxity ?? 'development' };
+  const realmRow = {
+    id: 'realm-1',
+    maxEnvironmentLaxity: opts.realmLaxity ?? 'development',
+  };
 
   const fastify = {
     // The module's own hooks: the deprecation headers since #524.
@@ -129,7 +154,9 @@ function makeFastify(
     requireJwt: vi.fn(),
     passwordHasher: {
       hashPassword: vi.fn(async (plain: string) => `argon2id$${plain}`),
-      verifyPassword: vi.fn(async (hash: string, plain: string) => hash === `argon2id$${plain}`),
+      verifyPassword: vi.fn(
+        async (hash: string, plain: string) => hash === `argon2id$${plain}`
+      ),
     },
     repositories: {
       oauthClients: { findById: vi.fn(async () => clientRow) },
@@ -159,7 +186,9 @@ function route(ctx: TestContext, key: string): RegisteredRoute {
   return r;
 }
 
-function authedRequest(overrides: Record<string, unknown> = {}): FastifyRequest {
+function authedRequest(
+  overrides: Record<string, unknown> = {}
+): FastifyRequest {
   return {
     jwtPayload: { sub: DEV_A },
     params: { clientId: CLIENT_ID },
@@ -199,7 +228,10 @@ describe('POST create — development client (allowed)', () => {
     const body = state.body as Record<string, unknown>;
 
     // The owned client is looked up in the request's realm (#489).
-    expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith('realm-1', CLIENT_ID);
+    expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith(
+      'realm-1',
+      CLIENT_ID
+    );
 
     // Plaintext key returned exactly once, in the expected format.
     expect(body['key']).toMatch(/^qauth_[0-9a-f]{16}_[0-9a-f]{64}$/);
@@ -253,7 +285,9 @@ describe('POST create — environment gate (refused with 403)', () => {
   it('refuses an UNSET-environment client with 403 (fail-safe to production)', async () => {
     const { fastify, ctx } = makeFastify({ clientEnvironment: undefined });
     // Force the resolver to see an absent client environment.
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findById as unknown as Mock
+    ).mockResolvedValue({
       id: CLIENT_ID,
       clientId: 'app-123',
       realmId: 'realm-1',
@@ -314,7 +348,9 @@ describe('POST create — ownership', () => {
 describe('GET list — masked', () => {
   it('lists keys with masked fields only (prefix + last4), never the hash', async () => {
     const { fastify, ctx } = makeFastify();
-    (fastify.repositories.apiKeys.listByClient as unknown as Mock).mockResolvedValue([
+    (
+      fastify.repositories.apiKeys.listByClient as unknown as Mock
+    ).mockResolvedValue([
       {
         id: 'key-1',
         realmId: 'realm-1',
@@ -349,7 +385,10 @@ describe('GET list — masked', () => {
     expect(JSON.stringify(body)).not.toContain('argon2id');
     expect(body.apiKeys[0]).not.toHaveProperty('keyHash');
     // The client in the request's realm, then its keys in the client's realm (#489).
-    expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith('realm-1', CLIENT_ID);
+    expect(fastify.repositories.oauthClients.findById).toHaveBeenCalledWith(
+      'realm-1',
+      CLIENT_ID
+    );
     expect(fastify.repositories.apiKeys.listByClient).toHaveBeenCalledWith(
       'realm-1',
       CLIENT_ID,
@@ -375,7 +414,9 @@ describe('DELETE revoke', () => {
 
   it('revokes a key the developer owns and records it', async () => {
     const { fastify, ctx } = makeFastify();
-    (fastify.repositories.apiKeys.findById as unknown as Mock).mockResolvedValue(keyRow);
+    (
+      fastify.repositories.apiKeys.findById as unknown as Mock
+    ).mockResolvedValue(keyRow);
     (fastify.repositories.apiKeys.revoke as unknown as Mock).mockResolvedValue({
       ...keyRow,
       revokedAt: 1900,
@@ -383,12 +424,23 @@ describe('DELETE revoke', () => {
     await registerApiKeyRoutes(fastify);
     const { reply, state } = createReply();
 
-    const request = authedRequest({ params: { clientId: CLIENT_ID, keyId: 'key-1' } });
-    await route(ctx, 'DELETE /:clientId/api-keys/:keyId').handler(request, reply);
+    const request = authedRequest({
+      params: { clientId: CLIENT_ID, keyId: 'key-1' },
+    });
+    await route(ctx, 'DELETE /:clientId/api-keys/:keyId').handler(
+      request,
+      reply
+    );
 
     // The key is read and revoked in the owned client's realm (#489).
-    expect(fastify.repositories.apiKeys.findById).toHaveBeenCalledWith('realm-1', 'key-1');
-    expect(fastify.repositories.apiKeys.revoke).toHaveBeenCalledWith('realm-1', 'key-1');
+    expect(fastify.repositories.apiKeys.findById).toHaveBeenCalledWith(
+      'realm-1',
+      'key-1'
+    );
+    expect(fastify.repositories.apiKeys.revoke).toHaveBeenCalledWith(
+      'realm-1',
+      'key-1'
+    );
     expect((state.body as Record<string, unknown>)['revokedAt']).toBe(1900);
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       request,
@@ -407,7 +459,9 @@ describe('DELETE revoke', () => {
 
   it('still returns the revoked key when the event write throws', async () => {
     const { fastify, ctx } = makeFastify();
-    (fastify.repositories.apiKeys.findById as unknown as Mock).mockResolvedValue(keyRow);
+    (
+      fastify.repositories.apiKeys.findById as unknown as Mock
+    ).mockResolvedValue(keyRow);
     (fastify.repositories.apiKeys.revoke as unknown as Mock).mockResolvedValue({
       ...keyRow,
       revokedAt: 1900,
@@ -430,7 +484,9 @@ describe('DELETE revoke', () => {
 
   it('returns 404 when the key belongs to a different client', async () => {
     const { fastify, ctx } = makeFastify();
-    (fastify.repositories.apiKeys.findById as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.apiKeys.findById as unknown as Mock
+    ).mockResolvedValue({
       ...keyRow,
       clientId: 'some-other-client',
     });

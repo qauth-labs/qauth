@@ -1,6 +1,16 @@
 /// <reference types="vite/client" />
-import { I18nProvider, type MessageOverrides, textDirection } from '@qauth-labs/ui/i18n';
-import { Asset, createRootRoute, Outlet, useMatches, useTags } from '@tanstack/react-router';
+import {
+  I18nProvider,
+  type MessageOverrides,
+  textDirection,
+} from '@qauth-labs/ui/i18n';
+import {
+  Asset,
+  createRootRoute,
+  Outlet,
+  useMatches,
+  useTags,
+} from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { DEFAULT_PAGE_BRAND, type PageBrand } from '../brand';
@@ -51,11 +61,18 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * (`StepPageData.overrides`, #1599). Else none, and the page takes the
  * request's locale and QAuth's texts.
  */
-function useStepTexts(): { readonly locale?: string; readonly overrides?: MessageOverrides } {
+function useStepTexts(): {
+  readonly locale?: string;
+  readonly overrides?: MessageOverrides;
+} {
   const matches: readonly { loaderData?: unknown }[] = useMatches();
   for (const match of matches) {
     const data = match.loaderData;
-    if (isObject(data) && data['kind'] === 'step' && typeof data['locale'] === 'string') {
+    if (
+      isObject(data) &&
+      data['kind'] === 'step' &&
+      typeof data['locale'] === 'string'
+    ) {
       const { locale, overrides } = data;
       return isObject(overrides) ? { locale, overrides } : { locale };
     }
@@ -98,7 +115,9 @@ function RootDocument() {
     <html
       lang={locale}
       dir={textDirection(locale)}
-      {...(brand.darkMode ? { 'data-theme-switch': '' } : { 'data-theme': 'light' })}
+      {...(brand.darkMode
+        ? { 'data-theme-switch': '' }
+        : { 'data-theme': 'light' })}
     >
       <head>
         <ServerOnlyHeadContent />
@@ -106,7 +125,9 @@ function RootDocument() {
       <body>
         <I18nProvider
           locale={locale}
-          {...(step.overrides === undefined ? {} : { overrides: step.overrides })}
+          {...(step.overrides === undefined
+            ? {}
+            : { overrides: step.overrides })}
         >
           <Outlet />
         </I18nProvider>

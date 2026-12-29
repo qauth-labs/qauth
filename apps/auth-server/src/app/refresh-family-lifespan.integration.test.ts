@@ -1,7 +1,16 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   allowConsentStep,
@@ -121,11 +130,14 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
    * and drop the host cache so the next request reads the new row rather than
    * waiting out the cache time.
    */
-  async function setRealmLimit(app: FastifyInstance, seconds: number | null): Promise<void> {
-    await app.dbPool.query('UPDATE realms SET sso_max_lifespan = $1 WHERE name = $2', [
-      seconds,
-      E2E_REALM_NAME,
-    ]);
+  async function setRealmLimit(
+    app: FastifyInstance,
+    seconds: number | null
+  ): Promise<void> {
+    await app.dbPool.query(
+      'UPDATE realms SET sso_max_lifespan = $1 WHERE name = $2',
+      [seconds, E2E_REALM_NAME]
+    );
     app.realmHostCache.clear();
   }
 
@@ -157,7 +169,8 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
         familyClient.secret === undefined
           ? 'unused-public-client'
           : await app.passwordHasher.hashPassword(familyClient.secret),
-      tokenEndpointAuthMethod: familyClient.secret === undefined ? 'none' : 'client_secret_post',
+      tokenEndpointAuthMethod:
+        familyClient.secret === undefined ? 'none' : 'client_secret_post',
       name: `Family app ${familyClient.clientId}`,
       redirectUris: [familyClient.redirectUri],
       scopes: SCOPES,
@@ -165,15 +178,16 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      SCOPES
+    );
     const jar = await signInWithPassword(app, email);
     const cookie = jar.header() as string;
-    const { refreshToken, familyId, familyCreatedAt, sessionEnd } = await codeFamily(
-      app,
-      cookie,
-      {},
-      familyClient
-    );
+    const { refreshToken, familyId, familyCreatedAt, sessionEnd } =
+      await codeFamily(app, cookie, {}, familyClient);
     return { refreshToken, familyId, familyCreatedAt, sessionEnd, cookie };
   }
 
@@ -218,7 +232,8 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       ? await allowConsentStep(app, cookie, authorize)
       : String(authorize.headers['location']);
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
 
     const exchange = await tokenRequest(app, {
       grant_type: 'authorization_code',
@@ -228,8 +243,10 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       ...credentialsOf(familyClient),
     });
     expect(exchange.statusCode).toBe(200);
-    const refreshToken = (exchange.json() as { refresh_token?: string }).refresh_token;
-    if (refreshToken === undefined) throw new Error('the exchange issued no refresh token');
+    const refreshToken = (exchange.json() as { refresh_token?: string })
+      .refresh_token;
+    if (refreshToken === undefined)
+      throw new Error('the exchange issued no refresh token');
 
     const {
       rows: [row],
@@ -267,7 +284,10 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
   function credentialsOf(familyClient: FamilyClient): Record<string, string> {
     return familyClient.secret === undefined
       ? { client_id: familyClient.clientId }
-      : { client_id: familyClient.clientId, client_secret: familyClient.secret };
+      : {
+          client_id: familyClient.clientId,
+          client_secret: familyClient.secret,
+        };
   }
 
   /** Refresh at `at` on the server's clock, as the native app unless another is named. */
@@ -285,7 +305,10 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     });
   }
 
-  async function familyRows(app: FastifyInstance, familyId: string): Promise<RefreshRow[]> {
+  async function familyRows(
+    app: FastifyInstance,
+    familyId: string
+  ): Promise<RefreshRow[]> {
     const { rows } = await app.dbPool.query<RefreshRow>(
       `SELECT family_created_at, family_session_expires_at, expires_at, revoked, revoked_reason
        FROM refresh_tokens WHERE family_id = $1 ORDER BY created_at, id`,
@@ -307,12 +330,20 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     const family = await startFamily(app);
     // The session began a moment before the exchange, under the same limit,
     // so its end is the family's end.
-    const familyEnd = Math.min(family.familyCreatedAt + 60 * MINUTE, family.sessionEnd);
-    expect(family.familyCreatedAt + 60 * MINUTE - familyEnd).toBeLessThan(MINUTE);
+    const familyEnd = Math.min(
+      family.familyCreatedAt + 60 * MINUTE,
+      family.sessionEnd
+    );
+    expect(family.familyCreatedAt + 60 * MINUTE - familyEnd).toBeLessThan(
+      MINUTE
+    );
 
     // The exchange's own token already ends with the family.
     expect(await familyRows(app, family.familyId)).toEqual([
-      expect.objectContaining({ expires_at: String(familyEnd), revoked: false }),
+      expect.objectContaining({
+        expires_at: String(familyEnd),
+        revoked: false,
+      }),
     ]);
 
     const refreshed = await refreshAt(
@@ -348,9 +379,14 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       family.familyCreatedAt + 30 * MINUTE
     );
     expect(atThirty.statusCode).toBe(200);
-    const current = (atThirty.json() as { refresh_token: string }).refresh_token;
+    const current = (atThirty.json() as { refresh_token: string })
+      .refresh_token;
 
-    const atSixtyOne = await refreshAt(app, current, family.familyCreatedAt + 61 * MINUTE);
+    const atSixtyOne = await refreshAt(
+      app,
+      current,
+      family.familyCreatedAt + 61 * MINUTE
+    );
     expect(atSixtyOne.statusCode).toBe(400);
     expect(atSixtyOne.json()).toMatchObject({ error: 'invalid_grant' });
     expect(atSixtyOne.json()).not.toHaveProperty('refresh_token');
@@ -359,7 +395,10 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     // keeps its reason, and the live one names the family's end.
     expect(await familyRows(app, family.familyId)).toEqual([
       expect.objectContaining({ revoked: true, revoked_reason: 'rotated' }),
-      expect.objectContaining({ revoked: true, revoked_reason: 'family_expired' }),
+      expect.objectContaining({
+        revoked: true,
+        revoked_reason: 'family_expired',
+      }),
     ]);
     expect(await tokenFailureReasons(app)).toEqual(['refresh_family_expired']);
   });
@@ -370,7 +409,9 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     const family = await startFamily(app);
     const lifespanMs = REFRESH_TOKEN_LIFESPAN_SECONDS * 1000;
     expect(await familyRows(app, family.familyId)).toEqual([
-      expect.objectContaining({ expires_at: String(family.familyCreatedAt + lifespanMs) }),
+      expect.objectContaining({
+        expires_at: String(family.familyCreatedAt + lifespanMs),
+      }),
     ]);
 
     // Each refresh gives a whole lifespan from its own time, so the family
@@ -392,9 +433,11 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       sixDays + lifespanMs,
       twelveDays + lifespanMs,
     ]);
-    expect(rows.every((row) => row.family_created_at === String(family.familyCreatedAt))).toBe(
-      true
-    );
+    expect(
+      rows.every(
+        (row) => row.family_created_at === String(family.familyCreatedAt)
+      )
+    ).toBe(true);
   });
 
   it('ends an older family at its next refresh once the realm lowers sso_max_lifespan', async () => {
@@ -410,20 +453,30 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
       family.familyCreatedAt + 90 * MINUTE
     );
     expect(atNinety.statusCode).toBe(200);
-    const current = (atNinety.json() as { refresh_token: string }).refresh_token;
+    const current = (atNinety.json() as { refresh_token: string })
+      .refresh_token;
 
     // The operator lowers the limit to one hour. The live token's own expiry
     // is days away, but the family is two hours old at its next refresh.
     await setRealmLimit(app, 3600);
-    const next = await refreshAt(app, current, family.familyCreatedAt + 120 * MINUTE);
+    const next = await refreshAt(
+      app,
+      current,
+      family.familyCreatedAt + 120 * MINUTE
+    );
     expect(next.statusCode).toBe(400);
     expect(next.json()).toMatchObject({ error: 'invalid_grant' });
 
     const rows = await familyRows(app, family.familyId);
-    expect(Number(defined(rows[1]).expires_at)).toBeGreaterThan(family.familyCreatedAt + DAY);
+    expect(Number(defined(rows[1]).expires_at)).toBeGreaterThan(
+      family.familyCreatedAt + DAY
+    );
     expect(rows).toEqual([
       expect.objectContaining({ revoked: true, revoked_reason: 'rotated' }),
-      expect.objectContaining({ revoked: true, revoked_reason: 'family_expired' }),
+      expect.objectContaining({
+        revoked: true,
+        revoked_reason: 'family_expired',
+      }),
     ]);
   });
   it("ends a family started one minute before its session's end with that session", async () => {
@@ -435,7 +488,12 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     // One minute before the session's end the client re-authorizes silently.
     // The family it starts ends with the session, not an hour later.
     vi.setSystemTime(first.sessionEnd - MINUTE);
-    const late = await codeFamily(app, first.cookie, { prompt: 'none' }, CONFIDENTIAL_APP);
+    const late = await codeFamily(
+      app,
+      first.cookie,
+      { prompt: 'none' },
+      CONFIDENTIAL_APP
+    );
     expect(late.familyId).not.toBe(first.familyId);
     expect(late.sessionEnd).toBe(first.sessionEnd);
     expect(await familyRows(app, late.familyId)).toEqual([
@@ -460,12 +518,20 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
     });
 
     // Past the session's end the family is over, however young it is.
-    const after = await refreshAt(app, current, first.sessionEnd + 1000, CONFIDENTIAL_APP);
+    const after = await refreshAt(
+      app,
+      current,
+      first.sessionEnd + 1000,
+      CONFIDENTIAL_APP
+    );
     expect(after.statusCode).toBe(400);
     expect(after.json()).toMatchObject({ error: 'invalid_grant' });
     expect(await familyRows(app, late.familyId)).toEqual([
       expect.objectContaining({ revoked: true, revoked_reason: 'rotated' }),
-      expect.objectContaining({ revoked: true, revoked_reason: 'family_expired' }),
+      expect.objectContaining({
+        revoked: true,
+        revoked_reason: 'family_expired',
+      }),
     ]);
     expect(await tokenFailureReasons(app)).toEqual(['refresh_family_expired']);
   });
@@ -514,9 +580,11 @@ describe('refresh-token families under the realm’s sso_max_lifespan (#552, rea
         firstExpiry,
         firstExpiry,
       ]);
-      expect(rows.every((row) => row.family_created_at === String(family.familyCreatedAt))).toBe(
-        true
-      );
+      expect(
+        rows.every(
+          (row) => row.family_created_at === String(family.familyCreatedAt)
+        )
+      ).toBe(true);
 
       // At the first token's expiry the family is over.
       const late = await refreshAt(app, current, firstExpiry, BROWSER_APP);

@@ -1,4 +1,7 @@
-import type { Interaction, StepName } from '@qauth-labs/shared-interaction-client';
+import type {
+  Interaction,
+  StepName,
+} from '@qauth-labs/shared-interaction-client';
 import { Alert, Button, Heading, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
@@ -31,7 +34,9 @@ export type SignInVariant = 'sign-in' | 'again' | 'register';
  * `prompt=login`, a dangerous scope): the re-authentication variant. `sign_in`
  * is offered only beside a registration's address step.
  */
-export function signInVariant(interaction: Pick<Interaction, 'alternatives'>): SignInVariant {
+export function signInVariant(
+  interaction: Pick<Interaction, 'alternatives'>
+): SignInVariant {
   if (offers(interaction.alternatives, ADD_ACCOUNT_STEP)) return 'again';
   if (offers(interaction.alternatives, SIGN_IN_STEP)) return 'register';
   return 'sign-in';
@@ -72,7 +77,9 @@ export function SignInHeading({
             ? t('ceremony.sign-in.register.heading')
             : heading}
       </Heading>
-      {variant === 'again' ? <Text tone="muted">{t('ceremony.sign-in.again.lead')}</Text> : null}
+      {variant === 'again' ? (
+        <Text tone="muted">{t('ceremony.sign-in.again.lead')}</Text>
+      ) : null}
     </div>
   );
 }
@@ -89,7 +96,10 @@ export function PathForm({
   children,
 }: ScreenProps & { readonly step: StepName; readonly children: ReactNode }) {
   return (
-    <StepForm interactionId={interactionId} interaction={{ step, csrf: interaction.csrf }}>
+    <StepForm
+      interactionId={interactionId}
+      interaction={{ step, csrf: interaction.csrf }}
+    >
       <Button type="submit" variant="ghost" className="w-full">
         {children}
       </Button>
@@ -108,7 +118,11 @@ export function AddAccountForm({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
   if (!offers(interaction.alternatives, ADD_ACCOUNT_STEP)) return null;
   return (
-    <PathForm interactionId={interactionId} interaction={interaction} step={ADD_ACCOUNT_STEP}>
+    <PathForm
+      interactionId={interactionId}
+      interaction={interaction}
+      step={ADD_ACCOUNT_STEP}
+    >
       {t('ceremony.sign-in.add-account')}
     </PathForm>
   );
@@ -135,12 +149,20 @@ export function SignInPaths({ interactionId, interaction }: ScreenProps) {
         </PathForm>
       ) : null}
       {offers(alternatives, REGISTER_STEP) ? (
-        <PathForm interactionId={interactionId} interaction={interaction} step={REGISTER_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={REGISTER_STEP}
+        >
           {t('ceremony.sign-in.register')}
         </PathForm>
       ) : null}
       {offers(alternatives, SIGN_IN_STEP) ? (
-        <PathForm interactionId={interactionId} interaction={interaction} step={SIGN_IN_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={SIGN_IN_STEP}
+        >
           {t('ceremony.sign-in.sign-in')}
         </PathForm>
       ) : null}
@@ -222,7 +244,9 @@ export function StepError({
           {rich('ui.error-page.trace-id', {
             label: t('ui.error-page.trace-id-label'),
             traceId: interaction.trace_id,
-            code: (chunks) => <code className="font-mono wrap-anywhere">{chunks}</code>,
+            code: (chunks) => (
+              <code className="font-mono wrap-anywhere">{chunks}</code>
+            ),
           })}
         </span>
       )}
@@ -262,7 +286,10 @@ export function SignInNotice({
  */
 const RESTART_NOTICES = ['code_burned', 'subject_mismatch', 'expired'] as const;
 
-function noticeText(t: Translator['t'], notice: Interaction['notice']): string | undefined {
+function noticeText(
+  t: Translator['t'],
+  notice: Interaction['notice']
+): string | undefined {
   switch (notice) {
     case 'code_burned':
       return t('ceremony.sign-in.notice.code-burned');

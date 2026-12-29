@@ -1,5 +1,11 @@
-import { type RoundContext, signInAuditEvent } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { ceremonyPagePath, WALLET_LINK_START_PATH } from '@qauth-labs/shared-interaction-contract';
+import {
+  type RoundContext,
+  signInAuditEvent,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import {
+  ceremonyPagePath,
+  WALLET_LINK_START_PATH,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
@@ -96,7 +102,9 @@ export function accountRoundOf(
 ): Pick<RoundContext, 'freshSignIn' | 'strongestFactor'> {
   return {
     freshSignIn: true,
-    ...(request.returnTo === WALLET_LINK_START_PATH ? { strongestFactor: true } : {}),
+    ...(request.returnTo === WALLET_LINK_START_PATH
+      ? { strongestFactor: true }
+      : {}),
   };
 }
 
@@ -175,36 +183,45 @@ export function accountCeremonies(
     const scope = { realmId: realm.id, clientId };
     if (
       fastify.passkeySignIn === true &&
-      (loginHint === undefined || !(await signInMethodAllowed(fastify, scope, 'password')))
+      (loginHint === undefined ||
+        !(await signInMethodAllowed(fastify, scope, 'password')))
     ) {
       const engine = engines();
       // The round limits' environment is the realm's, unless the sign-in is
       // under a client's policy: the page itself is no client.
       const engineClientId = clientId ?? ACCOUNT_PAGES_ENGINE_CLIENT_ID;
-      const environment = await roundEnvironment(fastify, realm, engineClientId);
+      const environment = await roundEnvironment(
+        fastify,
+        realm,
+        engineClientId
+      );
       const result = await engine.forRequest(request, () =>
-        engine.of(accountPoliciesOf(fastify, realm).requireVerifiedAccount).advance(null, null, {
-          realm: { id: realm.id },
-          client: { id: engineClientId },
-          ...accountRoundOf({}),
-          receivedAt: Date.now(),
-          ...ladderEndUserIp(request),
-          environment,
-          // As at the authorization endpoint's first round: the providers are
-          // offered beside the passkey; the answer round starts the one picked.
-          startUpstream: async () => {
-            throw new Error('the first sign-in round starts no upstream provider');
-          },
-          audit: async (record) => {
-            const event = signInAuditEvent(record);
-            await emitUserEvent(request, event.type, event.data, {
-              realmId: realm.id,
-              clientId: null,
-              userId: event.userId,
-              actor: 'user',
-            });
-          },
-        })
+        engine
+          .of(accountPoliciesOf(fastify, realm).requireVerifiedAccount)
+          .advance(null, null, {
+            realm: { id: realm.id },
+            client: { id: engineClientId },
+            ...accountRoundOf({}),
+            receivedAt: Date.now(),
+            ...ladderEndUserIp(request),
+            environment,
+            // As at the authorization endpoint's first round: the providers are
+            // offered beside the passkey; the answer round starts the one picked.
+            startUpstream: async () => {
+              throw new Error(
+                'the first sign-in round starts no upstream provider'
+              );
+            },
+            audit: async (record) => {
+              const event = signInAuditEvent(record);
+              await emitUserEvent(request, event.type, event.data, {
+                realmId: realm.id,
+                clientId: null,
+                userId: event.userId,
+                actor: 'user',
+              });
+            },
+          })
       );
       if (result.kind === 'step') {
         const decided = decisionOf(reply, result, Date.now());
@@ -229,17 +246,31 @@ export function accountCeremonies(
   };
 
   return Object.freeze({
-    async start(request: FastifyRequest, reply: FastifyReply, ceremony: AccountCeremony) {
+    async start(
+      request: FastifyRequest,
+      reply: FastifyReply,
+      ceremony: AccountCeremony
+    ) {
       const realm = requestRealm(request);
       const account: AccountRequest = {
         intent: 'sign_in',
-        ...(ceremony.returnTo === undefined ? {} : { returnTo: ceremony.returnTo }),
+        ...(ceremony.returnTo === undefined
+          ? {}
+          : { returnTo: ceremony.returnTo }),
         ...(ceremony.device === undefined ? {} : { device: ceremony.device }),
       };
       const started = await startAccountInteraction(request, reply, {
         request: account,
-        ...(await firstStep(request, reply, realm, ceremony.loginHint, ceremony.device?.clientId)),
-        ...(ceremony.secrets === undefined ? {} : { secrets: ceremony.secrets }),
+        ...(await firstStep(
+          request,
+          reply,
+          realm,
+          ceremony.loginHint,
+          ceremony.device?.clientId
+        )),
+        ...(ceremony.secrets === undefined
+          ? {}
+          : { secrets: ceremony.secrets }),
       });
       return buildRealmUrl(realm, ceremonyPagePath(started.id));
     },
@@ -293,7 +324,8 @@ export async function finishAccountInteraction(
     clientId: null,
     mailer: options.mailer,
   });
-  if (held.kind === 'refused') return continueAtStep(request, reply, result, held.step);
+  if (held.kind === 'refused')
+    return continueAtStep(request, reply, result, held.step);
   // A sign-in the device code-entry page sent the browser through (#660):
   // the code entry it carries starts now, for the account it signed in.
   if (result.request.device !== undefined) {
@@ -301,7 +333,11 @@ export async function finishAccountInteraction(
   }
   const { returnTo, intent } = result.request;
   if (returnTo !== undefined) return buildRealmUrl(realm, returnTo);
-  return accountEndUrl(fastify, request, intent === 'wallet' ? 'closed' : 'signed_in');
+  return accountEndUrl(
+    fastify,
+    request,
+    intent === 'wallet' ? 'closed' : 'signed_in'
+  );
 }
 
 /**

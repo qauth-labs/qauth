@@ -1,10 +1,18 @@
 import { createServerFn } from '@tanstack/react-start';
 
-import { INTERACTION_API_PREFIX, INTERACTION_ID_PATTERN, type StepRead } from '../contract';
+import {
+  INTERACTION_API_PREFIX,
+  INTERACTION_ID_PATTERN,
+  type StepRead,
+} from '../contract';
 
 /** What a ceremony page renders from: the step read, or why there is none. */
 export type StepReadResult =
-  | { readonly kind: 'step'; readonly interactionId: string; readonly read: StepRead }
+  | {
+      readonly kind: 'step';
+      readonly interactionId: string;
+      readonly read: StepRead;
+    }
   | { readonly kind: 'gone' };
 
 /**
@@ -37,7 +45,8 @@ export const readStep = createServerFn({ method: 'GET' })
         redirect: 'error',
       }
     );
-    if (response.status === 404 || response.status === 410) return { kind: 'gone' };
+    if (response.status === 404 || response.status === 410)
+      return { kind: 'gone' };
     if (!response.ok) throw new Error(`step read failed: ${response.status}`);
     const body = (await response.json()) as StepRead;
     const read: StepRead = {

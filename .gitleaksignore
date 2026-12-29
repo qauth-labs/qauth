@@ -126,3 +126,46 @@ libs/ui/src/interactive/token-inspector.browser.test.tsx:generic-api-key:12
 graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:44
 graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:63
 graphs/flows/core/admin-enrolment/binding.yaml:generic-api-key:80
+
+# The reformat at 80 columns (#1561) adds these lines again, wrapped; each value
+# was in the file before it. A listed line cannot carry `gitleaks:allow`, for
+# the commit of a reformat holds nothing but the formatter's output.
+#
+# The interaction handles and the enrolment token of the ceremony app's stub
+# server, whose names say what each stands for:
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:423
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:427
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:469
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:500
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:502
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:504
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:506
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:510
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:514
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:521
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:627
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:667
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:674
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:699
+apps/ceremony-app/checks/interaction-stub.mts:generic-api-key:701
+# Unit test fixtures: tokens in the shape of a JWT that nothing signed, cookie
+# secrets that say they are a test's, names of environment variables, the name
+# of a key exchange, a public Android key hash and the published secret of the
+# webhook vectors:
+apps/admin-console/src/search.test.ts:generic-api-key:29
+apps/admin-console/src/search.test.ts:jwt:30
+apps/admin-console/src/testing/fake-search.ts:generic-api-key:19
+apps/auth-server/src/app/helpers/account-chooser.test.ts:generic-api-key:13
+apps/auth-server/src/app/helpers/event-log-record.test.ts:jwt:58
+apps/auth-server/src/app/helpers/event-telemetry.test.ts:jwt:172
+apps/auth-server/src/app/helpers/session-side-record.test.ts:generic-api-key:7
+apps/auth-server/src/app/helpers/webauthn-relying-party.test.ts:generic-api-key:84
+libs/core/crypto/src/lib/jwe.test.ts:generic-api-key:68
+libs/infra/db/src/lib/repositories/events.repository.test.ts:jwt:300
+libs/infra/db/src/scripts/seed-manifest.test.ts:generic-api-key:313
+libs/server/egress/src/lib/process-pool.test.ts:generic-api-key:311
+libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:323
+libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:364
+libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:645
+libs/server/keys/src/lib/environment-keys.test.ts:generic-api-key:672
+libs/shared/test-vectors/src/lib/keys.test.ts:generic-api-key:110

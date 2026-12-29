@@ -49,7 +49,11 @@ const REDIRECT: Record<AppType, string> = {
 /** A machine client asks for a scope of the API it calls; the other answers keep theirs. */
 const SCOPES: Partial<Record<AppType, string>> = { machine: 'notes:read' };
 
-function filled(type: AppType, host: AppHost, change: Partial<AppDetails> = {}): AppDetails {
+function filled(
+  type: AppType,
+  host: AppHost,
+  change: Partial<AppDetails> = {}
+): AppDetails {
   const scopes = SCOPES[type];
   return {
     ...detailsFor(type, host),
@@ -62,7 +66,14 @@ function filled(type: AppType, host: AppHost, change: Partial<AppDetails> = {}):
 
 describe('the answers to "What are you building?"', () => {
   it('are the six of ADR-020 §3, in its order', () => {
-    expect(APP_TYPES).toEqual(['web', 'spa', 'native', 'mcp-server', 'agent', 'machine']);
+    expect(APP_TYPES).toEqual([
+      'web',
+      'spa',
+      'native',
+      'mcp-server',
+      'agent',
+      'machine',
+    ]);
     expect(isAppType('spa')).toBe(true);
     expect(isAppType('Spa')).toBe(false);
     expect(isAppType(undefined)).toBe(false);
@@ -70,8 +81,12 @@ describe('the answers to "What are you building?"', () => {
 
   it('make no client for an MCP server, which is registered as a resource server', () => {
     expect(APP_PROFILES['mcp-server']).toBeNull();
-    expect(planOf('mcp-server', detailsFor('mcp-server', PORTAL), PORTAL)).toBeUndefined();
-    expect(detailsProblems('mcp-server', detailsFor('mcp-server', PORTAL), PORTAL)).toEqual([]);
+    expect(
+      planOf('mcp-server', detailsFor('mcp-server', PORTAL), PORTAL)
+    ).toBeUndefined();
+    expect(
+      detailsProblems('mcp-server', detailsFor('mcp-server', PORTAL), PORTAL)
+    ).toEqual([]);
   });
 });
 
@@ -165,7 +180,9 @@ describe('each answer’s client payload', () => {
   it('sets on the admin console what the portal leaves to the realm’s admin', () => {
     const agent = planOf(
       'agent',
-      filled('agent', CONSOLE, { jwksUri: 'https://agent.example.com/jwks.json' }),
+      filled('agent', CONSOLE, {
+        jwksUri: 'https://agent.example.com/jwks.json',
+      }),
       CONSOLE
     );
     expect(agent).toMatchObject({
@@ -175,11 +192,19 @@ describe('each answer’s client payload', () => {
       environment: 'production',
       forTheAdmin: [],
     });
-    const spa = planOf('spa', filled('spa', CONSOLE, { environment: 'development' }), CONSOLE);
+    const spa = planOf(
+      'spa',
+      filled('spa', CONSOLE, { environment: 'development' }),
+      CONSOLE
+    );
     // Recommended, so offered switched on; the person may switch it off.
-    expect(spa).toMatchObject({ dpopBoundAccessTokens: true, environment: 'development' });
+    expect(spa).toMatchObject({
+      dpopBoundAccessTokens: true,
+      environment: 'development',
+    });
     expect(
-      planOf('spa', filled('spa', CONSOLE, { dpop: false }), CONSOLE)?.dpopBoundAccessTokens
+      planOf('spa', filled('spa', CONSOLE, { dpop: false }), CONSOLE)
+        ?.dpopBoundAccessTokens
     ).toBe(false);
   });
 
@@ -196,19 +221,32 @@ describe('each answer’s client payload', () => {
     );
     expect(plan).toMatchObject({
       description: 'Notes for the team',
-      redirectUris: ['https://notes.example.com/callback', 'https://notes.example.com/cb2'],
+      redirectUris: [
+        'https://notes.example.com/callback',
+        'https://notes.example.com/cb2',
+      ],
       scopes: ['openid', 'email'],
     });
   });
 
   it('takes the chosen secret method of a web app or a machine client', () => {
     expect(
-      planOf('web', filled('web', PORTAL, { authMethod: 'client_secret_post' }), PORTAL)
-        ?.tokenEndpointAuthMethod
+      planOf(
+        'web',
+        filled('web', PORTAL, { authMethod: 'client_secret_post' }),
+        PORTAL
+      )?.tokenEndpointAuthMethod
     ).toBe('client_secret_post');
     expect(
-      planOf('machine', filled('machine', PORTAL, { authMethod: 'private_key_jwt' }), PORTAL)
-    ).toMatchObject({ tokenEndpointAuthMethod: 'private_key_jwt', forTheAdmin: ['keys'] });
+      planOf(
+        'machine',
+        filled('machine', PORTAL, { authMethod: 'private_key_jwt' }),
+        PORTAL
+      )
+    ).toMatchObject({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      forTheAdmin: ['keys'],
+    });
   });
 
   it('never lets a public client hold a secret', () => {
@@ -224,7 +262,11 @@ describe('each answer’s client payload', () => {
 
   it('gives every client that signs users in PKCE, and the environment the host allows', () => {
     for (const type of APP_TYPES) {
-      const plan = planOf(type, filled(type, PORTAL, { environment: 'development' }), PORTAL);
+      const plan = planOf(
+        type,
+        filled(type, PORTAL, { environment: 'development' }),
+        PORTAL
+      );
       if (plan === undefined) continue;
       expect(plan.requirePkce).toBe(true);
       // The portal allows production alone: a laxer choice never reaches the payload.
@@ -242,9 +284,17 @@ describe('an agent answer', () => {
   });
 
   it('keeps private_key_jwt whatever method its details name', () => {
-    for (const method of ['client_secret_basic', 'client_secret_post', 'none'] as const) {
+    for (const method of [
+      'client_secret_basic',
+      'client_secret_post',
+      'none',
+    ] as const) {
       for (const host of [PORTAL, CONSOLE]) {
-        const plan = planOf('agent', filled('agent', host, { authMethod: method }), host);
+        const plan = planOf(
+          'agent',
+          filled('agent', host, { authMethod: method }),
+          host
+        );
         expect(plan?.tokenEndpointAuthMethod).toBe('private_key_jwt');
         expect(plan && showsSecret(plan)).toBe(false);
       }
@@ -254,17 +304,27 @@ describe('an agent answer', () => {
 
 describe('the redirect URI rules', () => {
   it('ask a browser-based app for https, and take a loopback URL in development alone', () => {
-    expect(redirectUriProblem('https://app.example.com/cb', 'web', 'production')).toBeUndefined();
-    expect(redirectUriProblem('http://localhost:3000/cb', 'web', 'development')).toBeUndefined();
-    expect(redirectUriProblem('http://127.0.0.1:3000/cb', 'web', 'development')).toBeUndefined();
-    expect(redirectUriProblem('http://localhost:3000/cb', 'web', 'staging')).toBe(
+    expect(
+      redirectUriProblem('https://app.example.com/cb', 'web', 'production')
+    ).toBeUndefined();
+    expect(
+      redirectUriProblem('http://localhost:3000/cb', 'web', 'development')
+    ).toBeUndefined();
+    expect(
+      redirectUriProblem('http://127.0.0.1:3000/cb', 'web', 'development')
+    ).toBeUndefined();
+    expect(
+      redirectUriProblem('http://localhost:3000/cb', 'web', 'staging')
+    ).toBe('redirect-loopback');
+    expect(redirectUriProblem('http://[::1]/cb', 'web', 'production')).toBe(
       'redirect-loopback'
     );
-    expect(redirectUriProblem('http://[::1]/cb', 'web', 'production')).toBe('redirect-loopback');
-    expect(redirectUriProblem('http://app.example.com/cb', 'web', 'development')).toBe(
-      'redirect-https'
-    );
-    expect(redirectUriProblem('com.example.app:/cb', 'web', 'development')).toBe('redirect-https');
+    expect(
+      redirectUriProblem('http://app.example.com/cb', 'web', 'development')
+    ).toBe('redirect-https');
+    expect(
+      redirectUriProblem('com.example.app:/cb', 'web', 'development')
+    ).toBe('redirect-https');
   });
 
   it('take a native app’s private-use scheme, loopback URL or claimed https URL in any environment', () => {
@@ -274,27 +334,38 @@ describe('the redirect URI rules', () => {
       'http://localhost:8765/callback',
       'https://app.example.com/callback',
     ]) {
-      expect(redirectUriProblem(uri, 'native', 'production'), uri).toBeUndefined();
+      expect(
+        redirectUriProblem(uri, 'native', 'production'),
+        uri
+      ).toBeUndefined();
     }
-    expect(redirectUriProblem('myapp:/callback', 'native', 'production')).toBe('redirect-native');
-    expect(redirectUriProblem('javascript:alert(1)', 'native', 'production')).toBe(
+    expect(redirectUriProblem('myapp:/callback', 'native', 'production')).toBe(
       'redirect-native'
     );
-    expect(redirectUriProblem('http://app.example.com/cb', 'native', 'production')).toBe(
-      'redirect-native'
-    );
+    expect(
+      redirectUriProblem('javascript:alert(1)', 'native', 'production')
+    ).toBe('redirect-native');
+    expect(
+      redirectUriProblem('http://app.example.com/cb', 'native', 'production')
+    ).toBe('redirect-native');
   });
 
   it('refuse a fragment, a relative URI and a URI past its bound', () => {
-    expect(redirectUriProblem('https://app.example.com/cb#x', 'web', 'production')).toBe(
-      'redirect-fragment'
-    );
-    expect(redirectUriProblem('/callback', 'web', 'production')).toBe('redirect-invalid');
-    expect(redirectUriProblem('https://app example.com/cb', 'web', 'production')).toBe(
+    expect(
+      redirectUriProblem('https://app.example.com/cb#x', 'web', 'production')
+    ).toBe('redirect-fragment');
+    expect(redirectUriProblem('/callback', 'web', 'production')).toBe(
       'redirect-invalid'
     );
     expect(
-      redirectUriProblem(`https://a.example.com/${'x'.repeat(2000)}`, 'web', 'production')
+      redirectUriProblem('https://app example.com/cb', 'web', 'production')
+    ).toBe('redirect-invalid');
+    expect(
+      redirectUriProblem(
+        `https://a.example.com/${'x'.repeat(2000)}`,
+        'web',
+        'production'
+      )
     ).toBe('redirect-too-long');
   });
 });
@@ -306,7 +377,9 @@ describe('the details’ problems', () => {
       { field: 'redirectUris', code: 'redirect-required' },
     ]);
     // The server issues a client credentials token with no scope to no one (scope_required).
-    expect(detailsProblems('machine', detailsFor('machine', PORTAL), PORTAL)).toEqual([
+    expect(
+      detailsProblems('machine', detailsFor('machine', PORTAL), PORTAL)
+    ).toEqual([
       { field: 'name', code: 'name-required' },
       { field: 'scopes', code: 'scopes-required' },
     ]);
@@ -326,21 +399,36 @@ describe('the details’ problems', () => {
         PORTAL
       )
     ).toEqual([
-      { field: 'redirectUris', code: 'redirect-loopback', uri: 'http://localhost:3000/cb' },
+      {
+        field: 'redirectUris',
+        code: 'redirect-loopback',
+        uri: 'http://localhost:3000/cb',
+      },
     ]);
   });
 
   it('bound the lists as the developer API does', () => {
-    const many = Array.from({ length: 21 }, (_, i) => `https://a${i}.example.com/cb`).join('\n');
-    expect(detailsProblems('web', filled('web', PORTAL, { redirectUris: many }), PORTAL)).toEqual([
-      { field: 'redirectUris', code: 'redirect-too-many' },
-    ]);
-    const scopes = Array.from({ length: 101 }, (_, i) => `s${i}`).join(' ');
-    expect(detailsProblems('machine', filled('machine', PORTAL, { scopes }), PORTAL)).toEqual([
-      { field: 'scopes', code: 'scopes-too-many' },
-    ]);
+    const many = Array.from(
+      { length: 21 },
+      (_, i) => `https://a${i}.example.com/cb`
+    ).join('\n');
     expect(
-      detailsProblems('machine', filled('machine', PORTAL, { name: 'x'.repeat(256) }), PORTAL)
+      detailsProblems(
+        'web',
+        filled('web', PORTAL, { redirectUris: many }),
+        PORTAL
+      )
+    ).toEqual([{ field: 'redirectUris', code: 'redirect-too-many' }]);
+    const scopes = Array.from({ length: 101 }, (_, i) => `s${i}`).join(' ');
+    expect(
+      detailsProblems('machine', filled('machine', PORTAL, { scopes }), PORTAL)
+    ).toEqual([{ field: 'scopes', code: 'scopes-too-many' }]);
+    expect(
+      detailsProblems(
+        'machine',
+        filled('machine', PORTAL, { name: 'x'.repeat(256) }),
+        PORTAL
+      )
     ).toEqual([{ field: 'name', code: 'name-too-long' }]);
   });
 
@@ -353,9 +441,9 @@ describe('the details’ problems', () => {
       )
     ).toEqual([{ field: 'jwksUri', code: 'jwks-uri' }]);
     // The admin API registers a private_key_jwt client only with its keys, so the URL is needed.
-    expect(detailsProblems('agent', filled('agent', CONSOLE), CONSOLE)).toEqual([
-      { field: 'jwksUri', code: 'jwks-uri-required' },
-    ]);
+    expect(detailsProblems('agent', filled('agent', CONSOLE), CONSOLE)).toEqual(
+      [{ field: 'jwksUri', code: 'jwks-uri-required' }]
+    );
     // The portal asks for none, so a stray value is no problem and never sent.
     const portal = filled('agent', PORTAL, { jwksUri: 'http://k.example.com' });
     expect(detailsProblems('agent', portal, PORTAL)).toEqual([]);
@@ -366,17 +454,27 @@ describe('the details’ problems', () => {
 describe('the helpers', () => {
   it('read lists one per line and scopes by spaces or commas', () => {
     expect(linesOf(' a \n\r\nb\na')).toEqual(['a', 'b']);
-    expect(scopesOf(' openid,email\nprofile ')).toEqual(['openid', 'email', 'profile']);
+    expect(scopesOf(' openid,email\nprofile ')).toEqual([
+      'openid',
+      'email',
+      'profile',
+    ]);
   });
 
   it('keep a realm’s clients within its environment ceiling', () => {
-    expect(environmentsWithin('development')).toEqual(['development', 'staging', 'production']);
+    expect(environmentsWithin('development')).toEqual([
+      'development',
+      'staging',
+      'production',
+    ]);
     expect(environmentsWithin('staging')).toEqual(['staging', 'production']);
     expect(environmentsWithin('production')).toEqual(['production']);
   });
 
   it('start a client in the strictest environment the host allows', () => {
     expect(detailsFor('web', CONSOLE).environment).toBe('production');
-    expect(detailsFor('web', { ...PORTAL, environments: [] }).environment).toBe('production');
+    expect(detailsFor('web', { ...PORTAL, environments: [] }).environment).toBe(
+      'production'
+    );
   });
 });

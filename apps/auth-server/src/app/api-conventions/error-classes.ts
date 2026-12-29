@@ -75,7 +75,10 @@ import {
   ApprovalUnavailableError,
 } from '../helpers/approval-required';
 import { CimdClientRefusedError } from '../helpers/cimd-errors';
-import { ClientSecretLimitError, LastClientSecretError } from '../helpers/client-secret-rules';
+import {
+  ClientSecretLimitError,
+  LastClientSecretError,
+} from '../helpers/client-secret-rules';
 import { DeviceGrantError } from '../helpers/device-grant-error';
 import {
   AlreadyShownError,
@@ -133,8 +136,16 @@ export interface ErrorClassEntry {
 /** The registry, one entry per class, in the package's order. */
 export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // Common errors.
-  { errorClass: BadRequestError, code: 'bad_request', oauthError: 'invalid_request' },
-  { errorClass: ForbiddenError, code: 'forbidden', oauthError: 'access_denied' },
+  {
+    errorClass: BadRequestError,
+    code: 'bad_request',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: ForbiddenError,
+    code: 'forbidden',
+    oauthError: 'access_denied',
+  },
   {
     errorClass: InvalidConfigurationError,
     code: 'internal_error',
@@ -150,7 +161,11 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'misdirected_request',
     oauthError: 'invalid_request',
   },
-  { errorClass: NotFoundError, code: 'not_found', oauthError: 'invalid_request' },
+  {
+    errorClass: NotFoundError,
+    code: 'not_found',
+    oauthError: 'invalid_request',
+  },
   // The pool that makes the hash-based signatures cannot take one more
   // (#1248): a 503 with Retry-After, and no token.
   {
@@ -195,7 +210,11 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // A rule of the paired sandbox realm (#554): a second sandbox, a sandbox
   // of a sandbox or of the operator realm, a live realm deleted before its
   // sandbox. A refused ceiling reaches the caller as `sandbox_ceiling`.
-  { errorClass: SandboxPairingError, code: 'conflict', oauthError: 'invalid_request' },
+  {
+    errorClass: SandboxPairingError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
 
   // Authentication errors.
   {
@@ -203,7 +222,11 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'email_already_verified',
     oauthError: 'invalid_request',
   },
-  { errorClass: InvalidClientError, code: 'invalid_client', oauthError: 'invalid_client' },
+  {
+    errorClass: InvalidClientError,
+    code: 'invalid_client',
+    oauthError: 'invalid_client',
+  },
   {
     errorClass: InvalidClientMetadataError,
     code: 'invalid_client_metadata',
@@ -219,27 +242,59 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'invalid_dpop_proof',
     oauthError: 'invalid_dpop_proof',
   },
-  { errorClass: InvalidGrantError, code: 'invalid_grant', oauthError: 'invalid_grant' },
+  {
+    errorClass: InvalidGrantError,
+    code: 'invalid_grant',
+    oauthError: 'invalid_grant',
+  },
   {
     errorClass: InvalidRedirectUriError,
     code: 'invalid_redirect_uri',
     oauthError: 'invalid_redirect_uri',
   },
-  { errorClass: InvalidRequestError, code: 'invalid_request', oauthError: 'invalid_request' },
-  { errorClass: InvalidScopeError, code: 'invalid_scope', oauthError: 'invalid_scope' },
-  { errorClass: InvalidTargetError, code: 'invalid_target', oauthError: 'invalid_target' },
+  {
+    errorClass: InvalidRequestError,
+    code: 'invalid_request',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: InvalidScopeError,
+    code: 'invalid_scope',
+    oauthError: 'invalid_scope',
+  },
+  {
+    errorClass: InvalidTargetError,
+    code: 'invalid_target',
+    oauthError: 'invalid_target',
+  },
   {
     errorClass: InvalidTokenError,
     code: 'invalid_verification_token',
     oauthError: 'invalid_request',
   },
-  { errorClass: JWTExpiredError, code: 'access_token_expired', oauthError: 'invalid_token' },
-  { errorClass: JWTInvalidError, code: 'invalid_access_token', oauthError: 'invalid_token' },
-  { errorClass: JWTKeyUncheckedError, code: 'invalid_access_token', oauthError: 'invalid_token' },
+  {
+    errorClass: JWTExpiredError,
+    code: 'access_token_expired',
+    oauthError: 'invalid_token',
+  },
+  {
+    errorClass: JWTInvalidError,
+    code: 'invalid_access_token',
+    oauthError: 'invalid_token',
+  },
+  {
+    errorClass: JWTKeyUncheckedError,
+    code: 'invalid_access_token',
+    oauthError: 'invalid_token',
+  },
   // No credentials (RFC 6750 §3.1): `unauthorized`, not `invalid_access_token`.
   // An OAuth resource's body still needs an `error`, and userinfo's has
   // always been `invalid_token`.
-  { errorClass: MissingAccessTokenError, code: 'unauthorized', oauthError: 'invalid_token' },
+  {
+    errorClass: MissingAccessTokenError,
+    code: 'unauthorized',
+    oauthError: 'invalid_token',
+  },
   {
     errorClass: ProviderAlreadyRegisteredError,
     code: 'internal_error',
@@ -270,8 +325,16 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'unsupported_grant_type',
     oauthError: 'unsupported_grant_type',
   },
-  { errorClass: UseDpopNonceError, code: 'use_dpop_nonce', oauthError: 'use_dpop_nonce' },
-  { errorClass: WeakPasswordError, code: 'weak_password', oauthError: 'invalid_request' },
+  {
+    errorClass: UseDpopNonceError,
+    code: 'use_dpop_nonce',
+    oauthError: 'use_dpop_nonce',
+  },
+  {
+    errorClass: WeakPasswordError,
+    code: 'weak_password',
+    oauthError: 'invalid_request',
+  },
 ];
 
 /**
@@ -294,13 +357,25 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // The device authorization grant's answers at the token endpoint (RFC 8628
   // §3.5, #659). An OAuth endpoint answers the class's own `error`, its
   // message; the entry's `oauthError` is never read for it.
-  { errorClass: DeviceGrantError, code: 'bad_request', oauthError: 'authorization_pending' },
+  {
+    errorClass: DeviceGrantError,
+    code: 'bad_request',
+    oauthError: 'authorization_pending',
+  },
   // The admin pipeline's approval gate (#511): a security operation that
   // carries no approval never runs.
-  { errorClass: ApprovalRequiredError, code: 'approval_required', oauthError: 'access_denied' },
+  {
+    errorClass: ApprovalRequiredError,
+    code: 'approval_required',
+    oauthError: 'access_denied',
+  },
   // The approval engine (#512): a move an approval cannot make from where it
   // stands.
-  { errorClass: ApprovalStateError, code: 'conflict', oauthError: 'invalid_request' },
+  {
+    errorClass: ApprovalStateError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
   // The two-admin rule (#521): the operation needs another admin's approval
   // and no other admin can give one, so nothing is filed or run.
   {
@@ -361,7 +436,11 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   },
   // A realm-file import whose plan moved since the dry run, or that names
   // another plan than the realm's (#531): nothing was applied.
-  { errorClass: PlanChangedError, code: 'plan_changed', oauthError: 'invalid_request' },
+  {
+    errorClass: PlanChangedError,
+    code: 'plan_changed',
+    oauthError: 'invalid_request',
+  },
   // An admin change or deletion of a service account's client (#522).
   {
     errorClass: ClientOfServiceAccountError,
@@ -423,9 +502,17 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   },
   // The Interaction API's refusals of an answer's body (#616): one that does
   // not match its step, and one over its size bound (ADR-017 Decision 7).
-  { errorClass: InvalidAnswerError, code: 'invalid_answer', oauthError: 'invalid_request' },
+  {
+    errorClass: InvalidAnswerError,
+    code: 'invalid_answer',
+    oauthError: 'invalid_request',
+  },
   // A shown-once read after the show (#650): a recovery-code set's codes.
-  { errorClass: AlreadyShownError, code: 'already_shown', oauthError: 'invalid_request' },
+  {
+    errorClass: AlreadyShownError,
+    code: 'already_shown',
+    oauthError: 'invalid_request',
+  },
   {
     errorClass: ContentTooLargeError,
     code: 'content_too_large',
@@ -436,8 +523,16 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // merge patch whose result fails the resource's schema (a realm policy
   // update the schema or a rule refuses too, #529), and an update sent as
   // another media type than a merge patch.
-  { errorClass: InvalidCursorError, code: 'invalid_cursor', oauthError: 'invalid_request' },
-  { errorClass: CursorExpiredError, code: 'cursor_expired', oauthError: 'invalid_request' },
+  {
+    errorClass: InvalidCursorError,
+    code: 'invalid_cursor',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: CursorExpiredError,
+    code: 'cursor_expired',
+    oauthError: 'invalid_request',
+  },
   {
     errorClass: UnprocessableContentError,
     code: 'unprocessable_content',
@@ -450,7 +545,11 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   },
   // A realm policy update that would give a sandbox realm the `development`
   // ceiling (#554).
-  { errorClass: SandboxCeilingError, code: 'sandbox_ceiling', oauthError: 'invalid_request' },
+  {
+    errorClass: SandboxCeilingError,
+    code: 'sandbox_ceiling',
+    oauthError: 'invalid_request',
+  },
   // The account API's operation guard (#663, ADR-017 Decision 8): the RFC
   // 9470 step-up challenge, and the refusal of an act-chain token on an
   // operation that takes none (ADR-019 Decision 7).
@@ -466,7 +565,11 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   },
   // An account change that would leave no way to sign in (#670): unlinking
   // the last upstream account of an account that holds nothing else.
-  { errorClass: LastCredentialError, code: 'last_credential', oauthError: 'invalid_request' },
+  {
+    errorClass: LastCredentialError,
+    code: 'last_credential',
+    oauthError: 'invalid_request',
+  },
   // A removal that would leave no second factor where the realm's policy
   // requires one (#1108): the account API's passkey removal.
   {
@@ -484,27 +587,66 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // is not the enrolment's, and a change the account's sign-in methods do
   // not allow as they stand (an app bound already, no second factor to
   // stand recovery codes in for).
-  { errorClass: InvalidCodeError, code: 'invalid_code', oauthError: 'invalid_request' },
-  { errorClass: AccountFactorConflictError, code: 'conflict', oauthError: 'invalid_request' },
+  {
+    errorClass: InvalidCodeError,
+    code: 'invalid_code',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: AccountFactorConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
   // The account API's address change (#690): one the account's addresses
   // do not take as they stand, and a sign-in address change the realm keeps
   // for an admin.
-  { errorClass: AddressChangeConflictError, code: 'conflict', oauthError: 'invalid_request' },
-  { errorClass: DisabledByRealmError, code: 'disabled_by_realm', oauthError: 'access_denied' },
+  {
+    errorClass: AddressChangeConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: DisabledByRealmError,
+    code: 'disabled_by_realm',
+    oauthError: 'access_denied',
+  },
   // The account API's deletion (#692) of an account only an admin deletes.
-  { errorClass: SelfDeletionConflictError, code: 'conflict', oauthError: 'invalid_request' },
+  {
+    errorClass: SelfDeletionConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
   // A "this wasn't me" on an entry the security log does not let be
   // reported (#689).
-  { errorClass: SecurityLogReportConflictError, code: 'conflict', oauthError: 'invalid_request' },
+  {
+    errorClass: SecurityLogReportConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
   // `@qauth-labs/server-ssf`, through the SSF plugin: a stream request the
   // protocol refuses. Its message, which echoes no value, is the `detail`.
-  { errorClass: SsfRequestError, code: 'bad_request', oauthError: 'invalid_request' },
-  { errorClass: SsfNotFoundError, code: 'not_found', oauthError: 'invalid_request' },
-  { errorClass: SsfStreamExistsError, code: 'conflict', oauthError: 'invalid_request' },
+  {
+    errorClass: SsfRequestError,
+    code: 'bad_request',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: SsfNotFoundError,
+    code: 'not_found',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: SsfStreamExistsError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
 ];
 
 /** Every entry the error handler reads: the package's classes, then the app's own. */
-const ALL_ERROR_CLASSES: readonly ErrorClassEntry[] = [...ERROR_CLASSES, ...APP_ERROR_CLASSES];
+const ALL_ERROR_CLASSES: readonly ErrorClassEntry[] = [
+  ...ERROR_CLASSES,
+  ...APP_ERROR_CLASSES,
+];
 
 /** What a problem document says about one error class. */
 export interface ProblemDescription {

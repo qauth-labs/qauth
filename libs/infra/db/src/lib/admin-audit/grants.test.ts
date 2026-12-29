@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { ADMIN_AUDIT_LOG_WRITER_GRANTS, adminAuditLogWriterGrantStatements } from './grants';
+import {
+  ADMIN_AUDIT_LOG_WRITER_GRANTS,
+  adminAuditLogWriterGrantStatements,
+} from './grants';
 
 /**
  * The admin audit log grants (issue #448): a writing role holds INSERT and
@@ -22,7 +25,9 @@ describe('adminAuditLogWriterGrantStatements', () => {
   });
 
   it('quotes the role name as an identifier', () => {
-    const [first] = adminAuditLogWriterGrantStatements('odd"; DROP TABLE x; --');
+    const [first] = adminAuditLogWriterGrantStatements(
+      'odd"; DROP TABLE x; --'
+    );
     expect(first).toBe(
       'REVOKE ALL ON TABLE "admin_audit_log", "admin_audit_log_checkpoints" FROM "odd""; DROP TABLE x; --"'
     );

@@ -26,7 +26,9 @@ describe('the check value of a session’s posts', () => {
       `${value}x`,
       'a'.repeat(4096),
     ]) {
-      expect(isCsrfValue(SECRET, 'session-1', given), String(given)).toBe(false);
+      expect(isCsrfValue(SECRET, 'session-1', given), String(given)).toBe(
+        false
+      );
     }
   });
 });

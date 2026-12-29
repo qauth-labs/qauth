@@ -21,7 +21,15 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -34,7 +42,11 @@ import {
   type PemKeyPair,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { createInternalPki, type TlsFileDirectory, writeTlsFiles } from '../testing/internal-pki';
+import {
+  createInternalPki,
+  type TlsFileDirectory,
+  writeTlsFiles,
+} from '../testing/internal-pki';
 import { SIGNER_LISTENER, SIGNER_SERVICE } from '../testing/service-role-env';
 import { startTcpRelay, type TcpRelay } from '../testing/tcp-relay';
 import { createInternalClient, type InternalClient } from './internal/client';
@@ -47,7 +59,10 @@ interface ReadyAnswer {
   readonly status: 'ok' | 503;
   readonly code?: string;
   readonly roles: readonly string[];
-  readonly checks: Record<string, { readonly status: 'ok' | 'fail'; readonly reason?: string }>;
+  readonly checks: Record<
+    string,
+    { readonly status: 'ok' | 'fail'; readonly reason?: string }
+  >;
 }
 
 /** The SAN of the process's internal listener certificate, and of its two peers. */
@@ -112,7 +127,10 @@ describe('health and readiness (#500)', () => {
 
   async function relayTo(url: string): Promise<TcpRelay> {
     const parsed = new URL(url);
-    const relay = await startTcpRelay({ host: parsed.hostname, port: Number(parsed.port) });
+    const relay = await startTcpRelay({
+      host: parsed.hostname,
+      port: Number(parsed.port),
+    });
     relays.push(relay);
     return relay;
   }
@@ -123,7 +141,11 @@ describe('health and readiness (#500)', () => {
       url: '/ready',
       ...(host === undefined ? {} : { headers: { host } }),
     });
-    return { statusCode: response.statusCode, body: response.json<ReadyAnswer>(), raw: response };
+    return {
+      statusCode: response.statusCode,
+      body: response.json<ReadyAnswer>(),
+      raw: response,
+    };
   }
 
   it('answers /health with 200 and /ready with 503 naming database while Postgres is unreachable', async () => {
@@ -156,7 +178,10 @@ describe('health and readiness (#500)', () => {
     const after = await ready(app);
     expect(after.statusCode).toBe(503);
     expect(after.body.code).toBe('service_unavailable');
-    expect(after.body.checks['database']).toEqual({ status: 'fail', reason: expect.any(String) });
+    expect(after.body.checks['database']).toEqual({
+      status: 'fail',
+      reason: expect.any(String),
+    });
     expect(after.body.checks['redis']).toEqual({ status: 'ok' });
     // The answer names the check, never the error.
     expect(after.raw.body).not.toMatch(/ECONNREFUSED|127\.0\.0\.1|password/i);
@@ -165,7 +190,10 @@ describe('health and readiness (#500)', () => {
   it('answers /ready with 503 naming redis on an api process whose Redis is unreachable', async () => {
     const env = withoutSigner('api');
     const relay = await relayTo(env['REDIS_URL'] as string);
-    const { app } = await boot({ ...env, REDIS_URL: relay.through(env['REDIS_URL'] as string) });
+    const { app } = await boot({
+      ...env,
+      REDIS_URL: relay.through(env['REDIS_URL'] as string),
+    });
 
     const before = await ready(app);
     expect(before.statusCode).toBe(200);
@@ -190,7 +218,10 @@ describe('health and readiness (#500)', () => {
       roles: ['api'],
       checks: {
         database: { status: 'ok' },
-        redis: { status: 'fail', reason: expect.stringMatching(/^(error|timeout)$/) },
+        redis: {
+          status: 'fail',
+          reason: expect.stringMatching(/^(error|timeout)$/),
+        },
       },
     });
     // Liveness does not wait for Redis: its rate limit counts in memory.
@@ -205,7 +236,11 @@ describe('health and readiness (#500)', () => {
     booted.splice(booted.indexOf(all), 1);
 
     // With the same KEK, the signer opens a stored key.
-    const signerEnv = { ...environment(), ...SIGNER_LISTENER, SERVICE_ROLES: 'signer' };
+    const signerEnv = {
+      ...environment(),
+      ...SIGNER_LISTENER,
+      SERVICE_ROLES: 'signer',
+    };
     const right = await boot(signerEnv, { defaultRealmBoot: false });
     const passing = await ready(right.app);
     expect(passing.statusCode).toBe(200);
@@ -222,14 +257,19 @@ describe('health and readiness (#500)', () => {
       { ...signerEnv, KEK: Buffer.alloc(32, 0x5a).toString('base64') },
       { defaultRealmBoot: false }
     );
-    expect((await wrong.app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200);
+    expect(
+      (await wrong.app.inject({ method: 'GET', url: '/health' })).statusCode
+    ).toBe(200);
     const failing = await ready(wrong.app);
     expect(failing.statusCode).toBe(503);
     expect(failing.body).toMatchObject({
       status: 503,
       code: 'service_unavailable',
       roles: ['signer'],
-      checks: { database: { status: 'ok' }, kek: { status: 'fail', reason: 'error' } },
+      checks: {
+        database: { status: 'ok' },
+        kek: { status: 'fail', reason: 'error' },
+      },
     });
   }, 180_000);
 
@@ -238,12 +278,18 @@ describe('health and readiness (#500)', () => {
 
     for (const url of ['/health', '/ready']) {
       for (const host of ['unknown.example', '203.0.113.9:8443']) {
-        const response = await app.inject({ method: 'GET', url, headers: { host } });
+        const response = await app.inject({
+          method: 'GET',
+          url,
+          headers: { host },
+        });
         expect(response.statusCode, `${url} on ${host}`).toBe(200);
         expect(response.body).not.toContain(E2E_REALM_NAME);
         expect(response.body).not.toContain('auth.example.com');
         expect(Object.keys(response.json<object>()).sort(), url).toEqual(
-          url === '/health' ? ['roles', 'status', 'timestamp'] : ['checks', 'roles', 'status']
+          url === '/health'
+            ? ['roles', 'status', 'timestamp']
+            : ['checks', 'roles', 'status']
         );
         expect(response.headers['cache-control']).toBe('no-store');
       }
@@ -260,7 +306,10 @@ describe('health and readiness (#500)', () => {
         INTERNAL_TLS_CERT_PATH: tls.files.certPath,
         INTERNAL_TLS_KEY_PATH: tls.files.keyPath,
         INTERNAL_TLS_CA_PATH: tls.files.caPath,
-        INTERNAL_PEER_ROLES: JSON.stringify({ [SCRAPER_SAN]: 'metrics', [WEB_SAN]: 'web' }),
+        INTERNAL_PEER_ROLES: JSON.stringify({
+          [SCRAPER_SAN]: 'metrics',
+          [WEB_SAN]: 'web',
+        }),
       },
       { internalListener: () => ({}) }
     );
@@ -294,7 +343,10 @@ describe('health and readiness (#500)', () => {
     expect(scraped.status).toBe(200);
     expect(scraped.body.toString()).toMatch(/^qauth_/m);
 
-    const refused = await clientFor(WEB_SAN).request({ method: 'GET', path: '/internal/metrics' });
+    const refused = await clientFor(WEB_SAN).request({
+      method: 'GET',
+      path: '/internal/metrics',
+    });
     expect(refused.status).toBe(403);
     expect(refused.body.toString()).not.toContain('qauth_');
   }, 120_000);

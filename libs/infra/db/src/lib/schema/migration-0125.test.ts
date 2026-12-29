@@ -47,15 +47,23 @@ describe('migration 0125 (the webhook delivery history)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0124', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0124_upstream_provider_administration');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0124_upstream_provider_administration'
+    );
   });
 
   it('creates one function PUBLIC cannot run, and touches nothing else', () => {
     expect(statements).toHaveLength(2);
-    expect(statements[0]).toMatch(/^CREATE FUNCTION "event_deliveries_read_history"\(/);
-    expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${READ_HISTORY} FROM PUBLIC;`);
+    expect(statements[0]).toMatch(
+      /^CREATE FUNCTION "event_deliveries_read_history"\(/
+    );
+    expect(statements[1]).toBe(
+      `REVOKE ALL ON FUNCTION ${READ_HISTORY} FROM PUBLIC;`
+    );
     expect(statements.join('\n')).not.toMatch(
       /\b(DROP|DELETE FROM|RENAME|ALTER|INSERT INTO|OR REPLACE)\b|^UPDATE\b/m
     );
@@ -72,14 +80,22 @@ describe('migration 0125 (the webhook delivery history)', () => {
   });
 
   it('answers the type of each event and nothing else of it', () => {
-    expect(statements[0]?.match(/\be\.(?:"\w+"|\*)/g)).toEqual(['e."type"', 'e."type"', 'e."id"']);
+    expect(statements[0]?.match(/\be\.(?:"\w+"|\*)/g)).toEqual([
+      'e."type"',
+      'e."type"',
+      'e."id"',
+    ]);
   });
 
   it('looks at one window of deliveries, and answers its last row whatever the filters say', () => {
     const [read] = statements;
     expect(read).toContain(`LIMIT ${WEBHOOK_DELIVERY_WINDOW}`);
-    expect(read).toContain(`WHERE h."matches" OR h."place" = ${WEBHOOK_DELIVERY_WINDOW}`);
-    expect(read).toContain('LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)');
+    expect(read).toContain(
+      `WHERE h."matches" OR h."place" = ${WEBHOOK_DELIVERY_WINDOW}`
+    );
+    expect(read).toContain(
+      'LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)'
+    );
     for (const filter of [
       '(p_status IS NULL OR w."status" = p_status)',
       '(p_event_types IS NULL OR e."type" = ANY (p_event_types))',

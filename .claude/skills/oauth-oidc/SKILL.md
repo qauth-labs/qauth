@@ -49,7 +49,7 @@ gated on a distinct condition rather than on wallet federation shipping (checked
 2026-08-31):
 
 - `subject_types_supported` reads `["public"]`
-  (`apps/auth-server/src/app/helpers/discovery.ts:151`). Add `"pairwise"` only when QAuth
+  (`apps/auth-server/src/app/helpers/discovery.ts:154`). Add `"pairwise"` only when QAuth
   actually derives pairwise subject identifiers; there are no pairwise salts today, so
   advertising it would be a false capability claim.
 - `request_object_signing_alg_values_supported` — required for **JAR**
@@ -57,8 +57,8 @@ gated on a distinct condition rather than on wallet federation shipping (checked
   authorization requests via JAR with `request_uri`; SIOPv2 is not the mechanism
   (see [ADR-004 § Spec status (2026-07-20)](../../../docs/adr/004-wallet-agnostic-federation.md)).
   HAIP 1.0 §7 requires `ES256` at minimum, and **QAuth supports ES256** — `JwsAlgorithm`
-  carries it (`libs/core/crypto/src/lib/algorithms.ts:84`, #298, closed 2026-07-26) and the
-  Status List Token verifier requires it (`libs/server/federation/src/status/status-list-token.ts:104`).
+  carries it (`libs/core/crypto/src/lib/algorithms.ts:98`, #298, closed 2026-07-26) and the
+  Status List Token verifier requires it (`libs/server/federation/src/status/status-list-token.ts:110`).
   Note ES256 is deliberately absent from `SignatureAlgorithm`: it exists for the
   wallet-federation seam only, and QAuth's own token signing stays EdDSA/hybrid per ADR-005.
   Advertise this field when QAuth accepts signed request objects on its own authorization

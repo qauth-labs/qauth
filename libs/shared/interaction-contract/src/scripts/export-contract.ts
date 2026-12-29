@@ -14,7 +14,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { contractArtifacts, INTERACTION_PAGE_PATH, STEP_SCHEMA_DIR } from '../lib/artifacts';
+import {
+  contractArtifacts,
+  INTERACTION_PAGE_PATH,
+  STEP_SCHEMA_DIR,
+} from '../lib/artifacts';
 
 const repoRoot = resolve(__dirname, '..', '..', '..', '..', '..');
 const artifacts = contractArtifacts();
@@ -23,7 +27,8 @@ mkdirSync(join(repoRoot, STEP_SCHEMA_DIR), { recursive: true });
 const published = new Set(artifacts.map((artifact) => artifact.path));
 for (const name of readdirSync(join(repoRoot, STEP_SCHEMA_DIR))) {
   const path = `${STEP_SCHEMA_DIR}/${name}`;
-  if (name.endsWith('.json') && !published.has(path)) rmSync(join(repoRoot, path));
+  if (name.endsWith('.json') && !published.has(path))
+    rmSync(join(repoRoot, path));
 }
 
 for (const artifact of artifacts) {

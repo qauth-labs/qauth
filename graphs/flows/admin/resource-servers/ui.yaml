@@ -62,20 +62,20 @@ nodes:
     component: Page
     in: [listShown, deleted]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:61
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:72
   listHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ResourceServers.pageHeading }
     in: [listShown, deleted]
-    source: apps/admin-console/src/components/administration.tsx:476
+    source: apps/admin-console/src/components/administration.tsx:511
   listBody:
     type: text
     component: Text
     text: { key: ResourceServers.pageBody, params: { realm: realm } }
     in: [listShown, deleted]
-    source: apps/admin-console/src/components/administration.tsx:479
+    source: apps/admin-console/src/components/administration.tsx:514
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -84,7 +84,7 @@ nodes:
     tone: success
     text: { key: ResourceServers.doneDeleted }
     in: [deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:92
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:113
   # Whether the realm asks an admin to approve a developer's new resource server, or that it could not be read.
   approvalLine:
     type: text
@@ -99,7 +99,7 @@ nodes:
           ],
       }
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:121
   approvalSettingLink:
     type: action
     component: LinkButton
@@ -108,7 +108,7 @@ nodes:
     text: { key: ResourceServers.approvalChange }
     emits: NAVIGATE
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:100
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:126
 
   # The queue: the resource servers that wait for an admin.
   queueHeading:
@@ -117,21 +117,21 @@ nodes:
     role: heading
     text: { key: ResourceServers.queueHeading }
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:105
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:134
   queueEmpty:
     type: text
     component: Text
     text: { key: ResourceServers.queueEmpty }
     when: "queue == 'empty'"
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:109
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:138
   queueBody:
     type: text
     component: Text
     text: { key: ResourceServers.queueBody, params: { count: count } }
     when: "queue == 'waiting'"
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:112
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:143
   queueList:
     type: list
     component: List
@@ -139,7 +139,7 @@ nodes:
     name: { key: ResourceServers.queueList }
     when: "queue == 'waiting'"
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:113
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:148
 
   # Every resource server of the realm, filtered by status.
   allHeading:
@@ -148,7 +148,7 @@ nodes:
     role: heading
     text: { key: ResourceServers.allHeading }
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:128
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:170
   statusSelect:
     type: field
     component: Select
@@ -166,7 +166,7 @@ nodes:
           ],
       }
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:189
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:239
   filterButton:
     type: action
     component: Button
@@ -176,7 +176,7 @@ nodes:
     text: { key: ResourceServers.filterSubmit }
     emits: FILTER
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:203
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:253
   clearFilterLink:
     type: action
     component: LinkButton
@@ -186,14 +186,14 @@ nodes:
     emits: CLEAR_FILTER
     when: filtered
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:207
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:257
   allList:
     type: list
     component: List
     role: list
     name: { key: ResourceServers.allList }
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:139
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:181
   # A row's name, or its indicator when it has none: a link to its page.
   serverLink:
     type: action
@@ -203,7 +203,7 @@ nodes:
     text: { key: ResourceServers.serverName, params: { server: server } }
     emits: OPEN_SERVER
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:240
+    source: apps/admin-console/src/routes/_signed-in/resource-servers.tsx:290
   # A row a developer registered: their account, a link to its page.
   rowOwnerLink:
     type: action
@@ -213,7 +213,7 @@ nodes:
     text: { key: ResourceServers.ownerAccount, params: { account: account } }
     emits: NAVIGATE
     in: [listShown]
-    source: apps/admin-console/src/components/resource-servers.tsx:518
+    source: apps/admin-console/src/components/resource-servers.tsx:588
 
   # A resource server's page.
   serverPage:
@@ -237,7 +237,7 @@ nodes:
         serverNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:79
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:99
   # The way back to the list.
   backLink:
     type: action
@@ -263,20 +263,20 @@ nodes:
         updated,
         serverNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:102
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: ResourceServers.notFoundHeading }
     in: [serverNotFound]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:92
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:115
   notFoundBody:
     type: text
     component: Text
     text: { key: ResourceServers.notFoundBody, params: { realm: realm } }
     in: [serverNotFound]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:93
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:116
   # Its name, or its resource indicator when it has none.
   serverHeading:
     type: text
@@ -299,7 +299,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:301
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:348
   serverBody:
     type: text
     component: Text
@@ -320,7 +320,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:302
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:349
   # What the decision or the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -338,7 +338,7 @@ nodes:
           ],
       }
     in: [approved, rejected, disabled, updated]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:306
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:355
   # The page holds no version of the resource server: it changes nothing.
   staleNotice:
     type: alert
@@ -348,7 +348,7 @@ nodes:
     text: { key: ResourceServers.stale }
     when: "version == 'none'"
     in: [serverShown]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:313
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:364
   # The resource server changed since the page loaded: a preview read another version, or a save was refused (412).
   movedNotice:
     type: alert
@@ -357,7 +357,7 @@ nodes:
     tone: warning
     text: { key: ResourceServers.moved }
     in: [serverMoved]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:309
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:358
   reloadLink:
     type: action
     component: LinkButton
@@ -366,7 +366,7 @@ nodes:
     text: { key: ResourceServers.reload }
     emits: RELOAD
     in: [serverMoved]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:310
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:359
   # Why the preview could not be had.
   previewAlert:
     type: alert
@@ -374,9 +374,16 @@ nodes:
     role: alert
     tone: danger
     text:
-      { oneOf: [ResourceServers.lost, ResourceServers.signedOut, ResourceServers.previewRefused] }
+      {
+        oneOf:
+          [
+            ResourceServers.lost,
+            ResourceServers.signedOut,
+            ResourceServers.previewRefused,
+          ],
+      }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:315
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:366
 
   # The facts: its status and who registered it are drawn.
   detailsHeading:
@@ -400,7 +407,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:332
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:388
   statusValue:
     type: text
     component: Text
@@ -427,7 +434,7 @@ nodes:
         serverMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:346
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:402
   # A developer registered it: their account, a link to its page.
   ownerLink:
     type: action
@@ -453,7 +460,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:518
+    source: apps/admin-console/src/components/resource-servers.tsx:588
   ownerOperator:
     type: text
     component: Text
@@ -475,7 +482,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:511
+    source: apps/admin-console/src/components/resource-servers.tsx:581
 
   # The decision its status allows: disabled while a preview or a review is open, and while the page holds no current
   # version.
@@ -497,7 +504,7 @@ nodes:
         serverMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:469
   decisionBody:
     type: text
     component: Text
@@ -524,7 +531,7 @@ nodes:
         serverMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:407
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:472
   approveButton:
     type: action
     component: Button
@@ -549,7 +556,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:411
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:476
   rejectButton:
     type: action
     component: Button
@@ -574,7 +581,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:411
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:476
   disableButton:
     type: action
     component: Button
@@ -599,7 +606,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:411
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:476
 
   # The resource server form: disabled while a preview or a review is open, and while the page holds no current
   # version. The first scope's row stands for every row.
@@ -624,7 +631,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:323
+    source: apps/admin-console/src/components/resource-servers.tsx:369
   nameField:
     type: field
     component: TextField
@@ -647,7 +654,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:326
+    source: apps/admin-console/src/components/resource-servers.tsx:372
   scopesLegend:
     type: text
     component: Text
@@ -668,7 +675,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:337
+    source: apps/admin-console/src/components/resource-servers.tsx:383
   scopeValueField:
     type: field
     component: TextField
@@ -691,7 +698,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:360
+    source: apps/admin-console/src/components/resource-servers.tsx:406
   consentField:
     type: field
     component: TextField
@@ -714,7 +721,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:375
+    source: apps/admin-console/src/components/resource-servers.tsx:425
   removeScopeButton:
     type: action
     component: Button
@@ -738,7 +745,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:385
+    source: apps/admin-console/src/components/resource-servers.tsx:439
   sensitiveBox:
     type: field
     component: Checkbox
@@ -760,7 +767,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:395
+    source: apps/admin-console/src/components/resource-servers.tsx:455
   addScopeButton:
     type: action
     component: Button
@@ -784,7 +791,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:410
+    source: apps/admin-console/src/components/resource-servers.tsx:472
   clientsLegend:
     type: text
     component: Text
@@ -805,7 +812,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:427
+    source: apps/admin-console/src/components/resource-servers.tsx:492
   anyClientRadio:
     type: field
     component: Radio
@@ -827,7 +834,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:436
+    source: apps/admin-console/src/components/resource-servers.tsx:501
   listedClientsRadio:
     type: field
     component: Radio
@@ -849,7 +856,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:444
+    source: apps/admin-console/src/components/resource-servers.tsx:509
   # Under the part that does not pass, what it takes.
   updateError:
     type: text
@@ -865,7 +872,7 @@ nodes:
         params: { count: count },
       }
     in: [updateRefused]
-    source: apps/admin-console/src/components/resource-servers.tsx:308
+    source: apps/admin-console/src/components/resource-servers.tsx:349
   # The last Review the change found the resource server as it is. A decision's preview and a deletion leave it
   # standing.
   unchangedStatus:
@@ -887,7 +894,7 @@ nodes:
         notMade,
         serverMoved,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:457
+    source: apps/admin-console/src/components/resource-servers.tsx:526
   updateReviewButton:
     type: action
     component: Button
@@ -914,7 +921,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/resource-servers.tsx:462
+    source: apps/admin-console/src/components/resource-servers.tsx:531
 
   # The deletion's section.
   deleteHeading:
@@ -938,7 +945,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:432
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:500
   deleteBody:
     type: text
     component: Text
@@ -959,7 +966,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:434
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:502
   deleteButton:
     type: action
     component: Button
@@ -987,7 +994,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:436
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:504
 
   # The typed confirmation.
   confirmDialog:
@@ -1004,13 +1011,13 @@ nodes:
     role: heading
     text: { key: ResourceServers.confirmTitle, params: { uri: uri } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:448
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:516
   confirmBody:
     type: text
     component: Text
     text: { key: ResourceServers.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:454
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:524
   phraseField:
     type: field
     component: TextField
@@ -1019,7 +1026,7 @@ nodes:
     value: { literal: '' }
     emits: TYPE
     in: [confirmingDelete]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+    source: libs/ui/src/interactive/confirm-dialog.tsx:110
   cancelButton:
     type: action
     component: Button
@@ -1041,7 +1048,7 @@ nodes:
     emits: CONFIRM
     in: [confirmingDelete]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+    source: libs/ui/src/interactive/confirm-dialog.tsx:83
 
   # The review of a decision, a change or a deletion, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -1060,7 +1067,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   # What the save does: an approval or a rejection of one a developer registered says they are told by mail.
   reviewNote:
     type: text
@@ -1079,14 +1086,14 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:326
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:379
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ResourceServers.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -1097,7 +1104,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -1108,7 +1115,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why it did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -1126,7 +1133,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

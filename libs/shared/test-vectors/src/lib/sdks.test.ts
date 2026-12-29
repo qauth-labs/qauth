@@ -19,8 +19,13 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const realRoot = findRepositoryRoot();
 mkdirSync(join(scratch, 'test-vectors', 'schema'), { recursive: true });
 for (const id of ['pkce/s256', 'agent/act-chain']) {
-  mkdirSync(join(scratch, 'test-vectors', id.split('/')[0] ?? ''), { recursive: true });
-  cpSync(join(realRoot, 'test-vectors', `${id}.json`), join(scratch, 'test-vectors', `${id}.json`));
+  mkdirSync(join(scratch, 'test-vectors', id.split('/')[0] ?? ''), {
+    recursive: true,
+  });
+  cpSync(
+    join(realRoot, 'test-vectors', `${id}.json`),
+    join(scratch, 'test-vectors', `${id}.json`)
+  );
 }
 
 /** A pkce/s256 adapter as a plain module, the way an SDK writes one. */
@@ -44,7 +49,10 @@ function sdk(
     JSON.stringify({ name, tags: options.tags ?? ['scope:sdk', 'type:sdk'] })
   );
   if (options.claims !== undefined) {
-    writeFileSync(join(dir, 'vectors', 'claims.json'), JSON.stringify(options.claims));
+    writeFileSync(
+      join(dir, 'vectors', 'claims.json'),
+      JSON.stringify(options.claims)
+    );
   }
   if (options.adapter !== undefined) {
     writeFileSync(join(dir, 'vectors', 'adapter.mjs'), options.adapter);
@@ -120,7 +128,9 @@ describe('checkSdk', () => {
 
   it('fails an SDK whose adapter module has no adapters export', async () => {
     const [failure] = (await check('no-adapters-export')).failures;
-    expect(failure).toMatch(/adapter did not load: .* does not export `adapters`/);
+    expect(failure).toMatch(
+      /adapter did not load: .* does not export `adapters`/
+    );
   });
 
   it('fails an SDK without a claims file', async () => {

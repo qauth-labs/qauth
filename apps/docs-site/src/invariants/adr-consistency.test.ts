@@ -37,7 +37,8 @@ function adr(
   );
 }
 
-const DECISIONS = '## Decision\n\n### 1. One\n\nText.\n\n### 2. Two\n\nText.\n\n## Consequences\n';
+const DECISIONS =
+  '## Decision\n\n### 1. One\n\nText.\n\n### 2. Two\n\nText.\n\n## Consequences\n';
 
 describe('findCrossReferenceViolations — fixtures', () => {
   it('passes references to parts that exist, as headings or as list items', () => {
@@ -49,9 +50,10 @@ describe('findCrossReferenceViolations — fixtures', () => {
       2,
       'See ADR-001 §2, [ADR-001](./001-record.md) Decision 1, ADR-001 Decisions 1 and 2 and ADR-003 §2.'
     );
-    expect(findCrossReferenceViolations([adr(1, DECISIONS), citing, listed]).violations).toEqual(
-      []
-    );
+    expect(
+      findCrossReferenceViolations([adr(1, DECISIONS), citing, listed])
+        .violations
+    ).toEqual([]);
   });
 
   it('MUTATION: fails a reference to a part the record does not have', () => {
@@ -68,13 +70,20 @@ describe('findCrossReferenceViolations — fixtures', () => {
   });
 
   it('MUTATION: fails a reference to a record that does not exist', () => {
-    const { violations } = findCrossReferenceViolations([adr(1, 'See ADR-009.')]);
-    expect(violations).toEqual([expect.objectContaining({ reason: 'there is no ADR-009' })]);
+    const { violations } = findCrossReferenceViolations([
+      adr(1, 'See ADR-009.'),
+    ]);
+    expect(violations).toEqual([
+      expect.objectContaining({ reason: 'there is no ADR-009' }),
+    ]);
   });
 });
 
 describe('findAmendmentClaimViolations — fixtures', () => {
-  const amended = adr(1, `> **Amended 2026-05-01:** §1 changes.\n\n${DECISIONS}`);
+  const amended = adr(
+    1,
+    `> **Amended 2026-05-01:** §1 changes.\n\n${DECISIONS}`
+  );
 
   it('passes a claim the cited record carries, in each form', () => {
     const citing = adr(
@@ -90,7 +99,10 @@ describe('findAmendmentClaimViolations — fixtures', () => {
         '> - A later paragraph of the same amendment: ADR-001 §1, amended the same day.',
       ].join('\n')
     );
-    const { violations, checked } = findAmendmentClaimViolations([amended, citing]);
+    const { violations, checked } = findAmendmentClaimViolations([
+      amended,
+      citing,
+    ]);
     expect(violations).toEqual([]);
     expect(checked).toBe(6);
   });
@@ -122,7 +134,9 @@ describe('findAmendmentClaimViolations — fixtures', () => {
       ),
     ]);
     expect(violations).toEqual([
-      expect.objectContaining({ reason: '001-record.md carries no amendment dated 2026-07-01' }),
+      expect.objectContaining({
+        reason: '001-record.md carries no amendment dated 2026-07-01',
+      }),
     ]);
   });
 
@@ -132,30 +146,44 @@ describe('findAmendmentClaimViolations — fixtures', () => {
       adr(2, 'ADR-001 Decision 2, as amended on 2026-06-01, holds.'),
     ]);
     expect(violations).toEqual([
-      expect.objectContaining({ reason: '001-record.md carries no amendment dated 2026-06-01' }),
+      expect.objectContaining({
+        reason: '001-record.md carries no amendment dated 2026-06-01',
+      }),
     ]);
   });
 
   it("MUTATION: fails 'that date' when the cited record has no amendment of the paragraph's date", () => {
     const { violations } = findAmendmentClaimViolations([
       amended,
-      adr(2, "> **Amended 2026-07-01:** this record follows ADR-001's amendment of that date."),
+      adr(
+        2,
+        "> **Amended 2026-07-01:** this record follows ADR-001's amendment of that date."
+      ),
     ]);
     expect(violations).toEqual([
-      expect.objectContaining({ reason: '001-record.md carries no amendment dated 2026-07-01' }),
+      expect.objectContaining({
+        reason: '001-record.md carries no amendment dated 2026-07-01',
+      }),
     ]);
   });
 });
 
 describe('findQuoteViolations — fixtures', () => {
-  const quoted = adr(1, `## Decision\n\n### 5. Keys\n\nThe console holds no keys.\n`, {
-    date: '2026-01-01',
-  });
+  const quoted = adr(
+    1,
+    `## Decision\n\n### 5. Keys\n\nThe console holds no keys.\n`,
+    {
+      date: '2026-01-01',
+    }
+  );
 
   it('passes a quote outside an amendment whose words the quoted record holds', () => {
     const { violations, checked } = findQuoteViolations([
       quoted,
-      adr(2, 'ADR-001 Decision 5\'s "console holds no keys" is about the signer.'),
+      adr(
+        2,
+        'ADR-001 Decision 5\'s "console holds no keys" is about the signer.'
+      ),
     ]);
     expect(violations).toEqual([]);
     expect(checked).toBe(1);
@@ -236,7 +264,11 @@ describe('findIndexViolations — fixtures', () => {
   const row = (number: string, title: string, status: string, date: string) =>
     `| [${number}](./${number}-record.md) | ${title} | ${status} | ${date} |`;
   const index = (...rows: string[]) =>
-    ['| ID | Title | Status | Date |', '| --- | --- | --- | --- |', ...rows].join('\n');
+    [
+      '| ID | Title | Status | Date |',
+      '| --- | --- | --- | --- |',
+      ...rows,
+    ].join('\n');
 
   it('passes an index that lists every record with its title, status and date', () => {
     const readme = index(
@@ -252,7 +284,9 @@ describe('findIndexViolations — fixtures', () => {
       row('001', 'First - renamed', 'Proposed', '2026-01-02'),
       row('002', 'Second', 'Accepted', '2026-02-01')
     );
-    expect(findIndexViolations(readme, records).map((violation) => violation.reason)).toEqual([
+    expect(
+      findIndexViolations(readme, records).map((violation) => violation.reason)
+    ).toEqual([
       '001-record.md\'s heading reads "First"',
       '001-record.md\'s status reads "Accepted"',
       "001-record.md's date is 2026-01-01",
@@ -266,7 +300,10 @@ describe('findIndexViolations — fixtures', () => {
     );
     expect(findIndexViolations(readme, records)).toEqual([
       expect.objectContaining({ reason: '003-record.md does not exist' }),
-      expect.objectContaining({ statement: '002-record.md', reason: 'not in the index' }),
+      expect.objectContaining({
+        statement: '002-record.md',
+        reason: 'not in the index',
+      }),
     ]);
   });
 
@@ -277,7 +314,9 @@ describe('findIndexViolations — fixtures', () => {
     );
     const readme = index(row('001', 'First', 'Accepted', '2026-01-01'));
     expect(findIndexViolations(readme, [misnumbered])).toEqual([
-      expect.objectContaining({ reason: "the heading's number is not the file's (001)" }),
+      expect.objectContaining({
+        reason: "the heading's number is not the file's (001)",
+      }),
     ]);
   });
 });
@@ -317,7 +356,10 @@ describe('the decision records in docs/adr', () => {
   });
 
   it('are listed in docs/adr/README.md with their titles, statuses and dates', () => {
-    const readme = readFileSync(join(REPO_ROOT, 'docs', 'adr', 'README.md'), 'utf8');
+    const readme = readFileSync(
+      join(REPO_ROOT, 'docs', 'adr', 'README.md'),
+      'utf8'
+    );
     expect(parseAdrIndex(readme)).toHaveLength(adrs.length);
     expect(findIndexViolations(readme, adrs)).toEqual([]);
   });

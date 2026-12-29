@@ -50,7 +50,7 @@ nodes:
         serviceRoleRemoved,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:365
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -67,7 +67,7 @@ nodes:
           ],
       }
     in: [roleCreated, serviceRoleAssigned, serviceRoleRemoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1049
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1244
   # What the service account held moved before a change ran (412).
   movedNotice:
     type: alert
@@ -77,7 +77,7 @@ nodes:
     text: { key: ClientRoles.moved }
     when: wasMoved
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
     component: LinkButton
@@ -87,7 +87,7 @@ nodes:
     emits: RELOAD
     when: wasMoved
     in: [rolesShown, createRefused, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   heading:
     type: text
     component: Heading
@@ -105,7 +105,7 @@ nodes:
         serviceRoleAssigned,
         serviceRoleRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:813
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:957
   body:
     type: text
     component: Text
@@ -122,14 +122,14 @@ nodes:
         serviceRoleAssigned,
         serviceRoleRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:816
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:960
   noneText:
     type: text
     component: Text
     text: { key: ClientRoles.none }
     when: "roles == 'none'"
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:820
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:967
   roleLink:
     type: action
     component: LinkButton
@@ -139,7 +139,7 @@ nodes:
     emits: OPEN_ROLE
     when: "roles == 'some'"
     in: [rolesShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:825
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:972
 
   # The new client role's form, for a client an operator manages.
   newHeading:
@@ -149,7 +149,7 @@ nodes:
     text: { key: ClientRoles.newHeading }
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:844
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:996
   missingAlert:
     type: alert
     component: Alert
@@ -157,7 +157,7 @@ nodes:
     tone: danger
     text: { key: ClientRoles.required }
     in: [createRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:847
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:999
   nameField:
     type: field
     component: TextField
@@ -167,7 +167,7 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:850
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1008
   descriptionField:
     type: field
     component: TextField
@@ -177,7 +177,7 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:862
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1020
   createButton:
     type: action
     component: Button
@@ -189,14 +189,14 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:871
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1029
   notManagedNote:
     type: text
     component: Text
     text: { key: ClientRoles.notManaged }
     when: 'not managed'
     in: [rolesShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:878
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1036
 
   # The roles the client holds as itself (#1511).
   serviceHeading:
@@ -240,7 +240,7 @@ nodes:
     text: { key: ClientRoles.serviceNone }
     when: "holds == 'none'"
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-service-roles.tsx:104
+    source: apps/admin-console/src/components/client-service-roles.tsx:121
   serviceRoleLink:
     type: action
     component: LinkButton
@@ -250,7 +250,7 @@ nodes:
     emits: NAVIGATE
     when: canRemove
     in: [rolesShown, createRefused]
-    source: apps/admin-console/src/components/client-service-roles.tsx:113
+    source: apps/admin-console/src/components/client-service-roles.tsx:133
   removeRoleButton:
     type: action
     component: Button
@@ -262,24 +262,40 @@ nodes:
     when: canRemove
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-service-roles.tsx:119
+    source: apps/admin-console/src/components/client-service-roles.tsx:139
   # Why the client is given no role: it has no client credentials grant, it lost it and keeps its roles in no token,
   # or its metadata document governs it.
   takesNoneNote:
     type: text
     component: Text
-    text: { oneOf: [ClientRoles.noGrant, ClientRoles.dormant, ClientRoles.documentClient] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.noGrant,
+            ClientRoles.dormant,
+            ClientRoles.documentClient,
+          ],
+      }
     when: 'not takesRoles'
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-service-roles.tsx:133
+    source: apps/admin-console/src/components/client-service-roles.tsx:155
   # Why no role is offered: the roles could not be read, the realm has none, or the client holds each.
   offerNone:
     type: text
     component: Text
-    text: { oneOf: [ClientRoles.rolesUnreadable, ClientRoles.realmNone, ClientRoles.allHeld] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.rolesUnreadable,
+            ClientRoles.realmNone,
+            ClientRoles.allHeld,
+          ],
+      }
     when: "takesRoles and offer == 'none'"
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-service-roles.tsx:141
+    source: apps/admin-console/src/components/client-service-roles.tsx:163
   assignSelect:
     type: field
     component: Select
@@ -288,7 +304,7 @@ nodes:
     value: { key: ClientRoles.heldRoleName, params: { role: role } }
     when: canAssign
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-service-roles.tsx:147
+    source: apps/admin-console/src/components/client-service-roles.tsx:169
   assignButton:
     type: action
     component: Button
@@ -300,29 +316,45 @@ nodes:
     when: canAssign
     in: [rolesShown, createRefused, reviewing, savingRole, steppingUp, notMade]
     disabledIn: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:598
+    source: apps/admin-console/src/components/roles-groups.tsx:669
 
   # The review of the change, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [ClientRoles.reviewHeading, ClientRoles.assignReview, ClientRoles.removeReview] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.reviewHeading,
+            ClientRoles.assignReview,
+            ClientRoles.removeReview,
+          ],
+      }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
-    text: { oneOf: [ClientRoles.effect, ClientRoles.assignEffect, ClientRoles.removeEffect] }
+    text:
+      {
+        oneOf:
+          [
+            ClientRoles.effect,
+            ClientRoles.assignEffect,
+            ClientRoles.removeEffect,
+          ],
+      }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ClientRoles.changesCaption }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -333,7 +365,7 @@ nodes:
     emits: SAVE
     in: [reviewing, savingRole, steppingUp, notMade]
     disabledIn: [savingRole, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -344,7 +376,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, savingRole, steppingUp, notMade]
     disabledIn: [savingRole, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   notMadeAlert:
     type: alert
     component: Alert
@@ -361,7 +393,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 rules:
   - id: a-role-gives-nothing-until-assigned

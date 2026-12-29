@@ -86,9 +86,13 @@ app.get('/mcp/memory', { preHandler: app.requireBearer }, async (req) => {
 
 // Step-up: this route additionally requires `mcp:write`. A token missing it
 // gets a 403 insufficient_scope challenge advertising the full required set.
-app.put('/mcp/memory/:key', { preHandler: app.requireScopes('mcp:write') }, async (req) => {
-  return { ok: true };
-});
+app.put(
+  '/mcp/memory/:key',
+  { preHandler: app.requireScopes('mcp:write') },
+  async (req) => {
+    return { ok: true };
+  }
+);
 ```
 
 Registering the plugin automatically:
@@ -115,7 +119,9 @@ await app.register(async (admin) => {
     authorizationServer: 'https://auth.example.com',
     requiredScopes: ['mcp:admin'],
   });
-  admin.get('/admin', { preHandler: admin.requireBearer }, async () => ({ ok: true }));
+  admin.get('/admin', { preHandler: admin.requireBearer }, async () => ({
+    ok: true,
+  }));
 });
 ```
 
@@ -128,7 +134,10 @@ its own scope once the request body names the tool.
 
 ```ts
 import { ResourceGuardError } from '@qauth-labs/resource-guard';
-import { resourceGuardPlugin, sendBearerChallenge } from '@qauth-labs/resource-guard/fastify';
+import {
+  resourceGuardPlugin,
+  sendBearerChallenge,
+} from '@qauth-labs/resource-guard/fastify';
 
 const TOOL_SCOPES = new Map([
   ['notes.search', 'notes:read'],
@@ -144,7 +153,10 @@ await app.register(resourceGuardPlugin, {
 });
 
 app.post('/mcp', { preHandler: app.requireBearer }, async (request, reply) => {
-  const { method, params } = request.body as { method: string; params?: { name?: string } };
+  const { method, params } = request.body as {
+    method: string;
+    params?: { name?: string };
+  };
   if (method === 'tools/call') {
     // A tool the map does not name is refused, never run unchecked.
     const scope = TOOL_SCOPES.get(params?.name ?? '');
@@ -725,7 +737,10 @@ const dpopReplayStore: DpopReplayStore = {
     (await redis.set(`dpop-jti:${key}`, '1', 'PX', ttlMs, 'NX')) === 'OK',
 };
 
-await app.register(resourceGuardPlugin, { /* … */ dpop: 'required', dpopReplayStore });
+await app.register(resourceGuardPlugin, {
+  /* … */ dpop: 'required',
+  dpopReplayStore,
+});
 ```
 
 A store that fails, or takes more than 250 ms, refuses the proof
@@ -817,7 +832,11 @@ QAuth's audit log and the shared `agent/act-chain` vectors.
 ## Framework-agnostic core
 
 ```ts
-import { DpopProofError, ResourceGuard, ResourceGuardError } from '@qauth-labs/resource-guard';
+import {
+  DpopProofError,
+  ResourceGuard,
+  ResourceGuardError,
+} from '@qauth-labs/resource-guard';
 
 const guard = new ResourceGuard({
   resource: 'https://memory.mcp.example.com',
@@ -826,14 +845,18 @@ const guard = new ResourceGuard({
 });
 
 try {
-  const claims = await guard.authenticate(req.headers.authorization, ['mcp:write'], {
-    pqcSignature: req.headers['pqc-signature'],
-    // Read with `dpop` on, for a token under the DPoP scheme. `url` is the
-    // request target as the request line gave it: path and query.
-    dpop: req.headers['dpop'],
-    method: req.method,
-    url: req.url,
-  });
+  const claims = await guard.authenticate(
+    req.headers.authorization,
+    ['mcp:write'],
+    {
+      pqcSignature: req.headers['pqc-signature'],
+      // Read with `dpop` on, for a token under the DPoP scheme. `url` is the
+      // request target as the request line gave it: path and query.
+      dpop: req.headers['dpop'],
+      method: req.method,
+      url: req.url,
+    }
+  );
   // claims.sub, claims.scopes, claims.audience, claims.cnf, claims.actors, …
 } catch (err) {
   if (err instanceof ResourceGuardError) {

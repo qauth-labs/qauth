@@ -1,7 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { mappedAttributeRows, stillAcceptedAttributes } from './upstream-mapped-attributes';
+import {
+  mappedAttributeRows,
+  stillAcceptedAttributes,
+} from './upstream-mapped-attributes';
 import { mappedUpstreamAttributes } from './upstream-mappers';
 
 /**
@@ -32,8 +35,13 @@ const FIELDS = [
   field('birthdate', { type: 'date' }),
 ];
 
-function server(definitions: readonly unknown[], fields: readonly unknown[] | null = FIELDS) {
-  const listByProvider = vi.fn(async () => definitions.map((definition) => ({ definition })));
+function server(
+  definitions: readonly unknown[],
+  fields: readonly unknown[] | null = FIELDS
+) {
+  const listByProvider = vi.fn(async () =>
+    definitions.map((definition) => ({ definition }))
+  );
   const get = vi.fn(async () =>
     fields === null ? undefined : { policies: { userProfile: { fields } } }
   );
@@ -47,7 +55,11 @@ function server(definitions: readonly unknown[], fields: readonly unknown[] | nu
   };
 }
 
-const DEPARTMENT = { claim: ['org', 'unit'], attribute: 'department', transform: 'trim' };
+const DEPARTMENT = {
+  claim: ['org', 'unit'],
+  attribute: 'department',
+  transform: 'trim',
+};
 
 describe('mappedUpstreamAttributes (#713)', () => {
   const claims = {
@@ -63,7 +75,11 @@ describe('mappedUpstreamAttributes (#713)', () => {
       { claim: ['birthdate'], attribute: 'birthdate' },
     ]);
     expect(
-      await mappedUpstreamAttributes(fastify, { realmId: REALM, provider: CORP, claims })
+      await mappedUpstreamAttributes(fastify, {
+        realmId: REALM,
+        provider: CORP,
+        claims,
+      })
     ).toEqual([
       { attribute: 'department', value: 'Research' },
       { attribute: 'birthdate', value: '1815-12-10' },
@@ -74,12 +90,22 @@ describe('mappedUpstreamAttributes (#713)', () => {
   });
 
   it('gives no value the field refuses, and none for a claim that is not there', async () => {
-    const { fastify } = server([DEPARTMENT, { claim: ['born'], attribute: 'birthdate' }]);
+    const { fastify } = server([
+      DEPARTMENT,
+      { claim: ['born'], attribute: 'birthdate' },
+    ]);
     const give = (sent: Record<string, unknown>) =>
-      mappedUpstreamAttributes(fastify, { realmId: REALM, provider: CORP, claims: sent });
-    expect(await give({ org: { unit: 'Research and Development' }, born: 'yesterday' })).toEqual(
-      []
-    );
+      mappedUpstreamAttributes(fastify, {
+        realmId: REALM,
+        provider: CORP,
+        claims: sent,
+      });
+    expect(
+      await give({
+        org: { unit: 'Research and Development' },
+        born: 'yesterday',
+      })
+    ).toEqual([]);
     expect(await give({})).toEqual([]);
   });
 
@@ -137,7 +163,9 @@ describe('stillAcceptedAttributes (#713)', () => {
 describe('mappedAttributeRows (#713)', () => {
   it("writes the provider's type as the source, and never a verified value", () => {
     expect(
-      mappedAttributeRows({}, 'oidc_corp', [{ attribute: 'department', value: 'Research' }])
+      mappedAttributeRows({}, 'oidc_corp', [
+        { attribute: 'department', value: 'Research' },
+      ])
     ).toEqual([
       {
         source: 'oidc_corp',

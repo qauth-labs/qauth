@@ -15,7 +15,10 @@ import { findRepositoryRoot } from './validate';
 
 describe('the published JSON Schema', () => {
   it(`is the committed ${VECTOR_JSON_SCHEMA_PATH} (regenerate with: ${SCHEMA_EXPORT_COMMAND})`, () => {
-    const committed = readFileSync(join(findRepositoryRoot(), VECTOR_JSON_SCHEMA_PATH), 'utf8');
+    const committed = readFileSync(
+      join(findRepositoryRoot(), VECTOR_JSON_SCHEMA_PATH),
+      'utf8'
+    );
     expect(committed).toBe(vectorFileJsonSchemaText());
   });
 
@@ -28,17 +31,24 @@ describe('the published JSON Schema', () => {
   );
 
   it('publishes qauth-vectors/1-rc.1 with the members of 1-rc.0 and its own id (#1247)', () => {
-    const { $id, title, properties, ...rest } = vectorFileJsonSchema(VECTOR_SCHEMA_ID_1_RC_1) as {
+    const { $id, title, properties, ...rest } = vectorFileJsonSchema(
+      VECTOR_SCHEMA_ID_1_RC_1
+    ) as {
       $id: string;
       title: string;
       properties: { schema: { const: string } };
     };
-    const rc0 = vectorFileJsonSchema() as typeof rest & { properties: typeof properties };
+    const rc0 = vectorFileJsonSchema() as typeof rest & {
+      properties: typeof properties;
+    };
     expect($id).toBe('urn:qauth:schema:qauth-vectors/1-rc.1');
     expect(title).toBe('qauth-vectors/1-rc.1');
     expect(properties.schema.const).toBe('qauth-vectors/1-rc.1');
     expect(Object.keys(properties)).toEqual(Object.keys(rc0.properties));
-    expect({ ...properties, schema: undefined }).toEqual({ ...rc0.properties, schema: undefined });
+    expect({ ...properties, schema: undefined }).toEqual({
+      ...rc0.properties,
+      schema: undefined,
+    });
   });
 
   it('names the format version and closes both objects', () => {
@@ -55,9 +65,19 @@ describe('the published JSON Schema', () => {
     expect(schema.$id).toBe(`urn:qauth:schema:${VECTOR_SCHEMA_ID}`);
     expect(schema.title).toBe(VECTOR_SCHEMA_ID);
     expect(schema.properties.schema.const).toBe(VECTOR_SCHEMA_ID);
-    expect(schema.required).toEqual(['schema', 'id', 'description', 'source', 'cases']);
+    expect(schema.required).toEqual([
+      'schema',
+      'id',
+      'description',
+      'source',
+      'cases',
+    ]);
     expect(schema.additionalProperties).toBe(false);
-    expect(schema.properties.cases.items.required).toEqual(['id', 'input', 'expected']);
+    expect(schema.properties.cases.items.required).toEqual([
+      'id',
+      'input',
+      'expected',
+    ]);
     expect(schema.properties.cases.items.additionalProperties).toBe(false);
   });
 });

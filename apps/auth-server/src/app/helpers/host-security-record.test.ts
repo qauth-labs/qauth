@@ -25,7 +25,10 @@ const AUDIT: HostAuditEntry = {
   operationClass: 'security',
   effects: ['key-custody'],
   outcome: 'succeeded',
-  diff: { change: { before: { kekRef: 'old' }, after: { kekRef: 'new' } }, annotations: {} },
+  diff: {
+    change: { before: { kekRef: 'old' }, after: { kekRef: 'new' } },
+    annotations: {},
+  },
   approvals: [],
   requestDigest: Buffer.alloc(32, 0xab),
   traceId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6ebb',
@@ -128,21 +131,33 @@ describe('recordHostSecurityOperation (#1137)', () => {
     ],
     [
       'an event by another operator',
-      { events: [{ ...KEK_ROTATED, actor: { type: 'operator_cli', id: 'root' } }], audit: AUDIT },
+      {
+        events: [
+          { ...KEK_ROTATED, actor: { type: 'operator_cli', id: 'root' } },
+        ],
+        audit: AUDIT,
+      },
     ],
     [
       'an event by an account',
-      { events: [{ ...KEK_ROTATED, actor: { type: 'user', id: 'qauth-ops' } }], audit: AUDIT },
+      {
+        events: [{ ...KEK_ROTATED, actor: { type: 'user', id: 'qauth-ops' } }],
+        audit: AUDIT,
+      },
     ],
   ])('refuses %s, with nothing written', async (_what, record) => {
     expect(() => checkHostSecurityRecord(record)).toThrow(TypeError);
     const { fake, writes } = log();
-    await expect(recordHostSecurityOperation(fake, TX as never, record)).rejects.toThrow(TypeError);
+    await expect(
+      recordHostSecurityOperation(fake, TX as never, record)
+    ).rejects.toThrow(TypeError);
     expect(writes).toEqual([]);
   });
 
   it('names the host operator as an operator_cli actor, and an account as a user', () => {
-    expect(eventActorOf({ kind: 'break_glass', operatingSystemUser: 'qauth-ops' })).toEqual({
+    expect(
+      eventActorOf({ kind: 'break_glass', operatingSystemUser: 'qauth-ops' })
+    ).toEqual({
       type: 'operator_cli',
       id: 'qauth-ops',
     });

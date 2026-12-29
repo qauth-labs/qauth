@@ -27,7 +27,8 @@ export function createRealmPolicyStorage(
       return realm === undefined ? undefined : realmPolicyRecord(realm);
     },
     list: (tx?: DbClient) => realms.listPolicyRecords(tx),
-    readLocked: (realmId: string, tx: DbClient) => realms.lockPolicyRecord(realmId, tx),
+    readLocked: (realmId: string, tx: DbClient) =>
+      realms.lockPolicyRecord(realmId, tx),
     async write(
       realmId: string,
       write: Parameters<RealmsRepository['writePolicies']>[1],
@@ -36,7 +37,10 @@ export function createRealmPolicyStorage(
       const realm = await realms.writePolicies(realmId, write, tx);
       return realm === undefined ? undefined : realmPolicyRecord(realm);
     },
-    transaction: <T>(work: (tx: DbClient) => Promise<T>, outer?: DbClient): Promise<T> =>
+    transaction: <T>(
+      work: (tx: DbClient) => Promise<T>,
+      outer?: DbClient
+    ): Promise<T> =>
       // A savepoint inside an outer transaction (drizzle nests as SAVEPOINT).
       (outer ?? db).transaction(work),
   });

@@ -20,7 +20,9 @@ export default mergeConfig(
       exclude: ['examples/**'],
     },
     resolve: {
-      alias: [{ find: /^@qauth-labs\/admin$/, replacement: source('./src/index.ts') }],
+      alias: [
+        { find: /^@qauth-labs\/admin$/, replacement: source('./src/index.ts') },
+      ],
     },
   })
 );

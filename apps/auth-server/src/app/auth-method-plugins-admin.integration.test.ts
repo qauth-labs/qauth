@@ -1,5 +1,12 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
-import type { FastifyInstance, FastifyRequest, LightMyRequestResponse } from 'fastify';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
+import type {
+  FastifyInstance,
+  FastifyRequest,
+  LightMyRequestResponse,
+} from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -8,7 +15,10 @@ import {
   signBoundAccessToken,
 } from '../testing/admin-dpop';
 import type { TestApprovalFactor } from '../testing/approval-factor';
-import { fixturePluginMethod, fixturePluginPackages } from '../testing/auth-method-plugins';
+import {
+  fixturePluginMethod,
+  fixturePluginPackages,
+} from '../testing/auth-method-plugins';
 import {
   baseEnvironment,
   bootAuthServer,
@@ -108,7 +118,8 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -147,7 +158,10 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
   ) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -161,7 +175,11 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: operator.id, accountId: userId },
+    };
   }
 
   const pluginPath = (realmId: string, suffix = '') =>
@@ -191,7 +209,9 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
         ...ifMatchOf(url, payload),
         ...headers,
       },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -222,7 +242,11 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -243,22 +267,34 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     body?: unknown,
     headers: Record<string, string> = {}
   ) {
-    const { approvalId, filed } = await fileAndApprove(realmId, requester, operation, body);
+    const { approvalId, filed } = await fileAndApprove(
+      realmId,
+      requester,
+      operation,
+      body
+    );
     const read = await send(
       'GET',
       `/admin/v1-rc.0/realms/${realmId}/approvals/${approvalId}`,
       requester.token
     );
-    const done = await send('POST', pluginPath(realmId, suffix), requester.token, body, {
-      'qauth-approval': approvalId,
-      ...headers,
-    });
+    const done = await send(
+      'POST',
+      pluginPath(realmId, suffix),
+      requester.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+        ...headers,
+      }
+    );
     expect(done.statusCode, done.body).toBe(200);
     return { done, responses: [filed, read, done] };
   }
 
   /** The seal route of a realm's admin API (`secrets.seal`, #984). */
-  const sealPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/secrets/seal`;
+  const sealPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/secrets/seal`;
 
   /**
    * Seal `value` for the plugin's client secret in the realm: for
@@ -279,17 +315,21 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       value,
     });
     expect(sealed.statusCode, sealed.body).toBe(200);
-    return { response: sealed, sealed: sealed.json<{ sealed: string }>().sealed };
+    return {
+      response: sealed,
+      sealed: sealed.json<{ sealed: string }>().sealed,
+    };
   }
 
   /** The plaintext of the client secret the realm stores for the plugin. */
   async function storedSecret(realmId: string): Promise<string> {
-    const stored = (await app().repositories.realmAuthMethodPlugins.find(realmId, 'corp'))?.secrets[
-      'clientSecret'
-    ];
+    const stored = (
+      await app().repositories.realmAuthMethodPlugins.find(realmId, 'corp')
+    )?.secrets['clientSecret'];
     if (stored === undefined) throw new Error('no client secret stored');
     // Imported once the boot reset the modules, as the engine is.
-    const { authMethodPluginSecretCipher } = await import('./helpers/auth-method-plugins');
+    const { authMethodPluginSecretCipher } =
+      await import('./helpers/auth-method-plugins');
     return authMethodPluginSecretCipher(app()).open(
       realmId,
       { id: 'corp', package: PLUGIN_PACKAGE, type: 'corp_sso' },
@@ -309,11 +349,17 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     value = SECRET
   ) {
     const sealed = await seal(realmId, requester.token, value);
-    const result = await approved(realmId, requester, 'plugins.update', '/corp/config', {
-      version,
-      config: CONFIG,
-      secrets: { clientSecret: { sealed: sealed.sealed } },
-    });
+    const result = await approved(
+      realmId,
+      requester,
+      'plugins.update',
+      '/corp/config',
+      {
+        version,
+        config: CONFIG,
+        secrets: { clientSecret: { sealed: sealed.sealed } },
+      }
+    );
     return { ...result, responses: [sealed.response, ...result.responses] };
   }
 
@@ -337,13 +383,22 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
         'qauth:admin:read qauth:admin:write'
       );
 
-      const response = await send('POST', pluginPath(realm.id, '/corp/enable'), token, {
-        version: 0,
-      });
+      const response = await send(
+        'POST',
+        pluginPath(realm.id, '/corp/enable'),
+        token,
+        {
+          version: 0,
+        }
+      );
 
       expect(response.statusCode).toBe(403);
-      expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(response.headers['www-authenticate']).toContain('scope="qauth:admin:security"');
+      expect(response.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(response.headers['www-authenticate']).toContain(
+        'scope="qauth:admin:security"'
+      );
       expect(
         await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')
       ).toBeUndefined();
@@ -353,9 +408,14 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       const realm = await tenant('alpha');
       const { token } = await adminWith(realm.id, 'editor');
 
-      const response = await send('POST', pluginPath(realm.id, '/corp/enable'), token, {
-        version: 0,
-      });
+      const response = await send(
+        'POST',
+        pluginPath(realm.id, '/corp/enable'),
+        token,
+        {
+          version: 0,
+        }
+      );
 
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: 'forbidden' });
@@ -365,18 +425,33 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       const realm = await tenant('alpha');
       const requester = await adminWith(realm.id, 'security-admin');
 
-      const unapproved = await send('POST', pluginPath(realm.id, '/corp/enable'), requester.token, {
-        version: 0,
-      });
+      const unapproved = await send(
+        'POST',
+        pluginPath(realm.id, '/corp/enable'),
+        requester.token,
+        {
+          version: 0,
+        }
+      );
       expect(unapproved.statusCode).toBe(403);
       expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
       // A plugin is enabled only with a config its schema accepts.
       await configure(realm.id, requester);
-      const { done } = await approved(realm.id, requester, 'plugins.enable', '/corp/enable', {
-        version: 1,
+      const { done } = await approved(
+        realm.id,
+        requester,
+        'plugins.enable',
+        '/corp/enable',
+        {
+          version: 1,
+        }
+      );
+      expect(done.json()).toMatchObject({
+        name: 'corp',
+        type: 'corp_sso',
+        enabled: true,
       });
-      expect(done.json()).toMatchObject({ name: 'corp', type: 'corp_sso', enabled: true });
     });
 
     it('reads the plugins with qauth:admin:read alone', async () => {
@@ -407,7 +482,9 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       const one = await send('GET', pluginPath(realm.id, '/corp'), token);
       expect(one.statusCode).toBe(200);
       expect(one.headers['etag']).toBe('"0"');
-      expect((await send('GET', pluginPath(realm.id, '/other'), token)).statusCode).toBe(404);
+      expect(
+        (await send('GET', pluginPath(realm.id, '/other'), token)).statusCode
+      ).toBe(404);
     });
   });
 
@@ -427,21 +504,34 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       mismatch: null,
       version: 1,
     });
-    const enabled = await approved(realm.id, requester, 'plugins.enable', '/corp/enable', {
-      version: 1,
-    });
+    const enabled = await approved(
+      realm.id,
+      requester,
+      'plugins.enable',
+      '/corp/enable',
+      {
+        version: 1,
+      }
+    );
     const read = [
       await send('GET', pluginPath(realm.id), requester.token),
       await send('GET', pluginPath(realm.id, '/corp'), requester.token),
     ];
 
-    for (const response of [...configured.responses, ...enabled.responses, ...read]) {
+    for (const response of [
+      ...configured.responses,
+      ...enabled.responses,
+      ...read,
+    ]) {
       expect(response.body).not.toContain(SECRET);
       expect(JSON.stringify(response.headers)).not.toContain(SECRET);
     }
 
     // Stored encrypted: the row holds a data-at-rest ciphertext, never the value.
-    const row = await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp');
+    const row = await app().repositories.realmAuthMethodPlugins.find(
+      realm.id,
+      'corp'
+    );
     expect(row?.secrets['clientSecret']).toMatch(/^v1\.[^.]+\.[^.]+\.[^.]+$/);
     expect(JSON.stringify(row)).not.toContain(SECRET);
 
@@ -467,7 +557,9 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     for (const table of ['admin_audit_log', 'events', 'admin_approvals']) {
       expect(await rowsText(table, realm.id), table).not.toContain(SECRET);
     }
-    expect((await rowsText('admin_audit_log', realm.id)).length).toBeGreaterThan(0);
+    expect(
+      (await rowsText('admin_audit_log', realm.id)).length
+    ).toBeGreaterThan(0);
 
     // Nor does any line the server logged, at any level, while it ran.
     expect(logLines.slice(logStart).join('\n')).not.toContain(SECRET);
@@ -506,7 +598,12 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       config: { issuer: 'not a url', clientId: 'qauth' },
       secrets: { clientSecret: { sealed } },
     };
-    const { approvalId } = await fileAndApprove(realm.id, requester, 'plugins.update', body);
+    const { approvalId } = await fileAndApprove(
+      realm.id,
+      requester,
+      'plugins.update',
+      body
+    );
 
     const refused = await send(
       'POST',
@@ -516,10 +613,14 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       { 'qauth-approval': approvalId }
     );
     expect(refused.statusCode).toBe(400);
-    expect(refused.json<{ detail?: string }>().detail).toContain('issuer: invalid_format');
+    expect(refused.json<{ detail?: string }>().detail).toContain(
+      'issuer: invalid_format'
+    );
     expect(refused.body).not.toContain('not a url');
     expect(refused.body).not.toContain(SECRET);
-    expect(await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')).toBeUndefined();
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')
+    ).toBeUndefined();
     // The approval the refused request left approved holds a ciphertext, never the value.
     expect(await rowsText('admin_approvals', realm.id)).not.toContain(SECRET);
   });
@@ -528,15 +629,22 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     const realm = await tenant('alpha');
     const requester = await adminWith(realm.id, 'security-admin');
     await configure(realm.id, requester);
-    await approved(realm.id, requester, 'plugins.enable', '/corp/enable', { version: 1 });
+    await approved(realm.id, requester, 'plugins.enable', '/corp/enable', {
+      version: 1,
+    });
 
     // Imported once the boot reset the modules, as the engine is.
-    const { authMethodPluginContext } = await import('./helpers/auth-method-plugins');
+    const { authMethodPluginContext } =
+      await import('./helpers/auth-method-plugins');
     const realmRow = await app().repositories.realms.findById(realm.id);
     const method = app().authMethodPlugins.ofType('corp_sso')?.method;
-    if (realmRow === undefined || method === undefined) throw new Error('realm or plugin missing');
+    if (realmRow === undefined || method === undefined)
+      throw new Error('realm or plugin missing');
     // The context the plugin's routes build for a request on the realm's host.
-    const request = { realm: realmRow, log: app().log } as unknown as FastifyRequest;
+    const request = {
+      realm: realmRow,
+      log: app().log,
+    } as unknown as FastifyRequest;
     const context = await authMethodPluginContext(app(), request, method);
 
     expect(context.config).toEqual({ ...CONFIG, clientSecret: SECRET });
@@ -546,12 +654,21 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     const realm = await tenant('alpha');
     const requester = await adminWith(realm.id, 'security-admin');
     await configure(realm.id, requester);
-    const stored = (await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))
-      ?.secrets['clientSecret'];
+    const stored = (
+      await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')
+    )?.secrets['clientSecret'];
 
     // The issuer moves to another origin, and the secret is not sent again.
-    const moved = { version: 1, config: { ...CONFIG, issuer: 'https://attacker.example' } };
-    const { approvalId } = await fileAndApprove(realm.id, requester, 'plugins.update', moved);
+    const moved = {
+      version: 1,
+      config: { ...CONFIG, issuer: 'https://attacker.example' },
+    };
+    const { approvalId } = await fileAndApprove(
+      realm.id,
+      requester,
+      'plugins.update',
+      moved
+    );
     const refused = await send(
       'POST',
       pluginPath(realm.id, '/corp/config'),
@@ -560,11 +677,15 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       { 'qauth-approval': approvalId }
     );
     expect(refused.statusCode).toBe(400);
-    expect(refused.headers['content-type']).toContain('application/problem+json');
+    expect(refused.headers['content-type']).toContain(
+      'application/problem+json'
+    );
     expect(refused.json<{ detail?: string }>().detail).toContain(
       'the stored secret "clientSecret" was set for the old one: seal it again'
     );
-    expect(await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')).toMatchObject({
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')
+    ).toMatchObject({
       version: 1,
       config: CONFIG,
       secrets: { clientSecret: stored },
@@ -572,21 +693,32 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
 
     // A plain member that names no destination keeps the secret.
     const renamed = { version: 1, config: { ...CONFIG, clientId: 'qauth-2' } };
-    const kept = await approved(realm.id, requester, 'plugins.update', '/corp/config', renamed);
+    const kept = await approved(
+      realm.id,
+      requester,
+      'plugins.update',
+      '/corp/config',
+      renamed
+    );
     expect(kept.done.json()).toMatchObject({
       version: 2,
       secrets: [{ path: 'clientSecret', set: true }],
     });
 
     // Sealed again, the secret may go to the new issuer.
-    const resealed = await seal(realm.id, requester.token, 'a-secret-for-the-new-issuer');
+    const resealed = await seal(
+      realm.id,
+      requester.token,
+      'a-secret-for-the-new-issuer'
+    );
     await approved(realm.id, requester, 'plugins.update', '/corp/config', {
       ...moved,
       version: 2,
       secrets: { clientSecret: { sealed: resealed.sealed } },
     });
     expect(
-      (await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))?.config
+      (await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))
+        ?.config
     ).toEqual({ ...CONFIG, issuer: 'https://attacker.example' });
   });
 
@@ -605,7 +737,9 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       sealed: expect.stringMatching(/^v1\./),
     });
     expect(response.body).not.toContain(SECRET);
-    expect(await app().repositories.realmAuthMethodPlugins.find(alpha.id, 'corp')).toBeUndefined();
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(alpha.id, 'corp')
+    ).toBeUndefined();
     const refused = await send('POST', sealPath(alpha.id), viewer.token, {
       operation: 'plugins.update',
       member: '/secrets/clientSecret',
@@ -617,8 +751,16 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     // declares none, and a plugin no package is installed under, are refused,
     // naming none of them.
     for (const target of [
-      { operation: 'plugins.update', member: '/config/clientId', params: { plugin: 'corp' } },
-      { operation: 'plugins.enable', member: '/secrets/clientSecret', params: { plugin: 'corp' } },
+      {
+        operation: 'plugins.update',
+        member: '/config/clientId',
+        params: { plugin: 'corp' },
+      },
+      {
+        operation: 'plugins.enable',
+        member: '/secrets/clientSecret',
+        params: { plugin: 'corp' },
+      },
       {
         operation: 'plugins.update',
         member: '/secrets/clientSecret',
@@ -636,13 +778,23 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
 
     // A value sealed for another member of the operation does not open as this one.
     const alphaAdmin = await adminWith(alpha.id, 'security-admin');
-    const other = await seal(alpha.id, editor.token, SECRET, '/secrets/otherSecret');
+    const other = await seal(
+      alpha.id,
+      editor.token,
+      SECRET,
+      '/secrets/otherSecret'
+    );
     const misplaced = {
       version: 0,
       config: CONFIG,
       secrets: { clientSecret: { sealed: other.sealed } },
     };
-    const filedMisplaced = await fileAndApprove(alpha.id, alphaAdmin, 'plugins.update', misplaced);
+    const filedMisplaced = await fileAndApprove(
+      alpha.id,
+      alphaAdmin,
+      'plugins.update',
+      misplaced
+    );
     const wrongMember = await send(
       'POST',
       pluginPath(alpha.id, '/corp/config'),
@@ -654,17 +806,36 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     expect(wrongMember.json<{ detail?: string }>().detail).toContain(
       'was not sealed for it, for this operation, in this realm'
     );
-    expect(await app().repositories.realmAuthMethodPlugins.find(alpha.id, 'corp')).toBeUndefined();
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(alpha.id, 'corp')
+    ).toBeUndefined();
 
     // Alpha's sealed value does not open in beta.
     const requester = await adminWith(beta.id, 'security-admin');
-    const body = { version: 0, config: CONFIG, secrets: { clientSecret: { sealed } } };
-    const { approvalId } = await fileAndApprove(beta.id, requester, 'plugins.update', body);
-    const foreign = await send('POST', pluginPath(beta.id, '/corp/config'), requester.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const body = {
+      version: 0,
+      config: CONFIG,
+      secrets: { clientSecret: { sealed } },
+    };
+    const { approvalId } = await fileAndApprove(
+      beta.id,
+      requester,
+      'plugins.update',
+      body
+    );
+    const foreign = await send(
+      'POST',
+      pluginPath(beta.id, '/corp/config'),
+      requester.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(foreign.statusCode).toBe(400);
-    expect(await app().repositories.realmAuthMethodPlugins.find(beta.id, 'corp')).toBeUndefined();
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(beta.id, 'corp')
+    ).toBeUndefined();
   });
 
   // Acceptance criterion: a disabled plugin's routes answer 404.
@@ -678,7 +849,10 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
         authority: realm.host,
         ...(payload === undefined
           ? {}
-          : { payload, headers: { 'content-type': 'application/x-www-form-urlencoded' } }),
+          : {
+              payload,
+              headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            }),
       });
     // The not_found document echoes the path it was asked for: compare with
     // the path written out of it, and without the trace id.
@@ -687,7 +861,9 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       // plugin's route is answered as a path no route serves, before the
       // limiter.
       expect(
-        Object.keys(response.headers).filter((name) => name.startsWith('x-ratelimit-')),
+        Object.keys(response.headers).filter((name) =>
+          name.startsWith('x-ratelimit-')
+        ),
         `${response.statusCode} ${path}`
       ).toEqual([]);
       const body = { ...response.json<Record<string, unknown>>() };
@@ -700,29 +876,41 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     const CALLBACK = '/upstream/corp_sso/callback';
     const NOWHERE = '/upstream/corp_sso/nowhere';
     const absent = comparable(await browser('GET', NOWHERE), NOWHERE);
-    const absentPost = comparable(await browser('POST', NOWHERE, 'a=b'), NOWHERE);
+    const absentPost = comparable(
+      await browser('POST', NOWHERE, 'a=b'),
+      NOWHERE
+    );
     expect(absent.status).toBe(404);
     expect(absent.body['code']).toBe('not_found');
-    const callback = async () => comparable(await browser('GET', `${CALLBACK}?state=x`), CALLBACK);
+    const callback = async () =>
+      comparable(await browser('GET', `${CALLBACK}?state=x`), CALLBACK);
 
     // Installed, never enabled in the realm: as absent as a path no route
     // serves, and refused before a malformed body is read.
     expect(await callback()).toEqual(absent);
-    expect(comparable(await browser('POST', CALLBACK, '%zz=&'), CALLBACK)).toEqual(absentPost);
+    expect(
+      comparable(await browser('POST', CALLBACK, '%zz=&'), CALLBACK)
+    ).toEqual(absentPost);
 
     await configure(realm.id, requester);
     // Configured, still off.
     expect(await callback()).toEqual(absent);
 
-    await approved(realm.id, requester, 'plugins.enable', '/corp/enable', { version: 1 });
+    await approved(realm.id, requester, 'plugins.enable', '/corp/enable', {
+      version: 1,
+    });
     // On: the route answers. No upstream sign-in is pending in this browser.
     const on = await browser('GET', `${CALLBACK}?state=x`);
     expect(on.statusCode).toBe(400);
 
-    await approved(realm.id, requester, 'plugins.disable', '/corp/disable', { version: 2 });
+    await approved(realm.id, requester, 'plugins.disable', '/corp/disable', {
+      version: 2,
+    });
     expect(await callback()).toEqual(absent);
     // The config is kept: the plugin is off, not forgotten.
-    expect(await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')).toMatchObject({
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp')
+    ).toMatchObject({
       enabled: false,
       config: CONFIG,
     });
@@ -742,15 +930,33 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     const requester = await adminWith(realm.id, 'security-admin');
 
     // Two configures written against version 0, both approved.
-    const first = await seal(realm.id, requester.token, 'first-client-secret-value');
-    const second = await seal(realm.id, requester.token, 'second-client-secret-value');
+    const first = await seal(
+      realm.id,
+      requester.token,
+      'first-client-secret-value'
+    );
+    const second = await seal(
+      realm.id,
+      requester.token,
+      'second-client-secret-value'
+    );
     const bodyOf = (sealed: string) => ({
       version: 0,
       config: CONFIG,
       secrets: { clientSecret: { sealed } },
     });
-    const one = await fileAndApprove(realm.id, requester, 'plugins.update', bodyOf(first.sealed));
-    const two = await fileAndApprove(realm.id, requester, 'plugins.update', bodyOf(second.sealed));
+    const one = await fileAndApprove(
+      realm.id,
+      requester,
+      'plugins.update',
+      bodyOf(first.sealed)
+    );
+    const two = await fileAndApprove(
+      realm.id,
+      requester,
+      'plugins.update',
+      bodyOf(second.sealed)
+    );
     const ran = await send(
       'POST',
       pluginPath(realm.id, '/corp/config'),
@@ -783,14 +989,15 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     // approval bound is never what is stored (#984).
     expect(await storedSecret(realm.id)).toBe('first-client-secret-value');
     expect(
-      (await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))?.secrets[
-        'clientSecret'
-      ]
+      (await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))
+        ?.secrets['clientSecret']
     ).not.toBe(first.sealed);
 
     // An enable approved for the state of version 0, which moved to 1 since:
     // its approver never saw the config it would turn on.
-    const unseen = await fileAndApprove(realm.id, requester, 'plugins.enable', { version: 0 });
+    const unseen = await fileAndApprove(realm.id, requester, 'plugins.enable', {
+      version: 0,
+    });
     const moved = await send(
       'POST',
       pluginPath(realm.id, '/corp/enable'),
@@ -801,7 +1008,12 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     expect(moved.statusCode).toBe(412);
 
     // One that names the current state, with an If-Match for another.
-    const current = await fileAndApprove(realm.id, requester, 'plugins.enable', { version: 1 });
+    const current = await fileAndApprove(
+      realm.id,
+      requester,
+      'plugins.enable',
+      { version: 1 }
+    );
     const stale = await send(
       'POST',
       pluginPath(realm.id, '/corp/enable'),
@@ -810,9 +1022,10 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       { 'qauth-approval': current.approvalId, 'if-match': '"0"' }
     );
     expect(stale.statusCode).toBe(412);
-    expect((await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))?.enabled).toBe(
-      false
-    );
+    expect(
+      (await app().repositories.realmAuthMethodPlugins.find(realm.id, 'corp'))
+        ?.enabled
+    ).toBe(false);
 
     // An enable needs the version in its body, before any approval is filed.
     const unnamed = await send(
@@ -829,12 +1042,19 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     const requester = await adminWith(realm.id, 'security-admin');
     await configure(realm.id, requester);
     const file = (operation: string, body: unknown) =>
-      send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, requester.token, {
-        operation,
-        params: { plugin: 'corp' },
-        body,
-      });
-    type Shown = { display: { fields: { label: string; value: string; before?: string }[] } };
+      send(
+        'POST',
+        `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+        requester.token,
+        {
+          operation,
+          params: { plugin: 'corp' },
+          body,
+        }
+      );
+    type Shown = {
+      display: { fields: { label: string; value: string; before?: string }[] };
+    };
 
     const moved = await file('plugins.update', {
       version: 1,
@@ -859,7 +1079,9 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       version: 1,
       config: {
         ...CONFIG,
-        ...Object.fromEntries(Array.from({ length: 55 }, (_, i) => [`extra${i}`, i])),
+        ...Object.fromEntries(
+          Array.from({ length: 55 }, (_, i) => [`extra${i}`, i])
+        ),
       },
     });
     expect(large.statusCode, large.body).toBe(422);

@@ -1,4 +1,7 @@
-import { createRequestHandler, defaultStreamHandler } from '@tanstack/react-router/ssr/server';
+import {
+  createRequestHandler,
+  defaultStreamHandler,
+} from '@tanstack/react-router/ssr/server';
 
 import { getRouter } from '../router';
 import type { AccountActions } from '../server/account-actions';
@@ -23,7 +26,11 @@ export interface LoggedLine {
 
 export interface TestApp {
   /** Answer one request, as the server would. */
-  readonly fetch: (path: string, init?: RequestInit, ip?: string) => Promise<Response>;
+  readonly fetch: (
+    path: string,
+    init?: RequestInit,
+    ip?: string
+  ) => Promise<Response>;
   /** What the app logged, in order. */
   readonly logged: LoggedLine[];
 }
@@ -48,11 +55,14 @@ export function createTestApp(
   } = {}
 ): TestApp {
   const logged: LoggedLine[] = [];
-  const log: Logger = (level, message, fields = {}) => logged.push({ level, message, fields });
+  const log: Logger = (level, message, fields = {}) =>
+    logged.push({ level, message, fields });
 
   const handler = createConsoleHandler({
     render: (request) =>
-      createRequestHandler({ createRouter: getRouter, request })(defaultStreamHandler),
+      createRequestHandler({ createRouter: getRouter, request })(
+        defaultStreamHandler
+      ),
     assets: (_request, next) => next(),
     log,
     newTraceId: () => TRACE_ID,
@@ -65,7 +75,9 @@ export function createTestApp(
   return {
     // srvx gives a request its visitor's address as `ip`.
     fetch: (path, init, ip) =>
-      handler(Object.assign(new Request(new URL(path, CONSOLE_ORIGIN), init), { ip })),
+      handler(
+        Object.assign(new Request(new URL(path, CONSOLE_ORIGIN), init), { ip })
+      ),
     logged,
   };
 }

@@ -66,7 +66,8 @@ describe('endUserIp', () => {
           family: family === 4 ? 'ipv4' : 'ipv6',
         }).address;
         // node:net writes the last 32 bits of some IPv6 addresses as dotted decimal.
-        const expected = canonical.includes('.') && family === 6 ? undefined : canonical;
+        const expected =
+          canonical.includes('.') && family === 6 ? undefined : canonical;
         if (expected !== undefined) {
           expect(endUserIp({ peerAddress: address }), address).toBe(expected);
         }
@@ -76,7 +77,11 @@ describe('endUserIp', () => {
   });
 
   it('writes an IPv4-mapped address as its IPv4 address, however it is spelled', () => {
-    for (const address of ['::ffff:203.0.113.7', '::FFFF:cb00:7107', '0:0:0:0:0:ffff:cb00:7107']) {
+    for (const address of [
+      '::ffff:203.0.113.7',
+      '::FFFF:cb00:7107',
+      '0:0:0:0:0:ffff:cb00:7107',
+    ]) {
       expect(endUserIp({ peerAddress: address })).toBe('203.0.113.7');
     }
   });
@@ -84,7 +89,11 @@ describe('endUserIp', () => {
   it('matches a proxy given as IPv4 against a peer in IPv4-mapped form, and the reverse', () => {
     const forwardedFor = '203.0.113.7';
     expect(
-      endUserIp({ peerAddress: '::ffff:10.0.0.2', forwardedFor, trustedProxies: ['10.0.0.0/8'] })
+      endUserIp({
+        peerAddress: '::ffff:10.0.0.2',
+        forwardedFor,
+        trustedProxies: ['10.0.0.0/8'],
+      })
     ).toBe('203.0.113.7');
     expect(
       endUserIp({
@@ -105,7 +114,9 @@ describe('endUserIp', () => {
     const trusted = { peerAddress: '10.0.0.2', trustedProxies: ['10.0.0.0/8'] };
     expect(refusal(trusted)).toBe('forwarded_for');
     expect(refusal({ ...trusted, forwardedFor: 7 })).toBe('forwarded_for');
-    expect(refusal({ ...trusted, forwardedFor: 'unknown' })).toBe('forwarded_for');
+    expect(refusal({ ...trusted, forwardedFor: 'unknown' })).toBe(
+      'forwarded_for'
+    );
   });
 
   it('refuses a proxy list that is wrong, or that trusts every address', () => {
@@ -120,7 +131,9 @@ describe('endUserIp', () => {
       ['proxy.example.com'],
       [7],
     ]) {
-      expect(refusal({ peerAddress: '203.0.113.7', trustedProxies })).toBe('trusted_proxies');
+      expect(refusal({ peerAddress: '203.0.113.7', trustedProxies })).toBe(
+        'trusted_proxies'
+      );
     }
   });
 

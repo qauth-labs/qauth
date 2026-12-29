@@ -2,7 +2,10 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import type { TotpCredentials } from '@qauth-labs/fastify-plugin-sign-in-engine';
-import { type ProofOfWorkParams, solveProofOfWork } from '@qauth-labs/shared-interaction-client';
+import {
+  type ProofOfWorkParams,
+  solveProofOfWork,
+} from '@qauth-labs/shared-interaction-client';
 import {
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
@@ -11,7 +14,16 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { base32Encode } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -96,9 +108,10 @@ const STEP_MS = 30_000;
 const POLICY_OFF = Object.freeze({ realm: 'off', client: 'off' }) as Awaited<
   ReturnType<MfaPolicySource['read']>
 >;
-const POLICY_REQUIRED = Object.freeze({ realm: 'required', client: 'off' }) as Awaited<
-  ReturnType<MfaPolicySource['read']>
->;
+const POLICY_REQUIRED = Object.freeze({
+  realm: 'required',
+  client: 'off',
+}) as Awaited<ReturnType<MfaPolicySource['read']>>;
 /** The background tasks of the ports this suite builds: run now, failures dropped. */
 const TASKS: BackgroundTasks = {
   run: (task) => {
@@ -155,7 +168,10 @@ function codeAt(secret: Buffer, at: number, offset = 0): string {
   counter.writeBigUInt64BE(BigInt(Math.floor(at / STEP_MS) + offset));
   const mac = createHmac('sha1', secret).update(counter).digest();
   const at4 = mac.readUInt8(19) & 0x0f;
-  return String((mac.readUInt32BE(at4) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  return String((mac.readUInt32BE(at4) & 0x7fffffff) % 1_000_000).padStart(
+    6,
+    '0'
+  );
 }
 
 /** A six-digit code no step of the window at `at` accepts. */
@@ -191,8 +207,14 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     );
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      const code = 'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      const code =
+        'code' in mail && typeof mail.code === 'string' ? mail.code : undefined;
       mails.set(to, [
         ...(mails.get(to) ?? []),
         { template: mail.template, ...(code === undefined ? {} : { code }) },
@@ -201,7 +223,8 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     };
     // Imported after the boot, as the harness imports the app: the modules
     // read the environment the boot sets, and share the app's instances.
-    const { createInteractionEngines } = await import('./helpers/interaction-engines');
+    const { createInteractionEngines } =
+      await import('./helpers/interaction-engines');
     engines = createInteractionEngines(booted.app, { tasks: TASKS });
   }, 240_000);
 
@@ -268,14 +291,21 @@ describe('TOTP as a second factor (#653, real containers)', () => {
   async function passwordAccount(email = EMAIL): Promise<string> {
     const userId = await registerPasswordAccount(server(), email);
     for (const row of Object.values(clientRows)) {
-      await server().repositories.oauthConsents.upsertGrant(realmId, userId, row, SCOPES);
+      await server().repositories.oauthConsents.upsertGrant(
+        realmId,
+        userId,
+        row,
+        SCOPES
+      );
     }
     return userId;
   }
 
   /** A password account whose address nobody verified. */
   async function unclaimedAccount(email: string): Promise<string> {
-    return registerPasswordAccount(server(), email, E2E_PASSWORD, { emailVerified: false });
+    return registerPasswordAccount(server(), email, E2E_PASSWORD, {
+      emailVerified: false,
+    });
   }
 
   /**
@@ -297,14 +327,20 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const bound = await server().repositories.userCredentials.upsertTotp({
       realmId,
       userId,
-      credentialData: { secret: sealed, last_step: Math.floor(Date.now() / STEP_MS) - 2 },
+      credentialData: {
+        secret: sealed,
+        last_step: Math.floor(Date.now() / STEP_MS) - 2,
+      },
       at: Date.now(),
     });
     expect(bound).toBeDefined();
     if (options.recovery) {
       const issued = await recoveryCodes().issue({ realmId, userId });
-      if (issued === null || issued === 'reset_since') throw new Error('no set issued');
-      expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
+      if (issued === null || issued === 'reset_since')
+        throw new Error('no set issued');
+      expect(
+        await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })
+      ).toBe(true);
     }
     mails.clear();
     return secret;
@@ -313,7 +349,8 @@ describe('TOTP as a second factor (#653, real containers)', () => {
   /** The server's own TOTP port, as the engines build it. */
   async function totpPort(): Promise<TotpCredentials> {
     const { createEngineMailer } = await import('./helpers/engine-mail');
-    const { createServerLadderParts } = await import('./helpers/password-attempts');
+    const { createServerLadderParts } =
+      await import('./helpers/password-attempts');
     const { createServerTotp } = await import('./helpers/totp-sign-in');
     const mailer = createEngineMailer(server(), TASKS);
     return createServerTotp(server(), {
@@ -336,8 +373,14 @@ describe('TOTP as a second factor (#653, real containers)', () => {
   /** The account's TOTP row: its stored data and its disabled mark. */
   async function totpRow(
     userId: string
-  ): Promise<{ credential_data: Record<string, unknown>; disabled_at: unknown } | undefined> {
-    const rows = await query<{ credential_data: Record<string, unknown>; disabled_at: unknown }>(
+  ): Promise<
+    | { credential_data: Record<string, unknown>; disabled_at: unknown }
+    | undefined
+  > {
+    const rows = await query<{
+      credential_data: Record<string, unknown>;
+      disabled_at: unknown;
+    }>(
       `SELECT credential_data, disabled_at FROM user_credentials
         WHERE realm_id = $1 AND user_id = $2 AND provider_type = 'totp'`,
       [realmId, userId]
@@ -349,7 +392,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
@@ -381,7 +426,11 @@ describe('TOTP as a second factor (#653, real containers)', () => {
   }
 
   /** A new sign-in of `email` for `clientId` from `ip`, answered through the password. */
-  async function afterPassword(ip: string, clientId = CLIENT_A, email = EMAIL): Promise<SignIn> {
+  async function afterPassword(
+    ip: string,
+    clientId = CLIENT_A,
+    email = EMAIL
+  ): Promise<SignIn> {
     const jar = new CookieJar();
     const { challenge } = pkcePair();
     const authorized = await server().inject({
@@ -446,9 +495,14 @@ describe('TOTP as a second factor (#653, real containers)', () => {
   }
 
   /** The mails of `template` sent to `to`, once `count` of them went out. */
-  async function mailedWith(to: string, template: string, count: number): Promise<SentMail[]> {
+  async function mailedWith(
+    to: string,
+    template: string,
+    count: number
+  ): Promise<SentMail[]> {
     const deadline = performance.now() + 5_000;
-    const sent = () => (mails.get(to) ?? []).filter((mail) => mail.template === template);
+    const sent = () =>
+      (mails.get(to) ?? []).filter((mail) => mail.template === template);
     while (sent().length < count && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
@@ -472,7 +526,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const key = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${signIn.id}/totp-key`,
-      headers: { 'sec-fetch-site': 'same-origin', cookie: signIn.jar.header() ?? '' },
+      headers: {
+        'sec-fetch-site': 'same-origin',
+        cookie: signIn.jar.header() ?? '',
+      },
     });
     expect(key.statusCode, key.body).toBe(200);
     return base32Decode(key.body.trim());
@@ -489,7 +546,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const signIn = await atTotpStep(IP_A);
     // A code of the previous step: inside the tolerance.
     const code = codeAt(secret, now, -1);
-    const decided = vi.spyOn(await import('./helpers/interaction-engines'), 'decisionOf');
+    const decided = vi.spyOn(
+      await import('./helpers/interaction-engines'),
+      'decisionOf'
+    );
     const done = await answer(signIn, TOTP, { otp: code });
     // The consent is stored: the sign-in leaves for the client at once.
     expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
@@ -508,7 +568,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const again = await atTotpStep(IP_B);
     const refused = await answer(again, TOTP, { otp: code });
     expect(refused.statusCode, refused.body).toBe(303);
-    expect(await read(again.id)).toMatchObject({ step: TOTP, error: 'invalid_credentials' });
+    expect(await read(again.id)).toMatchObject({
+      step: TOTP,
+      error: 'invalid_credentials',
+    });
     expect(await failures(userId)).toBe('1');
   });
 
@@ -522,7 +585,8 @@ describe('TOTP as a second factor (#653, real containers)', () => {
         {
           email: EMAIL,
           identity_proved: true,
-          password_hash: await server().passwordHasher.hashPassword(E2E_PASSWORD),
+          password_hash:
+            await server().passwordHasher.hashPassword(E2E_PASSWORD),
           totp_secret: base32Encode(secret),
         },
       ],
@@ -532,7 +596,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
         KEK: REQUIRED_TEST_ENVIRONMENT['KEK'],
       }
     );
-    expect(report, output).toEqual([{ line: 1, status: 'imported', sub: expect.any(String) }]);
+    expect(report, output).toEqual([
+      { line: 1, status: 'imported', sub: expect.any(String) },
+    ]);
     const { sub } = report[0] as { readonly sub: string };
     await server().repositories.oauthConsents.upsertGrant(
       realmId,
@@ -542,12 +608,19 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     );
 
     const signIn = await atTotpStep(IP_A);
-    const refused = await answer(signIn, TOTP, { otp: wrongCodeAt(secret, now) });
+    const refused = await answer(signIn, TOTP, {
+      otp: wrongCodeAt(secret, now),
+    });
     expect(refused.statusCode, refused.body).toBe(303);
-    expect(await read(signIn.id)).toMatchObject({ step: TOTP, error: 'invalid_credentials' });
+    expect(await read(signIn.id)).toMatchObject({
+      step: TOTP,
+      error: 'invalid_credentials',
+    });
     const taken = await answer(signIn, TOTP, { otp: codeAt(secret, now) });
     expect(taken.statusCode, taken.body).toBe(303);
-    expect((await totpRow(sub))?.credential_data['last_step']).toBe(Math.floor(now / STEP_MS));
+    expect((await totpRow(sub))?.credential_data['last_step']).toBe(
+      Math.floor(now / STEP_MS)
+    );
 
     // The old provider's recovery codes stayed there: the account has none yet.
     expect((await read(signIn.id)).step).toBe(RECOVERY_CODES);
@@ -570,7 +643,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const refused = await answer(a, TOTP, { otp: wrong });
       expect(refused.statusCode, refused.body).toBe(303);
-      expect(await read(a.id)).toMatchObject({ step: TOTP, error: 'invalid_credentials' });
+      expect(await read(a.id)).toMatchObject({
+        step: TOTP,
+        error: 'invalid_credentials',
+      });
     }
     expect(await failures(userId)).toBe('3');
     // A wrong code after a right password is told to the owner, once a day.
@@ -602,11 +678,19 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     // once (#1369).
     const waited = await answer(c, TOTP, { otp: right });
     expect(waited.statusCode, waited.body).toBe(303);
-    expect(String(waited.headers.location).endsWith(`/ui/interaction/${c.id}`)).toBe(true);
+    expect(
+      String(waited.headers.location).endsWith(`/ui/interaction/${c.id}`)
+    ).toBe(true);
     expect(waited.headers['retry-after']).toBeUndefined();
-    expect(await read(c.id)).toMatchObject({ step: TOTP, notice: 'throttled', retryAfter: 1 });
+    expect(await read(c.id)).toMatchObject({
+      step: TOTP,
+      notice: 'throttled',
+      retryAfter: 1,
+    });
     expect(await failures(userId)).toBe('5');
-    expect((await totpRow(userId))?.credential_data['last_step']).toBe(lastStep);
+    expect((await totpRow(userId))?.credential_data['last_step']).toBe(
+      lastStep
+    );
 
     // After it the same right code is taken, and the count is gone.
     now += 2_000;
@@ -616,7 +700,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(await failures(userId)).toBeNull();
     // The code names the step it was read at, which the wait may have left
     // behind by one: that step, within the tolerance, is the one taken.
-    expect((await totpRow(userId))?.credential_data['last_step']).toBe(Math.floor(at / STEP_MS));
+    expect((await totpRow(userId))?.credential_data['last_step']).toBe(
+      Math.floor(at / STEP_MS)
+    );
     // The day's notice went with the first wrong code: none since, but the
     // one of the new browser that signed in (#693).
     await mailedWith(EMAIL, 'new_device', 1);
@@ -640,7 +726,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const first = await afterPassword(IP_A, CLIENT_A, 'totp-bare@example.test');
     expect((await read(first.id)).step).toBe(TOTP);
     await throughChallenge(first, wrongCodeAt(bareSecret, Date.now()));
-    const notArmed = await answer(first, TOTP, { otp: wrongCodeAt(bareSecret, Date.now()) });
+    const notArmed = await answer(first, TOTP, {
+      otp: wrongCodeAt(bareSecret, Date.now()),
+    });
     expect(notArmed.statusCode, notArmed.body).toBe(303);
     expect(await failures(bare)).toBe('100');
     expect((await totpRow(bare))?.disabled_at).toBeNull();
@@ -656,19 +744,27 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     });
     const signIn = await atTotpStep(IP_B);
     await throughChallenge(signIn, wrongCodeAt(secret, Date.now()));
-    const hundredth = await answer(signIn, TOTP, { otp: wrongCodeAt(secret, Date.now()) });
+    const hundredth = await answer(signIn, TOTP, {
+      otp: wrongCodeAt(secret, Date.now()),
+    });
     expect(hundredth.statusCode, hundredth.body).toBe(303);
     expect(await failures(userId)).toBe('100');
     expect((await totpRow(userId))?.disabled_at).not.toBeNull();
     await mailedWith(EMAIL, 'second_factor_disabled', 1);
     // The security log has it too (#693), and nothing for the app that stayed on.
-    const disabled = await query<{ subject_id: string; data: Record<string, unknown> }>(
+    const disabled = await query<{
+      subject_id: string;
+      data: Record<string, unknown>;
+    }>(
       `SELECT subject_id, data FROM events
         WHERE type = 'urn:qauth:event:user.credential_disabled:v1-rc.0' AND realm_id = $1`,
       [realmId]
     );
     expect(disabled).toEqual([
-      { subject_id: userId, data: { type: 'totp', credentialId: expect.any(String) } },
+      {
+        subject_id: userId,
+        data: { type: 'totp', credentialId: expect.any(String) },
+      },
     ]);
 
     // Disabled, it still counts as bound: after the password only a
@@ -688,7 +784,11 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const signIn = await afterPassword(IP_A);
     const offered = await read(signIn.id);
     expect(offered.step).toBe(TOTP_SETUP);
-    expect(offered.params?.[TOTP_SETUP]).toEqual({ algorithm: 'SHA1', digits: 6, period: 30 });
+    expect(offered.params?.[TOTP_SETUP]).toEqual({
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+    });
     // No code stands in for the factor: nothing was mailed.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(mails.get(EMAIL) ?? []).toEqual([]);
@@ -702,7 +802,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     // The Interaction API's QR read (#654): the set-up's otpauth URI drawn on
     // the server as an SVG image, for the owner's browser alone, never kept
     // by a cache, its secret in no URL and not in the image as text.
-    const owner = { 'sec-fetch-site': 'same-origin', cookie: signIn.jar.header() ?? '' };
+    const owner = {
+      'sec-fetch-site': 'same-origin',
+      cookie: signIn.jar.header() ?? '',
+    };
     const personal = await server().inject({
       method: 'GET',
       url: `${INTERACTION_API_PREFIX}/${signIn.id}/personal`,
@@ -711,14 +814,17 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(personal.statusCode, personal.body).toBe(200);
     expect(personal.headers['cache-control']).toBe('no-store');
     const uri = String(
-      (personal.json() as { data: Record<string, Record<string, unknown>> }).data[TOTP_SETUP]?.[
-        'otpauth_uri'
-      ]
+      (personal.json() as { data: Record<string, Record<string, unknown>> })
+        .data[TOTP_SETUP]?.['otpauth_uri']
     );
     expect(uri).toContain(`secret=${base32Encode(secret)}`);
     const qrUrl = `${INTERACTION_API_PREFIX}/${signIn.id}/qr-code`;
     expect(qrUrl).not.toContain(base32Encode(secret));
-    const qr = await server().inject({ method: 'GET', url: qrUrl, headers: owner });
+    const qr = await server().inject({
+      method: 'GET',
+      url: qrUrl,
+      headers: owner,
+    });
     expect(qr.statusCode, qr.body).toBe(200);
     expect(qr.headers['content-type']).toBe('image/svg+xml; charset=utf-8');
     expect(qr.headers['cache-control']).toBe('no-store');
@@ -736,7 +842,11 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(stranger.body).not.toContain('<svg');
     // The key as text, for manual entry without JavaScript: the same rules.
     const keyUrl = `${INTERACTION_API_PREFIX}/${signIn.id}/totp-key`;
-    const key = await server().inject({ method: 'GET', url: keyUrl, headers: owner });
+    const key = await server().inject({
+      method: 'GET',
+      url: keyUrl,
+      headers: owner,
+    });
     expect(key.statusCode, key.body).toBe(200);
     expect(key.headers['content-type']).toBe('text/plain; charset=utf-8');
     expect(key.headers['cache-control']).toBe('no-store');
@@ -750,7 +860,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(keyStranger.body).not.toContain(base32Encode(secret));
 
     // A wrong first code binds nothing.
-    const refused = await answer(signIn, TOTP_SETUP, { otp: wrongCodeAt(secret, Date.now()) });
+    const refused = await answer(signIn, TOTP_SETUP, {
+      otp: wrongCodeAt(secret, Date.now()),
+    });
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await read(signIn.id)).toMatchObject({
       step: TOTP_SETUP,
@@ -763,7 +875,9 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     // A valid one binds it: the account is verified, and the account
     // decides, never a channel (ADR-017 Decision 8, amended 2026-11-08), so
     // no mailed code comes between.
-    const valid = await answer(signIn, TOTP_SETUP, { otp: codeAt(secret, Date.now()) });
+    const valid = await answer(signIn, TOTP_SETUP, {
+      otp: codeAt(secret, Date.now()),
+    });
     expect(valid.statusCode, valid.body).toBe(303);
 
     // Bound now, sealed: the stored secret is the signer's ciphertext.
@@ -777,7 +891,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     // The first binding issues a recovery set; its confirmation completes
     // the sign-in, the first code standing for the TOTP's proof.
     expect((await read(signIn.id)).step).toBe(RECOVERY_CODES);
-    const decided = vi.spyOn(await import('./helpers/interaction-engines'), 'decisionOf');
+    const decided = vi.spyOn(
+      await import('./helpers/interaction-engines'),
+      'decisionOf'
+    );
     const done = await answer(signIn, RECOVERY_CODES, { acknowledged: 'true' });
     // The consent is stored: the sign-in leaves for the client at once.
     expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
@@ -793,8 +910,11 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const userId = await passwordAccount();
     await bindTotp(userId, { recovery: false });
     const issued = await recoveryCodes().issue({ realmId, userId });
-    if (issued === null || issued === 'reset_since') throw new Error('no set issued');
-    expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
+    if (issued === null || issued === 'reset_since')
+      throw new Error('no set issued');
+    expect(
+      await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })
+    ).toBe(true);
     policy = POLICY_REQUIRED;
 
     const signIn = await atTotpStep(IP_A);
@@ -818,8 +938,11 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     const userId = await registerPasswordAccount(server(), EMAIL);
     await bindTotp(userId, { recovery: false });
     const issued = await recoveryCodes().issue({ realmId, userId });
-    if (issued === null || issued === 'reset_since') throw new Error('no set issued');
-    expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
+    if (issued === null || issued === 'reset_since')
+      throw new Error('no set issued');
+    expect(
+      await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })
+    ).toBe(true);
 
     const signIn = await atTotpStep(IP_A);
     const taken = await answer(signIn, RECOVERY_CODE, {
@@ -831,7 +954,10 @@ describe('TOTP as a second factor (#653, real containers)', () => {
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), path).toBe(true);
     const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
     expect(consentId).not.toBe(signIn.id);
-    expect(await read(consentId)).toMatchObject({ step: CONSENT, notice: 'recovery_code_used' });
+    expect(await read(consentId)).toMatchObject({
+      step: CONSENT,
+      notice: 'recovery_code_used',
+    });
     expect(await read(consentId)).not.toHaveProperty('notice');
     await mailedWith(EMAIL, 'recovery_code_used', 1);
   });

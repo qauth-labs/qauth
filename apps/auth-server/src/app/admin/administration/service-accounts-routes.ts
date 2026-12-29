@@ -1,12 +1,21 @@
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { serviceAccountAuditState, switchServiceAccount } from '../../helpers/admin-administration';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  serviceAccountAuditState,
+  switchServiceAccount,
+} from '../../helpers/admin-administration';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { requestClassification } from '../../plugins/admin-operations';
 import { pathIdSchema } from '../path-id';
 import {
@@ -60,7 +69,10 @@ const ENABLE_PATH = `${SERVICE_ACCOUNT_PATH}/enable`;
 const SERVICE_ACCOUNT_LIST = 'admin.serviceAccounts';
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const serviceAccountParams = z.object({ realmId: pathIdSchema, serviceAccountId: pathIdSchema });
+const serviceAccountParams = z.object({
+  realmId: pathIdSchema,
+  serviceAccountId: pathIdSchema,
+});
 
 const noBody = (id: string) =>
   z
@@ -88,7 +100,11 @@ async function clientIdOf(
   clientRowId: string,
   tx: Transaction
 ): Promise<string> {
-  const client = await request.server.repositories.oauthClients.findById(realmId, clientRowId, tx);
+  const client = await request.server.repositories.oauthClients.findById(
+    realmId,
+    clientRowId,
+    tx
+  );
   return client?.clientId ?? '';
 }
 
@@ -99,9 +115,16 @@ async function serviceAccountById(
   id: string,
   tx: Transaction
 ): Promise<ServiceAccountRepresentation> {
-  const account = await request.server.repositories.serviceAccounts.findById(realmId, id, tx);
+  const account = await request.server.repositories.serviceAccounts.findById(
+    realmId,
+    id,
+    tx
+  );
   if (account === undefined) throw new NotFoundError('ServiceAccount', id);
-  return serviceAccountOf(account, await clientIdOf(request, realmId, account.clientId, tx));
+  return serviceAccountOf(
+    account,
+    await clientIdOf(request, realmId, account.clientId, tx)
+  );
 }
 
 type ServiceAccountOperations = Partial<
@@ -143,7 +166,10 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
         const realm = requestAdminCaller(request).targetRealm;
         assertOperatorRealm(realm);
         const tx = adminTransaction(request);
-        const accounts = await request.server.repositories.serviceAccounts.list(realm.id, tx);
+        const accounts = await request.server.repositories.serviceAccounts.list(
+          realm.id,
+          tx
+        );
         const { limit, cursor } = request.query;
         const page = await readPage(
           {
@@ -155,7 +181,10 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
               id: account.id,
             }),
             item: async (account) =>
-              serviceAccountOf(account, await clientIdOf(request, realm.id, account.clientId, tx)),
+              serviceAccountOf(
+                account,
+                await clientIdOf(request, realm.id, account.clientId, tx)
+              ),
           },
           async ({ limit: take, after }) =>
             accounts
@@ -200,24 +229,31 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
         // the unit tests import the routes without one.
         const { systemClientId } = await import('../../helpers/oauth-client');
         const { name, client_id: clientId, jwks, jwksUri } = request.body;
-        const created = await request.server.repositories.serviceAccounts.create(
-          {
-            realmId: realm.id,
-            name,
-            clientId,
-            ...(jwks === undefined ? {} : { jwks }),
-            ...(jwksUri === undefined ? {} : { jwksUri }),
-            createdBy: caller.userId,
-            reservedClientIds: [systemClientId()],
-          },
-          tx
+        const created =
+          await request.server.repositories.serviceAccounts.create(
+            {
+              realmId: realm.id,
+              name,
+              clientId,
+              ...(jwks === undefined ? {} : { jwks }),
+              ...(jwksUri === undefined ? {} : { jwksUri }),
+              createdBy: caller.userId,
+              reservedClientIds: [systemClientId()],
+            },
+            tx
+          );
+        const representation = serviceAccountOf(
+          created.serviceAccount,
+          created.client.clientId
         );
-        const representation = serviceAccountOf(created.serviceAccount, created.client.clientId);
         recordAdminChange(request, {
           change: {
             before: null,
             after: {
-              ...serviceAccountAuditState(created.serviceAccount, created.serviceAccount.enabled),
+              ...serviceAccountAuditState(
+                created.serviceAccount,
+                created.serviceAccount.enabled
+              ),
               clientId: created.client.clientId,
             },
           },
@@ -272,19 +308,36 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
           request.params.serviceAccountId,
           tx
         );
-        if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+        if (
+          administrationStateVersion(state) !==
+          requestClassification(request).stateVersion
+        ) {
           throw new PreconditionFailedError({ operation: remove.id });
         }
-        await refuseTrustedServiceAccountDeletion(request.server, realm, state, tx);
+        await refuseTrustedServiceAccountDeletion(
+          request.server,
+          realm,
+          state,
+          tx
+        );
         if (state.account !== null) {
           // Through `service_accounts_delete` (migration 0096).
-          if (!(await request.server.repositories.serviceAccounts.delete(realm.id, state.id, tx))) {
+          if (
+            !(await request.server.repositories.serviceAccounts.delete(
+              realm.id,
+              state.id,
+              tx
+            ))
+          ) {
             throw new PreconditionFailedError({ operation: remove.id });
           }
           recordAdminChange(request, {
             change: {
               before: {
-                ...serviceAccountAuditState(state.account, state.account.enabled),
+                ...serviceAccountAuditState(
+                  state.account,
+                  state.account.enabled
+                ),
                 clientId: state.account.clientId,
                 liveGrants: state.account.grants.length,
               },
@@ -308,7 +361,9 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
     schema: {
       ...operationSchemaExtensions(operation),
       ...common,
-      summary: enabled ? 'Enable a service account' : 'Disable a service account',
+      summary: enabled
+        ? 'Enable a service account'
+        : 'Disable a service account',
       description: enabled
         ? 'Enables a disabled service account again: it gets tokens again, with the admin roles it holds; no token issued before it was disabled comes back. One enabled already is answered as it is. A security operation: it needs serviceAccounts.security and an approval. 404 for a service account the operator realm does not hold, and for any realm but the operator realm.'
         : 'Disables a service account and its account: it gets no token, and its tokens make no admin call, from the next request on. One disabled already is answered as it is. A security operation: it needs serviceAccounts.security and an approval. 404 for a service account the operator realm does not hold, and for any realm but the operator realm.',
@@ -316,7 +371,9 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
       params: serviceAccountParams,
       headers: stateIfMatchHeaders,
       body: noBody(
-        enabled ? 'AdminServiceAccountEnableRequest' : 'AdminServiceAccountDisableRequest'
+        enabled
+          ? 'AdminServiceAccountEnableRequest'
+          : 'AdminServiceAccountDisableRequest'
       ),
       response: { 200: serviceAccountSchema },
     },
@@ -331,9 +388,18 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
   ): Promise<ServiceAccountRepresentation> => {
     const realm = requestAdminCaller(request).targetRealm;
     const tx = adminTransaction(request);
-    const state = await readServiceAccountState(request.server, realm, serviceAccountId, tx);
-    if (state.account === null) throw new NotFoundError('ServiceAccount', serviceAccountId);
-    if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+    const state = await readServiceAccountState(
+      request.server,
+      realm,
+      serviceAccountId,
+      tx
+    );
+    if (state.account === null)
+      throw new NotFoundError('ServiceAccount', serviceAccountId);
+    if (
+      administrationStateVersion(state) !==
+      requestClassification(request).stateVersion
+    ) {
       throw new PreconditionFailedError({ operation: operation.id });
     }
     const { change } = await switchServiceAccount(
@@ -343,7 +409,8 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
       enabled,
       tx
     );
-    if (change !== null) recordAdminChange(request, { change, annotations: {} } as AdminChange);
+    if (change !== null)
+      recordAdminChange(request, { change, annotations: {} } as AdminChange);
     reply.header('cache-control', 'no-store');
     return serviceAccountById(request, realm.id, state.id, tx);
   };
@@ -351,14 +418,26 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
   if (operations.disable !== undefined) {
     const disable = operations.disable;
     typed.post(DISABLE_PATH, switchOptions(disable, false), (request, reply) =>
-      switchAccount(request, reply, request.params.serviceAccountId, disable, false)
+      switchAccount(
+        request,
+        reply,
+        request.params.serviceAccountId,
+        disable,
+        false
+      )
     );
   }
 
   if (operations.enable !== undefined) {
     const enable = operations.enable;
     typed.post(ENABLE_PATH, switchOptions(enable, true), (request, reply) =>
-      switchAccount(request, reply, request.params.serviceAccountId, enable, true)
+      switchAccount(
+        request,
+        reply,
+        request.params.serviceAccountId,
+        enable,
+        true
+      )
     );
   }
 }

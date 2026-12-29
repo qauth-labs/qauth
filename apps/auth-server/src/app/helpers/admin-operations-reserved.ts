@@ -117,7 +117,12 @@ const reserve = (
   source: string,
   description: string
 ): ReservedOperation =>
-  Object.freeze({ id, effects: Object.freeze([...effects]), source, description });
+  Object.freeze({
+    id,
+    effects: Object.freeze([...effects]),
+    source,
+    description,
+  });
 
 /** An entry whose request decides what the operation needs: it may `classify`, and must meet `vectors`. */
 const reserveRequestDependent = (
@@ -132,7 +137,9 @@ const reserveRequestDependent = (
     ...reserve(id, effects, source, description),
     requestDependent: true as const,
     vectors: frozen([...vectors]),
-    ...(options.selfProtecting === true ? { selfProtecting: true as const } : {}),
+    ...(options.selfProtecting === true
+      ? { selfProtecting: true as const }
+      : {}),
   });
 
 /**
@@ -146,10 +153,16 @@ const reserveSelfProtecting = (
   source: string,
   description: string
 ): ReservedOperation =>
-  Object.freeze({ ...reserve(id, effects, source, description), selfProtecting: true as const });
+  Object.freeze({
+    ...reserve(id, effects, source, description),
+    selfProtecting: true as const,
+  });
 
 /** A merge patch of the resource at `params`, as `classify` sees it. */
-const patch = (params: Record<string, string>, body: Record<string, unknown>) => ({
+const patch = (
+  params: Record<string, string>,
+  body: Record<string, unknown>
+) => ({
   method: 'PATCH',
   params,
   query: {},
@@ -167,15 +180,25 @@ const CLIENT = { ...REALM, clientId: '00000000-0000-4000-8000-000000000002' };
  * schema the release ships.
  */
 const REALM_POLICIES = (() => {
-  const document = defaultsFromEnv({}) as unknown as Record<string, Record<string, unknown>>;
-  document['password'] = { ...document['password'], minLength: 15, minScore: 3 };
+  const document = defaultsFromEnv({}) as unknown as Record<
+    string,
+    Record<string, unknown>
+  >;
+  document['password'] = {
+    ...document['password'],
+    minLength: 15,
+    minScore: 3,
+  };
   document['bruteForce'] = { maxAttempts: 3, lockoutSeconds: 3_600 };
   document['tokens'] = {
     ...document['tokens'],
     accessTokenLifespanSeconds: 900,
     refreshTokenLifespanSeconds: 604800,
   };
-  document['posture'] = { ...document['posture'], maxEnvironmentLaxity: 'production' };
+  document['posture'] = {
+    ...document['posture'],
+    maxEnvironmentLaxity: 'production',
+  };
   document['registration'] = {
     ...document['registration'],
     dynamicRegistrationAllowedScopes: ['openid'],
@@ -200,7 +223,10 @@ const REALM_POLICIES = (() => {
     passkeyFirst: true,
     stepUp: { freshSignInSeconds: 60 },
   };
-  document['admin'] = { ...document['admin'], twoAdminMandatoryOperations: ['keys.rotate'] };
+  document['admin'] = {
+    ...document['admin'],
+    twoAdminMandatoryOperations: ['keys.rotate'],
+  };
   return {
     version: 7,
     policies: toRealmPoliciesRepresentation(document, ['mail.smtp.password']),
@@ -236,7 +262,13 @@ const CLIENT_STATE = {
   responseTypes: ['code'],
   tokenEndpointAuthMethod: 'private_key_jwt',
   jwks: {
-    keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU' }],
+    keys: [
+      {
+        kty: 'OKP',
+        crv: 'Ed25519',
+        x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
+      },
+    ],
   },
   jwksUri: null,
   requirePkce: true,
@@ -276,13 +308,23 @@ const policyCase = (
   name: string,
   body: Record<string, unknown>,
   effects: readonly SecurityEffect[]
-): ReservedVector => ({ name, request: patch(REALM, body), state: REALM_POLICIES, effects });
+): ReservedVector => ({
+  name,
+  request: patch(REALM, body),
+  state: REALM_POLICIES,
+  effects,
+});
 
 const clientCase = (
   name: string,
   body: Record<string, unknown>,
   effects: readonly SecurityEffect[]
-): ReservedVector => ({ name, request: patch(CLIENT, body), state: CLIENT_STATE, effects });
+): ReservedVector => ({
+  name,
+  request: patch(CLIENT, body),
+  state: CLIENT_STATE,
+  effects,
+});
 
 /** The digest each import case's request names, and its plan carries. */
 const IMPORT_DIGEST = 'reservedImportCaseDigest0000000000000000000';
@@ -301,7 +343,11 @@ const importChange = (change: {
   effects: [...change.effects],
   direction: 'loosening',
   class: 'security',
-  permissions: [change.section === 'policies' ? 'realms.policies.security' : 'clients.security'],
+  permissions: [
+    change.section === 'policies'
+      ? 'realms.policies.security'
+      : 'clients.security',
+  ],
   scopes: ['qauth:admin:security'],
   secret: false,
   environmentBound: false,
@@ -324,7 +370,11 @@ const importCase = (
     method: 'POST',
     params: REALM,
     query: {},
-    body: { mode: 'apply', file: { realm: 'example', ...file }, planDigest: IMPORT_DIGEST },
+    body: {
+      mode: 'apply',
+      file: { realm: 'example', ...file },
+      planDigest: IMPORT_DIGEST,
+    },
   },
   state: {
     realmId: REALM.realmId,
@@ -542,40 +592,56 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       // retention cannot be switched off (admin events keep at least 90
       // days), and the session cap is off by default, so "removes the cap"
       // has no case against the default policies.
-      policyCase('lowers the password minimum length', { password: { minLength: 8 } }, [
+      policyCase(
+        'lowers the password minimum length',
+        { password: { minLength: 8 } },
+        ['credential-path']
+      ),
+      policyCase('lowers the password score', { password: { minScore: 1 } }, [
         'credential-path',
       ]),
-      policyCase('lowers the password score', { password: { minScore: 1 } }, ['credential-path']),
       policyCase(
         'allows more wrong passwords before the wait',
         { bruteForce: { maxAttempts: 5 } },
         ['credential-path']
       ),
-      policyCase('shortens the longest wait', { bruteForce: { lockoutSeconds: 900 } }, [
+      policyCase(
+        'shortens the longest wait',
+        { bruteForce: { lockoutSeconds: 900 } },
+        ['credential-path']
+      ),
+      policyCase('lets anyone sign up', { accounts: { allowSignUp: true } }, [
         'credential-path',
       ]),
-      policyCase('lets anyone sign up', { accounts: { allowSignUp: true } }, ['credential-path']),
       // #696 registered the sign-in policy.
-      policyCase('lowers the MFA policy', { signIn: { mfa: 'optional' } }, ['credential-path']),
+      policyCase('lowers the MFA policy', { signIn: { mfa: 'optional' } }, [
+        'credential-path',
+      ]),
       policyCase(
         'allows another sign-in method',
         { signIn: { methods: ['passkey', 'password'] } },
         ['credential-path']
       ),
-      policyCase('switches passkey-first off', { signIn: { passkeyFirst: false } }, [
-        'credential-path',
-      ]),
+      policyCase(
+        'switches passkey-first off',
+        { signIn: { passkeyFirst: false } },
+        ['credential-path']
+      ),
       policyCase(
         'lengthens the step-up window',
         { signIn: { stepUp: { freshSignInSeconds: 600 } } },
         ['credential-path']
       ),
-      policyCase('lengthens the new-factor window', { accounts: { newFactorWindowDays: 30 } }, [
-        'credential-path',
-      ]),
-      policyCase('shortens the new-factor window', { accounts: { newFactorWindowDays: 1 } }, [
-        'credential-path',
-      ]),
+      policyCase(
+        'lengthens the new-factor window',
+        { accounts: { newFactorWindowDays: 30 } },
+        ['credential-path']
+      ),
+      policyCase(
+        'shortens the new-factor window',
+        { accounts: { newFactorWindowDays: 1 } },
+        ['credential-path']
+      ),
       policyCase(
         'raises the environment ceiling',
         { posture: { maxEnvironmentLaxity: 'development' } },
@@ -591,15 +657,21 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         { tokens: { refreshTokenLifespanSeconds: 2592000 } },
         ['posture-loosening']
       ),
-      policyCase('lengthens the session lifetime', { sessions: { maxLifespanSeconds: 604800 } }, [
-        'posture-loosening',
-      ]),
-      policyCase('shortens user-event retention', { retention: { userEventDays: 30 } }, [
-        'posture-loosening',
-      ]),
-      policyCase('shortens audit-event retention', { retention: { adminEventDays: 90 } }, [
-        'posture-loosening',
-      ]),
+      policyCase(
+        'lengthens the session lifetime',
+        { sessions: { maxLifespanSeconds: 604800 } },
+        ['posture-loosening']
+      ),
+      policyCase(
+        'shortens user-event retention',
+        { retention: { userEventDays: 30 } },
+        ['posture-loosening']
+      ),
+      policyCase(
+        'shortens audit-event retention',
+        { retention: { adminEventDays: 90 } },
+        ['posture-loosening']
+      ),
       policyCase(
         'gives a field its looser default',
         { registration: { cimd: { trustPolicy: null } } },
@@ -607,7 +679,11 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       ),
       policyCase(
         'widens the scopes dynamic registration allows',
-        { registration: { dynamicRegistrationAllowedScopes: ['openid', 'offline_access'] } },
+        {
+          registration: {
+            dynamicRegistrationAllowedScopes: ['openid', 'offline_access'],
+          },
+        },
         ['token-content']
       ),
       policyCase(
@@ -620,20 +696,26 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         { registration: { cimd: { deniedDomains: [] } } },
         ['token-content']
       ),
-      policyCase('changes the mail transport', { mail: { provider: 'resend' } }, [
-        'credential-path',
-      ]),
+      policyCase(
+        'changes the mail transport',
+        { mail: { provider: 'resend' } },
+        ['credential-path']
+      ),
       policyCase(
         'sets the SMTP password',
         { mail: { smtp: { password: { sealed: 'v1.k.aXY.Y2lwaGVydGV4dA' } } } },
         ['credential-path']
       ),
-      policyCase('clears the SMTP password', { mail: { smtp: { password: null } } }, [
-        'credential-path',
-      ]),
-      policyCase('changes the two-admin set', { admin: { twoAdminMandatoryOperations: [] } }, [
-        'administration',
-      ]),
+      policyCase(
+        'clears the SMTP password',
+        { mail: { smtp: { password: null } } },
+        ['credential-path']
+      ),
+      policyCase(
+        'changes the two-admin set',
+        { admin: { twoAdminMandatoryOperations: [] } },
+        ['administration']
+      ),
     ]
   ),
 
@@ -652,7 +734,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     [
       clientCase(
         'adds a redirect URI',
-        { redirectUris: ['https://app.example/callback', 'https://other.example/callback'] },
+        {
+          redirectUris: [
+            'https://app.example/callback',
+            'https://other.example/callback',
+          ],
+        },
         ['token-content']
       ),
       // OpenID Connect RP-Initiated Logout 1.0 §3.1 (#675): no token goes
@@ -683,21 +770,30 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         },
         ['token-content']
       ),
-      clientCase('replaces the JWKS', { jwks: { keys: [] } }, ['token-content']),
+      clientCase('replaces the JWKS', { jwks: { keys: [] } }, [
+        'token-content',
+      ]),
       clientCase(
         'moves the keys to a JWKS URI',
         { jwks: null, jwksUri: 'https://keys.example/jwks.json' },
         ['token-content']
       ),
-      clientCase('switches PKCE off', { requirePkce: false }, ['posture-loosening']),
-      clientCase('switches DPoP binding off', { dpopBoundAccessTokens: false }, [
+      clientCase('switches PKCE off', { requirePkce: false }, [
         'posture-loosening',
       ]),
+      clientCase(
+        'switches DPoP binding off',
+        { dpopBoundAccessTokens: false },
+        ['posture-loosening']
+      ),
       // ADR-017 Decision 2 (#631): the first guess's `firstParty: true`, as
       // the representation #632 ships names first-party trust.
       clientCase(
         'makes the client first-party',
-        { firstPartyProfile: 'web_redirect', firstPartyReason: 'The operator runs the app.' },
+        {
+          firstPartyProfile: 'web_redirect',
+          firstPartyReason: 'The operator runs the app.',
+        },
         ['token-content']
       ),
       {
@@ -712,7 +808,11 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       },
       // ADR-019 Decision 6 (#593): the domain every screen shows first for the
       // client, above the name it declares.
-      clientCase('sets the verified domain', { verifiedDomain: 'app.example' }, ['token-content']),
+      clientCase(
+        'sets the verified domain',
+        { verifiedDomain: 'app.example' },
+        ['token-content']
+      ),
       {
         name: 'changes the verified domain',
         request: patch(CLIENT, { verifiedDomain: 'other.example' }),
@@ -728,35 +828,53 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       },
       {
         name: 'widens the client_credentials scope list',
-        request: patch(CLIENT, { clientCredentialsScopes: ['ssf:stream', 'notes:read'] }),
+        request: patch(CLIENT, {
+          clientCredentialsScopes: ['ssf:stream', 'notes:read'],
+        }),
         state: { ...CLIENT_STATE, clientCredentialsScopes: ['ssf:stream'] },
         effects: ['token-content'],
       },
-      clientCase('loosens the environment', { environment: 'development' }, ['posture-loosening']),
+      clientCase('loosens the environment', { environment: 'development' }, [
+        'posture-loosening',
+      ]),
       // Cases #632 adds, in the representation it ships.
       clientCase(
         'adds a grant type',
-        { grantTypes: ['authorization_code', 'refresh_token', 'client_credentials'] },
+        {
+          grantTypes: [
+            'authorization_code',
+            'refresh_token',
+            'client_credentials',
+          ],
+        },
         ['token-content']
       ),
-      clientCase('makes the client an agent', { isAgent: true }, ['token-content']),
-      clientCase('gives an agent a mode', { maxAgentMode: 'exec' }, ['token-content']),
+      clientCase('makes the client an agent', { isAgent: true }, [
+        'token-content',
+      ]),
+      clientCase('gives an agent a mode', { maxAgentMode: 'exec' }, [
+        'token-content',
+      ]),
       clientCase(
         'adds a scope of the qauth: namespace',
         { scopes: ['openid', 'notes:read', 'qauth:admin:read'] },
         ['token-content']
       ),
-      clientCase('lengthens the access-token lifetime', { accessTokenLifespanSeconds: 600 }, [
-        'posture-loosening',
-      ]),
+      clientCase(
+        'lengthens the access-token lifetime',
+        { accessTokenLifespanSeconds: 600 },
+        ['posture-loosening']
+      ),
       clientCase(
         "gives the refresh-token lifetime back to the realm's",
         { refreshTokenLifespanSeconds: null },
         ['posture-loosening']
       ),
-      clientCase('raises the introspection budget', { introspectionRateLimit: 6000 }, [
-        'posture-loosening',
-      ]),
+      clientCase(
+        'raises the introspection budget',
+        { introspectionRateLimit: 6000 },
+        ['posture-loosening']
+      ),
       clientCase(
         "gives the introspection budget back to the deployment's",
         { introspectionRateLimit: null },
@@ -771,14 +889,19 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       },
       {
         name: 'allows a client another sign-in method',
-        request: patch(CLIENT, { signInPolicy: { methods: ['passkey', 'password'] } }),
+        request: patch(CLIENT, {
+          signInPolicy: { methods: ['passkey', 'password'] },
+        }),
         state: { ...CLIENT_STATE, signInPolicy: OWN_SIGN_IN_POLICY },
         effects: ['credential-path'],
       },
       {
         name: 'asks for MFA on a client while lengthening its step-up window',
         request: patch(CLIENT, {
-          signInPolicy: { mfa: 'required', stepUp: { freshSignInSeconds: 300 } },
+          signInPolicy: {
+            mfa: 'required',
+            stepUp: { freshSignInSeconds: 300 },
+          },
         }),
         state: { ...CLIENT_STATE, signInPolicy: OWN_SIGN_IN_POLICY },
         effects: ['credential-path'],
@@ -824,7 +947,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #518`,
     "Rotate a client's registration access token (RFC 7592), returned once to the admin who rotates it."
   ),
-  reserve('clients.delete', ['token-content'], `${ADR_019}, #518, #632`, 'Delete a client.'),
+  reserve(
+    'clients.delete',
+    ['token-content'],
+    `${ADR_019}, #518, #632`,
+    'Delete a client.'
+  ),
   reserve(
     'scopes.create',
     ['token-content'],
@@ -893,9 +1021,24 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #683, #1324`,
     'Delete a role, realm or client role, with every assignment of it.'
   ),
-  reserve('groups.create', ['token-content'], `${ADR_019}, #683`, 'Define a group.'),
-  reserve('groups.update', ['token-content'], `${ADR_019}, #683`, 'Change a group.'),
-  reserve('groups.delete', ['token-content'], `${ADR_019}, #683`, 'Delete a group.'),
+  reserve(
+    'groups.create',
+    ['token-content'],
+    `${ADR_019}, #683`,
+    'Define a group.'
+  ),
+  reserve(
+    'groups.update',
+    ['token-content'],
+    `${ADR_019}, #683`,
+    'Change a group.'
+  ),
+  reserve(
+    'groups.delete',
+    ['token-content'],
+    `${ADR_019}, #683`,
+    'Delete a group.'
+  ),
   reserve(
     'groups.roles.assign',
     ['token-content'],
@@ -980,14 +1123,24 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #538`,
     "Send a finished delivery of a webhook subscription's event to its destination again, and to no other."
   ),
-  reserve('ssfStreams.create', ['token-content'], '#537', 'Add a Shared Signals stream.'),
+  reserve(
+    'ssfStreams.create',
+    ['token-content'],
+    '#537',
+    'Add a Shared Signals stream.'
+  ),
   reserve(
     'ssfStreams.update',
     ['token-content'],
     '#537',
     "Change a Shared Signals stream's destination."
   ),
-  reserve('ssfStreams.delete', ['token-content'], '#537', 'Remove a Shared Signals stream.'),
+  reserve(
+    'ssfStreams.delete',
+    ['token-content'],
+    '#537',
+    'Remove a Shared Signals stream.'
+  ),
 
   // issue-for-other: a token or session for someone other than the caller.
   reserve(
@@ -1005,7 +1158,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #679, #521`,
     'Create an admin account.'
   ),
-  reserve('admins.delete', ['administration'], `${ADR_019}, #679`, 'Remove an admin account.'),
+  reserve(
+    'admins.delete',
+    ['administration'],
+    `${ADR_019}, #679`,
+    'Remove an admin account.'
+  ),
   reserveSelfProtecting(
     'admins.credentials.update',
     ['administration', 'credential-path'],
@@ -1090,7 +1248,10 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         name: 'retires a secret of a client that obtains admin tokens',
         request: {
           method: 'DELETE',
-          params: { ...CLIENT, secretId: '00000000-0000-4000-8000-000000000003' },
+          params: {
+            ...CLIENT,
+            secretId: '00000000-0000-4000-8000-000000000003',
+          },
           query: {},
           body: {},
         },
@@ -1126,7 +1287,10 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
           clients: [
             {
               ...IMPORT_CLIENT,
-              redirect_uris: ['https://app.example/callback', 'https://other.example/callback'],
+              redirect_uris: [
+                'https://app.example/callback',
+                'https://other.example/callback',
+              ],
             },
           ],
         },
@@ -1136,7 +1300,10 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
           path: 'redirect_uris',
           op: 'update',
           before: ['https://app.example/callback'],
-          after: ['https://app.example/callback', 'https://other.example/callback'],
+          after: [
+            'https://app.example/callback',
+            'https://other.example/callback',
+          ],
           effects: ['token-content'],
         })
       ),

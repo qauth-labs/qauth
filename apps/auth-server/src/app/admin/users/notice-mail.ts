@@ -34,7 +34,10 @@ async function mockTransportSends(): Promise<boolean> {
  * key, and refuses an invitation with an address rather than create an
  * account whose one mail cannot go (#1322). Logged without a value.
  */
-export async function realmCanMail(request: FastifyRequest, realmId: string): Promise<boolean> {
+export async function realmCanMail(
+  request: FastifyRequest,
+  realmId: string
+): Promise<boolean> {
   if (!request.server.hasDecorator('emailService')) return false;
   try {
     return await request.server.emailService.canSend(realmId, {

@@ -36,10 +36,16 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
   });
 
   it('keeps the issuer the baseline had', async () => {
-    expect(baseUrl, 'the new build runs with the baseline’s issuer').toBe(state.baseUrl);
-    const response = await fetch(serverPath(baseUrl, '/.well-known/openid-configuration'));
+    expect(baseUrl, 'the new build runs with the baseline’s issuer').toBe(
+      state.baseUrl
+    );
+    const response = await fetch(
+      serverPath(baseUrl, '/.well-known/openid-configuration')
+    );
     expect(response.status).toBe(200);
-    expect(((await response.json()) as Record<string, unknown>)['issuer']).toBe(state.baseUrl);
+    expect(((await response.json()) as Record<string, unknown>)['issuer']).toBe(
+      state.baseUrl
+    );
   });
 
   it('introspects the old access token as active until it expires', async () => {
@@ -48,7 +54,11 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
       state.tokens.accessTokenExpiresAt,
       `the access token expired ${now - state.tokens.accessTokenExpiresAt} s before this check, so the job took longer than the token lifetime`
     ).toBeGreaterThan(now);
-    const introspection = await introspect(baseUrl, state.appClient, state.tokens.accessToken);
+    const introspection = await introspect(
+      baseUrl,
+      state.appClient,
+      state.tokens.accessToken
+    );
     expect(introspection['active'], JSON.stringify(introspection)).toBe(true);
     expect(introspection['sub']).toBe(state.endUser.userId);
     expect(introspection['client_id']).toBe(state.appClient.clientId);
@@ -56,22 +66,38 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
   });
 
   it('signs both users in with their old passwords', async () => {
-    const developer = await passwordLogin(baseUrl, state.developer.email, state.developer.password);
+    const developer = await passwordLogin(
+      baseUrl,
+      state.developer.email,
+      state.developer.password
+    );
     expect(developer.userId).toBe(state.developer.userId);
-    const endUser = await passwordLogin(baseUrl, state.endUser.email, state.endUser.password);
+    const endUser = await passwordLogin(
+      baseUrl,
+      state.endUser.email,
+      state.endUser.password
+    );
     expect(endUser.userId).toBe(state.endUser.userId);
   });
 
   it('lists the consent the end user granted', async () => {
-    const endUser = await passwordLogin(baseUrl, state.endUser.email, state.endUser.password);
+    const endUser = await passwordLogin(
+      baseUrl,
+      state.endUser.email,
+      state.endUser.password
+    );
     const consents = await listConsents(baseUrl, {
       email: state.endUser.email,
       password: state.endUser.password,
       accessToken: endUser.accessToken,
     });
-    const consent = consents.find((row) => row.clientId === state.consent.clientId);
+    const consent = consents.find(
+      (row) => row.clientId === state.consent.clientId
+    );
     expect(consent, `the consents: ${JSON.stringify(consents)}`).toBeDefined();
-    expect([...(consent?.scopes ?? [])].sort()).toEqual([...state.consent.scopes].sort());
+    expect([...(consent?.scopes ?? [])].sort()).toEqual(
+      [...state.consent.scopes].sort()
+    );
   });
 
   it('honours the consent in the hosted sign-in: the end user is not asked again', async () => {
@@ -86,7 +112,10 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
       state: randomBytes(16).toString('base64url'),
       nonce: randomBytes(16).toString('base64url'),
     });
-    expect(authorization.consented, 'the stored consent covers the same scopes').toBe(false);
+    expect(
+      authorization.consented,
+      'the stored consent covers the same scopes'
+    ).toBe(false);
   });
 
   it('answers the page of a sign-in begun on an old release with 404: it starts again from the app', async () => {
@@ -97,7 +126,9 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
       const response = await fetch(serverPath(baseUrl, '/ui/login'), {
         method,
         redirect: 'manual',
-        ...(method === 'POST' ? { body: new URLSearchParams({ return_to: '/' }) } : {}),
+        ...(method === 'POST'
+          ? { body: new URLSearchParams({ return_to: '/' }) }
+          : {}),
       });
       await response.body?.cancel();
       expect(response.status, `${method} /ui/login`).toBe(404);
@@ -105,10 +136,21 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
   });
 
   it('lists the API key and verifies it against the stored hash', async () => {
-    const developer = await passwordLogin(baseUrl, state.developer.email, state.developer.password);
-    const keys = await listApiKeys(baseUrl, developer.accessToken, state.devClient.id);
+    const developer = await passwordLogin(
+      baseUrl,
+      state.developer.email,
+      state.developer.password
+    );
+    const keys = await listApiKeys(
+      baseUrl,
+      developer.accessToken,
+      state.devClient.id
+    );
     const listed = keys.find((key) => key['id'] === state.apiKey.id);
-    expect(listed, `GET /api/clients/:id/api-keys: ${JSON.stringify(keys)}`).toBeDefined();
+    expect(
+      listed,
+      `GET /api/clients/:id/api-keys: ${JSON.stringify(keys)}`
+    ).toBeDefined();
     expect(listed?.['prefix']).toBe(state.apiKey.prefix);
     expect(listed?.['last4']).toBe(state.apiKey.last4);
     expect(listed?.['revokedAt'] ?? null).toBeNull();
@@ -118,19 +160,40 @@ describe('after the upgrade, the data the baseline wrote still works', () => {
     expect(stored?.id).toBe(state.apiKey.id);
     expect(stored?.clientRowId).toBe(state.devClient.id);
     expect(stored?.revoked).toBe(false);
-    expect(stored?.verifies, 'the plaintext verifies against the stored argon2id hash').toBe(true);
+    expect(
+      stored?.verifies,
+      'the plaintext verifies against the stored argon2id hash'
+    ).toBe(true);
   });
 
   it('rotates the old refresh token, and refuses it once rotated', async () => {
-    const rotated = await refresh(baseUrl, state.appClient, state.tokens.refreshToken);
-    expect(rotated.refreshToken, 'the rotation issues a refresh token').toBeTruthy();
+    const rotated = await refresh(
+      baseUrl,
+      state.appClient,
+      state.tokens.refreshToken
+    );
+    expect(
+      rotated.refreshToken,
+      'the rotation issues a refresh token'
+    ).toBeTruthy();
     expect(rotated.refreshToken).not.toBe(state.tokens.refreshToken);
-    const introspection = await introspect(baseUrl, state.appClient, rotated.accessToken);
+    const introspection = await introspect(
+      baseUrl,
+      state.appClient,
+      rotated.accessToken
+    );
     expect(introspection['active'], JSON.stringify(introspection)).toBe(true);
     expect(introspection['sub']).toBe(state.endUser.userId);
 
-    const replay = await refusedRefresh(baseUrl, state.appClient, state.tokens.refreshToken);
-    expect(replay, 'a rotated refresh token is refused (RFC 9700 §4.14.2)').toEqual({
+    const replay = await refusedRefresh(
+      baseUrl,
+      state.appClient,
+      state.tokens.refreshToken
+    );
+    expect(
+      replay,
+      'a rotated refresh token is refused (RFC 9700 §4.14.2)'
+    ).toEqual({
       status: 400,
       error: 'invalid_grant',
     });

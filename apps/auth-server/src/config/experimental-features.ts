@@ -27,18 +27,20 @@ export type ExperimentalSwitchConfig = Pick<
  * One reader per built server item. The type names every built server item
  * of the registry, so building one without a reader here fails to compile.
  */
-export const EXPERIMENTAL_SWITCHES: ExperimentalSwitches<ExperimentalSwitchConfig> = {
-  // The authorization challenge endpoint (#646): on, its route is registered
-  // and discovery lists it.
-  'fipa-challenge-endpoint': (config) => config.FIRST_PARTY_LOGIN_ENABLED,
-  // The base profile runs only when wallet sign-in is on; with it off, no
-  // verifier runs, whatever the profile says.
-  'oid4vp-1.0-base': (config) =>
-    config.WALLET_FEDERATION_ENABLED && config.OID4VP_VERIFIER_PROFILE === 'oid4vp-1.0-base',
-  // The plugin API (#600): on, a plugin outside the first-party list loads.
-  // First-party plugins load whatever it says, so it is on only by its switch.
-  'plugin-api': (config) => config.PLUGIN_API_ENABLED,
-};
+export const EXPERIMENTAL_SWITCHES: ExperimentalSwitches<ExperimentalSwitchConfig> =
+  {
+    // The authorization challenge endpoint (#646): on, its route is registered
+    // and discovery lists it.
+    'fipa-challenge-endpoint': (config) => config.FIRST_PARTY_LOGIN_ENABLED,
+    // The base profile runs only when wallet sign-in is on; with it off, no
+    // verifier runs, whatever the profile says.
+    'oid4vp-1.0-base': (config) =>
+      config.WALLET_FEDERATION_ENABLED &&
+      config.OID4VP_VERIFIER_PROFILE === 'oid4vp-1.0-base',
+    // The plugin API (#600): on, a plugin outside the first-party list loads.
+    // First-party plugins load whatever it says, so it is on only by its switch.
+    'plugin-api': (config) => config.PLUGIN_API_ENABLED,
+  };
 
 /**
  * The experimental items this deployment turns on, in registry order. The
@@ -73,10 +75,21 @@ export function logExperimentalFeatures(
 ): void {
   for (const item of listEnabledExperimental(config)) {
     const warning = experimentalBootWarning(item);
-    log.warn({ experimentalFeature: warning.id, docs: warning.docs }, warning.message);
-    if (warning.id === 'plugin-api' && roles.includes('signer') && roles.includes('web')) {
+    log.warn(
+      { experimentalFeature: warning.id, docs: warning.docs },
+      warning.message
+    );
+    if (
+      warning.id === 'plugin-api' &&
+      roles.includes('signer') &&
+      roles.includes('web')
+    ) {
       log.warn(
-        { experimentalFeature: warning.id, docs: warning.docs, besideSigner: true },
+        {
+          experimentalFeature: warning.id,
+          docs: warning.docs,
+          besideSigner: true,
+        },
         PLUGIN_CODE_BESIDE_SIGNER_WARNING
       );
     }

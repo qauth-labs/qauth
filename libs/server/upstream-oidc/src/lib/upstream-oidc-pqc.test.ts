@@ -6,7 +6,10 @@ import {
 } from '@qauth-labs/server-federation';
 import { describe, expect, it } from 'vitest';
 
-import { createFakeProvider, type FakeProviderOptions } from '../testing/fake-provider';
+import {
+  createFakeProvider,
+  type FakeProviderOptions,
+} from '../testing/fake-provider';
 import { TEST_ORIGIN, testHost } from '../testing/test-host';
 import { createUpstreamOidcMethod } from './upstream-oidc-method';
 
@@ -27,13 +30,19 @@ async function setup(postQuantum: FakeProviderOptions['postQuantum']) {
     issuer: ISSUER,
     ...(postQuantum === undefined ? {} : { postQuantum }),
   });
-  const method = createUpstreamOidcMethod({ type: TYPE, display: { name: 'Example Corp' } });
+  const method = createUpstreamOidcMethod({
+    type: TYPE,
+    display: { name: 'Example Corp' },
+  });
   const host = await testHost(
     method,
     {
       issuer: ISSUER,
       clientId: CLIENT_ID,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: CLIENT_SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: CLIENT_SECRET,
+      },
     },
     provider,
     { signerClientId: CLIENT_ID }
@@ -50,10 +59,19 @@ async function setup(postQuantum: FakeProviderOptions['postQuantum']) {
 type Setup = Awaited<ReturnType<typeof setup>>;
 
 async function signIn({ provider, method, host }: Setup) {
-  const start = await startUpstreamStep(method, { uiLocales: [] }, host.context);
-  const response = provider.authorize(new URL(start.redirectTo), { sub: 'user-1' });
-  const route = method.routes.find((r) => r.kind === 'callback' && r.method === 'GET');
-  if (route === undefined || route.kind !== 'callback') throw new Error('no callback route');
+  const start = await startUpstreamStep(
+    method,
+    { uiLocales: [] },
+    host.context
+  );
+  const response = provider.authorize(new URL(start.redirectTo), {
+    sub: 'user-1',
+  });
+  const route = method.routes.find(
+    (r) => r.kind === 'callback' && r.method === 'GET'
+  );
+  if (route === undefined || route.kind !== 'callback')
+    throw new Error('no callback route');
   return route.handle(
     {
       method: 'GET',
@@ -89,7 +107,9 @@ describe('an upstream ID token whose provider requires a post-quantum signature 
     const calls = referenceCalls(s.host);
     expect(calls).toHaveLength(1);
     expect(new URL(calls[0] ?? '').pathname).toBe('/pqc/signature');
-    expect(new URL(calls[0] ?? '').searchParams.get('digest')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(new URL(calls[0] ?? '').searchParams.get('digest')).toMatch(
+      /^[A-Za-z0-9_-]{43}$/
+    );
   });
 
   it.each([
@@ -105,7 +125,10 @@ describe('an upstream ID token whose provider requires a post-quantum signature 
   it('requires it by the whole-set rule when the provider’s key names no set', async () => {
     const s = await setup({ body: true, reference: true, namesSet: false });
     s.provider.tamper.pqcSignature = 'omit';
-    await expect(signIn(s)).resolves.toEqual({ kind: 'failed', reason: 'invalid_response' });
+    await expect(signIn(s)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'invalid_response',
+    });
 
     s.provider.tamper.pqcSignature = undefined;
     await expect(signIn(s)).resolves.toMatchObject({ kind: 'result' });
@@ -124,13 +147,14 @@ describe('an upstream ID token whose provider requires a post-quantum signature 
     s.provider.answer = async (request) => {
       const result = await answer(request);
       if (request.url.endsWith('/token')) {
-        idToken = JSON.parse(Buffer.from(result.body).toString('utf8')).id_token as string;
+        idToken = JSON.parse(Buffer.from(result.body).toString('utf8'))
+          .id_token as string;
       }
       return result;
     };
     await signIn(s);
-    expect(new URL(referenceCalls(s.host)[0] ?? '').searchParams.get('digest')).toBe(
-      jwsSigningInputDigest(idToken)
-    );
+    expect(
+      new URL(referenceCalls(s.host)[0] ?? '').searchParams.get('digest')
+    ).toBe(jwsSigningInputDigest(idToken));
   });
 });

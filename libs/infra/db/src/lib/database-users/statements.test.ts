@@ -69,7 +69,12 @@ describe('databaseUserGrantStatements (#498)', () => {
   });
 
   it('gives a user two roles share the grants of both, once', () => {
-    const shared = { ...SPLIT, web: 'qauth_front', signer: 'qauth_front', delivery: 'qauth_front' };
+    const shared = {
+      ...SPLIT,
+      web: 'qauth_front',
+      signer: 'qauth_front',
+      delivery: 'qauth_front',
+    };
     const [front] = grantsOfUsers(shared, MAP);
     expect(front?.user).toBe('qauth_front');
     expect(front?.roles).toEqual(['web', 'signer', 'delivery']);
@@ -80,9 +85,14 @@ describe('databaseUserGrantStatements (#498)', () => {
     });
     // It reads the whole of realms, so no column grant is left.
     expect(front?.columns.size).toBe(0);
-    expect(front?.functions).toEqual(['"events_oldest_unread_time"()', '"events_own_row"(uuid)']);
+    expect(front?.functions).toEqual([
+      '"events_oldest_unread_time"()',
+      '"events_own_row"(uuid)',
+    ]);
     expect(
-      databaseUserGrantStatements(shared, MAP).filter((s) => s.includes('qauth_front'))
+      databaseUserGrantStatements(shared, MAP).filter((s) =>
+        s.includes('qauth_front')
+      )
     ).toEqual([
       ...prelude('qauth_front'),
       'GRANT SELECT, INSERT, DELETE ON TABLE "events" TO "qauth_front"',
@@ -105,8 +115,8 @@ describe('databaseUserGrantStatements (#498)', () => {
   });
 
   it('refuses a user name Postgres would truncate', () => {
-    expect(() => databaseUserGrantStatements({ ...SPLIT, api: 'u'.repeat(64) }, MAP)).toThrow(
-      TypeError
-    );
+    expect(() =>
+      databaseUserGrantStatements({ ...SPLIT, api: 'u'.repeat(64) }, MAP)
+    ).toThrow(TypeError);
   });
 });

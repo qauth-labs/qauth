@@ -161,7 +161,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * a UUID. Null on anything else, so the caller prints the usage instead of
  * guessing.
  */
-export function parseVerifyAccountArgs(argv: readonly string[]): VerifyAccountArgs | null {
+export function parseVerifyAccountArgs(
+  argv: readonly string[]
+): VerifyAccountArgs | null {
   const values: { realm?: string; user?: string } = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
@@ -170,14 +172,25 @@ export function parseVerifyAccountArgs(argv: readonly string[]): VerifyAccountAr
       (name) => arg === `--${name}` || arg.startsWith(`--${name}=`)
     );
     if (flag === undefined || values[flag] !== undefined) return null;
-    const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : argv[++i];
-    if (value === undefined || value === '' || value.startsWith('--')) return null;
+    const value = arg.includes('=')
+      ? arg.slice(arg.indexOf('=') + 1)
+      : argv[++i];
+    if (value === undefined || value === '' || value.startsWith('--'))
+      return null;
     values[flag] = value;
   }
-  if (values.realm === undefined || values.user === undefined || !UUID.test(values.user)) {
+  if (
+    values.realm === undefined ||
+    values.user === undefined ||
+    !UUID.test(values.user)
+  ) {
     return null;
   }
-  return { help: false, realm: values.realm, userId: values.user.toLowerCase() };
+  return {
+    help: false,
+    realm: values.realm,
+    userId: values.user.toLowerCase(),
+  };
 }
 
 /** Parse `process.argv`. Null on an unknown or malformed flag. */
@@ -193,7 +206,11 @@ export function parseRunnerArgs(argv: readonly string[]): RunnerArgs | null {
       if (migrationsFolder === '') return null;
     } else return null;
   }
-  return { check, help, ...(migrationsFolder === undefined ? {} : { migrationsFolder }) };
+  return {
+    check,
+    help,
+    ...(migrationsFolder === undefined ? {} : { migrationsFolder }),
+  };
 }
 
 /** Where the runner writes. */
@@ -204,11 +221,16 @@ export interface RunnerIo {
 
 /** Why the run or the check could not start, in one line. */
 function reasonOf(error: unknown): string {
-  return error instanceof MigrationJournalError ? error.message : describeDatabaseError(error);
+  return error instanceof MigrationJournalError
+    ? error.message
+    : describeDatabaseError(error);
 }
 
 /** The session's time limits (#1548), or null once their problems are printed. */
-function readLimits(env: NodeJS.ProcessEnv, io: RunnerIo): MigrationLimits | null {
+function readLimits(
+  env: NodeJS.ProcessEnv,
+  io: RunnerIo
+): MigrationLimits | null {
   const config = migrationLimitsFromEnv(env);
   if (config.valid) return config.limits;
   for (const problem of config.problems) io.err(problem);
@@ -227,7 +249,10 @@ function aheadNote(unknownApplied: number): string {
         "runner's, from a newer release; nothing was done about them.";
 }
 
-function pendingLine(pending: readonly MigrationEntry[], known: number): string {
+function pendingLine(
+  pending: readonly MigrationEntry[],
+  known: number
+): string {
   return `The database lacks ${pending.length} of ${plural(known, 'migration')}: ${describePending(pending)}.`;
 }
 
@@ -262,7 +287,8 @@ export async function runRunner(
   // nothing (#631).
   const systemClient = systemClientConfigFromEnv(env);
   if (systemClient.configured === 'invalid') {
-    for (const problem of systemClient.problems) io.err(`System client: ${problem}`);
+    for (const problem of systemClient.problems)
+      io.err(`System client: ${problem}`);
     io.err(
       `Set ${SYSTEM_CLIENT_ENV.redirectUri} with exactly one of ${SYSTEM_CLIENT_ENV.jwksUri} and ` +
         `${SYSTEM_CLIENT_ENV.jwks}, or none of them. Nothing was done.`
@@ -288,7 +314,8 @@ export async function runRunner(
   const systemClientId =
     systemClient.configured === true
       ? systemClient.spec.client_id
-      : (operatorEnvValue(env, SYSTEM_CLIENT_ENV.clientId) ?? DEFAULT_SYSTEM_CLIENT_ID);
+      : (operatorEnvValue(env, SYSTEM_CLIENT_ENV.clientId) ??
+        DEFAULT_SYSTEM_CLIENT_ID);
   const systemClientRealm =
     systemClient.configured === true
       ? systemClient.realm
@@ -308,7 +335,8 @@ export async function runRunner(
   // The roles' database users (#498), read before anything runs too.
   const databaseUsers = databaseUsersFromEnv(env);
   if (databaseUsers.configured === 'invalid') {
-    for (const problem of databaseUsers.problems) io.err(`Database users: ${problem}`);
+    for (const problem of databaseUsers.problems)
+      io.err(`Database users: ${problem}`);
     io.err('Nothing was done.');
     return RUNNER_EXIT.usage;
   }
@@ -369,7 +397,12 @@ export async function runRunner(
 
   const systemClientProvisioned =
     systemClient.configured === true
-      ? await provisionTheSystemClient(connectionString, systemClient.realm, systemClient.spec, io)
+      ? await provisionTheSystemClient(
+          connectionString,
+          systemClient.realm,
+          systemClient.spec,
+          io
+        )
       : RUNNER_EXIT.current;
   // Provisioned whether or not the system client was: each is its own row.
   const consoleClientProvisioned =
@@ -388,7 +421,11 @@ export async function runRunner(
   // Granted whether or not the system client was provisioned: the grants are
   // what lets the roles reach a table this run added.
   if (databaseUsers.configured !== true) return provisioned;
-  const granted = await grantTheDatabaseUsers(connectionString, databaseUsers.users, io);
+  const granted = await grantTheDatabaseUsers(
+    connectionString,
+    databaseUsers.users,
+    io
+  );
   return granted === RUNNER_EXIT.current ? provisioned : granted;
 }
 
@@ -420,7 +457,11 @@ async function runVerifyAccount(
   const limits = readLimits(env, io);
   if (limits === null) return RUNNER_EXIT.usage;
   try {
-    const status = await checkMigrations({ connectionString, migrationsFolder, limits });
+    const status = await checkMigrations({
+      connectionString,
+      migrationsFolder,
+      limits,
+    });
     if (status.pending.length > 0) {
       io.err(
         `${pendingLine(status.pending, status.known)} ` +
@@ -459,7 +500,9 @@ async function grantTheDatabaseUsers(
 ): Promise<number> {
   try {
     const report = await applyDatabaseUserGrants({ connectionString }, users);
-    io.out("Granted each role's database user exactly the grants of its roles:");
+    io.out(
+      "Granted each role's database user exactly the grants of its roles:"
+    );
     for (const line of describeDatabaseUserGrants(report)) io.out(`  ${line}`);
     return RUNNER_EXIT.current;
   } catch (error) {
@@ -518,7 +561,11 @@ async function provisionTheAccountConsoleClient(
 ): Promise<number> {
   let result: OperatorClientResult;
   try {
-    result = await provisionAccountConsoleClientAt(connectionString, realm, spec);
+    result = await provisionAccountConsoleClientAt(
+      connectionString,
+      realm,
+      spec
+    );
   } catch (error) {
     io.err(
       `The migrations are applied, but the account console's client could not be provisioned: ${describeDatabaseError(error)}`

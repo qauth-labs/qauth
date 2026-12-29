@@ -5,7 +5,10 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -86,12 +89,19 @@ async function fixtureAdminApi() {
       const { retireAfterDays } = request.body as { retireAfterDays: number };
       return {
         title: `Rotate the signing key ${keyId}`,
-        fields: [{ label: 'Retire the old key after', value: `${retireAfterDays} days` }],
+        fields: [
+          {
+            label: 'Retire the old key after',
+            value: `${retireAfterDays} days`,
+          },
+        ],
       };
     },
   });
   return {
-    registry: operations.createAdminOperationRegistry([rotate], { reserved: [] }),
+    registry: operations.createAdminOperationRegistry([rotate], {
+      reserved: [],
+    }),
     routes: (scope: FastifyInstance) => {
       scope.post(
         '/admin/v1-rc.0/realms/:realmId/fixture-keys/:keyId/rotate',
@@ -102,7 +112,10 @@ async function fixtureAdminApi() {
             'x-qauth-stability': 'experimental',
             'x-qauth-errors': [400, 401, 403, 404],
             security: [{ dpopAuth: [] }],
-            params: z.object({ realmId: z.uuid(), keyId: z.string().min(1).max(64) }),
+            params: z.object({
+              realmId: z.uuid(),
+              keyId: z.string().min(1).max(64),
+            }),
             body: z.strictObject({ retireAfterDays: z.int().min(1).max(30) }),
           },
         },
@@ -219,7 +232,11 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
   }
 
   /** Register `passkey` to `userId` in `realmId`, as an enrolment stores it. */
-  async function register(realmId: string, userId: string, passkey: SoftPasskey): Promise<void> {
+  async function register(
+    realmId: string,
+    userId: string,
+    passkey: SoftPasskey
+  ): Promise<void> {
     await app().repositories.userCredentials.create({
       userId,
       realmId,
@@ -237,7 +254,8 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
   async function signedInWithPasskey(userId: string): Promise<CookieJar> {
     // Imported after the boot, as the harness imports the app: the module
     // reads the environment the boot sets.
-    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+    const { signSessionCookie, SESSION_COOKIE_NAME } =
+      await import('./helpers/session-cookie');
     const { id: realmId } = await operatorRealm();
     const session = await app().sessionService.create({
       realmId,
@@ -260,7 +278,11 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
    * `withPasskey: false`, none, signed in with its password): its admin
    * token, and its browser.
    */
-  async function adminOf(realmId: string, name: string, withPasskey = true): Promise<Admin> {
+  async function adminOf(
+    realmId: string,
+    name: string,
+    withPasskey = true
+  ): Promise<Admin> {
     const operator = await operatorRealm();
     const email = `${name}-${randomUUID().slice(0, 8)}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
@@ -301,7 +323,9 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
       method: 'POST',
       url,
       headers: { ...(await adminCallHeaders(token, 'POST', url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -310,11 +334,15 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
 
   /** File the approval of the fixture rotation, as the requester. */
   async function file(realmId: string, requester: Admin, body = ROTATION) {
-    const response = await post(`/admin/v1-rc.0/realms/${realmId}/approvals`, requester.token, {
-      operation: 'fixtureKeys.rotate',
-      params: { keyId: 'signing-1' },
-      body,
-    });
+    const response = await post(
+      `/admin/v1-rc.0/realms/${realmId}/approvals`,
+      requester.token,
+      {
+        operation: 'fixtureKeys.rotate',
+        params: { keyId: 'signing-1' },
+        body,
+      }
+    );
     expect(response.statusCode, response.body).toBe(201);
     const filed = response.json<{ id: string; approvalUrl: string }>();
     const url = new URL(filed.approvalUrl);
@@ -323,11 +351,15 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
   }
 
   /** Open an approval's URL in `jar`'s browser. */
-  async function open(path: string, jar: CookieJar): Promise<LightMyRequestResponse> {
+  async function open(
+    path: string,
+    jar: CookieJar
+  ): Promise<LightMyRequestResponse> {
     const response = await app().inject({
       method: 'GET',
       url: path,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -338,23 +370,37 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
     const response = await open(path, who.jar);
     expect(response.statusCode, response.body).toBe(303);
     const location = new URL(String(response.headers['location']), ORIGIN);
-    expect(location.pathname.startsWith(CEREMONY_PAGE_PREFIX), location.href).toBe(true);
-    return { jar: who.jar, id: location.pathname.slice(CEREMONY_PAGE_PREFIX.length) };
+    expect(
+      location.pathname.startsWith(CEREMONY_PAGE_PREFIX),
+      location.href
+    ).toBe(true);
+    return {
+      jar: who.jar,
+      id: location.pathname.slice(CEREMONY_PAGE_PREFIX.length),
+    };
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async function read(id: string): Promise<StepView> {
-    const response = await app().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
 
   /** The `approval` step's WebAuthn request options. */
-  async function optionsOf(flow: Flow): Promise<{ challenge: string; rpId: string }> {
+  async function optionsOf(
+    flow: Flow
+  ): Promise<{ challenge: string; rpId: string }> {
     const view = await read(flow.id);
     expect(view.step).toBe(APPROVAL);
     const params = view.params?.[APPROVAL] ?? {};
-    return { challenge: String(params['challenge']), rpId: String(params['rpId']) };
+    return {
+      challenge: String(params['challenge']),
+      rpId: String(params['rpId']),
+    };
   }
 
   /** Answer the step with a form post from the ceremony page. */
@@ -364,7 +410,11 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
       method: 'POST',
       url: `${INTERACTION_API_PREFIX}/${flow.id}/answer`,
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
-      payload: new URLSearchParams({ type: APPROVAL, csrf, ...fields }).toString(),
+      payload: new URLSearchParams({
+        type: APPROVAL,
+        csrf,
+        ...fields,
+      }).toString(),
     });
     flow.jar.absorb(response.headers['set-cookie']);
     return response;
@@ -372,11 +422,18 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
 
   /** Approve on the page with `webauthn_response`. */
   function approveWith(flow: Flow, webauthnResponse: string) {
-    return answer(flow, { decision: 'approve', webauthn_response: webauthnResponse });
+    return answer(flow, {
+      decision: 'approve',
+      webauthn_response: webauthnResponse,
+    });
   }
 
   /** The refusal of an assertion: the step again, with a new challenge. */
-  async function expectAskedAgain(flow: Flow, response: LightMyRequestResponse, before: string) {
+  async function expectAskedAgain(
+    flow: Flow,
+    response: LightMyRequestResponse,
+    before: string
+  ) {
     expect(response.statusCode, response.body).toBe(303);
     const shown = await read(flow.id);
     expect(shown.error).toBe('invalid_credentials');
@@ -386,7 +443,11 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
   async function storedApproval(approvalId: string) {
     const { rows } = await app().dbPool.query<{
       status: string;
-      approvals: Array<{ approverId: string; credentialId: string; factor: string }>;
+      approvals: Array<{
+        approverId: string;
+        credentialId: string;
+        factor: string;
+      }>;
       op_hash: Buffer;
       /** Epoch milliseconds, as a bigint the driver reads as text. */
       expires_at: string;
@@ -423,7 +484,9 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
 
     const approved = await approveWith(flow, requester.passkey.assert(options));
     expect(approved.statusCode, approved.body).toBe(303);
-    expect(approved.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
+    expect(approved.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=approved`
+    );
 
     const stored = await storedApproval(filed.id);
     expect(stored).toMatchObject({
@@ -452,11 +515,12 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
       }),
     ]);
     // The passkey's counter moved, as a sign-in's does.
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      requester.approver.realmId,
-      'webauthn',
-      requester.passkey.credentialId
-    );
+    const credential =
+      await app().repositories.userCredentials.findByRealmProviderSub(
+        requester.approver.realmId,
+        'webauthn',
+        requester.passkey.credentialId
+      );
     expect(credential?.credentialData).toMatchObject({ sign_count: 1 });
 
     // The operation then runs once with the approval.
@@ -479,7 +543,10 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
       requester.passkey.assert(options, { userVerified: false })
     );
     await expectAskedAgain(flow, refused, options.challenge);
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
     expect((await auditRows(realmId)).at(-1)).toMatchObject({
       actor_id: requester.userId,
       operation_id: 'approvals.approve',
@@ -487,8 +554,13 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
     });
 
     // The same passkey, the user verified, answers the new challenge.
-    const approved = await approveWith(flow, requester.passkey.assert(await optionsOf(flow)));
-    expect(approved.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
+    const approved = await approveWith(
+      flow,
+      requester.passkey.assert(await optionsOf(flow))
+    );
+    expect(approved.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=approved`
+    );
   });
 
   it('refuses an assertion made for approval A as an approval of B', async () => {
@@ -497,14 +569,25 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
     const a = await file(realmId, requester);
     const b = await file(realmId, requester);
     // A's page in a browser of its own, B's in another.
-    const otherBrowser = { ...requester, jar: await signedInWithPasskey(requester.userId) };
-    const forA = requester.passkey.assert(await optionsOf(await start(a.path, otherBrowser)));
+    const otherBrowser = {
+      ...requester,
+      jar: await signedInWithPasskey(requester.userId),
+    };
+    const forA = requester.passkey.assert(
+      await optionsOf(await start(a.path, otherBrowser))
+    );
 
     const flowB = await start(b.path, requester);
     const { challenge } = await optionsOf(flowB);
     await expectAskedAgain(flowB, await approveWith(flowB, forA), challenge);
-    expect(await storedApproval(b.id)).toMatchObject({ status: 'pending', approvals: [] });
-    expect(await storedApproval(a.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(b.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
+    expect(await storedApproval(a.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
   });
 
   it('never takes an assertion twice', async () => {
@@ -512,13 +595,16 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
     const requester = await adminOf(realmId, 'requester');
     const filed = await file(realmId, requester);
     // Two approvals needed: the approval stays pending after the first.
-    await app().dbPool.query('UPDATE admin_approvals SET approvals_required = 2 WHERE id = $1', [
-      filed.id,
-    ]);
+    await app().dbPool.query(
+      'UPDATE admin_approvals SET approvals_required = 2 WHERE id = $1',
+      [filed.id]
+    );
     const flow = await start(filed.path, requester);
     const used = requester.passkey.assert(await optionsOf(flow));
     const approved = await approveWith(flow, used);
-    expect(approved.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
+    expect(approved.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=approved`
+    );
 
     // Replayed to the deployment's factor for the same approval and
     // approver, the assertion finds its challenge spent.
@@ -570,7 +656,10 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
         options.challenge
       );
     }
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
     expect(
       (await auditRows(realmId))
         .filter((row) => row.operation_id === 'approvals.approve')
@@ -585,6 +674,9 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
     const refused = await open(filed.path, requester.jar);
     expect(refused.statusCode).toBe(400);
     expect(refused.body).toContain('This approval link cannot be used');
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
   });
 });

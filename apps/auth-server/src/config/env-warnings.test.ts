@@ -44,7 +44,8 @@ beforeEach(() => {
 describe('experimental boot warnings', () => {
   it('come from the registry, which marks oid4vp-1.0-base experimental (ADR-018 §4)', () => {
     expect(
-      CONFIG_KEY_REGISTRY.find((key) => key.name === 'OID4VP_VERIFIER_PROFILE')?.experimentalValues
+      CONFIG_KEY_REGISTRY.find((key) => key.name === 'OID4VP_VERIFIER_PROFILE')
+        ?.experimentalValues
     ).toEqual(['oid4vp-1.0-base']);
   });
 
@@ -62,21 +63,28 @@ describe('experimental boot warnings', () => {
   it.each([
     ['haip-1.0', 'haip-1.0'],
     ['unset', undefined],
-  ])('stays quiet when OID4VP_VERIFIER_PROFILE is %s', async (_label, profile) => {
-    setEnv({ OID4VP_VERIFIER_PROFILE: profile });
-    const mod = await import('./env');
+  ])(
+    'stays quiet when OID4VP_VERIFIER_PROFILE is %s',
+    async (_label, profile) => {
+      setEnv({ OID4VP_VERIFIER_PROFILE: profile });
+      const mod = await import('./env');
 
-    expect(mod.envExperimentalWarnings).toEqual([]);
-  });
+      expect(mod.envExperimentalWarnings).toEqual([]);
+    }
+  );
 
   it('never carries a secret value', async () => {
     setEnv({
       OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
       REQUIRE_EMAIL_VERIFIED: 'true',
-      SESSION_COOKIE_SECRET: 'a-strong-secret-of-at-least-32-characters-xxxxxxxxxxxxxxx',
+      SESSION_COOKIE_SECRET:
+        'a-strong-secret-of-at-least-32-characters-xxxxxxxxxxxxxxx',
     });
     const mod = await import('./env');
-    const bootLog = JSON.stringify([...mod.envDeprecationWarnings, ...mod.envExperimentalWarnings]);
+    const bootLog = JSON.stringify([
+      ...mod.envDeprecationWarnings,
+      ...mod.envExperimentalWarnings,
+    ]);
 
     expect(mod.envDeprecationWarnings).toHaveLength(1);
     expect(mod.envExperimentalWarnings).toEqual([]);

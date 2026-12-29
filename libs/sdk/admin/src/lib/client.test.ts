@@ -1,6 +1,11 @@
 import { inspect } from 'node:util';
 
-import { base64url, calculateJwkThumbprint, decodeJwt, decodeProtectedHeader } from 'jose';
+import {
+  base64url,
+  calculateJwkThumbprint,
+  decodeJwt,
+  decodeProtectedHeader,
+} from 'jose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -13,7 +18,11 @@ import {
   problem,
   TOKEN_ENDPOINT,
 } from '../testing/fake-admin-server';
-import { type AdminClient, createAdminClient, isSecurityOperation } from './client';
+import {
+  type AdminClient,
+  createAdminClient,
+  isSecurityOperation,
+} from './client';
 import { generateDpopKey } from './dpop';
 import { AdminApiError, AdminResponseError, ApprovalError } from './errors';
 import { pages, paginate } from './pagination';
@@ -28,9 +37,16 @@ const IMPORT = {
   file: { realm: { name: 'acme' } },
 } as const;
 
-const applyImport = (target: AdminClient = client, reason = 'CI applies realms/acme.json') =>
+const applyImport = (
+  target: AdminClient = client,
+  reason = 'CI applies realms/acme.json'
+) =>
   target.realms.imports.apply(
-    { path: REALM, headers: { 'if-match': '"sha256:plan-digest-1"' }, body: IMPORT as never },
+    {
+      path: REALM,
+      headers: { 'if-match': '"sha256:plan-digest-1"' },
+      body: IMPORT as never,
+    },
     { reason }
   );
 
@@ -53,16 +69,25 @@ beforeEach(async () => {
   });
 });
 
-const adminCalls = () => server.calls.filter((call) => call.url.startsWith(ADMIN_URL));
+const adminCalls = () =>
+  server.calls.filter((call) => call.url.startsWith(ADMIN_URL));
 
 describe('a call', () => {
   it('lists realms with a DPoP-bound token and a proof of the same key', async () => {
-    const result = await client.realms.list({ path: REALM, query: { limit: 2 } });
+    const result = await client.realms.list({
+      path: REALM,
+      query: { limit: 2 },
+    });
     expect(result).toMatchObject({ kind: 'done', status: 200 });
-    expect(result.data.items.map((realm) => realm.name)).toEqual(['realm-0', 'realm-1']);
+    expect(result.data.items.map((realm) => realm.name)).toEqual([
+      'realm-0',
+      'realm-1',
+    ]);
 
     const [call] = adminCalls();
-    expect(call?.url).toBe(`${ADMIN_URL}/admin/v1-rc.0/realms/${OPERATOR_REALM_ID}/realms?limit=2`);
+    expect(call?.url).toBe(
+      `${ADMIN_URL}/admin/v1-rc.0/realms/${OPERATOR_REALM_ID}/realms?limit=2`
+    );
     const token = server.issued[0] as string;
     expect(call?.headers.get('authorization')).toBe(`DPoP ${token}`);
     const proof = call?.headers.get('dpop') as string;
@@ -72,10 +97,15 @@ describe('a call', () => {
       htm: 'GET',
       htu: `${ADMIN_URL}/admin/v1-rc.0/realms/${OPERATOR_REALM_ID}/realms`,
     });
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(token)
+    );
     expect(claims['ath']).toBe(base64url.encode(new Uint8Array(digest)));
     // The token request and the call prove the same key.
-    const tokenProof = server.calls.find((c) => c.url === TOKEN_ENDPOINT)?.headers.get('dpop');
+    const tokenProof = server.calls
+      .find((c) => c.url === TOKEN_ENDPOINT)
+      ?.headers.get('dpop');
     expect(decodeProtectedHeader(tokenProof as string).jwk).toEqual(
       decodeProtectedHeader(proof).jwk
     );
@@ -106,13 +136,23 @@ describe('a call', () => {
       dpopKey,
     });
     await own.realms.list({ path: REALM });
-    const jwk = decodeProtectedHeader(adminCalls()[0]?.headers.get('dpop') as string).jwk;
+    const jwk = decodeProtectedHeader(
+      adminCalls()[0]?.headers.get('dpop') as string
+    ).jwk;
     expect(await calculateJwkThumbprint(jwk as never)).toBe(dpopKey.thumbprint);
   });
 
   it('refuses a path parameter that would move the request, before anything is sent', async () => {
-    for (const realmId of ['..', '.', '', 'not-a-uuid', `${OPERATOR_REALM_ID}/../x`]) {
-      await expect(client.realms.list({ path: { realmId } })).rejects.toThrow(TypeError);
+    for (const realmId of [
+      '..',
+      '.',
+      '',
+      'not-a-uuid',
+      `${OPERATOR_REALM_ID}/../x`,
+    ]) {
+      await expect(client.realms.list({ path: { realmId } })).rejects.toThrow(
+        TypeError
+      );
     }
     expect(server.calls).toHaveLength(0);
   });
@@ -122,7 +162,9 @@ describe('a call', () => {
     server.expireTokens();
     await client.realms.list({ path: REALM });
     expect(server.issued).toHaveLength(2);
-    expect(adminCalls().map((call) => call.headers.get('authorization'))).toEqual([
+    expect(
+      adminCalls().map((call) => call.headers.get('authorization'))
+    ).toEqual([
       `DPoP ${server.issued[0]}`,
       `DPoP ${server.issued[0]}`,
       `DPoP ${server.issued[1]}`,
@@ -132,7 +174,9 @@ describe('a call', () => {
   it('sends the call again once with the nonce the listener asks for', async () => {
     server.adminNonce = 'admin-nonce-1';
     await client.realms.list({ path: REALM });
-    const proofs = adminCalls().map((call) => decodeJwt(call.headers.get('dpop') as string));
+    const proofs = adminCalls().map((call) =>
+      decodeJwt(call.headers.get('dpop') as string)
+    );
     expect(proofs).toHaveLength(2);
     expect(proofs[1]?.['nonce']).toBe('admin-nonce-1');
   });
@@ -150,9 +194,14 @@ describe('the errors', () => {
               detail: 'The request does not match the schema',
               code: 'validation_failed',
               trace_id: 'req-7f3a',
-              errors: [{ pointer: '/query/limit', message: 'must be at most 200' }],
+              errors: [
+                { pointer: '/query/limit', message: 'must be at most 200' },
+              ],
             }),
-            { status: 422, headers: { 'content-type': 'application/problem+json' } }
+            {
+              status: 422,
+              headers: { 'content-type': 'application/problem+json' },
+            }
           )
         : undefined;
     const error = await client.realms
@@ -174,7 +223,10 @@ describe('the errors', () => {
       call.url.startsWith(ADMIN_URL)
         ? new Response('<html>bad gateway</html>', {
             status: 502,
-            headers: { 'content-type': 'text/html', 'x-request-id': 'req-proxy-1' },
+            headers: {
+              'content-type': 'text/html',
+              'x-request-id': 'req-proxy-1',
+            },
           })
         : undefined;
     await expect(client.realms.list({ path: REALM })).rejects.toMatchObject({
@@ -188,14 +240,24 @@ describe('the errors', () => {
   it('never follows a redirect, and refuses a body that is not JSON', async () => {
     server.override = (call) =>
       call.url.startsWith(ADMIN_URL)
-        ? new Response(null, { status: 307, headers: { location: 'https://evil.example.com/' } })
+        ? new Response(null, {
+            status: 307,
+            headers: { location: 'https://evil.example.com/' },
+          })
         : undefined;
-    await expect(client.realms.list({ path: REALM })).rejects.toBeInstanceOf(AdminResponseError);
+    await expect(client.realms.list({ path: REALM })).rejects.toBeInstanceOf(
+      AdminResponseError
+    );
     server.override = (call) =>
       call.url.startsWith(ADMIN_URL)
-        ? new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } })
+        ? new Response('ok', {
+            status: 200,
+            headers: { 'content-type': 'text/plain' },
+          })
         : undefined;
-    await expect(client.realms.list({ path: REALM })).rejects.toBeInstanceOf(AdminResponseError);
+    await expect(client.realms.list({ path: REALM })).rejects.toBeInstanceOf(
+      AdminResponseError
+    );
   });
 
   it('carries no token and no proof, whatever the server echoes', async () => {
@@ -208,7 +270,9 @@ describe('the errors', () => {
             `refused ${call.headers.get('authorization')} with proof ${call.headers.get('dpop')}`
           )
         : undefined;
-    const error = await client.realms.list({ path: REALM }).catch((caught: unknown) => caught);
+    const error = await client.realms
+      .list({ path: REALM })
+      .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(AdminApiError);
     const token = server.issued[0] as string;
     const proof = adminCalls()[0]?.headers.get('dpop') as string;
@@ -222,15 +286,24 @@ describe('the errors', () => {
       inspect(error, { depth: 10 }),
       (error as Error).stack ?? '',
     ].join('\n');
-    for (const secret of [token, proof, assertion, server.clientPrivateJwk.d as string]) {
+    for (const secret of [
+      token,
+      proof,
+      assertion,
+      server.clientPrivateJwk.d as string,
+    ]) {
       expect(views).not.toContain(secret);
     }
-    expect((error as AdminApiError).detail).toBe('refused DPoP [redacted] with proof [redacted]');
+    expect((error as AdminApiError).detail).toBe(
+      'refused DPoP [redacted] with proof [redacted]'
+    );
   });
 
   it('escapes control characters a server puts into its text', async () => {
     server.override = (call) =>
-      call.url.startsWith(ADMIN_URL) ? problem(400, 'bad_request', 'line\nforged: yes') : undefined;
+      call.url.startsWith(ADMIN_URL)
+        ? problem(400, 'bad_request', 'line\nforged: yes')
+        : undefined;
     const error = (await client.realms
       .list({ path: REALM })
       .catch((caught: unknown) => caught)) as Error;
@@ -239,8 +312,8 @@ describe('the errors', () => {
   });
 
   it('never writes to the console', async () => {
-    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
-      vi.spyOn(console, method).mockImplementation(() => undefined)
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+      (method) => vi.spyOn(console, method).mockImplementation(() => undefined)
     );
     try {
       await client.realms.list({ path: REALM });
@@ -256,23 +329,37 @@ describe('the errors', () => {
 describe('pagination', () => {
   it('walks every page until the cursor is null', async () => {
     const seen = [];
-    for await (const page of pages(client.realms.list, { path: REALM, query: { limit: 2 } })) {
+    for await (const page of pages(client.realms.list, {
+      path: REALM,
+      query: { limit: 2 },
+    })) {
       seen.push(page.items.map((realm) => realm.name));
     }
-    expect(seen).toEqual([['realm-0', 'realm-1'], ['realm-2', 'realm-3'], ['realm-4']]);
-    expect(adminCalls().map((call) => new URL(call.url).searchParams.get('cursor'))).toEqual([
-      null,
-      '2',
-      '4',
+    expect(seen).toEqual([
+      ['realm-0', 'realm-1'],
+      ['realm-2', 'realm-3'],
+      ['realm-4'],
     ]);
+    expect(
+      adminCalls().map((call) => new URL(call.url).searchParams.get('cursor'))
+    ).toEqual([null, '2', '4']);
   });
 
   it('yields every item', async () => {
     const names = [];
-    for await (const realm of paginate(client.realms.list, { path: REALM, query: { limit: 3 } })) {
+    for await (const realm of paginate(client.realms.list, {
+      path: REALM,
+      query: { limit: 3 },
+    })) {
       names.push(realm.name);
     }
-    expect(names).toEqual(['realm-0', 'realm-1', 'realm-2', 'realm-3', 'realm-4']);
+    expect(names).toEqual([
+      'realm-0',
+      'realm-1',
+      'realm-2',
+      'realm-3',
+      'realm-4',
+    ]);
   });
 
   it('reads on past an empty page that names a cursor, as a filtered list answers one', async () => {
@@ -280,10 +367,14 @@ describe('pagination', () => {
       if (!call.url.startsWith(ADMIN_URL)) return undefined;
       return new URL(call.url).searchParams.get('cursor') === null
         ? Response.json({ items: [], nextCursor: 'c-1' })
-        : Response.json({ items: [{ id: OPERATOR_REALM_ID, name: 'operator' }], nextCursor: null });
+        : Response.json({
+            items: [{ id: OPERATOR_REALM_ID, name: 'operator' }],
+            nextCursor: null,
+          });
     };
     const names = [];
-    for await (const realm of paginate(client.realms.list, { path: REALM })) names.push(realm.name);
+    for await (const realm of paginate(client.realms.list, { path: REALM }))
+      names.push(realm.name);
     expect(names).toEqual(['operator']);
     expect(adminCalls()).toHaveLength(2);
   });
@@ -306,7 +397,10 @@ describe('pagination', () => {
   it('refuses a cursor that would never end', async () => {
     server.override = (call) =>
       call.url.startsWith(ADMIN_URL)
-        ? Response.json({ items: [{ id: OPERATOR_REALM_ID, name: 'x' }], nextCursor: 'same' })
+        ? Response.json({
+            items: [{ id: OPERATOR_REALM_ID, name: 'x' }],
+            nextCursor: 'same',
+          })
         : undefined;
     const walk = async () => {
       for await (const _page of pages(client.realms.list, { path: REALM })) {
@@ -364,25 +458,39 @@ describe('a security operation', () => {
       etag: '"realm-v2"',
     });
     expect(server.applied).toEqual([IMPORT]);
-    const applyCalls = adminCalls().filter((call) => call.url.endsWith('/imports/apply'));
-    expect(applyCalls.at(-1)?.headers.get('qauth-approval')).toBe(first.approval.id);
-    expect(applyCalls.at(-1)?.headers.get('if-match')).toBe('"sha256:plan-digest-1"');
+    const applyCalls = adminCalls().filter((call) =>
+      call.url.endsWith('/imports/apply')
+    );
+    expect(applyCalls.at(-1)?.headers.get('qauth-approval')).toBe(
+      first.approval.id
+    );
+    expect(applyCalls.at(-1)?.headers.get('if-match')).toBe(
+      '"sha256:plan-digest-1"'
+    );
   });
 
   it('answers pendingApproval again when retried before the approval', async () => {
     const first = await applyImport();
-    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    if (first.kind !== 'pendingApproval')
+      throw new Error('expected a pending approval');
     const again = await first.retry();
-    expect(again).toMatchObject({ kind: 'pendingApproval', approval: { id: first.approval.id } });
+    expect(again).toMatchObject({
+      kind: 'pendingApproval',
+      approval: { id: first.approval.id },
+    });
     expect(server.approvals.size).toBe(1);
   });
 
   it('rejects with a typed error when the approval was declined', async () => {
     const first = await applyImport();
-    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    if (first.kind !== 'pendingApproval')
+      throw new Error('expected a pending approval');
     server.decide(first.approval.id, 'denied');
     await expect(
-      client.waitForApproval(first.approval.id, { realmId: OPERATOR_REALM_ID, intervalMs: 5 })
+      client.waitForApproval(first.approval.id, {
+        realmId: OPERATOR_REALM_ID,
+        intervalMs: 5,
+      })
     ).rejects.toMatchObject({
       name: 'ApprovalError',
       reason: 'denied',
@@ -393,7 +501,8 @@ describe('a security operation', () => {
 
   it('says an approved approval does not fit a changed request', async () => {
     const first = await applyImport();
-    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    if (first.kind !== 'pendingApproval')
+      throw new Error('expected a pending approval');
     server.decide(first.approval.id, 'approved');
     const changed = await client.realms.imports
       .apply(
@@ -434,7 +543,8 @@ describe('a security operation', () => {
 describe('waitForApproval', () => {
   it('rejects with a typed error when no human decides before the timeout', async () => {
     const first = await applyImport();
-    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    if (first.kind !== 'pendingApproval')
+      throw new Error('expected a pending approval');
     const started = Date.now();
     const error = await client
       .waitForApproval(first.approval.id, {
@@ -455,7 +565,8 @@ describe('waitForApproval', () => {
 
   it('ends a read that outlasts the wait at the timeout', async () => {
     const first = await applyImport();
-    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    if (first.kind !== 'pendingApproval')
+      throw new Error('expected a pending approval');
     // Its approval reads never answer: only the deadline ends the wait.
     const stalled = createAdminClient({
       baseUrl: ADMIN_URL,
@@ -469,9 +580,13 @@ describe('waitForApproval', () => {
       fetch: (url, init) =>
         url.includes('/approvals/') && (init.method ?? 'GET') === 'GET'
           ? new Promise((_, reject) => {
-              init.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
-                once: true,
-              });
+              init.signal?.addEventListener(
+                'abort',
+                () => reject(init.signal?.reason),
+                {
+                  once: true,
+                }
+              );
             })
           : server.fetch(url, init),
     });
@@ -488,7 +603,8 @@ describe('waitForApproval', () => {
 
   it('stops when its signal aborts', async () => {
     const first = await applyImport();
-    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    if (first.kind !== 'pendingApproval')
+      throw new Error('expected a pending approval');
     const controller = new AbortController();
     const waiting = client.waitForApproval(first.approval.id, {
       realmId: OPERATOR_REALM_ID,
@@ -515,7 +631,13 @@ describe('isSecurityOperation', () => {
   });
 
   it('is false for an id that is no operation, inherited names included', () => {
-    for (const id of ['nothing.here', '', 'toString', '__proto__', 'constructor']) {
+    for (const id of [
+      'nothing.here',
+      '',
+      'toString',
+      '__proto__',
+      'constructor',
+    ]) {
       expect(isSecurityOperation(id), id).toBe(false);
     }
   });

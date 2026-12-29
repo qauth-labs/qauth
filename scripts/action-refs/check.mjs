@@ -58,11 +58,15 @@ function main(args) {
   for (const name of files) {
     const path = join(directory, name);
     const shown = relative(process.cwd(), path);
-    for (const { line, uses, problem } of workflowReferences(readFileSync(path, 'utf8'))) {
+    for (const { line, uses, problem } of workflowReferences(
+      readFileSync(path, 'utf8')
+    )) {
       count += 1;
       if (problem === null) continue;
       refused += 1;
-      console.error(`::error file=${shown},line=${line}::uses: ${uses} ${problem}`);
+      console.error(
+        `::error file=${shown},line=${line}::uses: ${uses} ${problem}`
+      );
     }
   }
 
@@ -70,7 +74,9 @@ function main(args) {
     console.error(`action-refs: ${refused} of ${count} references refused`);
     return EXIT_REFUSED;
   }
-  console.log(`action-refs: ${count} references in ${files.length} workflow files, all pinned`);
+  console.log(
+    `action-refs: ${count} references in ${files.length} workflow files, all pinned`
+  );
   return EXIT_OK;
 }
 

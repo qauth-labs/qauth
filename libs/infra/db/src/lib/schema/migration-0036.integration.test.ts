@@ -79,35 +79,45 @@ describe('migration 0036 — event retention (seed-then-migrate)', () => {
       'SELECT user_event_retention_days, admin_event_retention_days FROM realms WHERE id = $1',
       [defined(seeded).id]
     );
-    expect(rows).toEqual([{ user_event_retention_days: 90, admin_event_retention_days: 365 }]);
+    expect(rows).toEqual([
+      { user_event_retention_days: 90, admin_event_retention_days: 365 },
+    ]);
   });
 
   it('refuses admin events kept 89 days and accepts 90, for every writer', async () => {
     await migrate();
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
 
     await expect(
-      db().query('UPDATE realms SET admin_event_retention_days = 89 WHERE id = $1', [
-        defined(realm).id,
-      ])
+      db().query(
+        'UPDATE realms SET admin_event_retention_days = 89 WHERE id = $1',
+        [defined(realm).id]
+      )
     ).rejects.toMatchObject({
       code: '23514',
       constraint: 'realms_admin_event_retention_days_range',
     });
-    await db().query('UPDATE realms SET admin_event_retention_days = 90 WHERE id = $1', [
-      defined(realm).id,
-    ]);
+    await db().query(
+      'UPDATE realms SET admin_event_retention_days = 90 WHERE id = $1',
+      [defined(realm).id]
+    );
 
     await expect(
-      db().query(`INSERT INTO realms (name, user_event_retention_days) VALUES ('zero', 0)`)
+      db().query(
+        `INSERT INTO realms (name, user_event_retention_days) VALUES ('zero', 0)`
+      )
     ).rejects.toMatchObject({
       code: '23514',
       constraint: 'realms_user_event_retention_days_range',
     });
     await expect(
-      db().query(`INSERT INTO realms (name, admin_event_retention_days) VALUES ('long', 36501)`)
+      db().query(
+        `INSERT INTO realms (name, admin_event_retention_days) VALUES ('long', 36501)`
+      )
     ).rejects.toMatchObject({
       code: '23514',
       constraint: 'realms_admin_event_retention_days_range',
@@ -131,12 +141,18 @@ describe('migration 0036 — event retention (seed-then-migrate)', () => {
       db().query(
         `INSERT INTO event_chain_anchors (realm_id, seq, hash) VALUES (gen_random_uuid(), 0, decode(repeat('ab', 32), 'hex'))`
       )
-    ).rejects.toMatchObject({ code: '23514', constraint: 'event_chain_anchors_seq_positive' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'event_chain_anchors_seq_positive',
+    });
     await expect(
       db().query(
         `INSERT INTO event_chain_anchors (realm_id, seq, hash) VALUES (gen_random_uuid(), 1, decode('ab', 'hex'))`
       )
-    ).rejects.toMatchObject({ code: '23514', constraint: 'event_chain_anchors_hash_sha256' });
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'event_chain_anchors_hash_sha256',
+    });
   });
 
   it('replaces the time index with the retention index', async () => {

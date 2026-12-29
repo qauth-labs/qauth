@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { wireConfig } from '../../config';
-import { type ClientAuthentication, tokenRequest } from '../../fixtures/authorization';
+import {
+  type ClientAuthentication,
+  tokenRequest,
+} from '../../fixtures/authorization';
 import {
   basicAuthorization,
   confidentialClient,
@@ -18,7 +21,10 @@ function clientCredentials(
   authentication: ClientAuthentication,
   scope: string = SEEDED_CLIENT_SCOPE
 ): Promise<Response> {
-  return tokenRequest({ grant_type: 'client_credentials', scope }, authentication);
+  return tokenRequest(
+    { grant_type: 'client_credentials', scope },
+    authentication
+  );
 }
 
 /**
@@ -39,15 +45,21 @@ describe('[POST /oauth/token] RFC 6749 §4.4 — the client credentials grant, w
         authorization: basicAuthorization(client),
         'content-type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE }),
+      body: new URLSearchParams({
+        grant_type: 'client_credentials',
+        scope: SEEDED_CLIENT_SCOPE,
+      }),
       redirect: 'manual',
     });
     const text = await response.text();
     expect(response.status, text).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
-    expect(response.headers.get('cache-control') ?? '', 'RFC 6749 §5.1 no-store').toMatch(
-      /no-store/i
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      /^application\/json\b/i
     );
+    expect(
+      response.headers.get('cache-control') ?? '',
+      'RFC 6749 §5.1 no-store'
+    ).toMatch(/no-store/i);
 
     const token = JSON.parse(text) as Record<string, unknown>;
     expect(String(token['token_type']).toLowerCase()).toBe('bearer');
@@ -67,10 +79,13 @@ describe('[POST /oauth/token] RFC 6749 §4.4 — the client credentials grant, w
   });
 
   it('refuses a scope the client was not given with 400 invalid_scope (§4.4.2, §5.2)', async () => {
-    await expectOAuthError(await clientCredentials('client_secret_basic', 'wire:write'), {
-      status: 400,
-      error: 'invalid_scope',
-    });
+    await expectOAuthError(
+      await clientCredentials('client_secret_basic', 'wire:write'),
+      {
+        status: 400,
+        error: 'invalid_scope',
+      }
+    );
   });
 });
 
@@ -87,7 +102,10 @@ describe('[POST /oauth/token] RFC 6749 §2.3.1 — client password authenticatio
   );
 
   it('refuses a wrong secret in the Basic header with 401 invalid_client and a Basic challenge (§2.3.1, §5.2)', async () => {
-    const client = { ...confidentialClient(), secret: 'wire-suite-wrong-secret' };
+    const client = {
+      ...confidentialClient(),
+      secret: 'wire-suite-wrong-secret',
+    };
 
     const response = await tokenRequest(
       { grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE },
@@ -100,7 +118,10 @@ describe('[POST /oauth/token] RFC 6749 §2.3.1 — client password authenticatio
   });
 
   it('refuses a wrong secret in the body with 401 invalid_client (§2.3.1, §5.2)', async () => {
-    const client = { ...confidentialClient(), secret: 'wire-suite-wrong-secret' };
+    const client = {
+      ...confidentialClient(),
+      secret: 'wire-suite-wrong-secret',
+    };
 
     await expectOAuthError(
       await tokenRequest(
@@ -145,11 +166,18 @@ describe('[POST /oauth/token] RFC 8707 §2 — no admin audience for a client th
     'refuses it to %s with 400 invalid_target and no token',
     async (authentication) => {
       const response = await tokenRequest(
-        { grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE, resource: ADMIN_AUDIENCE },
+        {
+          grant_type: 'client_credentials',
+          scope: SEEDED_CLIENT_SCOPE,
+          resource: ADMIN_AUDIENCE,
+        },
         authentication
       );
       // The body holds the error members alone: no token beside them.
-      await expectOAuthError(response, { status: 400, error: 'invalid_target' });
+      await expectOAuthError(response, {
+        status: 400,
+        error: 'invalid_target',
+      });
     }
   );
 });

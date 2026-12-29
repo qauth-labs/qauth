@@ -1,5 +1,13 @@
 import { relations, sql } from 'drizzle-orm';
-import { bigint, check, integer, pgTable, primaryKey, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  integer,
+  pgTable,
+  primaryKey,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { realms } from './core';
 import { bytea, EPOCH_MS_NOW } from './sql-helpers';
@@ -51,18 +59,28 @@ export const realmBrandLogos = pgTable(
       .notNull()
       .references(() => realms.id, { onDelete: 'cascade' }),
     scheme: varchar('scheme', { length: 8 }).$type<BrandLogoScheme>().notNull(),
-    mediaType: varchar('media_type', { length: 32 }).$type<BrandLogoMediaType>().notNull(),
+    mediaType: varchar('media_type', { length: 32 })
+      .$type<BrandLogoMediaType>()
+      .notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     image: bytea('image').notNull(),
     sha256: varchar('sha256', { length: 64 }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // One logo per realm and scheme; the realm foreign key's cascade is
     // served by this key's leading column.
-    primaryKey({ name: 'realm_brand_logos_pk', columns: [t.realmId, t.scheme] }),
-    check('realm_brand_logos_scheme_known', sql`${t.scheme} in (${inList(BRAND_LOGO_SCHEMES)})`),
+    primaryKey({
+      name: 'realm_brand_logos_pk',
+      columns: [t.realmId, t.scheme],
+    }),
+    check(
+      'realm_brand_logos_scheme_known',
+      sql`${t.scheme} in (${inList(BRAND_LOGO_SCHEMES)})`
+    ),
     check(
       'realm_brand_logos_media_type_known',
       sql`${t.mediaType} in (${inList(BRAND_LOGO_MEDIA_TYPES)})`
@@ -79,6 +97,12 @@ export const realmBrandLogos = pgTable(
   ]
 );
 
-export const realmBrandLogosRelations = relations(realmBrandLogos, ({ one }) => ({
-  realm: one(realms, { fields: [realmBrandLogos.realmId], references: [realms.id] }),
-}));
+export const realmBrandLogosRelations = relations(
+  realmBrandLogos,
+  ({ one }) => ({
+    realm: one(realms, {
+      fields: [realmBrandLogos.realmId],
+      references: [realms.id],
+    }),
+  })
+);

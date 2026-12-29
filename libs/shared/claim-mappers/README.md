@@ -30,7 +30,10 @@ The five token mapper types:
 | `audience`  | a resource the realm registered and approved, added to the access token's `aud`       |
 
 ```ts
-import { applyTokenMappers, checkTokenMapper } from '@qauth-labs/shared-claim-mappers';
+import {
+  applyTokenMappers,
+  checkTokenMapper,
+} from '@qauth-labs/shared-claim-mappers';
 
 const check = checkTokenMapper(
   { type: 'role', claim: ['roles'], tokens: ['access_token', 'id_token'] },

@@ -13,8 +13,16 @@ import { CLIENT_PATH, DOCUMENT_PATH } from '../codegen/paths';
 import { renderClient } from '../codegen/render-client';
 
 const repoRoot = resolve(__dirname, '..', '..', '..', '..', '..');
-const document = JSON.parse(readFileSync(join(repoRoot, DOCUMENT_PATH), 'utf8'));
+const document = JSON.parse(
+  readFileSync(join(repoRoot, DOCUMENT_PATH), 'utf8')
+);
 
-writeFileSync(join(repoRoot, CLIENT_PATH), renderClient(document, DOCUMENT_PATH));
-execFileSync('pnpm', ['exec', 'oxfmt', CLIENT_PATH], { cwd: repoRoot, stdio: 'inherit' });
+writeFileSync(
+  join(repoRoot, CLIENT_PATH),
+  renderClient(document, DOCUMENT_PATH)
+);
+execFileSync('pnpm', ['exec', 'oxfmt', CLIENT_PATH], {
+  cwd: repoRoot,
+  stdio: 'inherit',
+});
 console.log(`shared-interaction-client: wrote ${CLIENT_PATH}`);
