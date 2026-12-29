@@ -192,7 +192,7 @@ states:
             purpose: 'sign_up, first_upstream, requested or missing'
             fields: 'the fields the person edits'
         alternatives: []
-        personalData:
+        personal:
           {
             identifier: "the account's address, if it has one",
             values: 'the value known of each field',
@@ -254,7 +254,7 @@ states:
             rejected: 'each refused field: required, too_short, too_long, invalid_format, not_allowed, unknown or read_only'
           error: profile_rejected
         alternatives: []
-        personalData:
+        personal:
           { identifier: "the account's address, if it has one", values: 'what the person typed' }
     on:
       ROUND:

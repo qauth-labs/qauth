@@ -7,6 +7,6 @@ import type { RoundResult } from '../lib/round';
 export function flowAnswer(result: RoundResult): { kind: string; body: Record<string, unknown> } {
   const { kind, ...rest } = result;
   if (result.kind === 'step') return { kind, body: { ...result.offer, personal: result.personal } };
-  if (result.kind === 'complete') return { kind, body: { ...result.signIn } };
+  if (result.kind === 'complete') return { kind, body: { transaction: null, ...result.signIn } };
   return { kind, body: rest };
 }

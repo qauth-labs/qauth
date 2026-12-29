@@ -399,6 +399,7 @@ main:
     passkeyOffered: false
     startCap: open
     sendCaps: accepted
+    challenge: notRequired
     holder: nobody
     newPassword: accepted
     race: false
@@ -950,7 +951,7 @@ states:
       body:
         current: { step: identifier, params: {} }
         alternatives: 'sign_in, while the transport lets the flows switch (#1079); none otherwise'
-        personal: { identifier: "the request's login_hint, if it has one" }
+        personal: {}
     on:
       ROUND:
         target: checkingSwitch

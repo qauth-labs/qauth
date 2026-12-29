@@ -45,6 +45,8 @@ export interface WalkPlan {
 }
 
 export interface WalkPath {
+  /** The start of the main story with what the plan changes: what the test brings about. */
+  readonly given: Readonly<Record<string, Scalar>>;
   readonly states: readonly string[];
   /** `<state>|<event or always>|<alternative>`, as delurio names a transition. */
   readonly transitions: readonly string[];
@@ -124,10 +126,15 @@ export function pathOf(flow: Flow, plan: WalkPlan): WalkPath {
       `${flow.id}: the walk depends on more than its given, ${JSON.stringify(given)}`
     );
   }
-  return path;
+  return { ...path, given };
 }
 
-function pathFrom(flow: Flow, model: Model, plan: WalkPlan, start: Scalar[]): WalkPath {
+function pathFrom(
+  flow: Flow,
+  model: Model,
+  plan: WalkPlan,
+  start: Scalar[]
+): Omit<WalkPath, 'given'> {
   const left = [...plan.events];
   const from = plan.from ?? flow.initial;
   if (flow.states[from] === undefined) throw new Error(`${flow.id} has no state ${from}`);
@@ -177,7 +184,7 @@ const reached = new Map<string, Reached>();
 /** A folder of its own for each test file, as each replay has one. */
 const REPORT = join(randomUUID(), 'coverage.json');
 
-function record(id: string, path: WalkPath): void {
+function record(id: string, path: Omit<WalkPath, 'given'>): void {
   const flow = reached.get(id) ?? { states: new Set(), transitions: new Set() };
   reached.set(id, flow);
   for (const state of path.states) flow.states.add(state);
