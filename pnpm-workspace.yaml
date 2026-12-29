@@ -466,8 +466,11 @@ catalog:
   # utils.afunction (unused here); sign/verify keep their shapes, unknown option
   # keys now throw, and the 32-byte seeds in realm_keys expand to byte-identical
   # keys, so stored keys, kids and the JWKS do not change. Signatures cross-verify
-  # between 0.6.1 and 0.7.1 in both directions.
-  '@noble/post-quantum': '0.7.1'
+  # between 0.6.1 and 0.7.1 in both directions. 0.8.0, reviewed on 2026-12-28:
+  # verify() throws on a wrong-length signature where it returned false (both
+  # callers read either as a signature that does not verify), ML-DSA is several
+  # times faster, and the known-answer keys and shared vectors still pass.
+  '@noble/post-quantum': '0.8.0'
   # WebAuthn registration and assertion verification (ADR-017 F2b, #467):
   # CBOR and COSE decoding, the attestation statement formats and the
   # signature checks for ES256, EdDSA and RS256. Used only behind the
@@ -702,7 +705,7 @@ catalog:
   # shapes by default; createRedisConnection in libs/infra/cache records what
   # that means for the client QAuth builds and the Lua scripts it runs.
   ioredis: '^6.1.1'
-  jose: '^6.3.0'
+  jose: '^6.3.1'
   # Major bump 9 -> 10 for five advisories, all fixed only on the 10.x line (no
   # 9.x backport): addressparser quadratic DoS (GHSA-prgh-xp8r-p3m5,
   # GHSA-v53p-9fqp-m79j), a quoted local-part that leaks comment text into the

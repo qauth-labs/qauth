@@ -424,7 +424,7 @@ since 0.2.11 (#1195).
 - **The key.** An RFC 9964 `AKP` JWK with `alg` `SLH-DSA-SHA2-128f` and `pub`
   the 32-byte public key (`PK.seed` followed by `PK.root`), 43 characters, with
   the same members as an ML-DSA key. The algorithm name is FIPS 205's set in the
-  spelling of `draft-ietf-cose-sphincs-plus-11`, which registers only the small
+  spelling of `draft-ietf-cose-sphincs-plus-13`, which registers only the small
   sets; it stays unregistered until IANA registers it.
 - **Delivery.** Introspection and the reference endpoint hand a verifier the
   hash-based signature as `pqc_hbs_signature` (#1248). No request header and
