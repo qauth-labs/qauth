@@ -25,3 +25,6 @@ states:
   asking:
     # The page asks with the name the stub answered: the entity's example reached the screen.
     text: "Remove {stub.examples.Consent.appName}'s access?"
+  pending:
+    # Held in the browser until the screen is checked, and captured (#567): delurio captures no server step without it.
+    call: { url: '**/revoke', method: POST }
