@@ -72,8 +72,8 @@ describe('the signed-out page of a client the operator did not set up (#675)', (
     );
     expect(page).toContain('You are signed out');
     expect(page).toContain('<strong>app.example&lt;b&gt;</strong>');
-    expect(page).toContain(
-      '<a href="https://app.example/out?state=&quot;x&quot;&amp;a=1" rel="noopener noreferrer">'
+    expect(page).toMatch(
+      /<a href="https:\/\/app\.example\/out\?state=&quot;x&quot;&amp;a=1" rel="noopener noreferrer"\s*>/
     );
     expect(page).not.toContain('<form');
   });

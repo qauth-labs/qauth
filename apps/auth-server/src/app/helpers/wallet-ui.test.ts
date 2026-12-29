@@ -150,7 +150,7 @@ describe('walletLinkConfirmPage (ADR-013 as amended 2026-12-26)', () => {
       '<input type="hidden" name="token" value="t0ken" />'
     );
     expect(shown).toContain('name="decision" value="link"');
-    expect(shown).toContain('name="decision" value="cancel"');
+    expect(shown).toMatch(/name="decision"\s+value="cancel"/);
     expect(shown).toContain(`history.replaceState(null, '', "${returnPath}")`);
   });
 

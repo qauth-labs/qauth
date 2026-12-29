@@ -115,9 +115,9 @@ const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
 /** The string value of `export const <name> = '<value>' as const;` in `source`. */
 function constantValue(source: string, name: string): string {
-  const match = new RegExp(`export const ${name} = '([^']+)' as const;`).exec(
-    source
-  );
+  const match = new RegExp(
+    `export const ${name} =\\s+'([^']+)' as const;`
+  ).exec(source);
   if (match?.[1] === undefined) {
     throw new Error(`${CONSTANTS_PATH} defines no string constant ${name}`);
   }
