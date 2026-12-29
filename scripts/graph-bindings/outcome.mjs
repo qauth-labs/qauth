@@ -29,12 +29,6 @@ export function walksOf(report) {
   };
 }
 
-/** Whether a run that started then wrote the last file of a flow's report. */
-export function isReported(folder, since) {
-  const at = statSync(join(folder, 'coverage.json'), { throwIfNoEntry: false })?.mtimeMs;
-  return at !== undefined && at >= since;
-}
-
 /**
  * Whether every walk a flow's binding could make matched, of the report a run wrote.
  *

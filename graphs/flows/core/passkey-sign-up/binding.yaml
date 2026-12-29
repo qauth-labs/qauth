@@ -18,7 +18,8 @@ apps:
   client: http://127.0.0.1:4433 # the app the sign-in is for
 
 data:
-  passkey: { json: dist/ui-checks/replay/passkey.json }
+  # Not in the replay's folder, which CI keeps.
+  passkey: { json: dist/ui-checks/passkey.json }
 
 scenarios:
   # The passkey first, its recovery codes next. The address and "I have an account" are beside it.
@@ -39,7 +40,7 @@ scenarios:
     signIn: false
     open: '{passkeyApp}/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/replay/passkey.json]
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
 
 events:
   # The codes are a page of flows/core/recovery-code; this graph only says that they are confirmed.

@@ -14,6 +14,7 @@
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -46,6 +47,12 @@ export interface ReplayOptions {
   readonly reported?: (since: number) => boolean;
   /** How long delurio may stay once they are, in ms. */
   readonly grace?: number;
+}
+
+/** Whether a run that started then (in ms) wrote the last file of a flow's report. */
+export function isReported(folder: string, since: number): boolean {
+  const at = statSync(join(folder, 'coverage.json'), { throwIfNoEntry: false })?.mtimeMs;
+  return at !== undefined && at >= since;
 }
 
 /** Ends the process once `reported` was true for `grace` ms; gives back whether it had to, and how to stop looking. */

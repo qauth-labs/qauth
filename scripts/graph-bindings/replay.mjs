@@ -15,9 +15,9 @@
  */
 import { join } from 'node:path';
 
-import { ENDED_AFTER_REPORTS, replay } from './delurio.mts';
+import { ENDED_AFTER_REPORTS, isReported, replay } from './delurio.mts';
 import { boundRuns, flowsOf } from './flows.mjs';
-import { isReported, outcomeOf } from './outcome.mjs';
+import { outcomeOf } from './outcome.mjs';
 
 const BOUND = '--bound';
 /** delurio's code for a replay that ran and did not match; 2 is one that could not run. */
