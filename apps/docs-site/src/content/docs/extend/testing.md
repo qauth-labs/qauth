@@ -61,8 +61,9 @@ pnpm exec nx test account-console -- --project browser # the browser tests alone
 - **Pass configuration in.** The code under test takes what it reads of the deployment as an argument
   (`AuthServerClient` in the developer portal), so a test needs no mock of a configuration module.
 
-These tests load one component at a time. Whole pages, with their accessibility, phone layout and
-screenshots, are `apps/ui-checks`' subject, against the built apps.
+These tests load one component at a time. Whole pages, with their accessibility and phone
+layout, are `apps/ui-checks`' subject, against the built apps. Screenshots are compared for `libs/ui`'s
+components only, on the component gallery's pages.
 
 ### The honest limitation
 

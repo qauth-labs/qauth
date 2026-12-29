@@ -148,7 +148,7 @@ INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx start ceremony-app
 INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx dev ceremony-app   # Vite, reloading on change
 pnpm nx test ceremony-app           # the routes and loaders, rendered behind the request handler
 pnpm nx lint ceremony-app
-pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js, size and csp (apps/ui-checks)
+pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, no-js, size and csp (apps/ui-checks)
 ```
 
 The dev server runs the same request handler as the built server around its pages

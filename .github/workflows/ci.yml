@@ -408,9 +408,9 @@ jobs:
   # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
   # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
   # AA rules in light and dark, a keyboard pass, the phone layout at 360 and
-  # 320 px, a screenshot comparison with the baselines in
-  # apps/ui-checks/snapshots and a check that every linked page is
-  # registered; then the checks' own tests. Affected-scoped by task like the
+  # 320 px and a check that every linked page is registered; on libs/ui's
+  # component gallery also a screenshot comparison with the baselines in
+  # apps/ui-checks/snapshots; then the checks' own tests. Affected-scoped by task like the
   # `affected` job: each UI project's `ui-checks` target runs when its inputs
   # (the project, what it depends on, apps/ui-checks) change.
   #
@@ -560,16 +560,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # After a failed run, the visual suite runs again and writes the
+      # After a failed run on libs/ui's component gallery, the one project with
+      # baselines, the visual suite runs again and writes the
       # screenshots this container makes over the baselines they differ from
       # (a missing one the first run wrote already). When any changed, they go
-      # up as `ui-checks-snapshots-<part>`, in the layout of
-      # apps/ui-checks/snapshots: after a deliberate change to a page, look at
+      # up as `ui-checks-snapshots-ui`, in the layout of
+      # apps/ui-checks/snapshots: after a deliberate change to a component, look at
       # them and commit them, with no Docker needed. The job stays failed
-      # either way. apps/ui-checks's own tests have no visual suite.
+      # either way.
       - name: Write this container's screenshots as baselines
         id: rewrite
-        if: failure() && steps.checks.outcome == 'failure' && matrix.part.project != 'ui-checks'
+        if: failure() && steps.checks.outcome == 'failure' && matrix.part.project == 'ui'
         run: |
           pnpm exec nx run-many -t ui-checks --projects="$PROJECT" --parallel=1 --output-style=static -- --project=visual --update-snapshots=changed --reporter=dot || true
           if [ -n "$(git status --porcelain -- apps/ui-checks/snapshots)" ]; then
