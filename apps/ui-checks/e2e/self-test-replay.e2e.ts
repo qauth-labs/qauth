@@ -347,7 +347,8 @@ async function screens(page: Page, copy?: GalleryCopyName) {
           picture.toString('base64')
         );
         const { violations } = await runAxe(page);
-        for (const { id } of violations) findings.add(`${state}: ${id}`);
+        for (const { id } of violations)
+          findings.add(`${state} ${colorScheme}: ${id}`);
       }
     }
     await page.emulateMedia({ colorScheme: null });
@@ -377,6 +378,8 @@ test('fixture.revoke-consent: every state has a picture of its own in each theme
 test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['other-danger'].breaks} looks other there alone`, async ({
   page,
 }) => {
+  // Two walks of every path, and each state captured and scanned eight times.
+  test.slow();
   const good = await screens(page);
   const copy = await screens(page, 'other-danger');
   const changed = [...good.pictures.keys()].filter(
@@ -390,7 +393,9 @@ test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['low-contrast'].brea
   page,
 }) => {
   const { findings } = await screens(page, 'low-contrast');
-  expect(findings).toEqual(['revoked: color-contrast']);
+  expect(findings).toEqual(
+    COLOR_SCHEMES.map((theme) => `revoked ${theme}: color-contrast`)
+  );
 });
 
 test(`fixture.revoke-consent: a copy where ${GALLERY_COPIES['no-done'].breaks} does not reach it`, async ({

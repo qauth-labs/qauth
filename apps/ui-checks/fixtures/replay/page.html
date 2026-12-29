@@ -10,6 +10,9 @@
       :root {
         color-scheme: light dark;
         --danger: light-dark(#b42318, #ffb4ab);
+        /* Said, though it is the browser's own: axe takes a page with no background for white, in the dark too. */
+        background: Canvas;
+        color: CanvasText;
       }
       button {
         border: 1px solid;
