@@ -129,7 +129,8 @@ describe('authMethodPluginManifest (#950)', () => {
     expect(
       refusal(manifestOf(z.object({ tenant: z.stringFormat('tenant', /^[a-f]+$/i) })))
     ).toEqual([expect.stringContaining('whose flags JSON Schema cannot carry')]);
-    for (const pattern of [/^\p{L}+$/u, /^[a-f]+$/g, /^(?i:[a-f]+)$/]) {
+    // As a string: a literal with (?i:...) does not type-check below ES2025.
+    for (const pattern of [/^\p{L}+$/u, /^[a-f]+$/g, new RegExp('^(?i:[a-f]+)$')]) {
       expect(authMethodPluginManifest(manifestOf(tenant(pattern)))).toBeDefined();
     }
   });

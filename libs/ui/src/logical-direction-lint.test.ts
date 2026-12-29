@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import * as ts from 'typescript';
+import { API, flattenDiagnosticMessage } from 'typescript/sync';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -16,6 +16,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * workspace, next to a configuration holding the guard's block exactly as `.oxlintrc.json` has it
  * and the local plugin that implements the rule.
  */
+
+/** The TypeScript compiler, a process of its own: it reads `.oxlintrc.json`, which has comments. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../..');
 const OXLINT = join(
@@ -42,8 +46,8 @@ interface Diagnostic {
 
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
-  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  const { config, error } = compiler.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
 

@@ -32,7 +32,7 @@
     },
     "typecheck": {
       "options": {
-        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p gallery/tsconfig.json --noEmit"
+        "command": "tsc -p tsconfig.lib.json --noEmit && tsc -p gallery/tsconfig.json --noEmit"
       },
       "metadata": {
         "description": "The inferred typecheck, with the gallery (gallery/tsconfig.json) checked too: it is not part of the library's build."

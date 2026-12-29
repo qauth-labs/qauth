@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { API, ModuleKind, ModuleResolutionKind, ScriptTarget, SymbolFlags } from 'typescript/sync';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * `api-report.md` lists every name each entry point exports (#595, #1009). An
@@ -12,6 +12,10 @@ import { describe, expect, it } from 'vitest';
  * and a reviewer can ask whether it breaks a plugin: a breaking change raises
  * `AUTH_METHOD_CONTRACT_VERSION`.
  */
+
+/** The TypeScript compiler, a process of its own: it reads the entries below. */
+const compiler = new API();
+afterAll(() => compiler.close());
 
 const LIBRARY_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const REPORT = join(LIBRARY_ROOT, 'api-report.md');
@@ -25,16 +29,16 @@ const ENTRIES: Record<string, string> = {
 /** The names an entry exports, each marked `(type)` when it has no run-time value. */
 function exportedNames(entry: string): string[] {
   const file = join(LIBRARY_ROOT, entry);
-  const program = ts.createProgram([file], {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
+  const program = compiler.createProgram([file], {
+    target: ScriptTarget.ES2022,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
     strict: true,
     noEmit: true,
     skipLibCheck: true,
     types: ['node'],
   });
-  const checker = program.getTypeChecker();
+  const { checker } = program.getProject();
   const source = program.getSourceFile(file);
   if (source === undefined) throw new Error(`${entry} is not part of the program`);
   const module = checker.getSymbolAtLocation(source);
@@ -42,9 +46,8 @@ function exportedNames(entry: string): string[] {
   return checker
     .getExportsOfModule(module)
     .map((symbol) => {
-      const target =
-        symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-      return target.flags & ts.SymbolFlags.Value ? symbol.name : `${symbol.name} (type)`;
+      const target = symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+      return target.flags & SymbolFlags.Value ? symbol.name : `${symbol.name} (type)`;
     })
     .sort();
 }

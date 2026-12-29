@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
-import ts from 'typescript';
+import { serverFS } from 'typescript/fs';
+import { API, DiagnosticCategory, flattenDiagnosticMessage } from 'typescript/sync';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
@@ -67,47 +68,47 @@ const fileOf = (sample: Sample) => join(__dirname, `exhaustive-sample-${sample}.
 
 /** The error diagnostics of every sample, from one program. */
 function compileSamples(): Record<Sample, string[]> {
-  const configPath = join(__dirname, '..', '..', 'tsconfig.lib.json');
-  const config = ts.getParsedCommandLineOfConfigFile(
-    configPath,
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-        throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'));
-      },
-    }
+  const samples = Object.keys(SAMPLES) as Sample[];
+  const sources = new Map<string, string>(
+    samples.map((sample) => [fileOf(sample), HEADER + SAMPLES[sample]])
   );
-  if (config === undefined) throw new Error(`cannot read ${configPath}`);
-  const options: ts.CompilerOptions = {
+  // The samples are not on disk: the compiler asks for each file, and is told
+  // to read the ones that are no sample itself.
+  using compiler = new API({
+    fs: {
+      fileExists: (file) => sources.has(file) || serverFS.useOS,
+      readFile: (file) => sources.get(file) ?? serverFS.useOS,
+      directoryExists: serverFS.useOS,
+      getAccessibleEntries: serverFS.useOS,
+      realpath: serverFS.useOS,
+      stat: serverFS.useOS,
+      writeFile: serverFS.error,
+      removeFile: serverFS.error,
+    },
+  });
+  const config = compiler.parseConfigFile(join(__dirname, '..', '..', 'tsconfig.lib.json'));
+  if (config.errors.length > 0) {
+    throw new Error(config.errors.map((error) => flattenDiagnosticMessage(error, '\n')).join('\n'));
+  }
+  const program = compiler.createProgram([...sources.keys()], {
     ...config.options,
     noEmit: true,
     composite: false,
     declaration: false,
     incremental: false,
     tsBuildInfoFile: undefined,
-  };
-  const sources = new Map(
-    (Object.keys(SAMPLES) as Sample[]).map((sample) => [fileOf(sample), HEADER + SAMPLES[sample]])
-  );
-  const host = ts.createCompilerHost(options);
-  const getSourceFile = host.getSourceFile.bind(host);
-  host.getSourceFile = (fileName, languageVersion, ...rest) => {
-    const source = sources.get(fileName);
-    return source === undefined
-      ? getSourceFile(fileName, languageVersion, ...rest)
-      : ts.createSourceFile(fileName, source, languageVersion, true);
-  };
-  host.fileExists = (fileName) => sources.has(fileName) || ts.sys.fileExists(fileName);
-  host.readFile = (fileName) => sources.get(fileName) ?? ts.sys.readFile(fileName);
-  const program = ts.createProgram({ rootNames: [...sources.keys()], options, host });
+  });
+  const ofProgram = [...program.getProgramDiagnostics(), ...program.getGlobalDiagnostics()];
   return Object.fromEntries(
-    (Object.keys(SAMPLES) as Sample[]).map((sample) => [
+    samples.map((sample) => [
       sample,
-      ts
-        .getPreEmitDiagnostics(program, program.getSourceFile(fileOf(sample)))
-        .filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
-        .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')),
+      [
+        ...ofProgram,
+        ...program.getSyntacticDiagnostics(fileOf(sample)),
+        ...program.getSemanticDiagnostics(fileOf(sample)),
+      ]
+        .filter((diagnostic) => diagnostic.category === DiagnosticCategory.Error)
+        .map((diagnostic) => flattenDiagnosticMessage(diagnostic, '\n')),
     ])
   ) as Record<Sample, string[]>;
 }

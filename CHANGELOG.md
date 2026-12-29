@@ -1527,6 +1527,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page with the new code `account_finished`. An identity no account holds
   always asks first whether it starts a new account or joins an existing one.
 
+- **TypeScript 7 is the only TypeScript in the workspace** ([#1557]). Every
+  type check runs the `tsc` of `typescript` 7.1, in place of `tsgo` from the
+  last build of `@typescript/native-preview`, and TypeScript 6 is gone from the
+  lockfile. The docs site checks its `.astro` files with the same `tsc`, through
+  Astro's content mapper, in place of `astro check`; the tests and scripts that
+  read source code use TypeScript 7.1's own API; Nx is 24.2.1, the first line
+  that runs on it; and `@swc-node/register`, which cannot load on TypeScript 7,
+  is removed. The published SDKs and the native crypto addon are the same bytes
+  as before.
+
+  **Action for contributors**: run `pnpm install`, and set your editor to the
+  workspace's TypeScript.
+
 - **ESLint is gone** ([#1560]). The two rules that still needed it have
   replacements in the repository. `pnpm dependency-checks`
   (`scripts/dependency-checks`) checks that every package.json declares what its
@@ -10584,6 +10597,7 @@ It adds migrations 0068 and 0069.
 [#1549]: https://github.com/qauth-labs/qauth/issues/1549
 [#1550]: https://github.com/qauth-labs/qauth/issues/1550
 [#1555]: https://github.com/qauth-labs/qauth/issues/1555
+[#1557]: https://github.com/qauth-labs/qauth/issues/1557
 [#1559]: https://github.com/qauth-labs/qauth/issues/1559
 [#1560]: https://github.com/qauth-labs/qauth/issues/1560
 [#700]: https://github.com/qauth-labs/qauth/issues/700

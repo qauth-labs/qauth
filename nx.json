@@ -9,17 +9,14 @@
         "targetName": "lint"
       }
     },
-    // Both @nx/js/typescript entries run TypeScript 7's `tsgo`
-    // (@typescript/native-preview) in place of `tsc`: `tsgo -p <config>
-    // --noEmit` for `typecheck`, and `tsgo --build tsconfig.lib.json` for the
-    // two builds this entry infers (ui and resource-guard), whose JavaScript is
-    // byte-identical to tsc's. Two typecheck targets are declared in
-    // project.json instead: auth-server's runs tsgo too, docs-site's runs
-    // `astro check`.
+    // Both @nx/js/typescript entries run `tsc`, the plugin's default: `tsc -p
+    // <config> --noEmit` for `typecheck`, and `tsc --build tsconfig.lib.json`
+    // for the two builds this entry infers (ui and resource-guard). The
+    // esbuild apps (auth-server, cli, migration-runner) and docs-site, whose
+    // check also reads .astro files, declare their typecheck in project.json.
     {
       "plugin": "@nx/js/typescript",
       "options": {
-        "compiler": "tsgo",
         "typecheck": {
           "targetName": "typecheck"
         },
@@ -152,7 +149,6 @@
         "libs/keys/pkcs11/*"
       ],
       "options": {
-        "compiler": "tsgo",
         "typecheck": {
           "targetName": "typecheck"
         }

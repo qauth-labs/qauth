@@ -13,7 +13,7 @@ pnpm exec nx dev docs-site
 ```
 
 Starts the Astro dev server with HMR. `pnpm exec nx typecheck docs-site` runs
-`astro check` over `.astro`/`.mdx` content; `pnpm exec nx test docs-site` runs
+`tsc` over its `.ts` and `.astro` files; `pnpm exec nx test docs-site` runs
 this project's drift-check invariants (see below).
 
 ## Build

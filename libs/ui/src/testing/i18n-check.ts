@@ -25,7 +25,8 @@ import {
   type MessageFormatElement,
   parse,
 } from '@formatjs/icu-messageformat-parser';
-import * as ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { API } from 'typescript/sync';
 
 /** A key: dot-separated kebab-case names, at least two (`ui.copy-field.copy`). */
 export const MESSAGE_KEY_PATTERN =
@@ -180,15 +181,9 @@ function calleeName(expression: ts.Expression): string | undefined {
 export function extractMessageKeys(directories: readonly string[], root: string): Extraction {
   const keys: KeyUse[] = [];
   const dynamic: KeyUse[] = [];
+  using compiler = new API();
   for (const file of directories.flatMap(sourceFiles)) {
-    const text = readFileSync(file, 'utf8');
-    const source = ts.createSourceFile(
-      file,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-    );
+    const source = compiler.createSourceFile(file, readFileSync(file, 'utf8')).sourceFile;
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         const name = calleeName(node.expression);
@@ -203,7 +198,7 @@ export function extractMessageKeys(directories: readonly string[], root: string)
           }
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(source);
   }

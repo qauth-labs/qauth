@@ -69,8 +69,9 @@ pnpm format:check
 
 `lint` runs Oxlint (`.oxlintrc.json`); `dependency-checks` checks that every package.json declares
 what its project's shipped source imports, and nothing more (`scripts/dependency-checks`); Oxfmt
-formats with `.oxfmtrc.json`. `typecheck` runs TypeScript 7's `tsgo` (`"compiler": "tsgo"` in `nx.json`),
-except on the docs site, where it runs `astro check`.
+formats with `.oxfmtrc.json`. `typecheck` runs `tsc`, the native compiler of TypeScript 7, which is
+the only TypeScript in the workspace; on the docs site it also reads the `.astro` files, through
+Astro's content mapper. Point your editor at the workspace's version.
 
 Oxlint runs the `correctness` category of its listed plugins as errors, and rules that read types, through
 `oxlint-tsgolint`. A rule of the category that is off is named in `.oxlintrc.json` with its reason.
