@@ -1075,7 +1075,8 @@ SPEC.md §6). The admin console and the account console have one.
 `graphs:check` warns, and does not fail, where a link and the title of the page it opens differ, neither
 holding the other word for word (`words-differ`). Rename the link or the page where a person would be misled,
 and correct the graph where it does not say what the app does. A difference that is right goes in this
-table with its reason, because delurio has no way to accept one in the graph. A test of `docs-checks`
+table with its reason, because delurio has no way to accept one in the graph
+([delurio-labs/delurio#143](https://github.com/delurio-labs/delurio/issues/143)). A test of `docs-checks`
 fails on a warning of a navigation graph that is not here, and on a row that delurio no longer reports.
 
 | Graph             | Link or button                     | Opens                    | Why it is right                                                                                                                                                                                      |
