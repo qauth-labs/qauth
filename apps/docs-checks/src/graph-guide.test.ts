@@ -199,6 +199,7 @@ describe('the commands of the graph guide', () => {
       'check',
       'claims',
       'domain-drift',
+      'flow-tests',
       'kit-check',
       'replay',
       'verify',

@@ -203,7 +203,7 @@ states:
         Cache-Control: no-store
       body:
         step: 'urn:qauth:ia:select_account:v1-rc.0'
-        params: '{}'
+        params: 'by the URN of each step offered, its parameters: none for these two'
         alternatives: '["urn:qauth:ia:identifier:v1-rc.0"], the switch Use another account'
         csrf: 'the CSRF value of this step view, for one answer'
         error: 'account_unavailable, when a choice could not be used'

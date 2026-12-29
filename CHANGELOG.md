@@ -1380,7 +1380,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   difference of each changed graph. It is red until every flow has a binding,
   and `ci-ok` does not count it yet. A pull request that changes neither a
   graph nor the server replays nothing. delurio replays no pull request from a
-  fork; the push to `main` replays then. The upgrade test's target `verify` is
+  fork; the push to `main` replays then. What no replay can bring about, such as
+  a store or a signer that fails, a lost race or a background delivery, is walked
+  by tests on the real code, which the `flow-tests` job runs and whose reports
+  `graphs-coverage` counts too. The upgrade test's target `verify` is
   now `verify-upgrade`. The shared browser binding named its data file by a path
   delurio does not read it from, and the token flow's `scopesWithheld` scenario
   asked for a scope the client's sign-in could not withhold; both are fixed. The

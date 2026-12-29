@@ -842,6 +842,9 @@ export const RECOVERY_CODES: readonly string[] = [
   'n3lh-b7cs-y2ua-r4gp',
 ];
 
+/** A recovery code the stub takes every time, so that each walk of a replay signs in with it. */
+export const REPLAYED_RECOVERY_CODE = 'j8pw-4mtx-k3vb-s6hc';
+
 /** A recovery code the stub answers as throttled. */
 export const THROTTLED_RECOVERY_CODE = 'tttt-tttt-tttt-tttt';
 
@@ -2063,6 +2066,7 @@ function recoveryCodeOutcome(typed: unknown, state: StubState, next: string): Ou
   if (code === normalCode(THROTTLED_RECOVERY_CODE)) {
     return { kind: 'problem', status: 429, retryAfter: 30 };
   }
+  if (code === normalCode(REPLAYED_RECOVERY_CODE)) return { kind: 'go', location: next };
   if (!RECOVERY_CODES.some((known) => normalCode(known) === code) || state.usedCodes.has(code)) {
     return { kind: 'go', location: page(RECOVERY_CODE_REFUSED_ID) };
   }

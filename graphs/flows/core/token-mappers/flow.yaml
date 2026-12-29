@@ -121,7 +121,7 @@ main:
     hasValue: true
     claimTaken: false
     resourceFit: fits
-  events: [CLAIMS, DONE, DONE, DONE]
+  events: [CLAIMS, DONE, DONE]
 
 initial: idle
 states:
@@ -241,9 +241,8 @@ states:
       The token builders and the userinfo response add each mapped claim last, only where they set nothing, and
       never one the server sets itself.
     source: libs/server/jwt/src/lib/jwt-service.ts:167
-    on:
-      DONE:
-        target: claims_added
+    always:
+      - target: claims_added
         effect: [addClaim]
         say: 'the claim is in the token'
         source: libs/shared/claim-mappers/src/lib/apply.ts:219

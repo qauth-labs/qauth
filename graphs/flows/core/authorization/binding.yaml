@@ -7,9 +7,15 @@
 #   LOGIN_RATE_LIMIT above the walks' sign-ins, DPOP_ENABLED=true and WEBAUTHN_ENABLED=false, its default. The realm
 #   starts with no error page (CEREMONY_APP_ERROR_PAGE unset). The server, its database and its cache are throwaway
 #   ones: the scenarios change the realm master.
-# - The flow has a ui.yaml: the four pages of the error page. delurio replays a flow over HTTP when it has no screen
-#   and refuses one with screens whose scenarios `open` no page, so the replay needs that rule lifted for a flow with
-#   both, or the pages moved to a flow of their own.
+# - The flow has a ui.yaml: the four pages of the error page. delurio replays a flow over HTTP when it has no screen,
+#   and in a browser when it has one (SPEC.md §7 of @delurio/cli 0.29.0), where a scenario must `open` a page and may
+#   send no `request`. So this file cannot be replayed as it is. Of the three ways on, the first needs delurio to
+#   change and the second splits one endpoint's checks over two graphs:
+#   1. delurio replays a flow with screens over HTTP too, and holds only the states without one;
+#   2. the four pages become a flow of their own;
+#   3. as core.select-account does it: a binding for the browser holds the four pages, and the scenarios below become
+#      walks of a flow test on the real server (graphs/README.md, "Walking a flow in a test"). Nothing has to change
+#      first, so it is the one to take.
 #
 # What each state answers is its `response` in flow.yaml; `states` below gives a value to what is said there in words.
 # A scenario changes a request by `vars` where its walk goes on to the Interaction API, since `request` is merged over

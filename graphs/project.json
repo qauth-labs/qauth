@@ -118,6 +118,17 @@
         "description": "Replay protocol flows on the QAuth that runs at the address of graphs/bindings/server.binding.yaml (#565): `nx run graphs:replay -- <flow id>... --project <id>`. It refuses to start without QAUTH_GRAPH_ALLOW_WRITES=1, because a replay creates users and clients, and then runs `delurio replay` with the arguments as they were typed. delurio's engine runs at delur.io, so it needs a project there and a sign-in (graphs/README.md, Replaying a protocol flow). Never cached: its input is a live server. The inputs say what changes what a replay finds, the graphs, the server with the libraries it is built of and these scripts, and CI reads them alone (`nx show projects --affected -t replay`), to replay no pull request that changes none of them. CI's `wire-suite` job runs it with `--bound`, which replays every flow that has such a binding, on the server the job starts (#568)."
       }
     },
+    "flow-tests": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/graph-ci/flow-tests.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Run QAuth's own tests that walk a flow graph where no replay can (ADR-021 §3), every test that imports `@qauth-labs/shared-testing/flow-walk`, and leave their `delurio-coverage/0` reports in dist/flow-reports. A test says where its walk starts and what it sends, the graph says which states and transitions that is, and the walk counts only when the real code answered what the graph's last state answers. The integration suites among them need Docker. The projects' own `test` and `test-integration` run the same files, but the graphs are not among their inputs; this target is never cached, and CI's `flow-tests` job runs it whenever the protocol flows are replayed, a change to a graph included."
+      }
+    },
     "kit-check": {
       "executor": "nx:run-commands",
       "cache": true,

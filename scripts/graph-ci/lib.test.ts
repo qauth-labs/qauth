@@ -112,6 +112,21 @@ describe('summaryOf', () => {
     expect(summary).not.toContain('skipped');
   });
 
+  it("says which flows QAuth's own tests walk, beside a replay or alone", () => {
+    const summary = summaryOf({
+      flows: [
+        { ...c, replay: undefined, tested: true },
+        { ...b, replay: 'browser', tested: true },
+      ],
+      problems: [],
+      skipped: 0,
+    });
+
+    expect(summary).toContain('| `ui.c` | tests | 0 / 1 | 0 / 0 |');
+    expect(summary).toContain('| `core.b` | browser, tests | 1 / 3 | 0 / 2 |');
+    expect(summary).toContain('- `state shown`');
+  });
+
   it('says that UI flows were skipped, and what is wrong with the reports', () => {
     const summary = summaryOf({ flows, problems: ['x is empty'], skipped: 93 });
 

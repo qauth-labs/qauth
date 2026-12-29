@@ -26,7 +26,7 @@ export const MAY_SKIP = Object.freeze(['ui-checks-project', 'ui-checks-replay'])
 /**
  * The jobs whose failure the gate reports and lets through. `graphs-coverage`
  * (#568) fails while any state or transition of a flow graph is reached by no
- * replay, and most flows have no binding yet: counted here, it would stop
+ * replay and no flow test, and most flows have neither yet: counted here, it would stop
  * every pull request, the ones that bind those flows too. Its check is red
  * until then, and the ruleset can require it by name. A cancelled one, or one
  * skipped without reason, still fails the gate. The change that reaches the
@@ -36,13 +36,14 @@ export const REPORTED_ONLY = Object.freeze(['graphs-coverage']);
 
 /**
  * The job that says whether the protocol flows are replayed, and its output.
- * `graphs-coverage` has nothing to check when they are not, and is skipped. Only
+ * `graphs-coverage` has nothing to check when they are not, and is skipped, as
+ * is `flow-tests`, whose reports it alone reads. Only
  * the string `false` of a plan that succeeded makes that skip right, on a pull
  * request alone: a push to `main` always replays.
  */
 export const REPLAY_PLAN_JOB = 'ui-checks-plan';
 export const PROTOCOL_REPLAY_OUTPUT = 'protocol-replay';
-export const SKIPPED_WITHOUT_REPLAY = Object.freeze(['graphs-coverage']);
+export const SKIPPED_WITHOUT_REPLAY = Object.freeze(['flow-tests', 'graphs-coverage']);
 
 /**
  * The jobs that run on a pull request only, so a push to `main` skips them. On
@@ -68,6 +69,7 @@ export const SKIPPED_FOR_DOCS = Object.freeze([
   'docker-smoke',
   'wire-suite',
   'conformance-matrix',
+  'flow-tests',
   'graphs-coverage',
   'portal-smoke',
   'ceremony-smoke',
