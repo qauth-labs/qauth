@@ -77,8 +77,7 @@ context:
       gone: 'the client was deleted since'
       otherRealm: 'the row names a client of another realm than its event; the fan-out writes no such row'
       notItsEvent: >-
-        the event is no end of a session of this client, or names neither a user nor a session; the fan-out writes no
-        such row
+        the event is no end of a session of this client; the fan-out writes no such row
       inactive: 'the client was disabled or suspended since'
       uriDropped: 'the client dropped its backchannel_logout_uri since'
   needsSid:
@@ -93,6 +92,12 @@ context:
     say:
       present: 'the event names the session by its sid, as every session QAuth creates has one'
       absent: 'the event names no sid'
+  eventUser:
+    values: [named, none]
+    initial: any
+    say:
+      named: 'the event names the user whose session ended, as every one QAuth writes does'
+      none: 'the event names no user'
   uriSetBy:
     values: [client, admin]
     initial: any
@@ -145,6 +150,7 @@ guards:
   clientInactive: "clientAtAttempt == 'inactive'"
   uriDropped: "clientAtAttempt == 'uriDropped'"
   sidUnavailable: "needsSid == true and sessionSid == 'absent'"
+  namesNobody: "eventUser == 'none' and sessionSid == 'absent'"
   uriRefused: "uriForm == 'refused'"
   destinationBlocked: "address == 'private' and not (uriSetBy == 'admin' and allowlisted == true)"
   answeredOk: "answer == 'ok'"
@@ -181,6 +187,7 @@ main:
     clientAtAttempt: active
     needsSid: false
     sessionSid: present
+    eventUser: named
     uriSetBy: client
     uriForm: accepted
     address: public
@@ -290,6 +297,10 @@ states:
           target: droppedSidUnavailable
           say: 'the client requires a sid and the event names none: nothing is sent'
           source: libs/server/backchannel-logout/src/lib/delivery-route.ts:169
+        - guard: namesNobody
+          target: droppedEventNotOffered
+          say: 'the event names neither a user nor a session, so a token would name nobody'
+          source: libs/server/backchannel-logout/src/lib/delivery-route.ts:170
         - target: signing
           say: 'the client still takes the notice'
           source: libs/server/backchannel-logout/src/lib/delivery-route.ts:178
@@ -464,7 +475,7 @@ states:
 
   droppedEventNotOffered:
     type: final
-    title: Nothing is sent for an event that is not the client's
+    title: Nothing is sent for an event that is not the client's, or that names nobody
     source: libs/server/backchannel-logout/src/lib/delivery-route.ts:160
     response: { body: { delivery: failed, errorClass: event_not_offered } }
 
@@ -532,6 +543,9 @@ assertions:
   - id: sid-when-the-client-requires-it
     never: 'posted and sidUnavailable'
     say: 'A client that requires a sid never gets a logout token without one'
+  - id: names-a-user-or-a-session
+    never: 'posted and namesNobody'
+    say: 'A logout token names a user, a session or both'
   - id: signed-before-sent
     never: 'posted and not signed'
     say: 'What is posted is a token the signer role signed'

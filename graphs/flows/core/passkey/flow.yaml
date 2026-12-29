@@ -65,6 +65,9 @@ scope:
       Argon2id verification, the breach list, and a wrong password's answer, which is the same for every account"
     - 'what rule 8 runs between the downgrade rule and the enrolment offer, drawn by flows/core/sign-in: the MFA
       policy, the inline verification of an address and the forced password update'
+    - 'the TOTP the account holds, one bound elsewhere while the passkey was offered included: rule 8 asks for it before
+      the sign-in completes, whatever the MFA policy says, unless it is new or the sign-in made mfa already. This flow
+      ends in completed, and flows/core/sign-in and flows/core/totp draw the code'
     - 'a recovery code in place of the passkey, drawn by flows/core/recovery-code: offered beside webauthn_get on the
       hosted pages, and alone when every passkey of the account is disabled; and the set shown once after the first
       enrolment'
@@ -767,7 +770,8 @@ states:
           effect: [readAccount, waitFloor]
           say: >-
             the account has another factor by now, or the realm turned the offer or passkeys off: the answer binds
-            nothing, and the sign-in completes
+            nothing, and the sign-in goes on without the passkey; a TOTP that is not new and not proved is asked for
+            first (flows/core/totp)
           source: libs/server/sign-in-engine/src/lib/engine.ts:4666
         - target: reservingRegistration
           effect: [readAccount]

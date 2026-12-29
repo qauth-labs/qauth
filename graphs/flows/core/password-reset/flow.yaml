@@ -1062,7 +1062,7 @@ states:
         current:
           step: "the account's webauthn_get or totp step, or recovery_code where none of them is served"
           params: "the step's own"
-        alternatives: "the account's other authenticators the transport serves, then recovery_code while it is offered"
+        alternatives: "the account's other authenticators the transport serves, then recovery_code while it is offered and is not the current step"
         personal: "the step's own"
     on:
       ROUND:
