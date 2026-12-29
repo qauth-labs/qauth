@@ -194,7 +194,9 @@ signed-in account, signs one out, or uses another.
 
 A screen that shows an account offers two ways out of it. "Not you? Sign out"
 ends that account's session in this browser and starts the sign-in again. "Use
-another account" starts a sign-in and ends no session.
+another account" starts a sign-in and ends no session. Both start at the
+passkey, with the other ways beside it, where the realm or the client asks for
+it first, else at the address; the request's `login_hint` is not used again.
 
 ### Passkeys
 

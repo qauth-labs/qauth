@@ -10,6 +10,7 @@ vi.mock('../../enhance/scripts', () => ({
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
   DEVICE_CODE_SCRIPT_URL: '/ui/assets/device-code-D3v1c3Cd.js',
   DEVICE_CONFIRM_SCRIPT_URL: '/ui/assets/device-confirm-C0nf1rmD.js',
+  CONSENT_SCRIPT_URL: '/ui/assets/consent-C0ns3ntA.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
@@ -172,6 +173,7 @@ describe('the device confirmation (#661)', () => {
     expect(html).not.toContain('data-redirect');
     expect(scripts(html)).toEqual([
       '/ui/assets/sign-in-S1gN1nHa.js',
+      '/ui/assets/consent-C0ns3ntA.js',
       '/ui/assets/device-confirm-C0nf1rmD.js',
     ]);
   });
