@@ -1,0 +1,107 @@
+# The admin enrolment pages (apps/ceremony-app/src/components/admin-enrolment-page.tsx and src/screens/admin-enrolment,
+# #622) bound to their graph, for delurio's browser replay (#568). What runs is the ceremony app's check server: the pages
+# and their scripts are the built app's, and a stub gives the server's answers (apps/ceremony-app/checks/
+# interaction-stub.mts). So a walk here proves the pages, and that the browser creates the passkey from the options it is
+# given. What the server answers, each exit included, is walked on the real one by
+# apps/auth-server/src/app/admin-enrolment.flow.integration.test.ts.
+#
+# A replay walks the way to each exit, so the step after a refused passkey, which no exit is behind alone, is not walked
+# here: apps/ui-checks holds its page. Nor is the enrolment that another browser finished first, as the stub knows none.
+schema: delurio-graph/0
+kind: binding
+flow: core.admin-enrolment
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  # {ceremonyApp}, by the name its passkeys are for: an IP address is never a relying party's id.
+  passkeyApp: http://localhost:4430
+
+data:
+  # Not in the replay's folder, which CI keeps.
+  passkey: { json: dist/ui-checks/passkey.json }
+
+samples:
+  traceId: stub-api-trace
+
+scenarios:
+  # The link the operator gave: the token is the stub's.
+  rightLink:
+    given:
+      origin: realm
+      passkeys: 'on'
+      passkeysSince: still
+      token: redeemable
+      account: usable
+      realm: usable
+      errorPage: named
+      answer: wellFormed
+      ceremony: verified
+      storing: stored
+      result: enrolled
+    vars: { sentTo: 'code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=true' }
+    signIn: false
+    open: '{passkeyApp}/ui/admin-enrolment#token=YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR'
+    setup:
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+  # A link no enrolment is behind.
+  unknownLink:
+    given:
+      origin: realm
+      passkeys: 'on'
+      passkeysSince: still
+      token: unknown
+      account: usable
+      realm: usable
+      errorPage: named
+      answer: wellFormed
+      ceremony: verified
+      storing: stored
+      result: refused
+    vars: { sentTo: 'code=admin_enrolment_refused&trace_id=stub-api-trace' }
+    signIn: false
+    open: '{passkeyApp}/ui/admin-enrolment#token=bm8tZW5yb2xtZW50LWlzLWJlaGluZC10aGlzLXRva2Vu'
+  # An enrolment the person gave up.
+  cancelledLink:
+    given:
+      origin: realm
+      passkeys: 'on'
+      passkeysSince: still
+      token: redeemable
+      account: usable
+      realm: usable
+      errorPage: named
+      answer: wellFormed
+      ceremony: verified
+      storing: stored
+      result: cancelled
+    vars: { sentTo: 'code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=false' }
+    signIn: false
+    open: '{passkeyApp}/ui/admin-enrolment#token=YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR'
+
+events:
+  READ: [] # the ceremony page's own server reads the step
+  # In a realm with an error page the status page is a redirect to it. There is no auth server here, so the walk opens the
+  # address it would send the browser to.
+  STATUS:
+    - goto: '{passkeyApp}/ui/error?{sentTo}'
+
+states:
+  # A browser with an authenticator, which the passkey put in it brings. It is the one of no account.
+  showingStep:
+    url: '{passkeyApp}/ui/interaction/YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24'
+    before:
+      - WebAuthn.addCredential:
+          rpId: localhost
+          credentialId: '{passkey.credentialId}'
+          privateKey: '{passkey.privateKey}'
+          userHandle: '{passkey.userHandle}'
+
+nodes:
+  startPage: { role: main }
+  stepPage: { role: main }
+  endPage: { role: main }
+  noScriptNote: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
+  noScriptDetail: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
+  missingNote: { skip: 'only a link with no token shows it (apps/ui-checks/pages.json)' }
+  missingDetail: { skip: 'only a link with no token shows it (apps/ui-checks/pages.json)' }
