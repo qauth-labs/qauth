@@ -480,7 +480,8 @@ states:
     title: Send the browser on, a logout-only session ended
     description: >-
       The browser holds no session of its own, and the logout-only session the hint named has ended: no
-      user.sign_out_failed is recorded, and the browser goes where a sign-out sends it.
+      user.sign_out_failed is recorded, and the browser goes where a sign-out sends it. The session cookie is cleared for a
+      browser that brought one; one that brought none is sent no Set-Cookie.
     source: apps/auth-server/src/app/helpers/end-session.ts:643
     always:
       - guard: canReturn
@@ -665,8 +666,8 @@ states:
         Cache-Control: no-store
       body:
         step: 'urn:qauth:ia:logout_confirm:v1-rc.0'
-        params: '{}'
-        alternatives: '[]'
+        params: {}
+        alternatives: []
         csrf: 'the CSRF value of this step view, for one answer'
         client: 'the client display, when the request named a client'
         brand: "the realm's brand"
@@ -1433,7 +1434,7 @@ states:
     response:
       status: 429
       headers:
-        retry-after: the seconds until the window resets
+        Retry-After: the seconds until the window resets
       body:
         type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
         status: 429

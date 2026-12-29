@@ -1,0 +1,75 @@
+# The consent page (apps/ceremony-app/src/screens/consent, #629) bound to its graph, for delurio's browser replay (#568).
+# What runs is the ceremony app's check server: the page and its scripts are the built app's, and a stub gives the
+# server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here proves the page. What the server
+# answers, each exit included, is walked on the real one by apps/auth-server/src/app/consent.flow.integration.test.ts.
+#
+# A replay walks one way to each exit, so the pages of an unverified app, one on a shared host, one on this device and an
+# AI agent, which no exit is behind alone, are not walked here: apps/ui-checks holds them.
+schema: delurio-graph/0
+kind: binding
+flow: core.consent
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app that asks
+
+# What the stub's app asks for.
+samples:
+  domain: notes.example.com
+  host: notes.example.com
+  name: Example Notes
+  identifier: alice@example.com
+  scope: Read your notes
+  audience: https://api.notes.example.com/
+  resource: https://api.notes.example.com/
+
+scenarios:
+  # The person allows, with "Remember this decision" checked.
+  allows:
+    given:
+      entry: authorize
+      provisioning: operator
+      startGate: shown
+      clientIsAgent: false
+      clientKind: verified
+      loopbackRedirect: false
+      newClient: false
+      answer: allowRemember
+      recheck: unchanged
+      allowGate: open
+    vars: { press: Allow }
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/Y29uc2VudC12ZXJpZmllZC1pbnRlcmFjdGlvbi0zMmI'
+  denies:
+    given:
+      entry: authorize
+      provisioning: operator
+      startGate: shown
+      clientIsAgent: false
+      clientKind: verified
+      loopbackRedirect: false
+      newClient: false
+      answer: deny
+      recheck: unchanged
+      allowGate: open
+    vars: { press: Deny }
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/Y29uc2VudC12ZXJpZmllZC1pbnRlcmFjdGlvbi0zMmI'
+
+events:
+  START: [] # the scenario opens the page the request leads to
+  READ: [] # the ceremony page's own server reads the step
+  READ_PERSONAL: [] # the page's script reads who is signed in
+  # With JavaScript, "Allow" is held back for the page's first second, and the click waits for it.
+  ANSWER:
+    - click: { role: button, name: '{press}' }
+
+states:
+  code_issued: { url: '{client}/**' }
+  access_denied.user_denied: { url: '{client}/**' }
+
+nodes:
+  consentPage: { role: main }
+  # The code goes back to the same host, which a line below names too.
+  verifiedDomain: { text: notes.example.com, nth: 0 }
