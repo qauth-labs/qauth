@@ -168,7 +168,8 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
             given['registration'] === 'bound' ? PASSKEY : NEW_PASSKEY,
             given['registration'] !== 'refused'
           ),
-        MALFORMED: (at) => answer(currentStep(at), { webauthn_response: 7, password: 7, login_hint: 7 }),
+        MALFORMED: (at) =>
+          answer(currentStep(at), { webauthn_response: 7, password: 7, login_hint: 7 }),
       };
       const last = await play(world, plan, plays, {
         first: () => null,

@@ -1,0 +1,120 @@
+# The authenticator app's pages (apps/ceremony-app/src/screens/totp, #654) bound to their graph, for delurio's browser
+# replay (#568). What runs is the ceremony app's check server: the pages and their scripts are the built app's, and a
+# stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here proves the pages. What
+# the engine answers, each exit included, is walked by libs/server/sign-in-engine/src/lib/totp.flow.test.ts.
+#
+# A replay walks the main story and the way to each exit, so the pages after a refused code are not walked here, as no
+# exit is behind them alone. Nor is `unavailable`: which store fails is the engine's to say, and the page shows one
+# message for all of them. apps/ui-checks holds these pages.
+schema: delurio-graph/0
+kind: binding
+flow: core.totp
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+scenarios:
+  # The code the app shows, with a recovery code beside it.
+  rightCode:
+    given:
+      hostedPages: true
+      servesTotp: true
+      totp: usable
+      totpNew: false
+      passkeyNew: false
+      passwordHeld: true
+      mfaProved: false
+      codeTaken: false
+      recoveryCodeHeld: true
+      mfaRequired: false
+      afterPassword: true
+      ladder: open
+      code: right
+      ceiling: below
+      armed: true
+      addressProved: true
+      requireVerified: true
+      authAge: fresh
+      setupCode: valid
+    vars: { otp: '135790' }
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/dG90cC1jb2RlLXNpZ24taW4taW50ZXJhY3Rpb24tMzI'
+  # The stub answers this code as the ladder answers inside its wait.
+  inWait:
+    given:
+      hostedPages: true
+      servesTotp: true
+      totp: usable
+      totpNew: false
+      passkeyNew: false
+      passwordHeld: true
+      mfaProved: false
+      codeTaken: false
+      recoveryCodeHeld: true
+      mfaRequired: false
+      afterPassword: true
+      ladder: inWait
+      code: right
+      ceiling: below
+      armed: true
+      addressProved: true
+      requireVerified: true
+      authAge: fresh
+      setupCode: valid
+    vars: { otp: '000000' }
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/dG90cC1jb2RlLXNpZ24taW4taW50ZXJhY3Rpb24tMzI'
+  # A policy that asks for a second factor, and an account that has none.
+  setUp:
+    given:
+      hostedPages: true
+      servesTotp: true
+      totp: none
+      totpNew: false
+      passkeyNew: false
+      passwordHeld: true
+      mfaProved: false
+      codeTaken: false
+      recoveryCodeHeld: false
+      mfaRequired: true
+      afterPassword: true
+      ladder: open
+      code: right
+      ceiling: below
+      armed: true
+      addressProved: true
+      requireVerified: true
+      authAge: fresh
+      setupCode: valid
+    vars: { otp: '135790' }
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/dG90cC1zZXR1cC1yZXF1aXJlZC1pbnRlcmFjdGlvbjM'
+
+states:
+  # The recovery code's form is behind the line that names it, as every way under "Try another way".
+  offeringTotp:
+    before:
+      - click: { text: Use a recovery code }
+  recoveryAnswered: { url: '{client}/**' }
+  proved: { url: '{client}/**' }
+  owingRecoveryCodes:
+    { url: '{ceremonyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk' }
+
+nodes:
+  codePage: { role: main }
+  setupPage: { role: main }
+  keyLink:
+    {
+      skip: 'in the place of the key only where JavaScript is off: the page shows the key itself here',
+    }
+  codeButton:
+    before:
+      - fill: { role: textbox, name: Code, value: '{otp}' }
+  setupButton:
+    before:
+      - fill: { role: textbox, name: Code, value: '{otp}' }
+  recoveryButton:
+    before:
+      - fill: { role: textbox, name: Recovery code, value: 'J8PW 4MTX K3VB S6HC' }
