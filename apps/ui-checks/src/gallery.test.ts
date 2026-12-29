@@ -266,7 +266,7 @@ describe('judge', () => {
 
   it('names the flows of a run that left no gallery to read', () => {
     expect(judge(2, false, ['a.flow', 'b.flow'], []).problems).toEqual([
-      'a.flow, b.flow: delurio could not take the gallery (exit 2)',
+      'a.flow, b.flow: delurio could not take the gallery (exit 2); its output says of which, and why',
     ]);
   });
 });

@@ -202,7 +202,7 @@ export function judge(
     return {
       status: 2,
       problems: [
-        `${named}: delurio could not take the gallery (exit ${code})`,
+        `${named}: delurio could not take the gallery (exit ${code}); its output says of which, and why`,
         ...problems,
       ],
     };

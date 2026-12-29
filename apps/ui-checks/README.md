@@ -340,11 +340,18 @@ through the flow's binding and captured in light and dark, 360 and 1280 px wide 
 The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
 baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
 
-**A run of every flow fails today,** and names what it missed. A state is reached only from a scenario its
-binding has, and many of the apps' bindings have none that leads to, say, a refused password: a replay walks
-the main story and the way to each end, and needs none. The states it does reach are captured and scanned all
-the same. A scenario in the flow's binding that leads to the state is what mends it. The fixture page's
-gallery is whole, and passes.
+**A run of every flow does not pass today.** The fixture page's gallery is whole, and passes. Of the others:
+
+- **delurio's service refuses some flows.** At 0.31.0 it takes no gallery of a flow with a state named
+  `<error>.<cause>`, such as `sign_in_started.account_ended`, says that the report "is not one the panel keeps",
+  and stops there. Name the flows that have none until delurio mends it.
+- **Some states are led to by no scenario.** A state is reached only from a scenario its binding has, and many of
+  the apps' bindings have none that leads to, say, a refused password: a replay walks the main story and the way
+  to each end it can, and needs no more. The exits of a flow count too. A scenario that leads to the state mends it.
+- **Some pages have a check server that answers otherwise than the graph.** The ceremony app's signs in as soon as
+  the password is right, so `offeringPasskey` of `core.passkey`, the passkey asked for after it, shows another page.
+
+The run names each of those states and fails. The ones it reaches are captured and scanned all the same.
 
 A state is captured once, on the shortest way to it: one that can show an error too has no picture of the error.
 A state that waits for the server is captured only where its binding names the request, which delurio holds
