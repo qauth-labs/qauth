@@ -8,9 +8,12 @@ import {
   APPS_BINDING,
   boundFlows,
   GRAPHS_FOLDERS,
+  MAX_RUN_WALKS,
   onlyUnbound,
   openedApps,
   readBinding,
+  runsOf,
+  walksOf,
 } from './bindings.ts';
 import { loadPages, WORKSPACE_ROOT } from './registry.ts';
 
@@ -124,6 +127,36 @@ describe('onlyUnbound', () => {
   ])('is, of walks that ended %j, %s', (statuses, expected) => {
     const walks = statuses.map((status) => ({ status }));
     expect(onlyUnbound(JSON.stringify({ schema: 'delurio-replay/0', walks }))).toBe(expected);
+  });
+});
+
+describe('runsOf', () => {
+  const flow = (id: string) => ({ id, folder: id });
+  const split = (walks: Record<string, number>) =>
+    runsOf(Object.keys(walks).map(flow), ({ id }) => walks[id] ?? 0).map((run) =>
+      run.map(({ id }) => id)
+    );
+
+  it('fills a run to the last walk, and starts another for the next flow', () => {
+    expect(split({ a: 150, b: 50, c: 1 })).toEqual([['a', 'b'], ['c']]);
+    expect(split({ a: 150, b: 51 })).toEqual([['a'], ['b']]);
+    expect(split({})).toEqual([]);
+  });
+
+  it('refuses a flow that no run walks whole', () => {
+    expect(() => split({ a: 201 })).toThrow('a has 201 walks, and a run makes at most 200');
+  });
+
+  it('puts every flow of the repository in a run that walks it whole', () => {
+    for (const graphs of GRAPHS_FOLDERS) {
+      const bound = boundFlows(graphs);
+      const runs = runsOf(bound);
+      expect(runs.flat()).toEqual(bound);
+      for (const run of runs) {
+        const walks = run.reduce((sum, each) => sum + walksOf(each), 0);
+        expect(walks).toBeLessThanOrEqual(MAX_RUN_WALKS);
+      }
+    }
   });
 });
 
