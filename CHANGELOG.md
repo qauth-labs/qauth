@@ -1937,6 +1937,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **"Not you?", "Use another account" and "Use another address" offer the
+  passkey again.** They started the sign-in over at the address, also in a realm
+  whose sign-ins start with the passkey.
+- **The device confirmation page holds "Continue" for a second**, from when the
+  details of the request are on the page, and again each time the page loses the
+  focus, as the consent page holds "Allow". "Deny" always works.
 - **The notice of a disabled password is sent again.** When the mail that tells
   the owner that too many attempts disabled their password could not go out, the
   next failed attempt sends it. The attempts disable only the password they were

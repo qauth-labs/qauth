@@ -5,12 +5,15 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DeviceConfirmScreen } from '../screens/device/confirm-screen';
+import HOLD from './consent.js?raw';
 import SOURCE from './device-confirm.js?raw';
 
 /**
  * The device confirmation page's script (`device-confirm.js`), run on the page
  * the confirmation renders, with the personal read (`window.qauthPersonal`,
- * which the sign-in script keeps) given as the test's.
+ * which the sign-in script keeps) given as the test's. The consent page's script
+ * (`consent.js`), which the page loads before it, runs too: it holds Continue
+ * for a second once the script lets it go.
  */
 
 const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
@@ -47,14 +50,31 @@ function run(personal: unknown, lang = 'en'): void {
     })
   );
   (window as { qauthPersonal?: unknown }).qauthPersonal = personal;
+  new Function(HOLD)();
   new Function(SOURCE)();
 }
 
+/** Whether Continue says it waits. */
+const held = () => button('confirm').getAttribute('aria-disabled') === 'true';
+
+/** The scripts' listeners end with the test: they are on the window and the document. */
+let listeners: AbortController;
+
 beforeEach(() => {
   vi.useFakeTimers();
+  listeners = new AbortController();
+  for (const target of [window, document]) {
+    const add = target.addEventListener.bind(target);
+    vi.spyOn(target, 'addEventListener').mockImplementation(((type: string, listener: () => void) =>
+      add(type, listener, { signal: listeners.signal })) as never);
+  }
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
 });
 
 afterEach(() => {
+  listeners.abort();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   document.body.innerHTML = '';
   delete (window as { qauthPersonal?: unknown }).qauthPersonal;
@@ -159,6 +179,48 @@ describe('the device confirmation script (#661)', () => {
     expect(one('failed').hidden).toBe(true);
     expect(one('user-agent').textContent).toBe('ExampleTV/4.2');
     expect(button('confirm').disabled).toBe(false);
+  });
+
+  it('takes no press on Continue in the first second the details are on the page', async () => {
+    const sent: string[] = [];
+    const record = (event: SubmitEvent) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      sent.push((event.submitter as HTMLButtonElement).value);
+    };
+    document.body.addEventListener('submit', record);
+    try {
+      let answer: (own: unknown) => void = () => undefined;
+      run(new Promise((resolve) => (answer = resolve)));
+      // The page was in front of the person for longer than that before they came.
+      await vi.advanceTimersByTimeAsync(5_000);
+      answer({});
+      await settle();
+      expect(held()).toBe(true);
+      button('confirm').click();
+      await vi.advanceTimersByTimeAsync(900);
+      button('confirm').click();
+      expect(sent).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(held()).toBe(false);
+      button('confirm').click();
+      expect(sent).toEqual(['confirm']);
+    } finally {
+      document.body.removeEventListener('submit', record);
+    }
+  });
+
+  it('holds Continue again when another window was over the page, and never Deny', async () => {
+    run(Promise.resolve({}));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(held()).toBe(false);
+    window.dispatchEvent(new Event('blur'));
+    expect(held()).toBe(true);
+    expect(button('deny').getAttribute('aria-disabled')).toBeNull();
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(held()).toBe(false);
   });
 
   it('never sends the form', async () => {
