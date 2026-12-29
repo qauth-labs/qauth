@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import type * as PasswordPlugin from '@qauth-labs/fastify-plugin-password';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
@@ -152,7 +153,9 @@ describe(`${flowId}, on the real server`, () => {
     };
     server = await bootAuthServer({ ...environment, DPOP_ENABLED: 'true' });
     // Loaded once the server is: every boot loads the packages again, and an error is known by its class.
-    const { Argon2QueueFullError } = await import('@qauth-labs/fastify-plugin-password');
+    const { Argon2QueueFullError } = await vi.importActual<typeof PasswordPlugin>(
+      '@qauth-labs/fastify-plugin-password'
+    );
     queueFull = new Argon2QueueFullError(1, 1);
     withoutDpop = await bootAuthServer({ ...environment, DPOP_ENABLED: 'false' });
     app = server.app;
