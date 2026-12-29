@@ -1,0 +1,144 @@
+# The passkey pages of the ceremony app (apps/ceremony-app/src/screens/passkey, #652) bound to their graph, for delurio's
+# browser replay (#568). What runs is the ceremony app's check server: the pages and their scripts are the built app's,
+# and a stub gives the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here proves the
+# pages, and that the browser signs in with a passkey, and creates one, from the options it is given. What the engine
+# answers, each exit included, is walked by libs/server/sign-in-engine/src/lib/passkey.flow.test.ts.
+#
+# A browser that holds a passkey signs in on the passkey page by itself, from the autofill of its address field, before
+# the page can be read. So that page is walked in a browser with none, to its other way, and the passkey signs in beside
+# the password, on a page with no such field.
+#
+# Not walked here: the passkey after a password, as the stub's password signs in at once, and the pages after a refused
+# passkey, which no exit is behind alone. apps/ui-checks holds them, and the ceremonies on them (e2e/csp.e2e.ts).
+schema: delurio-graph/0
+kind: binding
+flow: core.passkey
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  # {ceremonyApp}, by the name its passkeys are for: an IP address is never a relying party's id.
+  passkeyApp: http://localhost:4430
+  client: http://127.0.0.1:4433 # the app the sign-in is for
+
+data:
+  # Not in the replay's folder, which CI keeps.
+  passkey: { json: dist/ui-checks/passkey.json }
+
+scenarios:
+  # The address is known, and its account has a passkey, which the password's page offers. First here, as the shortest
+  # way to a completed sign-in starts on either page.
+  besidePassword:
+    given:
+      loginHint: given
+      servesGet: true
+      hostedPages: true
+      limits: open
+      assertion: verified
+      assertionAccount: same
+      accountEnabled: true
+      password: right
+      passkeyBound: true
+      passkeyUsable: true
+      otherFactor: false
+      passkeyNew: false
+      settledBeyondPassword: false
+      authAge: fresh
+      registration: valid
+      accountVerified: true
+      realmOffers: true
+      realmMethods: both
+      passkeyFirst: true
+    signIn: false
+    open: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI'
+    setup:
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+  # The realm asks for a passkey first, with the address beside it.
+  passkeyFirst:
+    given:
+      loginHint: absent
+      servesGet: true
+      hostedPages: true
+      limits: open
+      assertion: verified
+      assertionAccount: same
+      accountEnabled: true
+      password: right
+      passkeyBound: true
+      passkeyUsable: true
+      otherFactor: false
+      passkeyNew: false
+      settledBeyondPassword: false
+      authAge: fresh
+      registration: valid
+      accountVerified: true
+      realmOffers: true
+      realmMethods: both
+      passkeyFirst: true
+    signIn: false
+    open: '{passkeyApp}/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLWluLW9mLTMyLWJ5dGU'
+  # An account with a password alone, which is offered a passkey after it.
+  enrolment:
+    given:
+      loginHint: given
+      servesGet: true
+      hostedPages: true
+      limits: open
+      assertion: verified
+      assertionAccount: same
+      accountEnabled: true
+      password: right
+      passkeyBound: false
+      passkeyUsable: false
+      otherFactor: false
+      passkeyNew: false
+      settledBeyondPassword: false
+      authAge: fresh
+      registration: valid
+      accountVerified: true
+      realmOffers: true
+      realmMethods: both
+      passkeyFirst: true
+    signIn: false
+    open: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI'
+    setup:
+      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+
+events:
+  # The password's page is flows/core/sign-in's, and so is its button. The stub signs in with any passkey.
+  ASSERTION:
+    - WebAuthn.addCredential:
+        rpId: localhost
+        credentialId: '{passkey.credentialId}'
+        privateKey: '{passkey.privateKey}'
+        userHandle: '{passkey.userHandle}'
+    # The line that opens the way, then the button in it, which has the same words.
+    - click: { text: Use a passkey, nth: 0 }
+    - click: { role: button, name: Use a passkey }
+  # The password's page is flows/core/sign-in's. The stub signs in with it at once, so the walk opens the page that
+  # offers the passkey itself.
+  PASSWORD:
+    - goto: '{passkeyApp}/ui/interaction/cGFzc2tleS1lbnJvbG1lbnQtb2ZmZXJlZC1vZi0zMmI'
+
+states:
+  # A browser with an authenticator, which the passkey put in it brings. It is the one of no account.
+  offeringEnrolment:
+    before:
+      - WebAuthn.addCredential:
+          rpId: localhost
+          credentialId: '{passkey.credentialId}'
+          privateKey: '{passkey.privateKey}'
+          userHandle: '{passkey.userHandle}'
+  otherStepAnswered:
+    { url: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI' }
+  owingRecoveryCodes:
+    { url: '{passkeyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk' }
+  completed: { url: '{client}/**' }
+
+nodes:
+  firstPage: { role: main }
+  passkeyPage: { role: main }
+  offerPage: { role: main }
+  continueButton:
+    before:
+      - fill: { role: textbox, name: Email address, value: alice@example.com }
