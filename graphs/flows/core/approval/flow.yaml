@@ -440,7 +440,7 @@ states:
         step: 'urn:qauth:ia:approval:v1-rc.0'
         params: >-
           { urn:qauth:ia:approval:v1-rc.0: { challenge, rpId, timeout: 1000 to 300000, userVerification: required } }
-        alternatives: '[]'
+        alternatives: []
         error: 'invalid_credentials after a refused assertion, else absent'
         csrf: 'the CSRF value of this step view, for one answer'
         expiresAt: 'when the interaction expires'
@@ -1340,7 +1340,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1354,7 +1353,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1368,7 +1366,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1382,7 +1379,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -1396,7 +1392,6 @@ states:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
