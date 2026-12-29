@@ -111,7 +111,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
     return (await app.dbPool.query<Row>(sql, values)).rows;
   }
 
-  async function newClient(uri: string | null = APP_URI): Promise<Client> {
+  async function newClient(uri: string | null = APP_URI, realm = realmId): Promise<Client> {
     const clientId = `rp-${randomUUID()}`;
     const [row] = await rows<{ id: string }>(
       `INSERT INTO oauth_clients
@@ -119,7 +119,7 @@ describe(`${id}, an app is told that a session it served ended`, () => {
           backchannel_logout_uri_source)
        VALUES ($1, $2, 'h', 'Relying party', '["https://rp.example/cb"]', $3, $4)
        RETURNING id`,
-      [realmId, clientId, uri, uri === null ? null : 'client']
+      [realm, clientId, uri, uri === null ? null : 'client']
     );
     return { id: defined(row).id, clientId };
   }
@@ -343,6 +343,116 @@ describe(`${id}, an app is told that a session it served ended`, () => {
         const { answer, error } = await outcomeOf(client);
         expect(error).toBe('route_error');
         expect(relyingParty.requests).toHaveLength(0);
+        return answer;
+      }
+    );
+  });
+
+  it('waits for a signer that cannot be reached, and spends no attempt on it', async () => {
+    const client = await newClient();
+    const who = await sessionServing(client);
+    appAnswers(200);
+    // What a remote signer throws while the signer role is away.
+    const signing = vi.spyOn(app.signer, 'signJws').mockRejectedValueOnce(
+      Object.assign(new Error('the flow test took the signer away'), {
+        statusCode: 503,
+        code: 'TEMPORARILY_UNAVAILABLE',
+      })
+    );
+
+    try {
+      await walk(
+        { events: [...SENT, 'DONE', 'FAIL.unavailable', 'RETRY'], ends: 'delivered' },
+        async () => {
+          await signOut(who);
+          await vi.waitFor(async () => {
+            const [held] = await rows<{ attempts: number; error: string | null }>(
+              `SELECT attempt_count AS attempts, last_error_class AS error FROM event_deliveries
+                WHERE destination_id = $1 AND locked_until IS NULL AND next_attempt_at > $2`,
+              [client.id, Date.now()]
+            );
+            expect(held).toEqual({ attempts: 0, error: null });
+          }, POLL);
+          expect(signing).toHaveBeenCalledTimes(1);
+          expect(relyingParty.requests).toHaveLength(0);
+          // A held delivery comes due after thirty seconds: here at once.
+          await rows('UPDATE event_deliveries SET next_attempt_at = 0 WHERE destination_id = $1', [
+            client.id,
+          ]);
+          const { answer, attempts } = await outcomeOf(client);
+          expect(attempts).toBe(1);
+          return answer;
+        }
+      );
+    } finally {
+      signing.mockRestore();
+    }
+  });
+
+  it('is over when the app answers a redirect', async () => {
+    const client = await newClient();
+    appAnswers();
+    relyingParty.handler = (_request, _body, response) =>
+      response.writeHead(302, { location: 'https://rp.egress.test/elsewhere' }).end();
+
+    await walk(
+      { events: [...SENT, 'DONE', 'DONE', 'FAIL.blocked'], ends: 'destinationRefused' },
+      async () => {
+        await signOut(await sessionServing(client));
+        const { answer, attempts } = await outcomeOf(client);
+        expect(attempts).toBe(1);
+        expect(relyingParty.requests).toHaveLength(1);
+        return answer;
+      }
+    );
+  });
+
+  it('is not sent to a URI that is not https', async () => {
+    const client = await newClient('http://rp.egress.test/backchannel');
+    appAnswers();
+
+    await walk(
+      { given: { uriForm: 'refused' }, events: SENT, ends: 'destinationRefused' },
+      async () => {
+        await signOut(await sessionServing(client));
+        const { answer, attempts } = await outcomeOf(client);
+        expect(attempts).toBe(1);
+        expect(relyingParty.requests).toHaveLength(0);
+        return answer;
+      }
+    );
+  });
+
+  // The fan-out writes no such row, so the row is changed while the app answers the first attempt.
+  it.each([
+    ['of another realm', 'otherRealm', 'droppedRealmMismatch'],
+    ['the event does not name', 'notItsEvent', 'droppedEventNotOffered'],
+  ])('is not sent to a client %s', async (_what, clientAtAttempt, ends) => {
+    const client = await newClient();
+    const other = await newClient(
+      APP_URI,
+      clientAtAttempt === 'otherRealm'
+        ? (await app.repositories.realms.create({ name: `other-${randomUUID()}` })).id
+        : realmId
+    );
+    appAnswers(async () => {
+      await rows('UPDATE event_deliveries SET destination_id = $2 WHERE destination_id = $1', [
+        client.id,
+        other.id,
+      ]);
+      return 500;
+    });
+
+    await walk(
+      {
+        given: { answer: 'unavailable' },
+        events: [...SENT, 'DONE', 'DONE', 'DONE', { event: 'RETRY', then: { clientAtAttempt } }],
+        ends,
+      },
+      async () => {
+        await signOut(await sessionServing(client));
+        const { answer } = await outcomeOf(other);
+        expect(relyingParty.requests).toHaveLength(1);
         return answer;
       }
     );

@@ -78,6 +78,7 @@ const REASONS: Readonly<Record<string, string | null>> = {
   'temporarily_unavailable.throttled': null,
   'temporarily_unavailable.throttled_continuing': null,
   'invalid_session.ended_in_flight': 'ended',
+  'invalid_session.sign_in_overtaken': 'ended',
   'invalid_request.pkce': 'pkce_missing',
   'invalid_request.redirect_uri': 'redirect_uri_not_registered',
   'invalid_request.login_hint': 'login_hint_invalid',
@@ -691,6 +692,26 @@ describe(`${flowId}, on the real server`, () => {
       );
     });
 
+    it('gives no code when the password is reset while it is checked', async () => {
+      const { email, userId } = await newPerson();
+      await answers(
+        { overtaken: 'yes' },
+        'invalid_session.sign_in_overtaken',
+        () =>
+          audits(async () => {
+            before(app.repositories.authorizationCodes, 'create', () =>
+              app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() })
+            );
+            return start(await newClient(), eager(email));
+          }),
+        [...ROUND_ZERO, 'DONE', 'DONE']
+      );
+      const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [userId]);
+      for (const { id: sid } of rows as { id: string }[]) {
+        expect(await app.sessionService.get({ realmId, sid })).toBeNull();
+      }
+    });
+
     it('starts a transaction with the first step, or none', async () => {
       const { email } = await newPerson();
       const step: readonly WalkEvent[] = [...ROUND_ZERO, 'FAIL.step'];
@@ -970,27 +991,48 @@ describe(`${flowId}, on the real server`, () => {
         [...LATER_ROUND, 'FAIL.store']
       );
       await answers(
-        later,
-        'invalid_session.transaction_ended',
+        { ...later, subject: 'other' },
+        'invalid_session.subject_mismatch',
         () =>
           audits(async () => {
-            codes.delete(other.email);
             const client = await newClient();
-            const handle = handleOf(
-              await answer(client, await atPassword(client, other.email), PASSWORD, {
-                password: E2E_PASSWORD,
-              })
-            );
-            // The password is reset elsewhere while the person looks for the code.
-            await app.sessionEpochs.publish({
-              realmId,
-              userId: other.userId,
-              advancedAt: Date.now(),
-            });
-            return answer(client, handle, EMAIL_CODE, { otp: await mailedCode(other.email) });
+            const handle = await atPassword(client, other.email);
+            return answer(client, handle, PASSWORD, eager(email));
           }),
         [...LATER_ROUND, 'FAIL.ended']
       );
+      for (const [happens, events] of [
+        // The password is reset elsewhere while the person looks for the code.
+        [
+          ({ userId }: Person) =>
+            app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() }),
+          ['CHALLENGE', 'DONE', 'FAIL.ended'],
+        ],
+        // An admin disables the account meanwhile.
+        [
+          ({ userId }: Person) => sql('UPDATE users SET enabled = false WHERE id = $1', [userId]),
+          [...LATER_ROUND, 'FAIL.ended'],
+        ],
+      ] as const) {
+        await answers(
+          later,
+          'invalid_session.transaction_ended',
+          () =>
+            audits(async () => {
+              const person = await newPersonWithTwoSteps();
+              const client = await newClient();
+              const handle = handleOf(
+                await answer(client, await atPassword(client, person.email), PASSWORD, {
+                  password: E2E_PASSWORD,
+                })
+              );
+              const otp = await mailedCode(person.email);
+              await happens(person);
+              return answer(client, handle, EMAIL_CODE, { otp });
+            }),
+          events
+        );
+      }
     });
 
     it('answers for a limit, and its transaction goes on', async () => {

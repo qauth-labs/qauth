@@ -640,7 +640,7 @@ states:
         say: 'the client, or its redirect URI, no longer passes'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:212
       - guard: documentRefused
-        target: bad_request.client_document_refused
+        target: invalid_request.client_document_refused
         say: "the client's CIMD document is refused by now"
         source: apps/auth-server/src/app/helpers/client-resolution.ts:316
       - guard: documentUnavailable
@@ -1466,25 +1466,26 @@ states:
         code: invalid_request
         trace_id: the request id
 
-  bad_request.client_document_refused:
+  invalid_request.client_document_refused:
     type: final
     title: Refuse an answer whose client's CIMD document is refused by now
     description: >-
-      CIMD -03 §6.1 (#1178). /oauth/authorize answers invalid_client; the Interaction API has no problem code of that
-      name for a 400, so its document says bad_request. Never redirected, whatever the decision was: the document's
+      CIMD -03 §6.1 (#1178). /oauth/authorize answers invalid_client; the Interaction API's problem document says
+      invalid_request, since invalid_client is a 401's code. Never redirected, whatever the decision was: the document's
       redirect URIs are what was refused.
     redirect: never
-    code: bad_request
-    source: apps/auth-server/src/app/helpers/cimd-errors.ts:8
+    code: invalid_request
+    source: apps/auth-server/src/app/api-conventions/error-classes.ts:358
     response:
       status: 400
       headers:
         Content-Type: application/problem+json
         Cache-Control: no-store
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-request
+        title: Invalid request
         status: 400
-        code: bad_request
+        code: invalid_request
         trace_id: the request id
 
   service_unavailable.client_document:

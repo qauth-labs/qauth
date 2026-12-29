@@ -1236,9 +1236,7 @@ describe(`${flowId}, on the real server`, () => {
       }
     });
 
-    it('can be tried again when the client’s document cannot be fetched', async () => {
-      const given = { since: 'documentUnavailable' };
-      const ends = 'service_unavailable.client_document_after_sign_in';
+    it('is not sent on when the client’s document is refused, or cannot be fetched', async () => {
       const query = { redirect_uri: CIMD_DOCUMENT_REDIRECT_URI, scope: 'openid' };
       // While the server keeps a copy, a document that cannot be fetched is served from it.
       const forget = async () => {
@@ -1246,15 +1244,25 @@ describe(`${flowId}, on the real server`, () => {
         expect(kept).not.toHaveLength(0);
         await app.redis.del(...kept);
       };
-      await walk({ given, events: FINISHED, ends }, async () => {
-        const at = await start(documentUrl('then/unavailable'), { query });
-        return httpAnswer(await signIn(at, somebody, forget));
-      });
-      await walk({ given, events: ['AUTHORIZE', 'CANCEL'], ends }, async () => {
-        const at = await start(documentUrl('then/unavailable'), { query });
-        await forget();
-        return httpAnswer(await cancel(at));
-      });
+      for (const [since, ends, kind] of [
+        ['documentRefused', 'invalid_request.client_document_refused', 'then/not-found'],
+        [
+          'documentUnavailable',
+          'service_unavailable.client_document_after_sign_in',
+          'then/unavailable',
+        ],
+      ] as const) {
+        const given = { since };
+        await walk({ given, events: FINISHED, ends }, async () => {
+          const at = await start(documentUrl(kind), { query });
+          return httpAnswer(await signIn(at, somebody, forget));
+        });
+        await walk({ given, events: ['AUTHORIZE', 'CANCEL'], ends }, async () => {
+          const at = await start(documentUrl(kind), { query });
+          await forget();
+          return httpAnswer(await cancel(at));
+        });
+      }
     });
 
     it('is refused for a DPoP key, now that DPoP is on', async () => {
