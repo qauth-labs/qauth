@@ -60,7 +60,7 @@ scenarios:
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
     walks:
       - [PICK, SCAN, DONE, CHECK, DONE, DONE, DONE, DONE]
-  # The person goes back from the page that asks, or that waits, or starts again.
+  # The person goes back from the page that asks, at once or after a wait.
   changesTheirMind:
     given:
       offer: on
@@ -78,14 +78,37 @@ scenarios:
       scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
       here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI'
       after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
+      otherWay: 'Sign in another way'
     signIn: false
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
     walks:
       - [PICK, PASSWORD]
-      - [PICK, SCAN, DONE, PASSWORD]
-      - [PICK, OPEN_HERE, DONE, PASSWORD]
       - [PICK, SCAN, DONE, START_AGAIN, PASSWORD]
       - [PICK, OPEN_HERE, DONE, START_AGAIN, PASSWORD]
+  # The person goes back from the page that waits.
+  leavesTheWait:
+    given:
+      offer: on
+      offerAtStart: still
+      request: fits
+      walletAnswer: none
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    vars:
+      scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
+      here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI'
+      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
+      otherWay: 'Cancel and sign in with a password'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+    walks:
+      - [PICK, SCAN, DONE, PASSWORD]
+      - [PICK, OPEN_HERE, DONE, PASSWORD]
   # The person declines in the wallet.
   declined:
     given:
@@ -104,11 +127,34 @@ scenarios:
       scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
       here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI'
       after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM'
+      otherWay: 'Sign in with a password'
     signIn: false
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
     walks:
       - [PICK, SCAN, DONE, CHECK, PASSWORD]
-      - [PICK, SCAN, DONE, CHECK, TRY_AGAIN, PASSWORD]
+  # The person declines in the wallet, and starts again.
+  triesAgain:
+    given:
+      offer: on
+      offerAtStart: still
+      request: fits
+      walletAnswer: failed
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    vars:
+      scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
+      here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI'
+      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlamVjdGVkLWludGVyYWN0aW9uLW9mLTM'
+      otherWay: 'Sign in another way'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+    walks:
+      - [PICK, OPEN_HERE, DONE, CHECK, TRY_AGAIN, PASSWORD]
   # The request runs out while the page waits.
   tooLate:
     given:
@@ -127,12 +173,36 @@ scenarios:
       scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
       here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI'
       after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWV4cGlyZWQtaW50ZXJhY3Rpb24tb2YtMzI'
+      otherWay: 'Sign in with a password'
     signIn: false
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
     walks:
       - [PICK, SCAN, DONE, EXPIRE, PASSWORD]
-      - [PICK, OPEN_HERE, DONE, EXPIRE, TRY_AGAIN, PASSWORD]
-  # The request is too large for a code.
+      - [PICK, OPEN_HERE, DONE, EXPIRE, PASSWORD]
+  # The request runs out, and the person starts again.
+  tooLateTriesAgain:
+    given:
+      offer: on
+      offerAtStart: still
+      request: fits
+      walletAnswer: none
+      returnTime: running
+      code: wellFormed
+      landing: sameBrowser
+      interaction: showing
+      account: linked
+      furtherStep: none
+      newSession: live
+    vars:
+      scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtb3RoZXItZGV2aWNlLWludGU'
+      here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdGhpcy1kZXZpY2UtaW50ZXI'
+      after: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LWV4cGlyZWQtaW50ZXJhY3Rpb24tb2YtMzI'
+      otherWay: 'Sign in another way'
+    signIn: false
+    open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
+    walks:
+      - [PICK, SCAN, DONE, EXPIRE, TRY_AGAIN, PASSWORD]
+  # The request is too large for a code, and for a link.
   tooLarge:
     given:
       offer: on
@@ -150,11 +220,12 @@ scenarios:
       scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3QtdG9vLWxhcmdlLWludGVyYWM'
       here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXJlcXVlc3Qtbm8tbGluay1pbnRlcmFjdGk'
       after: 'http://127.0.0.1:4433/callback?code=stub-authorization-code'
+      otherWay: 'Cancel and sign in with a password'
     signIn: false
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
     walks:
       - [PICK, SCAN, DONE, PASSWORD]
-      - [PICK, OPEN_HERE, DONE, START_AGAIN, PASSWORD]
+      - [PICK, OPEN_HERE, DONE, PASSWORD]
   # The realm stopped taking wallets while the page was open.
   switchedOff:
     given:
@@ -173,11 +244,12 @@ scenarios:
       scan: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXVuYXZhaWxhYmxlLWludGVyYWN0aW9uLW8'
       here: 'http://127.0.0.1:4430/ui/interaction/d2FsbGV0LXVuYXZhaWxhYmxlLWludGVyYWN0aW9uLW8'
       after: 'http://127.0.0.1:4433/callback?code=stub-authorization-code'
+      otherWay: 'Sign in with a password'
     signIn: false
     open: '{ceremonyApp}/ui/interaction/c3RhcnQtd2FsbGV0LW9mZmVyZWQtaW50ZXJhY3Rpb24'
     walks:
       - [PICK, SCAN, CONTINUE]
-      - [PICK, SCAN, PASSWORD]
+      - [PICK, OPEN_HERE, PASSWORD]
 
 events:
   PICK:
@@ -209,11 +281,7 @@ events:
     - click: { role: button, name: Cancel sign-in }
   # The same way out, worded for the page it is on.
   PASSWORD:
-    - click:
-        {
-          role: button,
-          name: '/^(Sign in another way|Cancel and sign in with a password|Sign in with a password)$/',
-        }
+    - click: { role: button, name: '{otherWay}' }
   DONE: [] # the server's own steps
 
 states:

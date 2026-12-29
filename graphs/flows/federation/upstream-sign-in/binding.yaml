@@ -25,7 +25,7 @@ scenarios:
   # The provider signs in someone whose account holds that identity.
   signsIn:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: identity
@@ -43,7 +43,7 @@ scenarios:
   # The person says no at the provider.
   declined:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: declined
@@ -62,7 +62,7 @@ scenarios:
   # The provider answers an error.
   providerFails:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: providerError
@@ -81,7 +81,7 @@ scenarios:
   # The provider cannot be reached for its token.
   unreachable:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: unreachable
@@ -100,7 +100,7 @@ scenarios:
   # The account is one that may not sign in this way.
   cannotSignIn:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: identity
@@ -119,7 +119,7 @@ scenarios:
   # Too many sign-ins came from this address.
   throttled:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: identity
@@ -138,7 +138,7 @@ scenarios:
   # No account holds the identity: federation.upstream-link goes on.
   newIdentity:
     given:
-      provider: true
+      provider: 'on'
       startAnswer: started
       arrival: sameBrowser
       completion: identity

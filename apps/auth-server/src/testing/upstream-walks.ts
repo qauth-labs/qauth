@@ -115,11 +115,12 @@ export function upstreamWalks(
   return {
     newProvider,
     /** An operator turns the provider off. */
-    turnOff: (type: string) =>
-      app.dbPool.query(
+    async turnOff(type: string): Promise<void> {
+      await app.dbPool.query(
         'UPDATE realm_upstream_providers SET enabled = false WHERE realm_id = $1 AND type = $2',
         [realmId, type]
-      ),
+      );
+    },
 
     authorize: (jar: CookieJar, clientId: string, extra: Readonly<Record<string, string>> = {}) =>
       browser.get(
