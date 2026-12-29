@@ -188,21 +188,21 @@ describe('docs/spec-pin-log.md — real tree', () => {
     expect(findStaleSpecPins(rows, REPO_ROOT, realToday())).toEqual([]);
   });
 
-  it('stays in date through 2027-01-01, the day before the next fuse (#465, #466, #666)', () => {
+  it('stays in date through 2027-01-28, the day before the next fuse (#465, #466, #666)', () => {
     // The rfc7523bis row used to fall due on 2026-10-30, the date Datatracker
     // computes for `-11`; it left the RFC Editor queue as RFC 10070, and the
     // 2026-12-03 pass took the row out. The ID-JAG row is `derived` (#466), so
     // `-04`'s expiry on 2026-11-22 was never its re-check date. The next fuse
-    // is security-topics-update `-03`, a `latest` row whose revision expires on
-    // 2027-01-07, before the quarterly pass on 2027-02-28; the two watched
-    // lattice rows (#1190) fall due the same day. The FiPA row (#666) is
-    // `latest` too, and `-04` expires on 2027-01-02, so it is now the next
-    // fuse. A row added later that falls due sooner fails here first; then
-    // move this date to the day before that row's `Re-check by`.
+    // is 2027-01-29, the monthly re-check of four rows: security-topics-update
+    // `-03` and the FiPA draft `-04` (#666), which expire on 2027-01-07 and
+    // 2027-01-02 with no successor, and the two watched lattice rows (#1190).
+    // The quarterly pass follows on 2027-02-28. A row added later that falls
+    // due sooner fails here first; then move this date to the day before that
+    // row's `Re-check by`.
     const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8'));
 
     expect(rows.length).toBeGreaterThanOrEqual(8);
-    expect(findStaleSpecPins(rows, REPO_ROOT, '2027-01-01')).toEqual([]);
+    expect(findStaleSpecPins(rows, REPO_ROOT, '2027-01-28')).toEqual([]);
   });
 
   it('pins ID-JAG on a DERIVED basis and re-checks it at the quarterly pass (#466)', () => {
