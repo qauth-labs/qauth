@@ -415,10 +415,9 @@ failures:
     expired: [interaction_expired]
     sessionEnded: [interaction_expired]
     server: [server_error]
-  continuingToSignIn:
-    from: interactionStore
-    tooLarge: [invalid_request]
-    server: [server_error]
+  # the finished interaction held the request, so it is within 16 KiB, and a sign-in step, with the most providers it can
+  # offer, never adds the other 16: this record is never too large
+  continuingToSignIn: { from: interactionStore, server: [server_error] }
   continuingToConsent:
     from: interactionStore
     tooLarge: [invalid_request]
@@ -1280,9 +1279,9 @@ states:
   takingFinish:
     title: End the interaction before anything is issued
     description: >-
-      The answer has taken the interaction's turn and its decision finishes it (#616, #963): the session its sign-in
-      started must be live, and the record is deleted, unless the expiry sweep claimed it first; the finished
-      interaction's secret leaves the flow cookie. Only now is the request decided again: the code is never minted
+      The answer has taken the interaction's turn and its decision finishes it (#616): the session its sign-in starts
+      must not be overtaken by a reset or a change of the password while the answer was checked, and the record is
+      deleted, unless the expiry sweep claimed it first; the finished interaction's secret leaves the flow cookie. Only now is the request decided again: the code is never minted
       while the interaction can still be answered, and a finish the sweep beat issues none. For a sign-in, the answer
       also carries the new session cookie, and the user's last sign-in and user.signed_in are recorded.
     source: apps/auth-server/src/app/helpers/interaction.ts:2084
@@ -1299,8 +1298,8 @@ states:
         source: apps/auth-server/src/app/helpers/interaction.ts:2092
       FAIL.sessionEnded:
         target: interaction_expired.session_ended
-        say: 'the session the sign-in started has ended since, such as by a sign-out in another tab'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2088
+        say: 'a reset or a change of the password while the answer was checked ended the session it had just started'
+        source: apps/auth-server/src/app/helpers/interaction.ts:2242
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails; the turn is given back'
@@ -1390,10 +1389,6 @@ states:
         effect: [openInteraction]
         say: 'the next interaction is stored'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:777
-      FAIL.tooLarge:
-        target: invalid_request.authorization_too_large_after_sign_in
-        say: 'the record of the next interaction is over 32 KiB'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1056
       FAIL.server:
         target: server_error.interaction_store_after_sign_in
         say: 'the interaction store fails'
@@ -1515,10 +1510,10 @@ states:
 
   interaction_expired.session_ended:
     type: final
-    title: Refuse a finish whose session ended since
-    description: Nothing is written; the turn is given back (#963).
+    title: Refuse a finish whose new session was overtaken
+    description: Nothing is written; the session just started ends, and the turn is given back.
     redirect: never
-    source: apps/auth-server/src/app/helpers/interaction.ts:2088
+    source: apps/auth-server/src/app/helpers/interaction.ts:2242
     response:
       status: 410
       headers:
